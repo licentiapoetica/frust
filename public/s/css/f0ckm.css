@@ -37778,10 +37778,34 @@ html[class*="user-fs-"] body {
   margin-bottom: 15px;
 }
 
-/* Shown by settings.js after a regenerate (display: block) */
+.settings .settings-api-preview {
+  font-size: 0.9em;
+}
+
+.settings .settings-api-created {
+  margin-left: 12px;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+/* Shown with a new key (settings.js, or the page itself without JavaScript) */
 .settings .settings-api-reveal {
-  display: none;
   margin-bottom: 15px;
+}
+
+/* Revoke without JavaScript: the button opens the confirmation */
+.settings .settings-api-revoke {
+  margin-top: 10px;
+}
+
+.settings .settings-api-revoke > summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings .settings-api-revoke > summary::-webkit-details-marker {
+  display: none;
 }
 
 .settings .settings-api-reveal-box {
@@ -38545,6 +38569,7 @@ html:not(.no-js) .comment-form-nojs,
 html:not(.no-js) .settings-nojs-save,
 html:not(.no-js) .settings-nojs-apply,
 html:not(.no-js) .settings-nojs-saved,
+html:not(.no-js) .settings-nojs-only,
 html:not(.no-js) .adm-nojs-only,
 html:not(.no-js) .nojs-flash {
   display: none !important;

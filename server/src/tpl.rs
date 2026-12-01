@@ -3044,6 +3044,57 @@ mod tests {
         assert!(!html.contains("style="));
     }
 
+    /// The API key section of the settings works without JavaScript in f0ckm and in every shell
+    /// (which all mark <html> with `no-js`): status from the server, forms to generate (key on the
+    /// page or ShareX file) and revoke, the new key on the page only right after it was made.
+    /// F0CKM_DUMP_API_KEY=<dir> writes the pages out.
+    #[test]
+    fn api_key_settings_work_without_js_in_every_shell() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "w0bm", "f0ckv2"] {
+            let part = |p: &str| (fe != "f0ckm").then(|| format!("frontends/{fe}/shell/{p}.html"));
+            let render = |name: &str, api_key: Value, new_key: Option<&str>, password_disabled: bool| {
+                let ctx = serde_json::json!({
+                    "shell_header": part("header"), "shell_footer": part("footer"), "domain": "f0ck.test", "csrf_token": "tok",
+                    "session": { "user": "bob", "login": "bob", "id": 1 }, "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
+                    "anon_permissions_json": "{}", "captcha_scopes": [], "themes": ["f0ck"], "fonts": [],
+                    "url": { "pathname": "/settings", "search": "", "qs": {}, "split": ["settings"] },
+                    "enable_user_api_keys": true, "has_passkeys": true, "password_disabled": password_disabled,
+                    "api_key": api_key, "new_api_key": new_key,
+                });
+                let html = env.get_template("settings.html").unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe}: {e:#}"));
+                if let Ok(dir) = std::env::var("F0CKM_DUMP_API_KEY") {
+                    std::fs::write(format!("{dir}/{fe}-{name}.html"), &html).unwrap();
+                }
+                let class = html.split("<html").nth(1).unwrap().split('>').next().unwrap().split(" class=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+                assert!(class.split(' ').any(|c| c == "no-js"), "{fe}: {class}");
+                let start = html.find("<div id=\"api-key-section\"").unwrap();
+                html[start..start + html[start..].find("id=\"api-key-action-status\"").unwrap()].to_string()
+            };
+            let key = serde_json::json!({ "preview": "****1a2b3c4d", "created_at": "2026-12-01T12:00:00.000Z" });
+
+            let none = render("none", Value::Null, None, false);
+            assert!(none.contains("No API key generated yet.") && !none.contains("/api-key/revoke") && !none.contains("data-preview"), "{fe}");
+            assert!(none.contains("<form id=\"api-key-form\" method=\"post\" action=\"/api/v2/settings/api-key/regenerate#apikey\">"), "{fe}");
+            assert!(none.contains("name=\"csrf_token\" value=\"tok\"") && none.contains("name=\"back\" value=\"/settings#apikey\""), "{fe}");
+            assert!(none.contains("name=\"current_password\""), "{fe}");
+            assert!(none.contains("name=\"reveal\" value=\"key\"") && none.contains("name=\"reveal\" value=\"sharex\""), "{fe}");
+            assert!(none.contains("class=\"settings-api-reveal settings-hidden\""), "{fe}");
+
+            let has = render("key", key.clone(), None, false);
+            assert!(has.contains("data-preview=\"****1a2b3c4d\" data-created=\"2026-12-01T12:00:00.000Z\""), "{fe}: {has}");
+            assert!(has.contains("action=\"/api/v2/settings/api-key/revoke\"") && has.contains("class=\"settings-api-reveal settings-hidden\""), "{fe}");
+
+            let new = render("new", key.clone(), Some("cafe1a2b3c4d"), false);
+            assert!(new.contains("class=\"settings-api-reveal\"") && new.contains("settings-api-key-code\">cafe1a2b3c4d</code>"), "{fe}");
+            assert!(!new.contains("style="), "{fe}");
+
+            let passkey_only = render("passkey-only", key, None, true);
+            assert!(!passkey_only.contains("name=\"current_password\"") && passkey_only.contains("value=\"sharex\""), "{fe}");
+        }
+    }
+
     /// The forced password change page (routes/password_change.rs) renders in f0ckm and in every
     /// frontend's shell, with a form that works without JavaScript. F0CKM_DUMP_PASSWORD_CHANGE=<dir>
     /// writes them out.

@@ -894,17 +894,23 @@
           The key grants <strong>upload access only</strong> to your account.
         </p>
 
-        <div id="api-key-status-box" class="settings-api-status">
-          <span class="text-muted" id="api-key-loading-text">Loading&hellip;</span>
+        {#- Works without JavaScript: plain forms, answered once with a page showing the key or with the
+            ShareX file (apiv2/settings.rs api_key_regenerate). settings.js takes them over. -#}
+        <div id="api-key-status-box" class="settings-api-status"{% if api_key %} data-preview="{{ api_key.preview }}" data-created="{{ api_key.created_at|iso_date }}"{% endif %}>
+          {% if api_key %}
+          <span>Active key: <code class="settings-api-preview">{{ api_key.preview }}</code></span><span class="settings-api-created">Created: {{ api_key.created_at|locale_string }}</span>
+          {% else %}
+          <span class="text-muted">No API key generated yet.</span>
+          {% endif %}
         </div>
 
         <!-- Shown only after regenerate — full key revealed once for copying -->
-        <div id="api-key-reveal" class="settings-api-reveal">
+        <div id="api-key-reveal" class="settings-api-reveal{% if not new_api_key %} settings-hidden{% endif %}">
           <div class="settings-api-reveal-box">
             <strong class="settings-api-reveal-title">&#9888; Copy your key now &mdash; it will not be shown again in full:</strong>
             <div class="settings-copy-row">
-              <code id="api-key-full-display" class="settings-api-key-code"></code>
-              <button type="button" id="btn-copy-api-key" class="button settings-copy-btn">Copy</button>
+              <code id="api-key-full-display" class="settings-api-key-code">{{ (new_api_key or "") }}</code>
+              <button type="button" id="btn-copy-api-key" class="button settings-copy-btn settings-js-only">Copy</button>
             </div>
             <!-- The config holds the key: it comes with the new key only and can be saved once -->
             <div id="api-key-sharex" class="settings-sharex-row settings-hidden">
@@ -914,19 +920,40 @@
           </div>
         </div>
 
-        {% if not password_disabled %}
-        <!-- A new key needs the current password or a passkey (a stolen session alone can't make one) -->
-        <input type="password" id="api-key-current-password" class="input settings-reauth-input"
-          placeholder="{{ t("settings.current_password") }}" autocomplete="current-password">
-        {% endif %}
-        <div class="settings-button-row settings-button-row-center">
-          <button type="button" id="btn-regen-api-key" class="button button-primary">Generate / Regenerate Key</button>
+        <form id="api-key-form" method="post" action="/api/v2/settings/api-key/regenerate#apikey">
+          <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+          <input type="hidden" name="back" value="/settings#apikey">
           {% if not password_disabled %}
-          <!-- Instead of the password; settings.passkeys.js shows/hides it when passkeys change -->
-          <button type="button" id="btn-regen-api-key-passkey" class="button{% if not has_passkeys %} settings-hidden{% endif %}"><i class="fa-solid fa-fingerprint"></i> Confirm with passkey instead</button>
+          <!-- A new key needs the current password or a passkey (a stolen session alone can't make one) -->
+          <input type="password" id="api-key-current-password" name="current_password" class="input settings-reauth-input"
+            placeholder="{{ t("settings.current_password") }}" aria-label="{{ t("settings.current_password") }}" autocomplete="current-password">
           {% endif %}
-          <button type="button" id="btn-revoke-api-key" class="button button-danger settings-hidden">Revoke Key</button>
-        </div>
+          <p class="settings-muted settings-small-note settings-nojs-only">
+            Each button makes a new key and shows it once: on the page, or inside the ShareX file.
+            {% if api_key %}<strong>Your current key stops working immediately.</strong>{% else %}Using one again replaces the key before it.{% endif %}
+          </p>
+          <div class="settings-button-row settings-button-row-center">
+            <button type="submit" id="btn-regen-api-key" class="button button-primary settings-js-only">Generate / Regenerate Key</button>
+            <button type="submit" name="reveal" value="key" class="button button-primary settings-nojs-only">Generate and show key</button>
+            <button type="submit" name="reveal" value="sharex" class="button settings-nojs-only">&#11123; Generate and download ShareX config</button>
+            {% if not password_disabled %}
+            <!-- Instead of the password; settings.passkeys.js shows/hides it when passkeys change -->
+            <button type="button" id="btn-regen-api-key-passkey" class="button settings-js-only{% if not has_passkeys %} settings-hidden{% endif %}"><i class="fa-solid fa-fingerprint"></i> Confirm with passkey instead</button>
+            {% endif %}
+            <button type="button" id="btn-revoke-api-key" class="button button-danger settings-js-only{% if not api_key %} settings-hidden{% endif %}">Revoke Key</button>
+          </div>
+        </form>
+        {% if api_key %}
+        <details class="settings-api-revoke settings-nojs-only">
+          <summary class="button button-danger">Revoke Key</summary>
+          <form method="post" action="/api/v2/settings/api-key/revoke">
+            <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+            <input type="hidden" name="back" value="/settings#apikey">
+            <p class="settings-muted settings-small-note">This cannot be undone. Tools using the key can't upload until they get a new one.</p>
+            <button type="submit" class="button button-danger">Confirm: revoke key</button>
+          </form>
+        </details>
+        {% endif %}
         <div id="api-key-action-status" class="avatar-status"></div>
       </div>
       {% endif %}

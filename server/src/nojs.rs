@@ -61,11 +61,23 @@ pub fn safe_back(back: &str) -> Option<String> {
     Some(back.to_string())
 }
 
-/// Turn an endpoint's reply into a redirect to `back`. Redirects pass through; a JSON reply that
+/// Marks a reply that a plain form gets as it is, see [`own_reply`].
+#[derive(Clone)]
+struct OwnReply;
+
+/// Answer a plain form with this page or file instead of the redirect to `back`: for something
+/// that is shown once and must not travel in the flash cookie (a new API key). Failures still go
+/// back with their message.
+pub fn own_reply(mut resp: Response) -> Response {
+    resp.extensions_mut().insert(OwnReply);
+    resp
+}
+
+/// Turn an endpoint's reply into a redirect to `back`. Redirects and [`own_reply`]s pass through; a JSON reply that
 /// failed (`success: false` or an error status) leaves its message in the flash cookie
 /// (`cookie_attrs`: [`flash_cookie_attrs`]).
 pub async fn finish(cookie_attrs: &str, back: &str, resp: Response) -> Response {
-    if resp.status().is_redirection() {
+    if resp.status().is_redirection() || resp.extensions().get::<OwnReply>().is_some() {
         return resp;
     }
     let status = resp.status();
@@ -137,6 +149,17 @@ pub fn pref_classes(prefs: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn own_replies_are_not_redirected() {
+        let page = || Response::new(Body::from("the key"));
+        let r = finish("Path=/", "/settings#apikey", own_reply(page())).await;
+        assert_eq!(r.status(), 200);
+        assert!(r.headers().get(header::SET_COOKIE).is_none());
+        assert_eq!(r.into_body().collect().await.unwrap().to_bytes(), "the key");
+        let r = finish("Path=/", "/settings#apikey", page()).await;
+        assert_eq!((r.status().as_u16(), r.headers()[header::LOCATION].to_str().unwrap()), (303, "/settings#apikey"));
+    }
 
     #[test]
     fn back_stays_local() {

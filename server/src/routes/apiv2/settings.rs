@@ -6,7 +6,7 @@
 //! session row is dropped instead, so the next request reads the new value.
 
 use crate::db::{Row, RowExt};
-use crate::http::{Group, Guard, Req, Res, Router, json_resp};
+use crate::http::{Group, Guard, Req, Res, Router, json_resp, reply, with_header};
 use crate::social::helpers::{js_parse_float, js_parse_int, js_str};
 use crate::sql;
 use crate::state::AppState;
@@ -71,6 +71,8 @@ pub fn register(r: &mut Router) {
     g.get_g(r"\/api-key$", RegisteredUser, api_key_get);
     g.post_g(r"\/api-key\/regenerate$", RegisteredUser, api_key_regenerate);
     g.delete_g(r"\/api-key$", RegisteredUser, api_key_delete);
+    // The same for plain forms, which can't send DELETE
+    g.post_g(r"\/api-key\/revoke$", RegisteredUser, api_key_delete);
 
     g.get_g(r"\/invites$", RegisteredUser, invites_get);
     g.post_g(r"\/invites\/create$", RegisteredUser, invites_create);
@@ -881,6 +883,9 @@ async fn api_key_get(st: AppState, req: Req) -> Res {
     j(json!({ "success": true, "has_key": true, "preview": format!("****{}", row.string("key_tail")), "created_at": row.val("created_at") }), 200)
 }
 
+/// Scripts get the key and its ShareX config as JSON. A plain form (no JavaScript) gets one of the
+/// two, by its button: `reveal=sharex` the config as a download, otherwise the settings page
+/// showing the key. Either way this reply is the only one with the key.
 async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
     if !crate::perms::can(&st, req.session(), crate::perms::P::ApiKeys) {
         return Ok(crate::perms::denied(crate::perms::P::ApiKeys));
@@ -903,6 +908,14 @@ async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
     .await;
     if let Err(e) = r {
         return logged_500("[API KEY] Regenerate", e, "Error generating API key");
+    }
+    if crate::nojs::form_back(&mut req).await.is_some() {
+        let resp = if post_string(&body, "reveal").as_deref() == Some("sharex") {
+            sharex_download(&sharex)
+        } else {
+            crate::routes::settings::new_api_key_page(st, req, &key).await?
+        };
+        return Ok(crate::nojs::own_reply(resp));
     }
     j(json!({ "success": true, "api_key": key, "sharex": sharex, "msg": "API key generated. Copy it now — it will not be shown again in full." }), 200)
 }
@@ -940,6 +953,14 @@ fn sharex_config(domain: &str, full: &str, key: &str) -> anyhow::Result<Value> {
     // The domain comes from the config; keep it to a safe file name anyway.
     let fname: String = domain.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':')).collect();
     Ok(json!({ "filename": format!("{fname}.sxcu"), "content": serde_json::to_string_pretty(&sxcu)? }))
+}
+
+/// [`sharex_config`] as a file.
+fn sharex_download(sharex: &Value) -> axum::response::Response {
+    let text = |k: &str| sharex[k].as_str().unwrap_or("").to_string();
+    let r = reply(200, "application/json", text("content"));
+    let r = with_header(r, "content-disposition", &format!("attachment; filename=\"{}\"", text("filename")));
+    crate::routes::settings::no_store(r)
 }
 
 // ── user invites ────────────────────────────────────────────────────────────
@@ -1267,6 +1288,10 @@ mod tests {
         let sxcu: Value = serde_json::from_str(v["content"].as_str().unwrap()).unwrap();
         assert_eq!(sxcu["Headers"]["X-Api-Key"], "abc123");
         assert_eq!(sxcu["RequestURL"], "https://f0ck.example/api/v2/upload");
+        // as a file (no JavaScript): never cached
+        let r = sharex_download(&v);
+        assert_eq!(r.headers()["content-disposition"], "attachment; filename=\"f0ck.examplex.sxcu\"");
+        assert!(r.headers()["cache-control"].to_str().unwrap().contains("no-store"));
     }
 
     #[test]

@@ -2955,6 +2955,7 @@
     const apiKeyRevealBox    = document.getElementById('api-key-reveal');
     const apiKeyFullDisplay  = document.getElementById('api-key-full-display');
     const btnCopyApiKey      = document.getElementById('btn-copy-api-key');
+    const apiKeyForm         = document.getElementById('api-key-form');
     const btnRegenApiKey     = document.getElementById('btn-regen-api-key');
     const btnRevokeApiKey    = document.getElementById('btn-revoke-api-key');
     const btnRegenApiKeyPk   = document.getElementById('btn-regen-api-key-passkey');
@@ -2976,41 +2977,39 @@
         apiKeyActionStatus.className = 'avatar-status ' + (type || '');
     };
 
+    let hasApiKey = false;
     const renderApiKeyState = (hasKey, preview, createdAt) => {
         if (!apiKeyStatusBox) return;
+        hasApiKey = hasKey;
+        if (btnRevokeApiKey) btnRevokeApiKey.classList.toggle('settings-hidden', !hasKey);
+        // Runs while the page still loads: f0ck-core.js (escHTML) comes after this script
+        const el = (tag, className, ...content) => {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            node.append(...content);
+            return node;
+        };
         if (hasKey) {
             const date = createdAt ? new Date(createdAt).toLocaleString() : 'unknown';
-            apiKeyStatusBox.innerHTML =
-                `<span>Active key: <code style="font-size:0.9em;">${escHTML(preview)}</code></span>` +
-                `<span style="color:var(--text-muted); margin-left:12px; font-size:0.85em;">Created: ${escHTML(date)}</span>`;
-            if (btnRevokeApiKey) btnRevokeApiKey.style.display = 'inline-flex';
+            apiKeyStatusBox.replaceChildren(
+                el('span', '', 'Active key: ', el('code', 'settings-api-preview', preview)),
+                el('span', 'settings-api-created', `Created: ${date}`)
+            );
         } else {
-            apiKeyStatusBox.innerHTML = '<span class="text-muted">No API key generated yet.</span>';
-            if (btnRevokeApiKey) btnRevokeApiKey.style.display = 'none';
+            apiKeyStatusBox.replaceChildren(el('span', 'text-muted', 'No API key generated yet.'));
         }
     };
 
-    // Load current state
+    // Current state, from the page (again here for the visitor's own time zone)
     if (apiKeyStatusBox) {
-        (async () => {
-            try {
-                const res = await fetch('/api/v2/settings/api-key');
-                const data = await res.json();
-                if (data.success) {
-                    renderApiKeyState(data.has_key, data.preview, data.created_at);
-                } else {
-                    apiKeyStatusBox.innerHTML = '<span class="text-muted">Could not load key info.</span>';
-                }
-            } catch (e) {
-                apiKeyStatusBox.innerHTML = '<span class="text-muted">Could not load key info.</span>';
-            }
-        })();
+        const { preview, created } = apiKeyStatusBox.dataset;
+        renderApiKeyState(!!preview, preview, created);
     }
 
     // Generate / Regenerate: confirmed with the current password, or with a passkey (passkey-only
     // accounts are asked for one by f0ckWithReauth)
     const generateApiKey = async (btn, usePasskey) => {
-        if (btnRevokeApiKey && getComputedStyle(btnRevokeApiKey).display !== 'none') {
+        if (hasApiKey) {
             // Key already exists — warn the user
             if (!confirm('Regenerating will immediately invalidate your current API key. Continue?')) return;
         }
@@ -3038,7 +3037,7 @@
             if (data.success) {
                 // Show one-time reveal box
                 if (apiKeyFullDisplay) apiKeyFullDisplay.textContent = data.api_key;
-                if (apiKeyRevealBox) apiKeyRevealBox.style.display = 'block';
+                if (apiKeyRevealBox) apiKeyRevealBox.classList.remove('settings-hidden');
                 setSharexConfig(data.sharex);
 
                 // Update status row to masked preview
@@ -3055,7 +3054,13 @@
             btn.innerHTML = label;
         }
     };
-    if (btnRegenApiKey) btnRegenApiKey.addEventListener('click', () => generateApiKey(btnRegenApiKey, false));
+    // The plain form (its no-JavaScript buttons are hidden): generate in place
+    if (apiKeyForm && btnRegenApiKey) {
+        apiKeyForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!btnRegenApiKey.disabled) generateApiKey(btnRegenApiKey, false);
+        });
+    }
     if (btnRegenApiKeyPk) btnRegenApiKeyPk.addEventListener('click', () => generateApiKey(btnRegenApiKeyPk, true));
 
     // ShareX config: one download, then it is gone
@@ -3116,7 +3121,7 @@
                     btnRevokeApiKey.disabled = false;
                     btnRevokeApiKey.textContent = 'Revoke Key';
                     renderApiKeyState(false, null, null);
-                    if (apiKeyRevealBox) apiKeyRevealBox.style.display = 'none';
+                    if (apiKeyRevealBox) apiKeyRevealBox.classList.add('settings-hidden');
                     if (apiKeyFullDisplay) apiKeyFullDisplay.textContent = '';
                     setSharexConfig(null);
                     showApiKeyStatus('API key revoked.', 'success');

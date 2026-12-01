@@ -15,6 +15,19 @@ pub fn register(r: &mut Router) {
 }
 
 async fn page(st: AppState, req: Req) -> Res {
+    render_page(st, req, None).await
+}
+
+/// The settings page with a key that was just created, shown this once: the reply to the API key
+/// form without JavaScript (apiv2/settings.rs `api_key_regenerate`).
+pub(crate) async fn new_api_key_page(st: AppState, mut req: Req, key: &str) -> Res {
+    // Posted to the API: templates take the page's address from the request
+    req.path = "/settings".into();
+    req.raw_query.clear();
+    render_page(st, req, Some(key)).await
+}
+
+async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
     let Some(s) = req.session().cloned() else { return Ok(guest_page(&st, &req)) };
     let cfg = st.cfg();
     let uid = s.id as i32;
@@ -42,6 +55,12 @@ async fn page(st: AppState, req: Req) -> Res {
     let or_null = |k: &str| opts.str(k).filter(|v| !v.is_empty()).map(|v| json!(v)).unwrap_or(Value::Null);
     let or_default = |k: &str, d: &str| opts.str(k).filter(|v| !v.is_empty()).unwrap_or(d).to_string();
     let anon = s.is_anon;
+    let api_keys = !anon && cfg.enabled("websrv.enable_user_api_keys");
+    let api_key = match api_keys {
+        true => sql!("select key_tail, created_at from user_api_keys where user_id = ", uid).fetch_optional(&st.db).await?,
+        false => None,
+    }
+    .map(|k| json!({ "preview": format!("****{}", k.string("key_tail")), "created_at": k.val("created_at") }));
     let session = if s.user.is_empty() { Value::Bool(false) } else { req.session_value() };
     let data = json!({
         "tmp": null,
@@ -59,7 +78,9 @@ async fn page(st: AppState, req: Req) -> Res {
         "user_banner_enabled": cfg.enabled("websrv.user_banner_enabled"),
         "enable_swf": cfg.get("enable_swf"),
         "enable_data_export": !anon && cfg.truthy("websrv.enable_data_export"),
-        "enable_user_api_keys": !anon && cfg.enabled("websrv.enable_user_api_keys"),
+        "enable_user_api_keys": api_keys,
+        "api_key": api_key,
+        "new_api_key": new_api_key,
         "enable_user_invites": !anon && cfg.enabled("websrv.enable_user_invites"),
         "site_domain": cfg.get("main.url.domain"),
         "session": session,
@@ -219,7 +240,7 @@ async fn save(st: AppState, mut req: Req) -> Res {
     Ok(r)
 }
 
-fn no_store(mut r: axum::response::Response) -> axum::response::Response {
+pub(crate) fn no_store(mut r: axum::response::Response) -> axum::response::Response {
     let h = r.headers_mut();
     h.insert("cache-control", axum::http::HeaderValue::from_static("no-store, no-cache, must-revalidate, proxy-revalidate"));
     h.insert("pragma", axum::http::HeaderValue::from_static("no-cache"));
