@@ -3,7 +3,7 @@
  * activates the theme picked in the Theme menu (port of w0bm's styleswitcher.js).
  */
 (() => {
-  document.documentElement.classList.remove('w0bm-nojs');
+  document.documentElement.classList.remove('no-js', 'w0bm-nojs');
 
   const readCookie = (name) => {
     const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));

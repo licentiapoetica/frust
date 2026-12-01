@@ -39,7 +39,9 @@ A new page the routes render goes into that list and into every frontend.
 
 **`shell/header.html`** opens a shared page:
 - the doctype;
-- `<html class="… f0ck-shell">` with the palette variables (below);
+- `<html class="no-js … f0ck-shell">` with the palette variables (below). A script in `<head>` removes
+  `no-js`: the shared pages' CSS goes by that exact class (without it their no-JavaScript forms stay
+  hidden), also when the frontend has its own class for it (w0bm: `w0bm-nojs`);
 - `<head>` with the frontend's own CSS, then `{% include "snippets/shell-head.html" %}`;
 - the frontend's navbar and other chrome, each chrome root marked `class="f0ck-shell-chrome"`;
 - then `<div class="f0ck-shell-page">` (the page content follows).
