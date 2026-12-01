@@ -167,7 +167,7 @@ ALTER TABLE IF EXISTS ONLY public."user" DROP CONSTRAINT IF EXISTS user_email_un
 ALTER TABLE IF EXISTS ONLY public.user_dm_keyvault DROP CONSTRAINT IF EXISTS user_dm_keyvault_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_conversation_states DROP CONSTRAINT IF EXISTS user_conversation_states_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_api_keys DROP CONSTRAINT IF EXISTS user_api_keys_pkey;
-ALTER TABLE IF EXISTS ONLY public.user_api_keys DROP CONSTRAINT IF EXISTS user_api_keys_api_key_key;
+ALTER TABLE IF EXISTS ONLY public.user_api_keys DROP CONSTRAINT IF EXISTS user_api_keys_key_hash_key;
 ALTER TABLE IF EXISTS ONLY public.tags DROP CONSTRAINT IF EXISTS tags_id;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_unique;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_primary;
@@ -1434,8 +1434,9 @@ ALTER TABLE ONLY public.user_alias REPLICA IDENTITY FULL;
 
 CREATE TABLE public.user_api_keys (
     user_id integer NOT NULL,
-    api_key text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    key_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    key_tail text NOT NULL
 );
 
 
@@ -2348,11 +2349,11 @@ ALTER TABLE ONLY public.tags
 
 
 --
--- Name: user_api_keys user_api_keys_api_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: user_api_keys user_api_keys_key_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_api_keys
-    ADD CONSTRAINT user_api_keys_api_key_key UNIQUE (api_key);
+    ADD CONSTRAINT user_api_keys_key_hash_key UNIQUE (key_hash);
 
 
 --

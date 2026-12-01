@@ -692,8 +692,8 @@ async fn api_key_auth(st: &AppState, req: &mut Req) -> Option<Response> {
         FROM user_api_keys k
         JOIN "user" u ON u.id = k.user_id
         LEFT JOIN user_options uo ON uo.user_id = u.id
-        WHERE k.api_key = "#,
-        key,
+        WHERE k.key_hash = "#,
+        crate::util::sha256(&key),
         " LIMIT 1"
     );
     let row = match q.fetch_optional(&st.db).await {

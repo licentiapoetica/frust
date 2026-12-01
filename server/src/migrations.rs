@@ -388,6 +388,36 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
       CONSTRAINT scraper_blocks_lifted_by_fkey FOREIGN KEY (lifted_by) REFERENCES "user"(id) ON DELETE SET NULL
     )"#,
     r#"CREATE INDEX IF NOT EXISTS idx_scraper_blocks_expires_at ON scraper_blocks(expires_at)"#,
+    // API keys are stored as SHA-256 only (key_tail: the last 8 characters, for the settings page).
+    // Hashes the existing keys in place, so they keep working. `ALTER COLUMN ... TYPE ... USING`
+    // rewrites the table and drops the column's statistics; after an UPDATE the plain keys would
+    // stay in dead rows and in pg_statistic. The rename in the same transaction is what makes it
+    // run once: a hash is never hashed again (checked again under the lock, another process may
+    // have done it meanwhile).
+    r#"DO $$ DECLARE
+      has_plain CONSTANT text := 'SELECT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = ''public'' AND table_name = ''user_api_keys'' AND column_name = ''api_key'')';
+      plain boolean;
+    BEGIN
+      EXECUTE has_plain INTO plain;
+      IF NOT plain THEN RETURN; END IF;
+      LOCK TABLE public.user_api_keys IN ACCESS EXCLUSIVE MODE;
+      EXECUTE has_plain INTO plain;
+      IF NOT plain THEN RETURN; END IF;
+
+      ALTER TABLE public.user_api_keys ADD COLUMN key_tail text;
+      UPDATE public.user_api_keys SET key_tail = right(api_key, 8);
+      ALTER TABLE public.user_api_keys
+        ALTER COLUMN api_key TYPE text USING encode(sha256(convert_to(api_key, 'UTF8')), 'hex'),
+        ALTER COLUMN key_tail SET NOT NULL;
+      ALTER TABLE public.user_api_keys RENAME COLUMN api_key TO key_hash;
+      DROP INDEX IF EXISTS public.idx_user_api_keys_api_key;
+      IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_api_keys_api_key_key' AND conrelid = 'public.user_api_keys'::regclass) THEN
+        ALTER TABLE public.user_api_keys RENAME CONSTRAINT user_api_keys_api_key_key TO user_api_keys_key_hash_key;
+      ELSE
+        ALTER TABLE public.user_api_keys ADD CONSTRAINT user_api_keys_key_hash_key UNIQUE (key_hash);
+      END IF;
+    END $$"#,
 ];
 
 #[cfg(test)]

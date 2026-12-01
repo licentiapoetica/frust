@@ -857,6 +857,13 @@ async fn notifications(st: AppState, mut req: Req) -> Res {
 }
 
 // ── upload API keys ─────────────────────────────────────────────────────────
+// Only the SHA-256 of a key is stored (it is 256 random bits, so a plain hash can't be guessed),
+// plus its last characters to tell keys apart. The key itself exists in the regenerate reply only.
+
+/// The end of a key, shown on the settings page (`****1a2b3c4d`).
+fn key_tail(key: &str) -> &str {
+    key.char_indices().rev().nth(7).map_or(key, |(i, _)| &key[i..])
+}
 
 fn api_keys_disabled(st: &AppState) -> bool {
     st.cfg().is_false("websrv.enable_user_api_keys")
@@ -866,14 +873,12 @@ async fn api_key_get(st: AppState, req: Req) -> Res {
     if api_keys_disabled(&st) {
         return fail("API keys are disabled", 403);
     }
-    let row = match sql!("SELECT api_key, created_at FROM user_api_keys WHERE user_id = ", uid(&req), " LIMIT 1").fetch_optional(&st.db).await {
+    let row = match sql!("SELECT key_tail, created_at FROM user_api_keys WHERE user_id = ", uid(&req), " LIMIT 1").fetch_optional(&st.db).await {
         Ok(r) => r,
         Err(e) => return logged_500("[API KEY] GET", e, "Error fetching API key"),
     };
     let Some(row) = row else { return j(json!({ "success": true, "has_key": false }), 200) };
-    let key = row.string("api_key");
-    let tail: String = key.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
-    j(json!({ "success": true, "has_key": true, "preview": format!("****{tail}"), "created_at": row.val("created_at") }), 200)
+    j(json!({ "success": true, "has_key": true, "preview": format!("****{}", row.string("key_tail")), "created_at": row.val("created_at") }), 200)
 }
 
 async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
@@ -891,8 +896,8 @@ async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let sharex = sharex_config(cfg.str_or("main.url.domain", ""), cfg.str_or("main.url.full", ""), &key)?;
     let r = sql!(
-        "INSERT INTO user_api_keys (user_id, api_key, created_at) VALUES (", uid(&req), ", ", key.clone(),
-        ", now()) ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, created_at = now()"
+        "INSERT INTO user_api_keys (user_id, key_hash, key_tail, created_at) VALUES (", uid(&req), ", ", crate::util::sha256(&key), ", ", key_tail(&key),
+        ", now()) ON CONFLICT (user_id) DO UPDATE SET key_hash = EXCLUDED.key_hash, key_tail = EXCLUDED.key_tail, created_at = now()"
     )
     .execute(&st.db)
     .await;
@@ -1246,6 +1251,13 @@ mod tests {
         assert_eq!(js_truncate("abcdef", 3), "abc");
         assert_eq!(js_truncate("a😀b", 2), "a", "a surrogate pair is not split");
         assert_eq!(js_truncate("a😀b", 3), "a😀");
+    }
+
+    #[test]
+    fn key_tail_is_the_last_eight() {
+        assert_eq!(key_tail("0123456789abcdef"), "89abcdef");
+        assert_eq!(key_tail("abc"), "abc");
+        assert_eq!(key_tail(""), "");
     }
 
     #[test]

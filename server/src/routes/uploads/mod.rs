@@ -69,12 +69,13 @@ pub(crate) fn declared_len(req: &Req) -> Option<u64> {
     req.header("content-length").and_then(|v| v.trim().parse().ok())
 }
 
-/// Session for an `X-Api-Key` upload (`user_api_keys`); `None` when the key is unknown.
+/// Session for an `X-Api-Key` upload (`user_api_keys`, which only has the key's SHA-256); `None`
+/// when the key is unknown.
 pub(crate) async fn api_key_session(st: &AppState, key: &str) -> anyhow::Result<Option<Session>> {
     let mut q = sql!("SELECT ");
     q.push(crate::session::USER_COLUMNS)
-        .push(r#" FROM user_api_keys k JOIN "user" ON "user".id = k.user_id LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE k.api_key = "#)
-        .bind(key)
+        .push(r#" FROM user_api_keys k JOIN "user" ON "user".id = k.user_id LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE k.key_hash = "#)
+        .bind(crate::util::sha256(key))
         .push(" LIMIT 1");
     let Some(row) = q.fetch_optional(&st.db).await? else { return Ok(None) };
     let mut s = Session::from_row(row)?;

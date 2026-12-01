@@ -235,8 +235,8 @@ async fn resolve_user(st: &AppState, req: &Req) -> Option<Session> {
         return None;
     }
     let row = sql!(
-        r#"select u.id, u.user, u.login, u.admin, u.is_moderator, u.banned from user_api_keys k join "user" u on u.id = k.user_id where k.api_key = "#,
-        key,
+        r#"select u.id, u.user, u.login, u.admin, u.is_moderator, u.banned from user_api_keys k join "user" u on u.id = k.user_id where k.key_hash = "#,
+        crate::util::sha256(key),
         " limit 1"
     )
     .fetch_optional(&st.db)
