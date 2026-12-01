@@ -30,10 +30,15 @@ async fn page(st: AppState, req: Req) -> Res {
         .fetch_optional(&st.db)
         .await?
         .unwrap_or_default();
-    let user = sql!(r#"select email, created_at, (password = '!') as password_disabled from "user" where id = "#, uid)
-        .fetch_optional(&st.db)
-        .await?
-        .unwrap_or_default();
+    let user = sql!(
+        r#"select email, created_at, (password = '!') as password_disabled,
+             exists (select 1 from webauthn_credentials wc where wc.user_id = "user".id) as has_passkeys
+           from "user" where id = "#,
+        uid
+    )
+    .fetch_optional(&st.db)
+    .await?
+    .unwrap_or_default();
     let or_null = |k: &str| opts.str(k).filter(|v| !v.is_empty()).map(|v| json!(v)).unwrap_or(Value::Null);
     let or_default = |k: &str, d: &str| opts.str(k).filter(|v| !v.is_empty()).unwrap_or(d).to_string();
     let anon = s.is_anon;
@@ -49,6 +54,8 @@ async fn page(st: AppState, req: Req) -> Res {
         "joined": if user.bool("created_at") { user.val("created_at").clone() } else { Value::Null },
         // Passkey-only account: password login switched off (password = '!')
         "password_disabled": user.bool("password_disabled"),
+        // A passkey can confirm account changes instead of the password
+        "has_passkeys": user.bool("has_passkeys"),
         "user_banner_enabled": cfg.enabled("websrv.user_banner_enabled"),
         "enable_swf": cfg.get("enable_swf"),
         "enable_data_export": !anon && cfg.truthy("websrv.enable_data_export"),

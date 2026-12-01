@@ -37808,9 +37808,12 @@ html[class*="user-fs-"] body {
   padding: 6px 14px;
 }
 
-.settings .button.settings-sharex-btn {
-  box-sizing: border-box;
-  line-height: normal;
+.settings .settings-sharex-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
 }
 
 /* ---- settings.html: linked accounts ---- */

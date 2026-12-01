@@ -297,8 +297,8 @@ const f0ckPasskeyAssert = async (base, headers, notAllowedMsg) => {
 const PASSKEY_NOT_SET_UP = 'No passkey for this site was found on your security key or password manager. Is it set up here yet? Sign in with your password, then add it under Settings → Passkeys. (Closed the prompt, or your password manager is locked? Just try again.)';
 window.f0ckPasskeyLogin = () => f0ckPasskeyAssert('/api/v2/settings/passkeys/login', null, PASSKEY_NOT_SET_UP);
 
-// Confirm the signed-in owner with one of the account's passkeys (account changes of passkey-only
-// accounts, which have no password to give).
+// Confirm the signed-in owner with one of the account's passkeys (account changes that otherwise
+// need the current password: always for passkey-only accounts, by choice for a new API key).
 window.f0ckPasskeyConfirm = () => {
   const csrf = (window.f0ckSession && window.f0ckSession.csrf_token) || document.querySelector('meta[name="csrf-token"]')?.content || '';
   return f0ckPasskeyAssert('/api/v2/settings/passkeys/confirm', { 'X-CSRF-Token': csrf },

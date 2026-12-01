@@ -906,17 +906,25 @@
               <code id="api-key-full-display" class="settings-api-key-code"></code>
               <button type="button" id="btn-copy-api-key" class="button settings-copy-btn">Copy</button>
             </div>
+            <!-- The config holds the key: it comes with the new key only and can be saved once -->
+            <div id="api-key-sharex" class="settings-sharex-row settings-hidden">
+              <button type="button" id="btn-sharex-download" class="button">&#11123; ShareX Config</button>
+              <small class="settings-muted">Contains the key: can be downloaded once, and only now.</small>
+            </div>
           </div>
         </div>
 
         {% if not password_disabled %}
-        <!-- A new key needs the current password (a stolen session alone can't make one) -->
+        <!-- A new key needs the current password or a passkey (a stolen session alone can't make one) -->
         <input type="password" id="api-key-current-password" class="input settings-reauth-input"
           placeholder="{{ t("settings.current_password") }}" autocomplete="current-password">
         {% endif %}
         <div class="settings-button-row settings-button-row-center">
           <button type="button" id="btn-regen-api-key" class="button button-primary">Generate / Regenerate Key</button>
-          <a id="btn-sharex-download" href="/api/v2/settings/api-key/sharex-config" download class="button settings-sharex-btn settings-hidden">&#11123; ShareX Config</a>
+          {% if not password_disabled %}
+          <!-- Instead of the password; settings.passkeys.js shows/hides it when passkeys change -->
+          <button type="button" id="btn-regen-api-key-passkey" class="button{% if not has_passkeys %} settings-hidden{% endif %}"><i class="fa-solid fa-fingerprint"></i> Confirm with passkey instead</button>
+          {% endif %}
           <button type="button" id="btn-revoke-api-key" class="button button-danger settings-hidden">Revoke Key</button>
         </div>
         <div id="api-key-action-status" class="avatar-status"></div>

@@ -6,6 +6,9 @@
             const res = await fetch('/api/v2/settings/passkeys');
             const data = await res.json();
             const passkeys = data.passkeys || [];
+            // A new API key can be confirmed with a passkey once there is one (settings.js)
+            const apiKeyBtn = document.getElementById('btn-regen-api-key-passkey');
+            if (apiKeyBtn && data.success) apiKeyBtn.classList.toggle('settings-hidden', passkeys.length === 0);
             if (passkeys.length === 0) {
               container.innerHTML = '<p class="settings-muted settings-small-note">No passkeys registered yet.</p>';
               return;

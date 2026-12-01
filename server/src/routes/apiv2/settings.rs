@@ -6,7 +6,7 @@
 //! session row is dropped instead, so the next request reads the new value.
 
 use crate::db::{Row, RowExt};
-use crate::http::{Group, Guard, Req, Res, Router, html_code, json_resp, reply, with_header};
+use crate::http::{Group, Guard, Req, Res, Router, json_resp};
 use crate::social::helpers::{js_parse_float, js_parse_int, js_str};
 use crate::sql;
 use crate::state::AppState;
@@ -71,7 +71,6 @@ pub fn register(r: &mut Router) {
     g.get_g(r"\/api-key$", RegisteredUser, api_key_get);
     g.post_g(r"\/api-key\/regenerate$", RegisteredUser, api_key_regenerate);
     g.delete_g(r"\/api-key$", RegisteredUser, api_key_delete);
-    g.get_g(r"\/api-key\/sharex-config$", RegisteredUser, sharex_config);
 
     g.get_g(r"\/invites$", RegisteredUser, invites_get);
     g.post_g(r"\/invites\/create$", RegisteredUser, invites_create);
@@ -889,6 +888,8 @@ async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
         return Ok(r);
     }
     let key = crate::util::random_hex(32);
+    let cfg = st.cfg();
+    let sharex = sharex_config(cfg.str_or("main.url.domain", ""), cfg.str_or("main.url.full", ""), &key)?;
     let r = sql!(
         "INSERT INTO user_api_keys (user_id, api_key, created_at) VALUES (", uid(&req), ", ", key.clone(),
         ", now()) ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, created_at = now()"
@@ -898,7 +899,7 @@ async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
     if let Err(e) = r {
         return logged_500("[API KEY] Regenerate", e, "Error generating API key");
     }
-    j(json!({ "success": true, "api_key": key, "msg": "API key generated. Copy it now — it will not be shown again in full." }), 200)
+    j(json!({ "success": true, "api_key": key, "sharex": sharex, "msg": "API key generated. Copy it now — it will not be shown again in full." }), 200)
 }
 
 async fn api_key_delete(st: AppState, req: Req) -> Res {
@@ -912,28 +913,17 @@ async fn api_key_delete(st: AppState, req: Req) -> Res {
     }
 }
 
-async fn sharex_config(st: AppState, req: Req) -> Res {
-    if api_keys_disabled(&st) {
-        return Ok(html_code("API keys are disabled", 403));
-    }
-    let row = match sql!("SELECT api_key FROM user_api_keys WHERE user_id = ", uid(&req), " LIMIT 1").fetch_optional(&st.db).await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!("[API KEY] ShareX config error: {e}");
-            return Ok(html_code("Error generating config", 500));
-        }
-    };
-    let Some(row) = row else { return Ok(html_code("No API key — generate one first in Settings.", 404)) };
-    let cfg = st.cfg();
-    let domain = cfg.str_or("main.url.domain", "").to_string();
-    let full = cfg.str_or("main.url.full", "").to_string();
+/// ShareX custom uploader file with the key in it: `{ filename, content }`. Only the reply that
+/// creates the key carries it (settings.js offers it as a single download). There is no endpoint to
+/// fetch it later: it would show the one-time key again to anyone holding the session.
+fn sharex_config(domain: &str, full: &str, key: &str) -> anyhow::Result<Value> {
     let sxcu = json!({
         "Version": "15.0.0",
         "Name": domain,
         "DestinationType": "ImageUploader, FileUploader",
         "RequestMethod": "POST",
         "RequestURL": format!("{full}/api/v2/upload"),
-        "Headers": { "X-Api-Key": row.val("api_key") },
+        "Headers": { "X-Api-Key": key },
         "Body": "MultipartFormData",
         "FileFormName": "file",
         // The server requires a rating field; users can change it in ShareX.
@@ -942,11 +932,9 @@ async fn sharex_config(st: AppState, req: Req) -> Res {
         "ThumbnailURL": "{json:file_url}",
         "ErrorMessage": "{response}"
     });
-    let body = serde_json::to_string_pretty(&sxcu)?;
-    // The domain comes from the config; keep the header value to a safe file name anyway.
+    // The domain comes from the config; keep it to a safe file name anyway.
     let fname: String = domain.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':')).collect();
-    let r = reply(200, "application/json", body);
-    Ok(with_header(r, "content-disposition", &format!("attachment; filename=\"{fname}.sxcu\"")))
+    Ok(json!({ "filename": format!("{fname}.sxcu"), "content": serde_json::to_string_pretty(&sxcu)? }))
 }
 
 // ── user invites ────────────────────────────────────────────────────────────
@@ -1258,6 +1246,15 @@ mod tests {
         assert_eq!(js_truncate("abcdef", 3), "abc");
         assert_eq!(js_truncate("a😀b", 2), "a", "a surrogate pair is not split");
         assert_eq!(js_truncate("a😀b", 3), "a😀");
+    }
+
+    #[test]
+    fn sharex_config_has_the_key() {
+        let v = sharex_config("f0ck.example/\"x", "https://f0ck.example", "abc123").unwrap();
+        assert_eq!(v["filename"], "f0ck.examplex.sxcu", "only safe file name characters");
+        let sxcu: Value = serde_json::from_str(v["content"].as_str().unwrap()).unwrap();
+        assert_eq!(sxcu["Headers"]["X-Api-Key"], "abc123");
+        assert_eq!(sxcu["RequestURL"], "https://f0ck.example/api/v2/upload");
     }
 
     #[test]
