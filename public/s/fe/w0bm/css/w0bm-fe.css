@@ -2166,8 +2166,10 @@ html:not(.w0bm-nojs) .w0bm-nojs-only {
 .navbar .navbar-header a.navbar-brand.w0bm-brand > [hidden] {
     display: none !important;
 }
-/* unrated item: "?" in place of the rating tag */
-.label.w0bm-rating-unset {
+/* unrated item: "?" in place of the rating tag; untagged item: "No tags yet ..." in the same box,
+   so both are equally high in every theme */
+.label.w0bm-rating-unset,
+.label.w0bm-notags {
     background-color: #555;
     color: #fff;
 }

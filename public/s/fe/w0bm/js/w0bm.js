@@ -1903,7 +1903,14 @@
       q.textContent = '?';
       tagDisplay.append(q, ' ');
     }
-    if (!tags || !tags.length) { tagDisplay.append('No tags yet ...'); markRatingTags(); return; }
+    if (!tags || !tags.length) {
+      const none = document.createElement('span');
+      none.className = 'label label-default w0bm-notags';
+      none.textContent = 'No tags yet ...';
+      tagDisplay.append(none);
+      markRatingTags();
+      return;
+    }
     tags.forEach((t, i) => {
       const norm = t.normalized || String(t.tag).toLowerCase();
       const span = document.createElement('span');
