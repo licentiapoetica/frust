@@ -1264,6 +1264,120 @@
     }));
   });
 
+  // ── The item's picture: a click opens the zoom view (partials/media.html, partials/zoom.html) ──
+  // Never a bigger picture in the page. Fitted to the window, the wheel or two fingers zoom (at
+  // the pointer), dragging moves it; Esc, a double-click or a click beside it close it. Without
+  // JavaScript it opens with :target, the picture at its own size, scrolled to move around.
+  const zoomBox = $('#w0bm-zoom');
+  const zoomImg = zoomBox?.querySelector('.w0bm-zoom-img');
+  let openZoom = () => {};
+  if (zoomBox && zoomImg) {
+    let zs = 1, zx = 0, zy = 0;
+    const draw = () => {
+      // translate() works in the page's own px (the text size zooms the body); the pointer's in screen px
+      const z = zoomImg.currentCSSZoom || 1;
+      zoomImg.style.setProperty('--zs', String(zs));
+      zoomImg.style.setProperty('--zx', zx / z + 'px');
+      zoomImg.style.setProperty('--zy', zy / z + 'px');
+    };
+    const reset = () => { zs = 1; zx = 0; zy = 0; draw(); };
+    // zoom to `scale`, keeping the picture's point under (px, py) where it is
+    const zoomTo = (scale, px, py) => {
+      const next = Math.min(20, Math.max(0.5, scale));
+      const r = zoomImg.getBoundingClientRect();
+      // the picture scales around its centre, which the move shifted by (zx, zy)
+      const cx = r.left + r.width / 2 - zx, cy = r.top + r.height / 2 - zy;
+      zx = px - cx - (next * (px - cx - zx)) / zs;
+      zy = py - cy - (next * (py - cy - zy)) / zs;
+      zs = next;
+      if (zs <= 1) { zx = 0; zy = 0; }
+      draw();
+    };
+    const isOpen = () => zoomBox.classList.contains('w0bm-zoom-open');
+    const closeZoom = () => {
+      zoomBox.classList.remove('w0bm-zoom-open', 'w0bm-zoom-drag');
+      document.documentElement.classList.remove('w0bm-zoom-lock');
+      reset();
+      if (location.hash === '#w0bm-zoom') history.replaceState(null, '', location.pathname + location.search);
+    };
+    openZoom = (src) => {
+      if (src && zoomImg.src !== new URL(src, location.href).href) {
+        zoomImg.src = src;
+        zoomBox.querySelector('.w0bm-zoom-orig')?.setAttribute('href', src);
+      }
+      reset();
+      zoomBox.classList.add('w0bm-zoom-open');
+      document.documentElement.classList.add('w0bm-zoom-lock');
+      zoomBox.querySelector('.w0bm-zoom-close')?.focus({ preventScroll: true });
+    };
+    onLeave(closeZoom);
+    // the picture on the stage (an album's current one)
+    const shownSrc = () => ($('#w0bm-image') || $('.w0bm-album-stage img'))?.getAttribute('src') || '';
+    on(document, 'click', (e) => {
+      // an album's picture (w0bm.js puts the chosen one on the stage as a link to the file)
+      const albumImg = e.target.closest('.w0bm-album-stage a > img');
+      if (albumImg) { e.preventDefault(); openZoom(albumImg.getAttribute('src')); return; }
+      const link = e.target.closest('a[href="#w0bm-zoom"]');
+      if (link) { e.preventDefault(); openZoom(shownSrc()); }
+    });
+    zoomBox.addEventListener('click', (e) => {
+      // the close links and the shade (#_), or anywhere beside the picture
+      if (e.target.closest('.w0bm-zoom-orig') || e.target === zoomImg) return;
+      e.preventDefault();
+      closeZoom();
+    });
+    zoomImg.addEventListener('dblclick', (e) => { e.preventDefault(); closeZoom(); });
+    zoomBox.addEventListener('wheel', (e) => {
+      if (!isOpen()) return;
+      e.preventDefault();
+      zoomTo(zs * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+    }, { passive: false });
+    // dragging (mouse, one finger) and pinching (two fingers)
+    const pointers = new Map();
+    let drag = null, pinch = null;
+    const startDrag = (p) => { drag = { x: p.x - zx, y: p.y - zy }; };
+    zoomImg.addEventListener('pointerdown', (e) => {
+      if (!isOpen() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      zoomImg.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        startDrag(pointers.get(e.pointerId));
+        zoomBox.classList.add('w0bm-zoom-drag');
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: zs };
+        drag = null;
+      }
+    });
+    zoomImg.addEventListener('pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        zoomTo(pinch.s * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      } else if (drag) {
+        zx = e.clientX - drag.x;
+        zy = e.clientY - drag.y;
+        draw();
+      }
+    });
+    const lift = (e) => {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size === 1) startDrag([...pointers.values()][0]);
+      if (!pointers.size) { drag = null; zoomBox.classList.remove('w0bm-zoom-drag'); }
+    };
+    zoomImg.addEventListener('pointerup', lift);
+    zoomImg.addEventListener('pointercancel', lift);
+    // Esc closes it; the other keys (← / →, r, ...) close it and do what they do
+    on(window, 'keydown', (e) => {
+      if (!isOpen() || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeZoom(); return; }
+      if (/^(Arrow|[adhlr]$)/i.test(e.key)) closeZoom();
+    }, true);
+  }
+
   // Flash (sandboxed Ruffle frame from /s/js/flash-embed.js)
   const swf = $('#w0bm-swf[data-swf]');
   let flashPlayer = null;

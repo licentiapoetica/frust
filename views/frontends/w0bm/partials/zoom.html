@@ -1,0 +1,15 @@
+{#- The zoom view of the item's picture, opened by a click on it (partials/media.html). Without
+    JavaScript it opens with :target (closed with a link to #_) and shows the picture at its own size,
+    scrolled to move around. w0bm.js opens it with .w0bm-zoom-open instead: fitted to the window,
+    zoomed with the wheel or two fingers, moved by dragging, closed with Esc, a double-click or a
+    click beside the picture. -#}
+<div id="w0bm-zoom" class="w0bm-zoom" role="dialog" aria-modal="true" aria-label="Zoom">
+    <div class="w0bm-zoom-stage">
+        <a href="#_" class="w0bm-zoom-shade" tabindex="-1" aria-hidden="true"></a>
+        <img class="w0bm-zoom-img" src="{{ item.dest }}" alt="" decoding="async" loading="lazy" draggable="false">
+    </div>
+    <div class="w0bm-zoom-bar">
+        <a href="{{ item.dest }}" class="w0bm-zoom-orig" target="_blank" rel="noopener" title="Open the original"><i class="fa fa-external-link"></i></a>
+        <a href="#_" class="w0bm-zoom-close" title="Close (Esc)" aria-label="Close"><i class="fa fa-times"></i></a>
+    </div>
+</div>

@@ -5,6 +5,9 @@
 
 {% block modals %}
 {% include "frontends/w0bm/partials/report.html" %}
+{% if ((item.mime is string and item.mime.startswith("image")) or (item.is_album and item.album)) %}
+{% include "frontends/w0bm/partials/zoom.html" %}
+{% endif %}
 {% if (can_manage_item or is_mod_or_admin) %}
 {% include "frontends/w0bm/partials/frontendedit.html" %}
 {% endif %}

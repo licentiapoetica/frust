@@ -408,17 +408,111 @@ a.w0bm-favbtn {
     align-items: center;
     justify-content: center;
 }
-.w0bm-image a,
 .w0bm-image img {
     display: block;
     max-width: 100%;
     max-height: 100%;
-}
-.w0bm-image img {
     width: auto;
     height: auto;
     object-fit: contain;
     margin: auto;
+}
+/* a click on the picture opens the zoom view (partials/zoom.html) */
+.w0bm-image > .w0bm-img-zoom {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+}
+.w0bm-album-stage > .w0bm-album-link,
+.w0bm-album-stage > a > img {
+    cursor: zoom-in;
+}
+/* The zoom view. Without JavaScript (:target): the picture at its own size, scrolled to move
+   around. With it (.w0bm-zoom-open, w0bm.js): fitted to the window, zoomed (--zs) and moved
+   (--zx / --zy) by the wheel, two fingers and dragging. */
+.w0bm-zoom {
+    display: none;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1080;
+    background: rgba(0, 0, 0, 0.88);
+}
+.w0bm-zoom:target,
+.w0bm-zoom.w0bm-zoom-open {
+    display: block;
+}
+html:has(.w0bm-zoom:target),
+html.w0bm-zoom-lock {
+    overflow: hidden;
+}
+.w0bm-zoom-stage {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    overflow: auto;
+}
+.w0bm-zoom-shade {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    cursor: zoom-out;
+}
+.w0bm-zoom-img {
+    position: relative;
+    flex: none;
+    max-width: none;
+    margin: auto;
+}
+.w0bm-zoom-open .w0bm-zoom-stage {
+    overflow: hidden;
+    touch-action: none;
+}
+.w0bm-zoom-open .w0bm-zoom-img {
+    flex: 0 1 auto;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zs, 1));
+    cursor: grab;
+    user-select: none;
+}
+.w0bm-zoom-open.w0bm-zoom-drag .w0bm-zoom-img {
+    cursor: grabbing;
+}
+.w0bm-zoom-bar {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+    display: flex;
+    gap: 6px;
+}
+.w0bm-zoom-bar > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    font-size: 20px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(31, 178, 176, 0.6);
+}
+.w0bm-zoom-bar > a:hover,
+.w0bm-zoom-bar > a:focus-visible {
+    color: #1fb2b0;
+    text-decoration: none;
 }
 .w0bm-audio-cover {
     position: absolute;

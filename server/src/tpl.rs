@@ -2791,6 +2791,52 @@ mod tests {
         }
     }
 
+    /// w0bm's item picture: a click opens the zoom view (:target without JavaScript), never a bigger
+    /// picture in the page; an album's pictures too, other media neither.
+    /// F0CKM_DUMP_W0BM_ZOOM=<dir> writes the pages out (<name>.html).
+    #[test]
+    fn w0bm_pictures_open_the_zoom_view() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let render = |name: &str, item: Value| {
+            let mut item = item;
+            for (k, v) in [("id", serde_json::json!(5)), ("username", serde_json::json!("al")), ("tags", serde_json::json!([])), ("favorites", serde_json::json!([])),
+                ("timestamp", serde_json::json!({ "timeago": "now", "timefull": "x" })), ("src", serde_json::json!({ "long": "", "short": null }))] {
+                item[k] = v;
+            }
+            let html = env.get_template("frontends/w0bm/item.html").unwrap().render(to_jvalue(&serde_json::json!({ "item": item,
+                "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "url": { "pathname": "/5", "search": "", "qs": {} },
+                "pagination": { "start": 1, "end": 9, "next": 6, "prev": 4 }, "link": { "main": "/", "suffix": "" } }))).unwrap();
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_W0BM_ZOOM") {
+                std::fs::write(PathBuf::from(&dir).join(format!("{name}.html")), &html).unwrap();
+            }
+            html
+        };
+        let picture = |dest: &str, w: i64, h: i64| serde_json::json!({ "mime": "image/png", "dest": dest, "width": w, "height": h });
+        for (name, dest, w, h) in [("tall", "/b/tall.png", 800, 2400), ("wide", "/b/wide.png", 3000, 600), ("small", "/b/small.png", 200, 150)] {
+            let html = render(name, picture(dest, w, h));
+            let media = &html[html.find("<div class=\"w0bm-image\">").unwrap()..];
+            let media = &media[..media.find("</div>").unwrap()];
+            assert!(media.contains(&format!("<a href=\"#w0bm-zoom\" class=\"w0bm-img-zoom\" title=\"Zoom\"><img id=\"w0bm-image\" src=\"{dest}\"")), "{media}");
+            assert!(html.contains(&format!("<img class=\"w0bm-zoom-img\" src=\"{dest}\"")) && html.contains("<a href=\"#_\" class=\"w0bm-zoom-close\""));
+            assert_eq!(html.matches("id=\"w0bm-zoom\"").count(), 1);
+            assert!(!html.contains("checkbox\" id=\"w0bm-img") && !html.contains("w0bm-zoom-btn"), "never enlarged in the page");
+        }
+        // an album: its pictures open the zoom view too
+        let shot = |n: i64, mime: &str, first: bool| serde_json::json!({ "src": format!("/b/a{n}"), "thumb": format!("/t/a{n}.webp"), "mime": mime, "is_first": first,
+            "is_video": mime.starts_with("video"), "display_index": n });
+        let mut album = picture("/b/a1", 800, 600);
+        album["is_album"] = serde_json::json!(true);
+        album["album"] = serde_json::json!([shot(1, "image/png", true), shot(2, "video/mp4", false), shot(3, "image/jpeg", false)]);
+        let html = render("album", album);
+        assert!(html.contains("<a href=\"#w0bm-zoom\" class=\"w0bm-album-link\" title=\"Zoom\"><img class=\"w0bm-album-image\" src=\"/b/a1\"") && html.contains("id=\"w0bm-zoom\""));
+        // a video: neither
+        let video = render("video", serde_json::json!({ "mime": "video/mp4", "dest": "/b/v.mp4" }));
+        assert!(!video.contains("w0bm-zoom") && !video.contains("w0bm-img-expand"));
+        // no "Expand images inline on click" in its settings
+        assert!(!std::fs::read_to_string(root.join("views/frontends/w0bm/settings-prefs.html")).unwrap().contains("\"image_expand\""));
+    }
+
     /// f0ckm's location bar in a search reads like the address (/search/<f0ck>?q=…), each part a
     /// link (the results, the f0ck), then where the f0ck is in the results.
     #[test]

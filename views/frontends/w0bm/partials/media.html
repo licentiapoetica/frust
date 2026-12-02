@@ -3,7 +3,7 @@
 {% if ((item.is_album and item.album) and (item.album|length > 1)) %}
 <div class="w0bm-album" data-album-id="{{ item.id }}">
     <div class="w0bm-album-stage">
-        <a href="{{ item.dest }}" target="_blank" class="w0bm-album-link"><img class="w0bm-album-image" src="{{ item.dest }}" alt="" decoding="async"></a>
+        <a href="#w0bm-zoom" class="w0bm-album-link" title="Zoom"><img class="w0bm-album-image" src="{{ item.dest }}" alt="" decoding="async"></a>
     </div>
     <div class="w0bm-album-strip">
         {% for img in item.album %}
@@ -24,8 +24,10 @@
 </div>
 <audio id="video" class="embed-responsive-item w0bm-audio" loop controls preload="auto" {% if (not session or session.disable_autoplay != true) %}autoplay{% endif %} src="{{ item.dest }}"></audio>
 {% elif item.mime.startswith("image") %}
+{#- The picture fits the player; a click opens the zoom view (partials/zoom.html), never a bigger
+    picture in the page -#}
 <div class="w0bm-image">
-    <a href="{{ item.dest }}" target="_blank"><img id="w0bm-image" src="{{ item.dest }}" alt="" decoding="async" {% if item.width %}width="{{ item.width }}"{% endif %} {% if item.height %}height="{{ item.height }}"{% endif %}></a>
+    <a href="#w0bm-zoom" class="w0bm-img-zoom" title="Zoom"><img id="w0bm-image" src="{{ item.dest }}" alt="" decoding="async" {% if item.width %}width="{{ item.width }}"{% endif %} {% if item.height %}height="{{ item.height }}"{% endif %}></a>
 </div>
 {% elif ((item.mime == "application/x-shockwave-flash" or item.mime == "application/vnd.adobe.flash.movie") and enable_swf) %}
 <div id="w0bm-swf" class="embed-responsive-item w0bm-flash-stage" data-swf="{{ item.dest }}">
