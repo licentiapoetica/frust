@@ -2701,7 +2701,8 @@ mod tests {
     }
 
     /// Every frontend's item page walks the items like f0ckm's: newest first, so the newest item
-    /// only has next (older; w0bm: and last) and the oldest only previous (newer; and first). The
+    /// only has next (older; w0bm: and first, the oldest) and the oldest only previous (newer; w0bm:
+    /// and last, the newest). The
     /// route's names are the other way round: pagination.next / end are newer, prev / start older.
     /// F0CKM_DUMP_ITEM_NAV=<dir> writes the frontends' pages out (<frontend>-<item>.html).
     #[test]
@@ -2742,8 +2743,9 @@ mod tests {
                     assert!(html.contains(&want), "{view}, item {id}: {want}");
                 }
             }
-            // w0bm's first / last
-            for (class, to, end) in [("first", newer, 9), ("last", older, 1)] {
+            // w0bm's first / last: the very first upload (the oldest) and the latest one, each
+            // switched off on that item
+            for (class, to, end) in [("first", older, 1), ("last", newer, 9)] {
                 let want = if to.is_some() { format!("<a class=\"{class}\" href=\"{}\">", path(end)) } else { format!("<a class=\"{class} w0bm-invisible\" href=\"#\"") };
                 assert!(w0bm.contains(&want), "w0bm, item {id}: {want}");
             }

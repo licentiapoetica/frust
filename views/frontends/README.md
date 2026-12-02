@@ -97,11 +97,14 @@ Onara toggle (`frontend_onara`, `tpl::frontend_has_onara`).
 **Previous / next on the item page.** Items go newest first, as in the grid and f0ckm: previous
 (left, `←`) is the newer item and next (right, `→`) the older one, so the newest item only has a next.
 The route's data is named by id, the other way round: previous is `pagination.next`, next is
-`pagination.prev`, first is `pagination.end` and last is `pagination.start`; `pagination.cheat` (the
+`pagination.prev`; `pagination.cheat` (the
 items around it) is in page order, newest first. Keys, wheel, swipes,
 media keys and autonext follow the links (`v0ck.js` clicks `#next` when a video ends), and deleting
 an item goes on to its next one. Grid pages aren't turned around: there `pagination.next` is the
-next page (f0ckv2's navbar shows either, `snippets/pagination.html`). Covered by `tpl::tests::item_nav_goes_newest_first_in_every_frontend`.
+next page (f0ckv2's navbar shows either, `snippets/pagination.html`). f0ckv2's navbar « » on an item
+page go to the newest (`pagination.end`) and the oldest (`pagination.start`) item, like its arrows;
+w0bm's "← first" is the very first upload (`pagination.start`, the oldest) and "last →" the latest
+(`pagination.end`), each hidden on that item. Covered by `tpl::tests::item_nav_goes_newest_first_in_every_frontend`.
 
 **Recommendations (optional).** A frontend that lists recommendations on its item page (f0ckm's
 recommendations tab, `/api/v2/recommendations`) has `snippets/recommendations.html`. The item routes

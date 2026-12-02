@@ -40,13 +40,18 @@
             {% include "frontends/w0bm/partials/media.html" %}
         </div>
         <div class="text-center w0bm-itemnav">
-            {#- newest first, like f0ckm and the grid: left is newer (pagination.next, .end), right is
-                older (pagination.prev, .start) -#}
-            {% if pagination.next %}
-            <a class="first" href="{{ link.main }}{{ pagination.end }}{{ link.suffix }}">← first</a>
-            <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}">← prev</a> |
+            {#- prev / next go newest first, like f0ckm and the grid: ← prev is the newer item
+                (pagination.next), next → the older one (pagination.prev). ← first is the very first
+                upload (pagination.start, the oldest) and last → the latest (pagination.end), each
+                only when the item isn't that one already -#}
+            {% if pagination.prev %}
+            <a class="first" href="{{ link.main }}{{ pagination.start }}{{ link.suffix }}">← first</a>
             {% else %}
             <a class="first w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">← first</a>
+            {% endif %}
+            {% if pagination.next %}
+            <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}">← prev</a> |
+            {% else %}
             <a id="prev" class="w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">← prev</a> |
             {% endif %}
             {#- the middle link (and "r"): a random item of the current context. /random keeps the tag,
@@ -67,9 +72,12 @@
             {% endif %}
             {% if pagination.prev %}
             | <a id="next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}">next →</a>
-            <a class="last" href="{{ link.main }}{{ pagination.start }}{{ link.suffix }}">last →</a>
             {% else %}
             | <a id="next" class="w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">next →</a>
+            {% endif %}
+            {% if pagination.next %}
+            <a class="last" href="{{ link.main }}{{ pagination.end }}{{ link.suffix }}">last →</a>
+            {% else %}
             <a class="last w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">last →</a>
             {% endif %}
         </div>

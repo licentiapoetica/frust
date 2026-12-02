@@ -3035,8 +3035,9 @@
     return hit && Date.now() - hit.at < PREFETCH_TTL ? hit.page : null;
   }
 
-  // A filter changed (excluded tags, media types): the kept pages and this item's ← prev / next →
-  // were picked with the old one. Take fresh links from the page as the server has it now.
+  // A filter changed (excluded tags, media types): the kept pages and this item's ← first, ← prev,
+  // next → and last → were picked with the old one. Take fresh links from the page as the server
+  // has it now.
   async function refreshItemNav() {
     prefetched.clear();
     if (!$('#prev') && !$('#next')) return;
@@ -3044,13 +3045,13 @@
     const page = await fetchPage(at, { prefetch: true }).catch(() => null);
     if (!page || location.href !== at) return;
     const doc = new DOMParser().parseFromString(page.html, 'text/html');
-    ['#prev', '#next'].forEach((sel) => {
+    ['#prev', '#next', '.w0bm-itemnav > a.first', '.w0bm-itemnav > a.last'].forEach((sel) => {
       const cur = $(sel);
       const fresh = doc.querySelector(sel);
       if (!cur || !fresh) return;
       Array.from(cur.attributes).forEach((a) => { if (!fresh.hasAttribute(a.name)) cur.removeAttribute(a.name); });
       Array.from(fresh.attributes).forEach((a) => cur.setAttribute(a.name, a.value));
-      if (!cur.classList.contains('w0bm-invisible') && navigable(cur)) prefetch(cur.href);
+      if (cur.id && !cur.classList.contains('w0bm-invisible') && navigable(cur)) prefetch(cur.href);
     });
   }
   // excluded tags changed (f0ck-core.js f0ckSyncExcluded: a tag's exclude button, the filter dialog)
