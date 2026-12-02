@@ -309,7 +309,7 @@
     const res = await post('/api/v2/admin/deletepost', { postid, reason });
     if(!res.success)
       return alert(res.msg || 'could not delete');
-    const next = document.querySelector('#prev:not([href="#"])') || document.querySelector('#next:not([href="#"])');
+    const next = document.querySelector('#next:not([href="#"])') || document.querySelector('#prev:not([href="#"])');
     if(window.v2Nav) window.v2Nav.go(next ? next.href : '/');
     else location.href = next ? next.href : '/';
   };

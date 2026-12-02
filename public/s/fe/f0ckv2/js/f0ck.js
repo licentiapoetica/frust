@@ -138,10 +138,10 @@ window.v2Page.onPage(() => {
   // <keybindings>
   const clickOnElementBinding = selector => () => { const el = document.querySelector(selector); if(el) el.click(); };
   const keybindings = {
-    "ArrowLeft": clickOnElementBinding("#next"),
-    "a": clickOnElementBinding("#next"),
-    "ArrowRight": clickOnElementBinding("#prev"),
-    "d": clickOnElementBinding("#prev"),
+    "ArrowLeft": clickOnElementBinding("#prev"),
+    "a": clickOnElementBinding("#prev"),
+    "ArrowRight": clickOnElementBinding("#next"),
+    "d": clickOnElementBinding("#next"),
     "r": clickOnElementBinding("#random"),
     " ": clickOnElementBinding("#f0ck-image"),
     "t": () => {
@@ -199,7 +199,7 @@ window.v2Page.onPage(() => {
     const onMedia = !!event.target.closest('.media-object');
     if(!shift && !onArrow && !(onMedia && wheelNavOn())) return;
     const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-    const el = document.getElementById(delta < 0 ? 'next' : 'prev');
+    const el = document.getElementById(delta < 0 ? 'prev' : 'next');
     if(delta === 0 || !el || el.getAttribute('href') === '#') return;
     event.preventDefault();
     const now = Date.now();
@@ -390,7 +390,7 @@ window.v2Page.onPage(() => {
       if(Math.abs(swipeRT.xDiff) > swipeOpt.treshold && timeDiff < swipeOpt.timeout) {
         // in the Onara viewer the navbar pagination is the grid's: swipe through the items instead
         if(onara)
-          el = document.querySelector(swipeRT.xDiff > 0 ? "a#prev:not([href='#'])" : "a#next:not([href='#'])");
+          el = document.querySelector(swipeRT.xDiff > 0 ? "a#next:not([href='#'])" : "a#prev:not([href='#'])");
         else if(swipeRT.xDiff > 0) // left
           el = document.querySelector(".pagination > .next:not(.disabled)");
         else // right
@@ -467,11 +467,11 @@ window.v2Page.onPage(() => {
     navigator.mediaSession.setActionHandler('pause', playpauseEvent);
     navigator.mediaSession.setActionHandler('stop', playpauseEvent);
     navigator.mediaSession.setActionHandler('previoustrack', () => {
-      const link = document.querySelector("#next:not([href='#'])");
+      const link = document.querySelector("#prev:not([href='#'])");
       if(link) changePage(link);
     });
     navigator.mediaSession.setActionHandler('nexttrack', () => {
-      const link = document.querySelector("#prev:not([href='#'])");
+      const link = document.querySelector("#next:not([href='#'])");
       if(link) changePage(link);
     });
   }

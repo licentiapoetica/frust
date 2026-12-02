@@ -18,11 +18,11 @@
     </div>
   </div>
 </footer>
-{#- what f0ckgle.js needs to know about the page -#}
+{#- what f0ckgle.js needs to know about the page (prev: the newer item, next: the older one) -#}
 <script type="application/json" id="fg-data">{{ {
   "itemId": ((item.id if (item is defined and item and item.id) else none)),
-  "prev": ((link.main ~ pagination.prev ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.prev) else none),
-  "next": ((link.main ~ pagination.next ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.next) else none)
+  "prev": ((link.main ~ pagination.next ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.next) else none),
+  "next": ((link.main ~ pagination.prev ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.prev) else none)
 }|tojson }}</script>
 {% include "snippets/frontend-scripts.html" %}
 <script src="/s/js/glitchfx.js?v={{ mtime("/public/s/js/glitchfx.js") }}"></script>

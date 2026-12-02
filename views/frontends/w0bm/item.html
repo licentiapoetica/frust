@@ -37,9 +37,11 @@
             {% include "frontends/w0bm/partials/media.html" %}
         </div>
         <div class="text-center w0bm-itemnav">
-            {% if pagination.prev %}
-            <a class="first" href="{{ link.main }}{{ pagination.start }}{{ link.suffix }}">← first</a>
-            <a id="prev" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}">← prev</a> |
+            {#- newest first, like f0ckm and the grid: left is newer (pagination.next, .end), right is
+                older (pagination.prev, .start) -#}
+            {% if pagination.next %}
+            <a class="first" href="{{ link.main }}{{ pagination.end }}{{ link.suffix }}">← first</a>
+            <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}">← prev</a> |
             {% else %}
             <a class="first w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">← first</a>
             <a id="prev" class="w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">← prev</a> |
@@ -60,9 +62,9 @@
             {% else %}
             <a id="w0bm-context" href="/random">random</a>
             {% endif %}
-            {% if pagination.next %}
-            | <a id="next" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}">next →</a>
-            <a class="last" href="{{ link.main }}{{ pagination.end }}{{ link.suffix }}">last →</a>
+            {% if pagination.prev %}
+            | <a id="next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}">next →</a>
+            <a class="last" href="{{ link.main }}{{ pagination.start }}{{ link.suffix }}">last →</a>
             {% else %}
             | <a id="next" class="w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">next →</a>
             <a class="last w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">last →</a>

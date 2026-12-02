@@ -76,8 +76,9 @@
     {% endif %}
 
     <div class="fg-chips" data-fg-live="actions">
-      {% if pagination.prev %}<a class="fg-chip" id="fg-prev" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="previous (&larr;)">&lsaquo; Previous</a>{% endif %}
-      {% if pagination.next %}<a class="fg-chip" id="fg-next" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="next (&rarr;)">Next &rsaquo;</a>{% endif %}
+      {#- newest first, like f0ckm: previous is newer (pagination.next), next is older (pagination.prev) #}
+      {% if pagination.next %}<a class="fg-chip" id="fg-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">&lsaquo; Previous</a>{% endif %}
+      {% if pagination.prev %}<a class="fg-chip" id="fg-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)">Next &rsaquo;</a>{% endif %}
       {% if fg_insearch %}<a class="fg-chip" href="{{ search_ctx.results }}" title="back to the results">Result {{ search_ctx.position }} of {{ search_ctx.total }}</a>{% endif %}
       <a class="fg-chip" href="/random" title="random (r)">I'm feeling f0cky</a>
       {% if session %}
@@ -424,7 +425,7 @@
     <p class="fg-dim">f0ck {{ item_ref }} will be deleted.</p>
     <input type="hidden" name="postid" value="{{ item.id }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="back" value="{{ (link.main ~ pagination.next ~ link.suffix) if pagination.next else ((link.main ~ pagination.prev ~ link.suffix) if pagination.prev else "/") }}">
+    <input type="hidden" name="back" value="{{ (link.main ~ pagination.prev ~ link.suffix) if pagination.prev else ((link.main ~ pagination.next ~ link.suffix) if pagination.next else "/") }}">
     <input type="text" name="reason" maxlength="500" placeholder="Reason">
     <div class="fg-modal-btns"><a href="#_" class="fg-btn-text">Cancel</a><button type="submit" class="fg-btn-blue fg-btn-danger">Delete</button></div>
   </form>

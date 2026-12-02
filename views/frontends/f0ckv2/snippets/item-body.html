@@ -36,12 +36,15 @@
     </div>
   </div>
   <div class="content">
+    {#- newest first, like f0ckm: #prev on the left is newer (pagination.next), #next on the right is
+        older (pagination.prev; v0ck.js's autonext clicks #next). In f0ck.css .arrow-next is the left
+        side and .arrow-prev the right one; f0ckv2.css turns the « » of the two links around -#}
     <div class="next-post">
       <div class="arrow-next">
-        {% if pagination.prev %}
-        <a id="next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}"></a>
+        {% if pagination.next %}
+        <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}"></a>
         {% else %}
-        <a id="next" class="v2-arrow-off" href="#"></a>
+        <a id="prev" class="v2-arrow-off" href="#"></a>
         {% endif %}
       </div>
     </div>
@@ -89,10 +92,10 @@
     </div>
     <div class="previous-post">
       <div class="arrow-prev">
-        {% if pagination.next %}
-        <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}"></a>
+        {% if pagination.prev %}
+        <a id="next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}"></a>
         {% else %}
-        <a id="prev" class="v2-arrow-off" href="#"></a>
+        <a id="next" class="v2-arrow-off" href="#"></a>
         {% endif %}
       </div>
     </div>
@@ -259,7 +262,7 @@
       <div class="f0cks-header"><span>delete f0ck {{ item_ref }}</span><a href="#_">&#215;</a></div>
       <input type="hidden" name="postid" value="{{ item.id }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="back" value="{{ (link.main ~ pagination.next ~ link.suffix) if pagination.next else ((link.main ~ pagination.prev ~ link.suffix) if pagination.prev else "/") }}">
+      <input type="hidden" name="back" value="{{ (link.main ~ pagination.prev ~ link.suffix) if pagination.prev else ((link.main ~ pagination.next ~ link.suffix) if pagination.next else "/") }}">
       <input type="text" name="reason" class="v2-input" maxlength="500" placeholder="reason">
       <div><button type="submit">delete</button></div>
     </form>

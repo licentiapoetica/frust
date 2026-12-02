@@ -148,6 +148,15 @@ h2 {
 }
 
 /* ── item page ─────────────────────────────────────────────────────────────── */
+/* #prev is the left arrow and #next the right one, as in f0ckm (f0ck.css has them the other way round) */
+#prev::before {
+  content: "\00AB";
+}
+
+#next::before {
+  content: "\00BB";
+}
+
 /* former inline styles */
 a#next.v2-arrow-off,
 a#prev.v2-arrow-off {

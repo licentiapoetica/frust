@@ -1701,7 +1701,7 @@ mod tests {
         // in a search (/search/<f0ck>?q=…, routes/search.rs nav): prev/next walk its results, the box
         // keeps the search (and its strict mode), a chip leads back to the results
         let searched = render(&fe("item"), serde_json::json!({ "url": url("/search/7", serde_json::json!({ "q": "cat sort:views", "match": "all" })), "tmp": {}, "session": session,
-            "item": it.clone(), "pagination": { "prev": 8, "next": 6 }, "link": { "main": "/search/", "path": "", "suffix": "?q=cat%20sort%3Aviews&match=all" },
+            "item": it.clone(), "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/search/", "path": "", "suffix": "?q=cat%20sort%3Aviews&match=all" },
             "search_ctx": { "q": "cat sort:views", "strict": true, "position": 23, "total": 40, "page": 2, "results": "/search/?tag=cat%20sort%3Aviews&mode=strict&page=2" } }));
         dump("item-search", &searched);
         assert!(searched.contains("<a class=\"fg-chip\" id=\"fg-prev\" href=\"/search/8?q=cat%20sort%3Aviews&amp;match=all\""));
@@ -1710,7 +1710,7 @@ mod tests {
         assert!(searched.contains("value=\"cat sort:views\"") && searched.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
         assert!(searched.contains("&rsaquo; search &rsaquo; cat sort:views"));
         let page = render(&fe("item"), serde_json::json!({ "url": url("/tag/cat/7", serde_json::json!({})), "tmp": { "tag": "cat" }, "session": session, "item": it,
-            "pagination": { "prev": 8, "next": 6 }, "link": { "main": "/tag/cat/", "suffix": "" }, "is_mod_or_admin": true, "can_manage_item": true, "can_extract_meta": true,
+            "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/tag/cat/", "suffix": "" }, "is_mod_or_admin": true, "can_manage_item": true, "can_extract_meta": true,
             "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "static_comments": [comment], "phrase": "nice", "enable_comment_polls": true }));
         dump("item", &page);
         // comment polls: the shared markup after the comment's text (plain vote forms back to the
@@ -2138,7 +2138,7 @@ mod tests {
             "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/search/", "path": "", "suffix": "?q=cat" }, "recommendations": [rec.clone()],
             "search_ctx": { "q": "cat", "strict": false, "position": 3, "total": 9, "page": 1, "results": "/search/?tag=cat" } }));
         dump("item-search", &searched);
-        assert!(searched.contains("id=\"fy-prev\" href=\"/search/6?q=cat\"") && searched.contains("id=\"fy-next\" href=\"/search/8?q=cat\""));
+        assert!(searched.contains("id=\"fy-prev\" href=\"/search/8?q=cat\"") && searched.contains("id=\"fy-next\" href=\"/search/6?q=cat\""));
         assert!(searched.contains("<p class=\"fy-upnext-search\"><a href=\"/search/?tag=cat\" title=\"back to the results\">"));
         assert!(searched.contains("<span class=\"fy-dim\">3 of 9</span>") && searched.contains("<p class=\"fy-upnext-search fy-upnext-nav-narrow\">"));
         assert!(!searched.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
@@ -2194,9 +2194,9 @@ mod tests {
         assert!(audio.contains("<audio id=\"my-video\" class=\"fy-media fy-media-audio\"") && audio.contains(" controls loop src=\"/b/7.mp3\""));
         assert!(page.contains("<body class=\"fy-page-watch\">"));
         assert!(page.contains("<video id=\"my-video\" class=\"fy-media\""));
-        assert!(page.contains("<a class=\"fy-btn\" id=\"fy-prev\" href=\"/tag/cat/6\""));
+        assert!(page.contains("<a class=\"fy-btn\" id=\"fy-prev\" href=\"/tag/cat/8\""));
         // one column: Previous / Random / Next again above the comments (without the ids)
-        assert!(page.contains("<div class=\"fy-upnext-nav fy-upnext-nav-narrow\">\n      <a class=\"fy-btn\" href=\"/tag/cat/6\""));
+        assert!(page.contains("<div class=\"fy-upnext-nav fy-upnext-nav-narrow\">\n      <a class=\"fy-btn\" href=\"/tag/cat/8\""));
         assert!(page.find("fy-upnext-nav-narrow") < page.find("id=\"comments\""));
         // the comment field's emoji picker: f0ckm's (shared emoji-picker.js)
         assert!(page.contains("<div class=\"f0ck-ep\" id=\"fy-emoji-box\" hidden></div>") && page.contains("/s/js/emoji-picker.js?v="));
@@ -2697,6 +2697,97 @@ mod tests {
             assert!(html.contains(&format!("<p class=\"search-notes {cls}-notes\">Left out: unknown type")), "{view}");
             let plain = render(false, false);
             assert!(!plain.contains("search-understood") && !plain.contains("search-notes"), "{view}");
+        }
+    }
+
+    /// Every frontend's item page walks the items like f0ckm's: newest first, so the newest item
+    /// only has next (older; w0bm: and last) and the oldest only previous (newer; and first). The
+    /// route's names are the other way round: pagination.next / end are newer, prev / start older.
+    /// F0CKM_DUMP_ITEM_NAV=<dir> writes the frontends' pages out (<frontend>-<item>.html).
+    #[test]
+    fn item_nav_goes_newest_first_in_every_frontend() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        // items 1 (oldest) to 9 (newest)
+        for (id, newer, older) in [(9, None, Some(8)), (5, Some(6), Some(4)), (1, Some(2), None::<i64>)] {
+            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/b/x.mp4", "tags": [], "favorites": [],
+                    "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
+                "session": { "user": "bob", "id": 1, "is_moderator": true }, "csrf_token": "tok", "is_mod_or_admin": true, "domain": "f0ck.test", "captcha_scopes": [],
+                "url": { "pathname": format!("/tag/cat/{id}"), "search": "", "qs": {} }, "here": format!("/tag/cat/{id}"), "tmp": { "tag": "cat" },
+                "pagination": { "start": 1, "end": 9, "next": newer, "prev": older }, "link": { "main": "/tag/cat/", "suffix": "?x=1" } });
+            let render = |view: &str| env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+            let page = |fe: &str| {
+                let html = render(&format!("frontends/{fe}/item.html"));
+                if let Ok(dir) = std::env::var("F0CKM_DUMP_ITEM_NAV") {
+                    std::fs::write(PathBuf::from(&dir).join(format!("{fe}-{id}.html")), &html).unwrap();
+                }
+                html
+            };
+            let path = |to: i64| format!("/tag/cat/{to}?x=1");
+            let w0bm = page("w0bm");
+            let v2 = page("f0ckv2");
+            for (dom_id, to) in [("prev", newer), ("next", older)] {
+                // f0ckm, w0bm, f0ckv2: always there, switched off without an item
+                for (view, html, off) in [
+                    ("f0ckm modern", &render("item-partial-modern.html"), "item-arrow-inactive"),
+                    ("f0ckm legacy", &render("item-partial-legacy.html"), "item-arrow-inactive"),
+                    ("w0bm", &w0bm, "w0bm-invisible"),
+                    ("f0ckv2", &v2, "v2-arrow-off"),
+                    ("f0ckv2 onara", &render("frontends/f0ckv2/ajax-item.html"), "v2-arrow-off"),
+                ] {
+                    let want = match to {
+                        Some(to) => format!("<a id=\"{dom_id}\" href=\"{}\">", path(to)),
+                        None => format!("<a id=\"{dom_id}\" class=\"{off}\" href=\"#\""),
+                    };
+                    assert!(html.contains(&want), "{view}, item {id}: {want}");
+                }
+            }
+            // w0bm's first / last
+            for (class, to, end) in [("first", newer, 9), ("last", older, 1)] {
+                let want = if to.is_some() { format!("<a class=\"{class}\" href=\"{}\">", path(end)) } else { format!("<a class=\"{class} w0bm-invisible\" href=\"#\"") };
+                assert!(w0bm.contains(&want), "w0bm, item {id}: {want}");
+            }
+            // f0ckv2: previous left of the media, next right of it
+            assert!(v2.find("id=\"prev\"").unwrap() < v2.find("id=\"my-video\"").unwrap() && v2.find("id=\"my-video\"").unwrap() < v2.find("id=\"next\"").unwrap());
+
+            // and its navbar: « ‹ newer items › » older ones, switched off at the ends
+            let pager = |html: &str| {
+                let nav = html.split("<nav class=\"pagination\">").nth(1).and_then(|n| n.split("</nav>").next()).unwrap();
+                let hrefs: Vec<String> = nav.split("<a href=\"").skip(1).map(|a| a.split('"').next().unwrap().to_string()).collect();
+                let off: Vec<bool> = nav.split("<a href=\"").skip(1).map(|a| a.split('>').next().unwrap().contains("disabled")).collect();
+                (hrefs, off)
+            };
+            let (hrefs, off) = pager(&v2);
+            assert_eq!(off, [newer.is_none(), newer.is_none(), older.is_none(), older.is_none()], "item {id}");
+            assert_eq!((&hrefs[0], &hrefs[3]), (&path(9), &path(1)), "item {id}");
+            assert!(newer.is_none_or(|to| hrefs[1] == path(to)) && older.is_none_or(|to| hrefs[2] == path(to)), "item {id}: {hrefs:?}");
+            // a grid's pages (also under the Onara viewer) count up
+            for (onara, item) in [(false, Value::Null), (true, Value::Null), (true, ctx["item"].clone())] {
+                let grid = serde_json::json!({ "item": item, "is_onara_item": onara, "link": { "main": "/", "path": "p/", "suffix": "" },
+                    "pagination": { "start": 1, "end": 5, "page": 2, "prev": 1, "next": 3, "cheat": [] } });
+                let html = env.get_template("frontends/f0ckv2/snippets/pagination.html").unwrap().render(to_jvalue(&grid)).unwrap();
+                assert_eq!(pager(&html).0, ["/p/1", "/p/1", "/p/3", "/p/5"], "onara {onara}");
+            }
+
+            // f0ckgle, f0ckyou: links only where there is an item, the same for their keys and autonext
+            for (fe, short) in [("f0ckgle", "fg"), ("f0ckyou", "fy")] {
+                let html = page(fe);
+                let data = html.split(&format!("id=\"{short}-data\">")).nth(1).and_then(|d| d.split("</script>").next()).unwrap();
+                let data: Value = serde_json::from_str(data).unwrap_or_else(|e| panic!("{fe}: {e}: {data}"));
+                for (dir, to) in [("prev", newer), ("next", older)] {
+                    let link = html.split(&format!("id=\"{short}-{dir}\" href=\"")).nth(1).and_then(|l| l.split('"').next());
+                    assert_eq!(link.map(str::to_string), to.map(path), "{fe}, item {id}: {dir}");
+                    assert_eq!(data[dir], serde_json::json!(to.map(path)), "{fe}, item {id}: {dir} in the page data");
+                }
+            }
+
+            // deleting goes on to the next (older) item, from the oldest to the newer one
+            let back = format!("name=\"back\" value=\"{}\"", path(older.or(newer).unwrap()));
+            for fe in ["w0bm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+                let html = page(fe);
+                let form = &html[html.find("action=\"/api/v2/admin/deletepost\"").unwrap_or_else(|| panic!("{fe}: no delete form"))..];
+                assert!(form[..form.find("</form>").unwrap()].contains(&back), "{fe}, item {id}: {back}");
+            }
         }
     }
 

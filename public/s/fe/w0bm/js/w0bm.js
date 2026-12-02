@@ -1766,7 +1766,8 @@
     if (r.ok) {
       closeModal(delForm.querySelector('.modal'));
       flash('success', 'Deleted');
-      const n = $('#prev:not(.w0bm-invisible)') || $('#next:not(.w0bm-invisible)');
+      // the older item, else the newer one (like the form's back field)
+      const n = $('#next:not(.w0bm-invisible)') || $('#prev:not(.w0bm-invisible)');
       setTimeout(() => navigate(n ? n.href : '/'), 500);
     } else flash('error', r.msg || 'Error deleting');
   });

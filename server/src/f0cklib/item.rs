@@ -477,7 +477,8 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         (next, prev, start, end, near)
     };
     let mut cheat: Vec<i64> = std::iter::once(itemid).chain(cheat_ids).collect();
-    cheat.sort();
+    // newest first, the way the item pages go (a search: in its own order, routes/search.rs nav)
+    cheat.sort_by(|a, b| b.cmp(a));
 
     // 3. Metadata
     let checksum = actitem.string("checksum");
