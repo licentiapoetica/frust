@@ -38,7 +38,6 @@ allowedModes:
   - nsfl
 enable_nsfl: false
 enable_item_slugs: true
-onara: false
 nsfl_tag_id: 4
 allowedMimes:
   - audio
@@ -79,72 +78,21 @@ scraper_guard:
 websrv:
   # The feature switches, the upload rules, the comment settings, registration (email or invite,
   # invites, the inactivity ban), what guests and anonymous accounts see, storing IPs and how long
-  # data is kept are set in the admin panel (dashboard → Tools → Site settings; opening registration:
-  # the dashboard; what anonymous accounts may do: Permissions). Keys of them still in config.yaml are
-  # ignored.
+  # data is kept, and the appearance (frontend, theme, font, language, ...) are set in the admin panel
+  # (dashboard → Tools → Site settings; opening registration: the dashboard; what anonymous accounts
+  # may do: Permissions). Keys of them still in config.yaml are ignored.
   port: "1337"
-  # Extra origins allowed to call /api/ with cookies (CORS). The site URL and main.onion are always allowed.
-  # cors_origins: ["https://tools.example.com"]
-  # Client IPs (bans, rate limits) come from X-Real-IP / X-Forwarded-For only when the connection comes
-  # from loopback or a private network (the reverse proxy); direct clients are taken by their socket address.
-  # Behind Cloudflare, set this so its CF-Connecting-IP header is used (the proxy must not strip it).
-  # behind_cloudflare: false
-  # Site default language (en, de, nl, zange)
-  language: en
-  # Languages offered in that picker (empty or unset = all). A stored choice that is no longer listed falls back to language.
-  languages:
-    - en
-    - de
-    - nl
-    - zange
   cache: false
-  eps: 155
-  default_thumb_size: m
-  background: true
   # Stored IPs (Site settings → Privacy) are hashed with the IP hash secret (IP_HASH_SECRET or
   # main.ip_hash_secret). Changing it later breaks matching the IPs stored before.
   hash_user_ips: true
-  description: Example Description
-  # Themes visitors can pick in the settings (all available ones); theme is the site default
-  themes:
-    - amoled
-    - atmos
-    - f0ck
-    - f0ck95
-    - f0ck95d
-    - '95'
-    - iced
-    - orange
-    - p1nk
-    - '4d'
-    - light
-    - paper
-    - term
-    - xd
-  theme: amoled
-  # Site frontend: f0ckm (default), or an alternative one from views/frontends/ (w0bm, f0ckv2, f0ckgle, f0ckyou).
-  # Pages a frontend has no template for use the f0ckm one.
-  frontend: f0ckm
-  # Let visitors pick their own frontend with /frontend/<name> or ?frontend=<name> (kept in a cookie)
-  frontend_switch: true
-  # Frontends visitors can pick from. Empty: every installed one. The site frontend above is always available.
-  # e.g. [f0ckm, w0bm, f0ckyou]
-  frontends: []
-  default_font: Manrope-Regular.woff2   # font file (built-in: public/s/fonts-builtin; upload your own in the admin panel, Tools → Fonts)
-  default_layout: legacy
   custom_favicon: /s/img/favicon.gif   # admin panel → Branding: an uploaded favicon replaces it
   custom_brand_image: []               # admin panel → Branding: an uploaded image replaces it
   custom_navbar_brand_text: ""         # shown next to the brand image; the admin panel text replaces it
-  show_koepfe: false
-  koepfe: []
   enable_tor_hs: false
   # Port for the .onion service (config/tor/torrc: HiddenServicePort 80 f0ckm:1338 with
   # HiddenServiceExportCircuitID haproxy). Only takes connections from loopback / the private network.
   tor_port: 1338
-  bad_apple:          # Konami code (↑↑↓↓←→←→BA): "Bad Apple!!" played with desktop windows over the page
-    enabled: true
-    theme: classic    # classic (Windows 98), win10, xp, breeze (xp and breeze have rounded corners)
-    sound: true       # false: the windows play silently and the song isn't downloaded
   dm_attachments: true
   dm_unencrypted: false
   meme_creator: false
@@ -160,12 +108,6 @@ websrv:
     extra_frame: []
     extra_script: []
   fileupload_comments_mode: attachment
-  show_content_warning: false
-  phrases:
-    - Hello World
-  ban_video: ""
-  user_alternative_infobox: true
-  user_alternative_steuerung: false
   # Registration closed: guests can apply for an account with a message instead of an invite token;
   # admins approve or decline under /admin/applications. Both can be changed in the admin panel,
   # these are the values until then.
