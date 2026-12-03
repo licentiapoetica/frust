@@ -314,10 +314,6 @@ pub fn hw_fingerprint_enabled(cfg: &Config) -> bool {
     cfg.get("websrv.anon_hw_fingerprint") == &Value::Bool(true)
 }
 
-pub fn allow_comment_deletion(cfg: &Config) -> bool {
-    cfg.truthy("websrv.allow_comment_deletion")
-}
-
 pub fn dm_attachment_expiry_days(cfg: &Config) -> i64 {
     match cfg.int("websrv.dm_attachment_expiry_days") {
         Some(v) if v > 0 => v,

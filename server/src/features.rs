@@ -14,6 +14,9 @@
 //!   first start, without the database, so it can't know whether the value was imported yet).
 //! - **Several processes:** a change sends `pg_notify('features')`; each process reloads.
 //!
+//! `websrv.allow_comment_deletion` is gone: the `comment_delete` permission alone decides now
+//! ([`retire_comment_deletion`] carries the old switch over once).
+//!
 //! Server-level switches stay in config.yaml: `enable_tor_hs`, `private_society` and its gate,
 //! `public_nsfw` / `public_untagged`. `enable_cleanup` and the registration applications already
 //! have their own panel settings.
@@ -67,7 +70,6 @@ pub const FEATURES: &[Feature] = &[
     ),
     f("main.hide_comments_from_public", "Comments & social", "Hide comments from guests", "Only logged-in visitors see comments.", false),
     f("websrv.allow_fileupload_comments", "Comments & social", "Files in comments", "Comments can have file attachments.", false),
-    f("websrv.allow_comment_deletion", "Comments & social", "Delete own comments", "Members delete their own comments.", false),
     f("websrv.enable_comment_polls", "Comments & social", "Polls", "Polls in comments.", false),
     f("websrv.enable_danmaku", "Comments & social", "Danmaku", "Comments scrolling over videos.", true),
     f("websrv.enable_global_chat", "Comments & social", "Chat", "The site-wide chat.", false),
@@ -143,6 +145,9 @@ fn set_path(root: &mut Value, path: &str, v: Value) {
 /// Startup: import the switches without a row, load all of them and lay them over the config.
 pub async fn init(st: &AppState) {
     let cfg = st.cfg();
+    if let Err(e) = retire_comment_deletion(st, &cfg).await {
+        tracing::error!("[FEATURES] carrying over websrv.allow_comment_deletion failed: {e:#}");
+    }
     for ft in FEATURES {
         let v = import_value(&cfg, ft);
         // DO NOTHING: another process (or an earlier start) imported it already
@@ -166,6 +171,61 @@ pub async fn init(st: &AppState) {
         );
     }
     reload(st).await;
+}
+
+/// Deleting one's own comment needed a switch (`websrv.allow_comment_deletion`, off by default)
+/// and the `comment_delete` permission (granted by default). The permission alone decides now.
+/// Once: when the switch was off, nobody keeps the permission (roles: no; grants of groups and
+/// accounts, which never had an effect, removed), so the site behaves as before; admins grant it
+/// per group from then on. Returns whether it ran.
+pub async fn retire_comment_deletion(st: &AppState, cfg: &Config) -> anyhow::Result<bool> {
+    const OLD: &str = "websrv.allow_comment_deletion";
+    let mut tx = st.db.begin().await?;
+    // the marker: one process, one time
+    let first = sqlx::query("INSERT INTO site_settings (key, value) VALUES ('retired:allow_comment_deletion', 'true') ON CONFLICT (key) DO NOTHING")
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        == 1;
+    if !first {
+        return Ok(false);
+    }
+    // the panel's value when this server version had it already, else config.yaml's (default off)
+    let saved: Option<String> =
+        sqlx::query_scalar("DELETE FROM site_settings WHERE key = $1 RETURNING value").bind(db_key(OLD)).fetch_optional(&mut *tx).await?;
+    let was_on = match saved {
+        Some(v) => v == "true",
+        None => match cfg.get(OLD) {
+            Value::Bool(b) => *b,
+            Value::Null => false,
+            v => crate::config::truthy(v),
+        },
+    };
+    if !was_on {
+        let text: Option<String> = sqlx::query_scalar("SELECT value FROM site_settings WHERE key = 'permissions'").fetch_optional(&mut *tx).await?;
+        let mut pc = text.map(|t| crate::perms::PermConfig::parse(&t)).unwrap_or_default();
+        for role in crate::perms::Role::ALL {
+            pc.roles.entry(role.key().to_string()).or_default().insert("comment_delete".into(), false);
+        }
+        for perms in pc.groups.values_mut() {
+            perms.retain(|k, v| !(k == "comment_delete" && *v));
+        }
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ('permissions', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(pc.to_json())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(r#"UPDATE "user" SET permissions = permissions - 'comment_delete' WHERE permissions->>'comment_delete' = 'true'"#)
+            .execute(&mut *tx)
+            .await?;
+        st.settings.update(|s| s.permissions = pc);
+    }
+    tx.commit().await?;
+    tracing::info!(
+        "[FEATURES] websrv.allow_comment_deletion was {}: the comment_delete permission alone decides now{}",
+        if was_on { "on" } else { "off" },
+        if was_on { "" } else { " (taken from every role, group and account, as before)" }
+    );
+    Ok(true)
 }
 
 /// Reads the values again (a change in the panel, here or in another process) and applies them.
@@ -279,7 +339,7 @@ mod tests {
             assert!(seen.insert(f.key), "{} twice", f.key);
             assert!(!f.description.is_empty());
         }
-        assert_eq!(FEATURES.len(), 28);
+        assert_eq!(FEATURES.len(), 27);
     }
 
     /// The import takes config.yaml's value (true/false, or truthy for anything else); no key:
