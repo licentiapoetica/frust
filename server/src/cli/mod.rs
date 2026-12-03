@@ -120,7 +120,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     }
     if matches!(cmd, "seed" | "create-admin") {
         // Fresh setups: create the schema on an empty database first, like the server does at boot
-        crate::prepare_db(&st).await;
+        crate::prepare_db(&st).await?;
     }
     crate::settings::load_from_db(&st).await;
     match cmd {
@@ -182,7 +182,7 @@ async fn remote_sync(st: &crate::state::AppState, a: &Args) -> Result<i32> {
         return Ok(1);
     };
     // Make sure remote_items exists (the server adds it at boot)
-    crate::prepare_db(st).await;
+    crate::prepare_db(st).await?;
     if a.flag(&["--purge"]) {
         let items = crate::remote::mirrored_count(st, &rc.base).await?;
         let accounts = crate::remote::purge_accounts(st, &rc.base).await?;

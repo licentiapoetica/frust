@@ -8,8 +8,9 @@ Why: a fresh install builds its whole database from `f0ckm_schema.sql` (see `ser
 
 How:
 - Add the object to `f0ckm_schema.sql` in the matching pg_dump section (the `DROP ... IF EXISTS` block at the top, `CREATE TABLE`, sequences/defaults, primary keys, indexes, foreign keys), so the file stays a complete, valid dump.
-- Existing databases still need the change too: add an idempotent statement (`IF NOT EXISTS` / `IF EXISTS`) to `STARTUP_MIGRATIONS` in [server/src/migrations.rs](server/src/migrations.rs), and a `migrations/*.sql` file if useful.
-- Before finishing, check the schema and the startup migrations agree (same column types, defaults, nullability, constraints).
+- Existing databases get the change from a new **numbered migration**: `migrations/NNNN_short_name.sql`, the next free number (0001, 0002, ... no gaps). It runs once per database, in a transaction (first line `-- no-transaction` for statements that can't, e.g. `CREATE INDEX CONCURRENTLY`), and a failure stops the server from starting. Write it so it also works on a database that already has the change (`IF NOT EXISTS` / `IF EXISTS`). See [server/src/migrations.rs](server/src/migrations.rs).
+- `STARTUP_MIGRATIONS` in `migrations.rs` is the frozen baseline from before numbered migrations: never add to it (`migrations::tests::the_baseline_is_frozen`).
+- `testdb::tests::fresh_and_upgraded_databases_are_the_same` checks that the schema file and the migrations agree (it needs `F0CKM_TEST_DATABASE_URL`, see `server/tests/data/edge/README.md`; CI always runs it).
 
 ## Design rules (non-negotiable)
 
