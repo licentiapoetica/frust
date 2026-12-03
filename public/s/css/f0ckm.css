@@ -25495,6 +25495,34 @@ html.no-js :where(.adm) .adm-site-search {
   padding: 14px 16px 6px;
 }
 
+/* a set of checkboxes (content modes, media types) */
+:where(.adm) .adm-site-flags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  max-width: 420px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:where(.adm) .adm-site-flags-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+:where(.adm) .adm-site-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* a number with its unit (MB) */
 :where(.adm) .adm-site-unit {
   display: inline-flex;

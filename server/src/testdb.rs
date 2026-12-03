@@ -525,6 +525,56 @@ mod tests {
         t.finish().await;
     }
 
+    /// config.yaml's anonymous_permissions: the actions go to the Anon role once (where the
+    /// Permissions page has none yet); the rest are Site settings, older spellings taken over.
+    #[tokio::test]
+    async fn anonymous_rules_are_carried_over() {
+        let old = |c: &mut Value| {
+            c["anonymous_permissions"] = serde_json::json!({ "comment": false, "favorite": false, "upload": true, "comment_vote": false });
+            c["websrv"]["anonymous_access"] = true.into();
+            c["main"]["anon_anonymize"] = true.into();
+            c["guest_anonymize"] = true.into();
+        };
+        let Some(t) = open(old).await else { return };
+        let pc = t.st.settings.permissions();
+        assert_eq!(pc.roles["anon"].get("comment"), Some(&false));
+        assert_eq!(pc.roles["anon"].get("fav"), Some(&false));
+        assert_eq!(pc.roles["anon"].get("upload"), Some(&true));
+        assert_eq!(pc.roles["anon"].get("upload_url"), Some(&true), "upload covered link uploads too");
+        assert!(!crate::site_config::retire_anon_actions(&t.st, &t.st.cfg()).await.unwrap(), "once only");
+        let cfg = t.st.cfg();
+        assert!(crate::settings::is_anonymize_session(&cfg, None), "guest_anonymize at the top level taken over");
+        let page = t.get("/admin/settings", Some(&format!("session={}", t.login(12).await))).await.body;
+        for k in ["anonymous_permissions.comment", "anonymous_permissions.comment_vote", "main.anon_anonymize", "guest_anonymize", "websrv.anonymous_access"] {
+            assert!(page.contains(&format!("<code>{k}</code>")), "{k} listed as ignored");
+        }
+        t.finish().await;
+    }
+
+    /// Checkboxes: every ticked one is kept (in the options' order), none ticked is an empty list,
+    /// an unknown one is named.
+    #[tokio::test]
+    async fn site_settings_checkbox_sets() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let send = |modes: &'static [&'static str]| {
+            let mut f =
+                vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#guests"), ("section", "guests"), ("set:anonymous_permissions.allowed_modes", "")];
+            f.extend(modes.iter().map(|m| ("set:anonymous_permissions.allowed_modes", *m)));
+            f
+        };
+        let p = t.post("/api/v2/admin/settings", &send(&["nsfw", "sfw"]), &ck, true).await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        assert_eq!(crate::settings::anon_allowed_modes(&t.st.cfg()), vec!["sfw", "nsfw"]);
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("value=\"nsfw\" checked>") && !page.contains("value=\"nsfl\" checked>"));
+        t.post("/api/v2/admin/settings", &send(&[]), &ck, true).await;
+        assert!(crate::settings::anon_allowed_modes(&t.st.cfg()).is_empty(), "none ticked");
+        let p = t.post("/api/v2/admin/settings", &send(&["everything"]), &ck, true).await;
+        assert!(p.body.contains("Content modes: has to be some of sfw, nsfw, untagged, all, nsfl, not \\\"everything\\\""), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

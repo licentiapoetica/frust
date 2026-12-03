@@ -9,8 +9,8 @@
 //! 5. the user's groups (`"user".groups`, their permissions in [`PermConfig::groups`]): a group
 //!    that denies wins over one that allows;
 //! 6. the default of the user's role ([`Role`]): admin panel → Permissions, else the built-in one
-//!    ([`Perm::user`], ...; anonymous accounts: `anonymous_permissions` of the config for the keys
-//!    it has, see [`ANON_CONFIG_KEYS`]).
+//!    ([`Perm::user`], ...). config.yaml's `anonymous_permissions` were the anonymous accounts'
+//!    defaults once ([`ANON_CONFIG_KEYS`], carried over by `site_config::retire_anon_actions`).
 //!
 //! Visitors without an account have none of these. Role defaults and group permissions are one
 //! site setting (`permissions`, [`PermConfig`]); routes check with [`can`] and answer [`denied`].
@@ -198,8 +198,8 @@ pub fn by_key(key: &str) -> Option<&'static Perm> {
     PERMS.iter().find(|x| x.key == key)
 }
 
-/// Permission → key of the config's `anonymous_permissions` that is its default for anonymous
-/// accounts (before the admin panel sets one).
+/// Permission → the key of config.yaml's `anonymous_permissions` that was its default for anonymous
+/// accounts (carried over into the Anon role once, `site_config::retire_anon_actions`).
 pub const ANON_CONFIG_KEYS: &[(P, &str)] = &[
     (P::Upload, "upload"),
     (P::UploadUrl, "upload"),
@@ -294,35 +294,20 @@ impl PermConfig {
     }
 
     /// The default of a role for a permission: admin panel, else built in.
-    pub fn role_default(&self, cfg: &Config, role: Role, perm: &Perm) -> bool {
+    pub fn role_default(&self, role: Role, perm: &Perm) -> bool {
         if let Some(v) = self.roles.get(role.key()).and_then(|m| m.get(perm.key)) {
             return *v && !(perm.mod_power && role != Role::Mod);
         }
-        builtin_default(cfg, role, perm)
+        builtin_default(role, perm)
     }
 }
 
 /// The built-in default (no admin panel setting) of a role for a permission.
-pub fn builtin_default(cfg: &Config, role: Role, perm: &Perm) -> bool {
+pub fn builtin_default(role: Role, perm: &Perm) -> bool {
     match role {
         Role::User => perm.user,
         Role::Mod => perm.moderator,
-        Role::Anon => match ANON_CONFIG_KEYS.iter().find(|(p, _)| *p == perm.p) {
-            Some((_, key)) => anon_config(cfg, key, perm.anon),
-            None => perm.anon,
-        },
-    }
-}
-
-/// `anonymous_permissions.<key>` of the config (also under `websrv.`), else `fallback`.
-fn anon_config(cfg: &Config, key: &str, fallback: bool) -> bool {
-    let from_cfg = match cfg.get("anonymous_permissions") {
-        Value::Object(m) => Some(m),
-        _ => cfg.get("websrv.anonymous_permissions").as_object(),
-    };
-    match from_cfg.and_then(|m| m.get(key)) {
-        Some(v) => crate::config::truthy(v),
-        None => crate::settings::default_anon_permission(key).unwrap_or(fallback),
+        Role::Anon => perm.anon,
     }
 }
 
@@ -378,7 +363,7 @@ fn resolve_perm(cfg: &Config, pc: &PermConfig, s: &Session, perm: &Perm) -> bool
             None => {}
         }
     }
-    allowed || pc.role_default(cfg, role, perm)
+    allowed || pc.role_default(role, perm)
 }
 
 /// [`resolve`] with the site's settings; `None` (no session) has no permissions.
@@ -464,7 +449,7 @@ pub fn catalog_json() -> Value {
 }
 
 /// Role defaults for the admin page: `{ role: { perm: { value, builtin, set } } }`.
-pub fn roles_json(cfg: &Config, pc: &PermConfig) -> Value {
+pub fn roles_json(pc: &PermConfig) -> Value {
     let mut out = Map::new();
     for role in Role::ALL {
         let mut m = Map::new();
@@ -473,7 +458,7 @@ pub fn roles_json(cfg: &Config, pc: &PermConfig) -> Value {
                 continue;
             }
             let set = pc.roles.get(role.key()).and_then(|r| r.get(perm.key)).copied();
-            m.insert(perm.key.to_string(), json!({ "value": pc.role_default(cfg, role, perm), "builtin": builtin_default(cfg, role, perm), "set": set }));
+            m.insert(perm.key.to_string(), json!({ "value": pc.role_default(role, perm), "builtin": builtin_default(role, perm), "set": set }));
         }
         out.insert(role.key().to_string(), Value::Object(m));
     }
@@ -543,9 +528,11 @@ mod tests {
     }
 
     #[test]
-    fn four_chan_group_and_anon_config() {
-        let c = cfg(json!({ "enable_anonymous_access": true, "anonymous_permissions": { "comment": false } }));
-        let pc = PermConfig::default();
+    fn four_chan_group_and_anon_role() {
+        // config.yaml's anonymous_permissions no longer count: the Anon role decides
+        let c = cfg(json!({ "enable_anonymous_access": true, "anonymous_permissions": { "fav": false } }));
+        let mut pc = PermConfig::default();
+        pc.roles.insert("anon".into(), BTreeMap::from([("comment".to_string(), false)]));
         let mut s = user("bob");
         assert!(!resolve(&c, &pc, &s, P::Chan));
         s.groups = vec!["4chan".into()];

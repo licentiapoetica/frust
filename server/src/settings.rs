@@ -291,11 +291,10 @@ pub fn enable_item_slugs(cfg: &Config) -> bool {
     !(cfg.is_false("enable_item_slugs") || cfg.is_false("websrv.enable_item_slugs"))
 }
 
+/// Admin panel → Site settings → Guests (config.yaml's other spellings were taken over once,
+/// site_config::ALIASES).
 pub fn enable_anonymous_access(cfg: &Config) -> bool {
-    !(cfg.is_false("enable_anonymous_access")
-        || cfg.is_false("anonymous_access")
-        || cfg.is_false("websrv.enable_anonymous_access")
-        || cfg.is_false("websrv.anonymous_access"))
+    !cfg.is_false("enable_anonymous_access")
 }
 
 pub fn registration_require_mail_andor_token(cfg: &Config) -> bool {
@@ -363,19 +362,9 @@ pub fn anon_permissions(cfg: &Config) -> Map<String, Value> {
     perms
 }
 
+/// Hide names from anonymous accounts (Site settings → Guests).
 pub fn anon_anonymize(cfg: &Config) -> bool {
-    let perms = anon_permissions(cfg);
-    for key in ["anonymize_users", "anon_anonymize"] {
-        if let Some(Value::Bool(b)) = perms.get(key) {
-            return *b;
-        }
-    }
-    for path in ["main.anon_anonymize", "main.anonymous_anonymize", "anon_anonymize", "anonymous_anonymize"] {
-        if let Value::Bool(b) = cfg.get(path) {
-            return *b;
-        }
-    }
-    false
+    anon_permissions(cfg).get("anonymize_users").map(truthy).unwrap_or(false)
 }
 
 pub fn is_anonymize_session(cfg: &Config, session: Option<&Session>) -> bool {
@@ -387,10 +376,7 @@ pub fn is_anonymize_session(cfg: &Config, session: Option<&Session>) -> bool {
                 false
             }
         }
-        _ => {
-            let v = cfg.get("main.guest_anonymize");
-            if v.is_null() { cfg.truthy("guest_anonymize") } else { truthy(v) }
-        }
+        _ => cfg.truthy("main.guest_anonymize"),
     }
 }
 
@@ -400,12 +386,7 @@ pub fn can_anon_do(cfg: &Config, action: &str) -> bool {
     }
     let perms = anon_permissions(cfg);
     if matches!(action, "exclude_tags" | "exclude_tag" | "tag_exclude") {
-        for k in ["exclude_tags", "exclude_tag", "tag_exclude"] {
-            if let Some(v) = perms.get(k) {
-                return truthy(v);
-            }
-        }
-        return perms.get("filter").map(truthy).unwrap_or(true);
+        return perms.get("exclude_tags").map(truthy).unwrap_or(true);
     }
     match perms.get(action) {
         Some(v) => truthy(v),
