@@ -49,22 +49,11 @@ fn root() -> PathBuf {
 /// A fresh database with the edge-case data set, and the app on top of it. `config` edits the
 /// config (`config_example.yaml`) before the app starts, e.g. to switch slugs off.
 pub async fn open(config: impl FnOnce(&mut Value)) -> Option<TestDb> {
-    let Ok(url) = std::env::var(ENV) else {
-        eprintln!("[testdb] {ENV} not set: database test skipped");
-        return None;
-    };
-    let base = PgConnectOptions::from_str(&url).unwrap_or_else(|e| panic!("{ENV}: {e}")).disable_statement_logging();
-    let admin = PgPoolOptions::new().max_connections(2).connect_with(base.clone()).await.unwrap_or_else(|e| panic!("{ENV}: cannot connect: {e}"));
-    drop_stale(&admin).await;
-
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    let name = format!("{PREFIX}{now}_{}", crate::util::random_hex(6));
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&admin).await.unwrap_or_else(|e| panic!("create {name}: {e}"));
-    let db = PgPoolOptions::new().max_connections(8).connect_with(base.database(&name)).await.unwrap_or_else(|e| panic!("connect {name}: {e}"));
-
+    let Blank { admin, db, name } = blank().await?;
     let root = root();
     let schema = std::fs::read_to_string(root.join("migrations/f0ckm_schema.sql")).unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(schema)).execute(&db).await.unwrap_or_else(|e| panic!("f0ckm_schema.sql: {e}"));
+    crate::migrations::mark_all_applied(&db, &root).await.unwrap();
 
     let mut cfg = example_config(&root);
     config(&mut cfg.raw);
@@ -81,6 +70,41 @@ pub async fn open(config: impl FnOnce(&mut Value)) -> Option<TestDb> {
     Some(TestDb { st, admin, name })
 }
 
+/// An empty throwaway database, for tests that build the schema themselves.
+pub struct Blank {
+    admin: PgPool,
+    pub db: PgPool,
+    name: String,
+}
+
+/// A new empty database (None without `F0CKM_TEST_DATABASE_URL`).
+pub async fn blank() -> Option<Blank> {
+    let Ok(url) = std::env::var(ENV) else {
+        eprintln!("[testdb] {ENV} not set: database test skipped");
+        return None;
+    };
+    let base = PgConnectOptions::from_str(&url).unwrap_or_else(|e| panic!("{ENV}: {e}")).disable_statement_logging();
+    let admin = PgPoolOptions::new().max_connections(2).connect_with(base.clone()).await.unwrap_or_else(|e| panic!("{ENV}: cannot connect: {e}"));
+    drop_stale(&admin).await;
+
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let name = format!("{PREFIX}{now}_{}", crate::util::random_hex(6));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&admin).await.unwrap_or_else(|e| panic!("create {name}: {e}"));
+    let db = PgPoolOptions::new().max_connections(8).connect_with(base.database(&name)).await.unwrap_or_else(|e| panic!("connect {name}: {e}"));
+    Some(Blank { admin, db, name })
+}
+
+impl Blank {
+    pub async fn finish(self) {
+        self.db.close().await;
+        drop_db(&self.admin, &self.name).await;
+    }
+}
+
+async fn drop_db(admin: &PgPool, name: &str) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))).execute(admin).await.unwrap();
+}
+
 /// The edge-case files in load order.
 pub fn edge_files() -> Vec<PathBuf> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/edge");
@@ -88,6 +112,39 @@ pub fn edge_files() -> Vec<PathBuf> {
         std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "sql")).collect();
     files.sort();
     files
+}
+
+/// The app on top of a database (`config_example.yaml`), without loading anything into it.
+pub fn state_for(db: &PgPool) -> AppState {
+    let root = root();
+    let i18n = Arc::new(crate::i18n::I18n::new(root.join("locales")));
+    let tpl = crate::tpl::Templates::new(root.join("views"), i18n.clone());
+    crate::new_state(example_config(&root), db.clone(), i18n, tpl).unwrap()
+}
+
+/// What makes up a database's schema, one line per thing, comparable between two databases:
+/// tables, columns (type, NOT NULL, default), constraints and indexes, by definition (names
+/// differ with how a database came about, e.g. pgloader's `idx_16572_primary`).
+pub async fn schema_snapshot(db: &PgPool) -> std::collections::BTreeSet<String> {
+    let q = r#"
+        SELECT 'column ' || c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
+               || CASE WHEN a.attnotnull THEN ' NOT NULL' ELSE '' END
+               || coalesce(' DEFAULT ' || pg_get_expr(d.adbin, d.adrelid), '')
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid AND c.relkind = 'r'
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE a.attnum > 0 AND NOT a.attisdropped
+      UNION ALL
+        SELECT 'constraint ' || c.relname || ' ' || pg_get_constraintdef(k.oid)
+        FROM pg_constraint k
+        JOIN pg_class c ON c.oid = k.conrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+      UNION ALL
+        SELECT 'index ' || tablename || ' ' || regexp_replace(indexdef, '^CREATE (UNIQUE )?INDEX \S+ ON ', 'CREATE INDEX ON ')
+        FROM pg_indexes WHERE schemaname = 'public'
+    "#;
+    sqlx::query_scalar::<_, String>(q).fetch_all(db).await.unwrap().into_iter().collect()
 }
 
 /// `config_example.yaml`, as a fresh install starts with it.
@@ -150,7 +207,7 @@ impl TestDb {
         let TestDb { st, admin, name } = self;
         st.db.close().await;
         drop(st);
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))).execute(&admin).await.unwrap();
+        drop_db(&admin, &name).await;
     }
 }
 
@@ -176,6 +233,72 @@ mod tests {
         let n: (i64,) = sqlx::query_as("SELECT count(*) FROM items").fetch_one(t.db()).await.unwrap();
         assert_eq!(n.0, 14);
         t.finish().await;
+    }
+
+    /// A fresh install (f0ckm_schema.sql) and the oldest schema in the repository (2026-10-31)
+    /// upgraded by the startup migrations come out the same. A database change that is only in
+    /// one of them (the schema file or a numbered migration) fails here.
+    #[tokio::test]
+    async fn fresh_and_upgraded_databases_are_the_same() {
+        let Some(fresh) = blank().await else { return };
+        let Some(old) = blank().await else { return };
+        let schema = std::fs::read_to_string(root().join("migrations/f0ckm_schema.sql")).unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(schema)).execute(&fresh.db).await.unwrap();
+        crate::migrations::mark_all_applied(&fresh.db, &root()).await.unwrap();
+
+        let schema = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema_2026-10-31.sql")).unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(schema)).execute(&old.db).await.unwrap();
+        // an install that never ran the loose migration files of before the Rust server: 0001 adds them
+        sqlx::raw_sql(
+            "ALTER TABLE user_options DROP COLUMN favorites_private, DROP COLUMN hide_fav_badge;
+             DROP TABLE user_emoji_favorites;
+             ALTER TABLE custom_emojis DROP COLUMN pack_id;
+             DROP TABLE sticker_packs;",
+        )
+        .execute(&old.db)
+        .await
+        .unwrap();
+        crate::prepare_db(&state_for(&old.db)).await.unwrap();
+
+        let (a, b) = (schema_snapshot(&fresh.db).await, schema_snapshot(&old.db).await);
+        let only_fresh: Vec<&String> = a.difference(&b).collect();
+        let only_old: Vec<&String> = b.difference(&a).collect();
+        fresh.finish().await;
+        old.finish().await;
+        assert!(
+            only_fresh.is_empty() && only_old.is_empty(),
+            "only in a fresh install ({}):\n  {}\nonly in an upgraded one ({}):\n  {}",
+            only_fresh.len(),
+            only_fresh.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  "),
+            only_old.len(),
+            only_old.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  ")
+        );
+    }
+
+    /// A numbered migration runs once, in a transaction: a failing one changes nothing, isn't
+    /// recorded and is an error (the server doesn't start); the next start tries it again.
+    #[tokio::test]
+    async fn numbered_migrations_run_once_and_roll_back_on_failure() {
+        let Some(b) = blank().await else { return };
+        let dir = std::env::temp_dir().join(format!("f0ckm-mig-{}", crate::util::random_hex(6)));
+        std::fs::create_dir_all(dir.join("migrations")).unwrap();
+        let write = |f: &str, sql: &str| std::fs::write(dir.join("migrations").join(f), sql).unwrap();
+        write("0001_first.sql", "CREATE TABLE t1 (x int); INSERT INTO t1 VALUES (1);");
+        write("0002_broken.sql", "CREATE TABLE t2 (x int); SELECT no_such_function();");
+        let err = crate::migrations::run_numbered(&b.db, &dir).await.unwrap_err();
+        assert!(format!("{err:#}").contains("0002_broken"), "{err:#}");
+        let done: Vec<i32> = sqlx::query_scalar("SELECT version FROM schema_migrations ORDER BY 1").fetch_all(&b.db).await.unwrap();
+        assert_eq!(done, [1]);
+        let t2: Option<String> = sqlx::query_scalar("SELECT to_regclass('t2')::text").fetch_one(&b.db).await.unwrap();
+        assert_eq!(t2, None, "0002 rolled back");
+        // fixed: the next start runs 0002 only (0001 doesn't run twice: t1 keeps one row)
+        write("0002_broken.sql", "CREATE TABLE t2 (x int);");
+        assert_eq!(crate::migrations::run_numbered(&b.db, &dir).await.unwrap(), 1);
+        assert_eq!(crate::migrations::run_numbered(&b.db, &dir).await.unwrap(), 0);
+        let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM t1").fetch_one(&b.db).await.unwrap();
+        assert_eq!(rows, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+        b.finish().await;
     }
 
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
