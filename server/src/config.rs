@@ -193,6 +193,10 @@ impl Config {
     /// that is read as `mp3` so they don't need editing.
     pub fn mimes(&self) -> serde_json::Map<String, Value> {
         let mut mimes = self.get("mimes").as_object().cloned().unwrap_or_default();
+        // the types a switched-on kind of upload brings along (crate::media::mime::implied_types)
+        for (m, ext) in crate::media::mime::implied_types(self) {
+            mimes.entry(m).or_insert(Value::String(ext));
+        }
         if let Some(ext) = mimes.get_mut("audio/mpeg").filter(|e| e.as_str() == Some("mpg")) {
             *ext = Value::String("mp3".into());
         }

@@ -14,9 +14,64 @@ pub async fn detect(path: &Path) -> anyhow::Result<String> {
 
 /// MIME types uploads may have: `cfg.mimes` filtered by `cfg.allowedMimes` categories
 /// (`image` matches `image/*`, `image/png` matches exactly). No `allowedMimes` → all of `cfg.mimes`.
+/// The types of a switched-on kind (PDF, archives, Flash) are always in ([`implied_types`]).
 pub fn allowed_mimes(cfg: &Config) -> Vec<String> {
     let mimes: Vec<String> = cfg.mimes().keys().cloned().collect();
-    allowed_from(&mimes, cfg.get("allowedMimes").as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect()))
+    let mut out = allowed_from(&mimes, cfg.get("allowedMimes").as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect()));
+    for (m, _) in implied_types(cfg) {
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    out
+}
+
+pub const PDF_TYPES: &[(&str, &str)] = &[("application/pdf", "pdf")];
+pub const FLASH_TYPES: &[(&str, &str)] = &[("application/x-shockwave-flash", "swf"), ("application/vnd.adobe.flash.movie", "swf")];
+pub const ARCHIVE_TYPES: &[(&str, &str)] = &[
+    ("application/zip", "zip"),
+    ("application/x-zip-compressed", "zip"),
+    ("application/x-rar-compressed", "rar"),
+    ("application/vnd.rar", "rar"),
+    ("application/x-rar", "rar"),
+    ("application/rar", "rar"),
+    ("application/x-rar-archive", "rar"),
+    ("application/x-7z-compressed", "7z"),
+    ("application/x-tar", "tar"),
+    ("application/gzip", "gz"),
+    ("application/x-bzip2", "bz2"),
+    ("application/x-xz", "xz"),
+];
+
+/// The media types a switched-on kind of upload brings along (`enable_pdf`, `websrv.enable_archive`,
+/// `websrv.enable_swf`, set in the admin panel): accepted even when config.yaml's `allowedMimes`
+/// (or `mimes`) doesn't list them, so switching a kind on is enough. Archives: the archive types
+/// config.yaml's `mimes` lists (an admin can keep it to zip), or all of [`ARCHIVE_TYPES`] when it
+/// lists none. Switched off, they're refused by the upload checks as before.
+pub fn implied_types(cfg: &Config) -> Vec<(String, String)> {
+    let own = |t: &[(&str, &str)]| t.iter().map(|(m, e)| (m.to_string(), e.to_string())).collect::<Vec<_>>();
+    let mut out = Vec::new();
+    if cfg.truthy("enable_pdf") {
+        out.extend(own(PDF_TYPES));
+    }
+    if cfg.truthy("websrv.enable_archive") {
+        // config.yaml's own archive types (application/*, not Flash or PDF), else the standard ones
+        let listed: Vec<(String, String)> = cfg
+            .get("mimes")
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                    .filter(|(k, e)| k.starts_with("application/") && e != "swf" && e != "pdf")
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.extend(if listed.is_empty() { own(ARCHIVE_TYPES) } else { listed });
+    }
+    if cfg.truthy("websrv.enable_swf") {
+        out.extend(own(FLASH_TYPES));
+    }
+    out
 }
 
 pub fn allowed_from(mimes: &[String], cats: Option<Vec<String>>) -> Vec<String> {
@@ -157,6 +212,30 @@ pub fn sniff_image(magic: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Switching PDF, archives or Flash on is enough: their media types come along, even when
+    /// config.yaml lists none of them; switched off they aren't there. Archive types config.yaml
+    /// lists are kept to (zip only stays zip only).
+    #[test]
+    fn switched_on_kinds_bring_their_types() {
+        let base = "mimes: { image/png: png }\nallowedMimes: [image]\n";
+        let off = crate::media::test_cfg(base);
+        assert_eq!(allowed_mimes(&off), ["image/png"]);
+        assert!(!is_archive_mime(&off, "application/zip"));
+        let on = crate::media::test_cfg(&format!("{base}enable_pdf: true\nwebsrv: {{ enable_archive: true, enable_swf: true }}\n"));
+        let allowed = allowed_mimes(&on);
+        for m in ["image/png", "application/pdf", "application/zip", "application/x-7z-compressed", "application/x-shockwave-flash"] {
+            assert!(allowed.iter().any(|a| a == m), "{m} in {allowed:?}");
+        }
+        assert!(is_archive_mime(&on, "application/zip"), "an archive, with its extension");
+        assert_eq!(on.mimes().get("application/pdf"), Some(&serde_json::json!("pdf")));
+        let kinds: Vec<&str> = upload_types(&on, true).into_iter().map(|(k, _)| k).collect();
+        assert!(kinds.contains(&"pdf") && kinds.contains(&"archive") && kinds.contains(&"flash"), "{kinds:?}");
+        // only zip in config.yaml, not allowed there: archives on means zip, nothing else
+        let zip = crate::media::test_cfg("mimes: { image/png: png, application/zip: zip }\nallowedMimes: [image]\nwebsrv: { enable_archive: true }\n");
+        let allowed = allowed_mimes(&zip);
+        assert!(allowed.iter().any(|a| a == "application/zip") && !allowed.iter().any(|a| a == "application/x-7z-compressed"), "{allowed:?}");
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
