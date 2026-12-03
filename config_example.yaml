@@ -111,8 +111,9 @@ scraper_guard:
   block_hours: 6
   status: 200            # HTTP status of the check page (API calls get 429)
 websrv:
-  # The feature switches, the upload rules and the comment settings are set in the admin panel
-  # (dashboard → Tools → Site settings). Keys of them still in config.yaml are ignored.
+  # The feature switches, the upload rules, the comment settings and registration (email or invite,
+  # invites, the inactivity ban) are set in the admin panel (dashboard → Tools → Site settings; opening
+  # registration: the dashboard). Keys of them still in config.yaml are ignored.
   port: "1337"
   # Extra origins allowed to call /api/ with cookies (CORS). The site URL and main.onion are always allowed.
   # cors_origins: ["https://tools.example.com"]
@@ -190,16 +191,6 @@ websrv:
   dm_attachment_expiry_days: 90
   meme_creator: false
   enable_cleanup: false
-  # Ban accounts (not admins/mods) that haven't logged in for this many days; checked every 6 hours.
-  # 0 = off. On a database with old accounts this bans most of them at once; lift those bans with
-  # `f0ckm users unban-inactive`.
-  inactivity_ban_days: 0
-  user_invite_slots: 2
-  invite_criteria:
-    uploads: 150
-    age_days: 90
-    comments: 500
-    tags: 1000
   cleanup_timeframe_days: 30
   # Content-Security-Policy. Scripts only run from this site or with the per-page nonce.
   # report_only: true logs violations (see "[CSP]" in the log) without blocking anything.
@@ -219,9 +210,6 @@ websrv:
   user_alternative_infobox: true
   user_alternative_steuerung: false
   expose_repost_links_to_guests: false
-  open_registration: false
-  open_registration_web_toggle: false
-  open_registration_require_mail_andor_token: false
   # Registration closed: guests can apply for an account with a message instead of an invite token;
   # admins approve or decline under /admin/applications. Both can be changed in the admin panel,
   # these are the values until then.
