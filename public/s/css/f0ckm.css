@@ -25495,6 +25495,11 @@ html.no-js :where(.adm) .adm-site-search {
   padding: 14px 16px 6px;
 }
 
+/* a long default (a list) wraps in a settings row */
+:where(.adm) .adm-site-row .adm-feature-default {
+  white-space: normal;
+}
+
 /* a set of checkboxes (content modes, media types) */
 :where(.adm) .adm-site-flags {
   display: flex;

@@ -155,12 +155,7 @@ async fn save(st: AppState, mut req: Req) -> Res {
 
     // Theme: a cookie for everyone (theme.js does the same)
     if let Some(theme) = field("theme") {
-        let themes = cfg.get("websrv.themes");
-        let known = match themes {
-            Value::Array(a) => a.iter().any(|t| t.as_str() == Some(theme.as_str())),
-            _ => ["amoled", "atmos", "f0ck", "f0ck95d", "iced", "orange", "p1nk", "4d"].contains(&theme.as_str()),
-        };
-        if known {
+        if crate::settings::site_themes(&cfg).contains(&theme) {
             req.set_cookie(format!("theme={}; {}", crate::util::encode_uri_component(&theme), crate::http::cookie_options(&cfg, long(), false)));
         }
     }

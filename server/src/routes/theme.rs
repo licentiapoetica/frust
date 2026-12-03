@@ -35,11 +35,12 @@ async fn theme(st: AppState, req: Req) -> Res {
         return Ok(prefetch_ignored());
     }
     let cfg = st.cfg();
-    let themes = cfg.str_list("websrv.themes").unwrap_or_default();
-    let first = themes.first().cloned().unwrap_or_default();
-    let mut theme = req.path.split('/').nth(2).map(str::to_string).unwrap_or_else(|| first.clone());
+    // an unknown name: the default theme
+    let themes = crate::settings::site_themes(&cfg);
+    let default = cfg.str_or("websrv.theme", "amoled").to_string();
+    let mut theme = req.path.split('/').nth(2).map(str::to_string).unwrap_or_else(|| default.clone());
     if !themes.contains(&theme) {
-        theme = first;
+        theme = default;
     }
     let cookie = format!("theme={theme}; {}", cookie_options(&cfg, CookieExpiry::None, false));
     Ok(redirect_301(req.header("referer").unwrap_or("/"), &cookie))

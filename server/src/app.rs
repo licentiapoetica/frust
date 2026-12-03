@@ -444,8 +444,7 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         return Ok(None);
     }
 
-    let themes: Vec<String> =
-        cfg.str_list("websrv.themes").unwrap_or_else(|| ["amoled", "atmos", "f0ck", "f0ck95d", "iced", "orange", "p1nk", "4d"].map(String::from).to_vec());
+    let themes = s::site_themes(&cfg);
     let default_theme = cfg.str_or("websrv.theme", "amoled").to_string();
     req.theme = match req.cookie("theme") {
         Some(t) if themes.iter().any(|x| x == t) => t.to_string(),
