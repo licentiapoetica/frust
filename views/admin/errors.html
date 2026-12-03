@@ -4,16 +4,22 @@
     {% include "snippets/admin-back.html" %}
     <div class="container adm adm-errs" id="adm-errs">
         <h2>Server errors</h2>
-        <p class="adm-page-intro">What the server logged as an error in the last 30 days, grouped by kind: the same message (numbers and quoted values left out) from the same place. Admins get a notification when a kind is new or comes back after a quiet day. Clearing removes a kind from this list; it comes back if it happens again.</p>
+        <p class="adm-page-intro">What the server logged in the last 30 days, grouped by kind: the same message (numbers and quoted values left out) from the same place. Admins get a notification when a kind of <strong>error</strong> is new or comes back after a quiet day; <strong>warnings</strong> only collect here. Clearing removes a kind from the list; it comes back if it happens again.</p>
+        {%- set warn = (tab == "warnings") %}
+        {%- set here = ("/admin/errors?tab=warnings" if warn else "/admin/errors") %}
 
         <section class="adm-section" data-errs-live="list">
-            <h2 class="adm-section-title"><i class="fa-solid fa-bug"></i> Errors <span class="adm-count" title="seen in the last 24 hours">{{ recent_count }}</span></h2>
+            <nav class="adm-errs-tabs" aria-label="Errors or warnings">
+                <a href="/admin/errors" class="adm-errs-tab{% if not warn %} is-active{% endif %}"{% if not warn %} aria-current="page"{% endif %}><i class="fa-solid fa-bug"></i> Errors <span class="adm-count" title="kinds seen in the last 24 hours">{{ recent_errors }}</span></a>
+                <a href="/admin/errors?tab=warnings" class="adm-errs-tab{% if warn %} is-active{% endif %}"{% if warn %} aria-current="page"{% endif %}><i class="fa-solid fa-triangle-exclamation"></i> Warnings <span class="adm-count" title="kinds seen in the last 24 hours">{{ recent_warnings }}</span></a>
+            </nav>
             {% if errors %}
             <form method="post" action="/api/v2/admin/errors/clear" class="adm-errs-form adm-errs-clear-all">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="back" value="/admin/errors">
+                <input type="hidden" name="back" value="{{ here }}">
                 <input type="hidden" name="all" value="1">
-                <button type="submit" class="adm-btn adm-btn-danger">Clear all</button>
+                <input type="hidden" name="level" value="{{ ("warn" if warn else "error") }}">
+                <button type="submit" class="adm-btn adm-btn-danger">Clear all {{ ("warnings" if warn else "errors") }}</button>
             </form>
             {% endif %}
             <div class="adm-panel" id="errors">
@@ -42,13 +48,13 @@
                     </details>
                     <form method="post" action="/api/v2/admin/errors/clear" class="adm-errs-form">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <input type="hidden" name="back" value="/admin/errors#errors">
+                        <input type="hidden" name="back" value="{{ here }}#errors">
                         <input type="hidden" name="id" value="{{ e.id }}">
                         <button type="submit" class="adm-btn">Clear</button>
                     </form>
                 </div>
                 {% else %}
-                <p class="adm-err-empty adm-muted">No errors in the last 30 days.</p>
+                <p class="adm-err-empty adm-muted">No {{ ("warnings" if warn else "errors") }} in the last 30 days.</p>
                 {% endfor %}
             </div>
         </section>

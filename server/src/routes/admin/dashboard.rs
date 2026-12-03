@@ -82,7 +82,7 @@ async fn dashboard(st: AppState, req: Req) -> Res {
             (SELECT count(*)::int FROM items WHERE active = false AND is_deleted = true AND is_purged = false) AS trash,
             (SELECT count(*)::int FROM invite_requests WHERE status = 'pending') AS invite_requests,
             (SELECT count(*)::int FROM account_applications WHERE status = 'pending') AS applications,
-            (SELECT count(*)::int FROM error_log WHERE last_seen > now() - interval '1 day') AS errors"#
+            (SELECT count(*)::int FROM error_log WHERE level = 'error' AND last_seen > now() - interval '1 day') AS errors"#
     );
     let dash = match q.fetch_optional(&st.db).await {
         Ok(Some(r)) => {

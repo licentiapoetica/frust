@@ -1,11 +1,12 @@
 //! Errors the server logs, kept for the admin panel (wiki: Decisions, "Monitoring").
 //!
-//! A `tracing` layer catches every `error!` event (warnings stay in the log only) and hands it to a
-//! background task, which stores it grouped by kind in `error_log`: the message with numbers, ids
+//! A `tracing` layer catches every `error!` and `warn!` event and hands it to a background task,
+//! which stores it grouped by kind in `error_log`, errors and warnings apart (`level`, the two tabs
+//! of the page): the message with numbers, ids
 //! and quoted values taken out, plus where in the code it came from. A kind keeps its count, first
 //! and last time and its latest full message; the retention job removes kinds not seen for 30
-//! days. Admins get a `server_error` notification when a kind is new, or comes back after a quiet
-//! day; never more than once a day per kind. The list is at /admin/errors (routes/admin/errors.rs).
+//! days. For errors, admins get a `server_error` notification when a kind is new, or comes back
+//! after a quiet day; never more than once a day per kind. Warnings never notify. The list is at /admin/errors (routes/admin/errors.rs).
 //!
 //! An error logged while handling a request also records which one (method and path, no query
 //! string) and who sent it: the account, a guest, or an anonymous account (never which one).
@@ -26,6 +27,8 @@ use tracing_subscriber::layer::{Context, Layer};
 /// One caught error event.
 #[derive(Debug, Clone)]
 pub struct Caught {
+    /// `error` or `warn`
+    pub level: &'static str,
     pub target: String,
     pub location: Option<String>,
     pub message: String,
@@ -92,7 +95,14 @@ pub struct ErrorLayer;
 impl<S: Subscriber> Layer<S> for ErrorLayer {
     fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
         let meta = event.metadata();
-        if *meta.level() != Level::ERROR || meta.target().starts_with(module_path!()) {
+        let level = match *meta.level() {
+            Level::ERROR => "error",
+            Level::WARN => "warn",
+            _ => return,
+        };
+        // not our own, and not those logged while storing one (a slow insert's sqlx warning would
+        // be stored, logged again, stored, ...)
+        if meta.target().starts_with(module_path!()) || WRITING.try_with(|_| ()).is_ok() {
             return;
         }
         let Some(tx) = QUEUE.get() else { return };
@@ -104,7 +114,7 @@ impl<S: Subscriber> Layer<S> for ErrorLayer {
         });
         // full or no writer yet: dropped (the line is still in the log)
         let request = REQUEST.try_with(|c| c.borrow().clone()).ok();
-        let _ = tx.try_send(Caught { target: meta.target().to_string(), location, message: v.text(), request });
+        let _ = tx.try_send(Caught { level, target: meta.target().to_string(), location, message: v.text(), request });
     }
 }
 
@@ -192,30 +202,35 @@ pub fn sample(message: &str) -> String {
 
 /// What identifies a kind of error.
 pub fn fingerprint(c: &Caught) -> String {
-    let key = format!("{}\n{}\n{}", c.target, c.location.as_deref().unwrap_or(""), sample(&c.message));
+    let key = format!("{}\n{}\n{}\n{}", c.level, c.target, c.location.as_deref().unwrap_or(""), sample(&c.message));
     crate::util::sha256(&key)[..32].to_string()
 }
 
-/// Stores the caught errors as they come. Runs for the life of the server.
-pub fn spawn_writer(st: &AppState, mut rx: mpsc::Receiver<Caught>) {
-    let st = st.clone();
-    tokio::spawn(async move {
-        while let Some(c) = rx.recv().await {
-            if let Err(e) = record(&st, &c).await {
-                eprintln!("[ERRLOG] could not store an error ({e}): {}", c.message);
-            }
-        }
-    });
+tokio::task_local! {
+    /// Set while the writer stores an event: what is logged meanwhile isn't caught.
+    static WRITING: ();
 }
 
-/// Adds one occurrence to its kind, and notifies the admins when the kind is new or back after a
-/// quiet day (at most once a day per kind).
+/// Stores the caught errors and warnings as they come. Runs for the life of the server.
+pub fn spawn_writer(st: &AppState, mut rx: mpsc::Receiver<Caught>) {
+    let st = st.clone();
+    tokio::spawn(WRITING.scope((), async move {
+        while let Some(c) = rx.recv().await {
+            if let Err(e) = record(&st, &c).await {
+                eprintln!("[ERRLOG] could not store an {} ({e}): {}", c.level, c.message);
+            }
+        }
+    }));
+}
+
+/// Adds one occurrence to its kind, and for errors notifies the admins when the kind is new or
+/// back after a quiet day (at most once a day per kind). Warnings never notify.
 pub async fn record(st: &AppState, c: &Caught) -> anyhow::Result<()> {
     let fp = fingerprint(c);
     let row: (i32, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>, bool) = sqlx::query_as(
         r#"WITH before AS (SELECT last_seen FROM error_log WHERE fingerprint = $1)
-           INSERT INTO error_log (fingerprint, target, location, sample, message, last_request, last_user_id, last_who)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           INSERT INTO error_log (fingerprint, target, location, sample, message, last_request, last_user_id, last_who, level)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            ON CONFLICT (fingerprint) DO UPDATE
              SET count = error_log.count + 1, message = EXCLUDED.message, last_seen = now(),
                  last_request = EXCLUDED.last_request, last_user_id = EXCLUDED.last_user_id, last_who = EXCLUDED.last_who
@@ -230,11 +245,12 @@ pub async fn record(st: &AppState, c: &Caught) -> anyhow::Result<()> {
     .bind(c.request.as_ref().map(|r| r.request.as_str()))
     .bind(c.request.as_ref().and_then(|r| r.user_id).map(|id| id as i32))
     .bind(c.request.as_ref().map(|r| r.who.as_str()))
+    .bind(c.level)
     .fetch_one(&st.db)
     .await?;
     let (id, before, _notified, may_notify) = row;
     let quiet_day = before.is_none_or(|b| b < chrono::Utc::now() - chrono::Duration::days(1));
-    if quiet_day && may_notify {
+    if c.level == "error" && quiet_day && may_notify {
         notify_admins(st, id, c).await?;
     }
     Ok(())
@@ -286,7 +302,8 @@ mod tests {
                 tracing::error!(target: "f0ckm::test", "before the session {}", 1);
                 set_session(Some(&crate::session::Session { id: 7, user: "alice".into(), ..Default::default() }));
                 tracing::error!(target: "f0ckm::test", "boom {}", 2);
-                tracing::warn!(target: "f0ckm::test", "only a warning");
+                tracing::warn!(target: "f0ckm::test", "a warning");
+                tracing::info!(target: "f0ckm::test", "only info");
             })
             .await;
         tracing::error!(target: "f0ckm::test", "in the background");
@@ -296,8 +313,13 @@ mod tests {
         assert_eq!(c.message, "boom 2");
         assert_eq!(who(c), Some(("GET /random".into(), Some(7), "alice".into())));
         let c = rx.try_recv().unwrap();
-        assert_eq!(c.message, "in the background", "warnings aren't caught");
+        assert_eq!((c.level, c.message.as_str()), ("warn", "a warning"));
+        assert_eq!(who(c), Some(("GET /random".into(), Some(7), "alice".into())));
+        let c = rx.try_recv().unwrap();
+        assert_eq!((c.level, c.message.as_str()), ("error", "in the background"), "info isn't caught");
         assert_eq!(who(c), None);
+        // what is logged while an event is stored isn't caught (no loop)
+        WRITING.scope((), async { tracing::warn!(target: "sqlx::query", "slow statement") }).await;
         assert!(rx.try_recv().is_err());
     }
 
@@ -313,7 +335,7 @@ mod tests {
 
     #[test]
     fn fingerprints_follow_kind_and_place() {
-        let c = |m: &str, loc: &str| Caught { target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into(), request: None };
+        let c = |m: &str, loc: &str| Caught { level: "error", target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into(), request: None };
         assert_eq!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 2 failed", "a.rs:1")));
         assert_ne!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 1 failed", "b.rs:9")));
         assert_ne!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 1 broke", "a.rs:1")));

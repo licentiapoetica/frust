@@ -19,7 +19,8 @@
   function refresh() {
     if (busy) return Promise.resolve();
     busy = true;
-    return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
+    // the open tab (?tab=warnings) comes along
+    return fetch(location.pathname + location.search, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -41,7 +42,7 @@
     var form = e.target.closest('form.adm-errs-form');
     if (!form) return;
     e.preventDefault();
-    if (form.classList.contains('adm-errs-clear-all') && !confirm('Clear the whole list?')) return;
+    if (form.classList.contains('adm-errs-clear-all') && !confirm('Clear the whole list of this tab?')) return;
     var button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     fetch(form.getAttribute('action'), {
