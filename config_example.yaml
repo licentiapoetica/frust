@@ -78,9 +78,10 @@ scraper_guard:
   status: 200            # HTTP status of the check page (API calls get 429)
 websrv:
   # The feature switches, the upload rules, the comment settings, registration (email or invite,
-  # invites, the inactivity ban) and what guests and anonymous accounts see are set in the admin panel
-  # (dashboard → Tools → Site settings; opening registration: the dashboard; what anonymous accounts
-  # may do: Permissions). Keys of them still in config.yaml are ignored.
+  # invites, the inactivity ban), what guests and anonymous accounts see, storing IPs and how long
+  # data is kept are set in the admin panel (dashboard → Tools → Site settings; opening registration:
+  # the dashboard; what anonymous accounts may do: Permissions). Keys of them still in config.yaml are
+  # ignored.
   port: "1337"
   # Extra origins allowed to call /api/ with cookies (CORS). The site URL and main.onion are always allowed.
   # cors_origins: ["https://tools.example.com"]
@@ -100,15 +101,9 @@ websrv:
   eps: 155
   default_thumb_size: m
   background: true
-  log_user_ips: false
+  # Stored IPs (Site settings → Privacy) are hashed with the IP hash secret (IP_HASH_SECRET or
+  # main.ip_hash_secret). Changing it later breaks matching the IPs stored before.
   hash_user_ips: true
-  # Data retention in days (0 = keep forever). Shown to users on /privacy.
-  retention_ip_days: 30              # stored IPs: user_ips rows deleted, IP columns elsewhere set to NULL
-  retention_activity_log_days: 90    # anonymous activity log (actions, IP, fingerprints)
-  retention_login_attempts_days: 30  # failed/successful login attempts (hashed IP + username)
-  retention_sessions_days: 365       # sessions unused this long are deleted
-  retention_fingerprint_days: 365    # device fingerprint of anonymous identities inactive this long
-  retention_scraper_days: 30         # scraper guard: per-hour request counts per client, past blocks
   description: Example Description
   # Themes visitors can pick in the settings (all available ones); theme is the site default
   themes:
@@ -152,10 +147,8 @@ websrv:
     sound: true       # false: the windows play silently and the song isn't downloaded
   dm_attachments: true
   dm_unencrypted: false
-  dm_attachment_expiry_days: 90
   meme_creator: false
   enable_cleanup: false
-  cleanup_timeframe_days: 30
   # Content-Security-Policy. Scripts only run from this site or with the per-page nonce.
   # report_only: true logs violations (see "[CSP]" in the log) without blocking anything.
   csp:
