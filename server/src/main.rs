@@ -41,6 +41,8 @@ mod settings;
 mod smtp;
 mod social;
 mod state;
+#[cfg(test)]
+mod testdb;
 mod tor_listener;
 mod tpl;
 mod util;
