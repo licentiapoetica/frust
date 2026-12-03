@@ -267,19 +267,43 @@
       return alert(res.msg || 'could not fav');
     favform.action.value = res.favorited ? 'remove' : 'add';
     { const u = document.querySelector('svg#a_favo > use'); u.setAttribute('href', u.getAttribute('href').replace(/#.*$/, '#heart_' + (res.favorited ? 'solid' : 'regular'))); }
+    renderFavs(res.favs || []);
+  };
+  // the favs under the item, like the page renders them (snippets/item-body.html) and f0ckm: your
+  // own fav always with your avatar, someone hiding their badge as a "?", anonymous favs as the
+  // default avatar
+  const renderFavs = favs => {
     const favcontainer = document.querySelector('span#favs');
+    if(!favcontainer) return;
+    const me = window.f0ckSession || {};
+    const lower = s => String(s || '').toLowerCase();
+    const anonymized = !!me.is_anonymized;
     favcontainer.innerHTML = '';
-    const visible = (res.favs || []).filter(f => !f.hide_fav_badge);
-    favcontainer.hidden = visible.length === 0;
-    visible.forEach(f => {
+    favcontainer.hidden = favs.length === 0;
+    favs.forEach(f => {
+      const self = (me.id && f.user_id && +me.id === +f.user_id) || (me.user && f.user && lower(me.user) === lower(f.user))
+        || (me.login && f.login && lower(me.login) === lower(f.login));
+      const isAnon = f.is_anon || f.user === 'anonymous' || String(f.user || '').startsWith('anon_');
       const a = document.createElement('a');
-      a.href = `/user/${encodeURIComponent(String(f.login || f.user || 'anonymous').toLowerCase())}/favs`;
-      a.setAttribute('tooltip', f.display_name || f.user || 'anonymous');
       a.setAttribute('flow', 'up');
       const img = document.createElement('img');
       img.className = 'v2-favava';
       img.alt = '';
-      img.src = (f.avatar_file && f.avatar_file !== 'default.png') ? `/a/${encodeURIComponent(f.avatar_file)}` : (f.avatar ? `/t/${+f.avatar}.webp` : '/s/fe/f0ckv2/img/default.png');
+      if(f.hide_fav_badge && !self) {
+        a.className = 'v2-favghost';
+        a.setAttribute('tooltip', '?');
+        img.src = '/s/img/ghost_fav.svg';
+      }
+      else if(anonymized || isAnon) {
+        a.className = 'v2-favghost';
+        a.setAttribute('tooltip', 'anonymous');
+        img.src = '/s/fe/f0ckv2/img/default.png';
+      }
+      else {
+        a.href = `/user/${encodeURIComponent(lower(f.login || f.user || 'anonymous'))}/favs`;
+        a.setAttribute('tooltip', f.display_name || f.user || 'anonymous');
+        img.src = (f.avatar_file && f.avatar_file !== 'default.png') ? `/a/${encodeURIComponent(f.avatar_file)}` : (f.avatar ? `/t/${+f.avatar}.webp` : '/s/fe/f0ckv2/img/default.png');
+      }
       a.appendChild(img);
       favcontainer.appendChild(a);
       favcontainer.insertAdjacentHTML('beforeend', '&nbsp;');

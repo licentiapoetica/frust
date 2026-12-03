@@ -2700,6 +2700,32 @@ mod tests {
         }
     }
 
+    /// f0ckv2's favs under an item, like f0ckm's: your own fav always with your avatar (also with a
+    /// hidden badge), someone else hiding their badge as a "?", anonymous favs as the default avatar.
+    /// public/s/fe/f0ckv2/js/user.js renders the same after a fav.
+    #[test]
+    fn f0ckv2_favs_show_your_own() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let favs = serde_json::json!([
+            { "user_id": 1, "user": "Bob", "login": "bob", "avatar_file": "me.webp", "hide_fav_badge": true },
+            { "user_id": 2, "user": "al", "login": "al", "avatar_file": "al.webp", "hide_fav_badge": true },
+            { "user_id": null, "user": "anonymous", "login": "anonymous", "is_anon": true, "hide_fav_badge": false },
+            { "user_id": 3, "user": "cy", "login": "cy", "avatar_file": "default.png", "hide_fav_badge": false },
+        ]);
+        let ctx = serde_json::json!({ "item": { "id": 7, "username": "al", "mime": "image/png", "dest": "/b/7.png", "tags": [], "favorites": favs,
+                "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
+            "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "captcha_scopes": [],
+            "url": { "pathname": "/7", "search": "", "qs": {} }, "here": "/7", "pagination": { "start": 1, "end": 9 }, "link": { "main": "/", "suffix": "" } });
+        let html = env.get_template("frontends/f0ckv2/item.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        let favs = html.split("<span class=\"badge\" id=\"favs\">").nth(1).and_then(|f| f.split("</span>").next()).expect("favs shown");
+        assert!(favs.contains("<a href=\"/user/bob/favs\" tooltip=\"Bob\" flow=\"up\"><img src=\"/a/me.webp\""), "own fav with a hidden badge: {favs}");
+        assert!(favs.contains("<a class=\"v2-favghost\" tooltip=\"?\" flow=\"up\"><img src=\"/s/img/ghost_fav.svg\""), "someone else's hidden badge");
+        assert!(!favs.contains("al.webp"));
+        assert!(favs.contains("<a class=\"v2-favghost\" tooltip=\"anonymous\" flow=\"up\"><img src=\"/s/fe/f0ckv2/img/default.png\""));
+        assert!(favs.contains("<a href=\"/user/cy/favs\" tooltip=\"cy\" flow=\"up\"><img src=\"/s/fe/f0ckv2/img/default.png\""));
+    }
+
     /// Every frontend's item page walks the items like f0ckm's: newest first, so the newest item
     /// only has next (older; w0bm: and first, the oldest) and the oldest only previous (newer; w0bm:
     /// and last, the newest). The

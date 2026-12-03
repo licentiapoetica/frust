@@ -191,6 +191,11 @@ img.v2-favava {
   width: 32px;
 }
 
+/* a fav whose user hides their badge ("?") or an anonymous one: not a link */
+a.v2-favghost {
+  cursor: default;
+}
+
 /* the fav heart / subscribe bell are forms (work without JavaScript) */
 form.v2-iconform {
   display: inline-flex;

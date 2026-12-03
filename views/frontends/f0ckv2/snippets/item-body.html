@@ -157,8 +157,14 @@
       {% endif %}
     </span>
     <span class="badge" id="favs"{% if not item.favorites %} hidden{% endif %}>
+      {#- like f0ckm: your own fav always with your avatar, someone hiding their badge as a "?",
+          anonymous favs as the default avatar (user.js renders the same after a fav) -#}
       {% for fav in (item.favorites or []) %}
-      {% if not fav.hide_fav_badge %}
+      {% if (fav.hide_fav_badge and not (session and session.user and fav.user and (session.user|lower) == (fav.user|lower))) %}
+      <a class="v2-favghost" tooltip="?" flow="up"><img src="/s/img/ghost_fav.svg" alt="" class="v2-favava" /></a>
+      {% elif ((is_anonymized is defined and is_anonymized) or fav.is_anon) %}
+      <a class="v2-favghost" tooltip="anonymous" flow="up"><img src="/s/fe/f0ckv2/img/default.png" alt="" class="v2-favava" /></a>
+      {% else %}
       <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file and fav.avatar_file != "default.png" %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}/t/{{ fav.avatar }}.webp{% else %}/s/fe/f0ckv2/img/default.png{% endif %}" alt="" class="v2-favava" /></a>
       {% endif %}
       {% endfor %}
