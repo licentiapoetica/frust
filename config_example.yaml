@@ -36,27 +36,7 @@ allowedModes:
   - untagged
   - all
   - nsfl
-enable_nsfl: false
-enable_item_slugs: true
 nsfl_tag_id: 4
-allowedMimes:
-  - audio
-  - image
-  - video
-  - application/x-shockwave-flash
-  - application/vnd.adobe.flash.movie
-  - application/zip
-  - application/x-zip-compressed
-  - application/x-rar-compressed
-  - application/vnd.rar
-  - application/x-rar
-  - application/rar
-  - application/x-rar-archive
-  - application/x-7z-compressed
-  - application/x-tar
-  - application/gzip
-  - application/x-bzip2
-  - application/x-xz
 nsfp:
   - 2
   - 3
@@ -78,7 +58,8 @@ scraper_guard:
 websrv:
   # The feature switches, the upload rules, the comment settings, registration (email or invite,
   # invites, the inactivity ban), what guests and anonymous accounts see, storing IPs and how long
-  # data is kept, and the appearance (frontend, theme, font, language, ...) are set in the admin panel
+  # data is kept, the appearance (frontend, theme, font, language, ...) and the media types are set in
+  # the admin panel
   # (dashboard → Tools → Site settings; opening registration: the dashboard; what anonymous accounts
   # may do: Permissions). Keys of them still in config.yaml are ignored.
   port: "1337"
@@ -180,42 +161,6 @@ sql:
   max: 50
 admins:
   - {}
-mimes:
-  image/png: png
-  video/webm: webm
-  image/gif: gif
-  image/jpg: jpg
-  image/jpeg: jpeg
-  image/webp: webp
-  video/mp4: mp4
-  video/quicktime: mp4
-  audio/mpeg: mp3
-  audio/mp3: mp3
-  audio/ogg: ogg
-  audio/opus: opus
-  audio/flac: flac
-  audio/x-flac: flac
-  audio/mp4: m4a
-  audio/x-m4a: m4a
-  audio/aac: m4a
-  video/x-m4v: mp4
-  video/x-matroska: mkv
-  video/mpeg: mp4
-  application/x-shockwave-flash: swf
-  application/vnd.adobe.flash.movie: swf
-  application/pdf: pdf
-  application/zip: zip
-  application/x-zip-compressed: zip
-  application/x-rar-compressed: rar
-  application/vnd.rar: rar
-  application/x-rar: rar
-  application/rar: rar
-  application/x-rar-archive: rar
-  application/x-7z-compressed: 7z
-  application/x-tar: tar
-  application/gzip: gz
-  application/x-bzip2: bz2
-  application/x-xz: xz
 apis: {}
 # A remote f0ck (f0ck-rs, API v3) as a data source: f0ckm shows that site's content as seen through
 # your account there, to test how it looks here. `f0ckm remote-sync` copies its items, tags,
