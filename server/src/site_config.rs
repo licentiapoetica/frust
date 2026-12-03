@@ -40,6 +40,9 @@ pub enum Kind {
     Text { max: usize },
     /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters)
     Lines { max_items: usize, max_len: usize },
+    /// an image: the page shows it and takes an upload (routes/profile_media.rs); the value is its
+    /// URL (a path under public/ or our upload under /s/img/navbar/)
+    Image,
 }
 
 pub struct Setting {
@@ -89,10 +92,16 @@ pub const SETTINGS: &[Setting] = &[
         "websrv.enable_swf",
         "Content",
         "Flash",
-        "Flash (SWF) items play through Ruffle and appear in the scroller (uploads also need the Flash types in allowedMimes).",
+        "Flash (SWF) items play through Ruffle, appear in the scroller and can be uploaded (their media types come along).",
         false,
     ),
-    sw("websrv.enable_archive", "Uploads", "Archive uploads", "Uploads of archives (application/* types in mimes other than swf and pdf).", false),
+    sw(
+        "websrv.enable_archive",
+        "Uploads",
+        "Archive uploads",
+        "Uploads of archives: the archive types config.yaml's mimes lists, or else zip, rar, 7z, tar, gz, bz2 and xz.",
+        false,
+    ),
     sw("websrv.enable_youtube_upload", "Uploads", "YouTube items", "A YouTube link becomes an embedded YouTube item instead of a download.", true),
     sw(
         "websrv.enable_dynamic_thumbs",
@@ -145,7 +154,7 @@ pub const SETTINGS: &[Setting] = &[
         "Videos without an audio track, or with a silent one, are rejected on every upload path.",
         false,
     ),
-    toggle("enable_pdf", "uploads", "", "PDF uploads", "PDF uploads (application/pdf also has to be an allowed media type).", false),
+    toggle("enable_pdf", "uploads", "", "PDF uploads", "PDF uploads (application/pdf comes along, no media type to add).", false),
     toggle("enable_private_uploads", "uploads", "", "Unlisted and private uploads", "Uploads can be unlisted or private. Off: every upload is public.", false),
     Setting {
         key: "default_upload_visibility",
@@ -199,8 +208,8 @@ pub const SETTINGS: &[Setting] = &[
         section: "uploads",
         group: "",
         label: "Flash thumbnail",
-        description: "Image shown for Flash items. A path starting with / is under public/.",
-        kind: Kind::Text { max: 300 },
+        description: "Image shown for Flash items.",
+        kind: Kind::Image,
         default: r#""/s/img/swf.png""#,
         restart: false,
     },
@@ -209,8 +218,8 @@ pub const SETTINGS: &[Setting] = &[
         section: "uploads",
         group: "",
         label: "Archive thumbnail",
-        description: "Image shown for archive items. A path starting with / is under public/.",
-        kind: Kind::Text { max: 300 },
+        description: "Image shown for archive items.",
+        kind: Kind::Image,
         default: r#""/s/img/archive.webp""#,
         restart: false,
     },
@@ -290,6 +299,10 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
                 _ => Err(format!("one of: {}", options.iter().map(|(_, l)| *l).collect::<Vec<_>>().join(", "))),
             }
         }
+        Kind::Image => match text(v) {
+            Some(t) if t.chars().count() <= 300 && (t.starts_with('/') || t.is_empty()) && !t.contains("..") => Ok(json!(t)),
+            _ => Err("an image path starting with /".into()),
+        },
         Kind::Text { max } => match text(v) {
             Some(t) if t.chars().count() <= max => Ok(json!(t)),
             Some(_) => Err(format!("at most {max} characters")),
@@ -516,7 +529,7 @@ pub async fn save(st: &AppState, changes: &[(&'static str, Value)]) -> anyhow::R
 fn field_value(kind: Kind, v: &Value) -> Value {
     match (kind, v) {
         (Kind::Lines { .. }, Value::Array(a)) => json!(a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")),
-        (Kind::Text { .. }, Value::String(s)) => json!(s),
+        (Kind::Text { .. } | Kind::Image, Value::String(s)) => json!(s),
         _ => v.clone(),
     }
 }
@@ -554,6 +567,7 @@ pub fn page(st: &AppState) -> Value {
                         }
                         Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
+                        Kind::Image => ("image", Value::Null, Value::Null, json!([])),
                     };
                     json!({
                         "key": s.key, "group": s.group, "label": s.label, "description": s.description, "kind": kind,
@@ -627,6 +641,9 @@ mod tests {
         assert_eq!(normalize(ch, &json!(1)).unwrap_err(), "one of: Public, Private");
         assert_eq!(normalize(Kind::Text { max: 3 }, &json!(" ab ")), Ok(json!("ab")));
         assert!(normalize(Kind::Text { max: 3 }, &json!("abcd")).is_err());
+        assert_eq!(normalize(Kind::Image, &json!("/s/img/x.png")), Ok(json!("/s/img/x.png")));
+        assert!(normalize(Kind::Image, &json!("https://evil.example/x.png")).is_err(), "only our own paths");
+        assert!(normalize(Kind::Image, &json!("/s/../../etc/passwd")).is_err());
         let lines = Kind::Lines { max_items: 2, max_len: 5 };
         assert_eq!(normalize(lines, &json!("a\n\n b \n")), Ok(json!(["a", "b"])));
         assert_eq!(normalize(lines, &json!(["x", 1])), Ok(json!(["x", "1"])));

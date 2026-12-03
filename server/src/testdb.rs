@@ -578,6 +578,58 @@ mod tests {
         t.finish().await;
     }
 
+    /// An image setting takes an upload (here an SVG: no ImageMagick needed), shows it, refuses an
+    /// unsafe file and unknown keys, and goes back to the default, deleting our file.
+    #[tokio::test]
+    async fn site_settings_images_upload_and_reset() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let upload = |key: &str, svg: &str| {
+            let b = "----f0ckmtest";
+            let body = format!(
+                "--{b}\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\n{key}\r\n--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"t.svg\"\r\nContent-Type: image/svg+xml\r\n\r\n{svg}\r\n--{b}--\r\n"
+            );
+            axum::http::Request::builder()
+                .method("POST")
+                .uri("/admin/settings/image/upload")
+                .header("cookie", ck.clone())
+                .header("content-type", format!("multipart/form-data; boundary={b}"))
+                .header("x-csrf-token", "testcsrf")
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("accept", "application/json")
+                .body(axum::body::Body::from(body))
+                .unwrap()
+        };
+        let send = |req| async {
+            http_body_util::BodyExt::collect(crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await.into_body())
+                .await
+                .unwrap()
+                .to_bytes()
+        };
+        let ok = String::from_utf8_lossy(&send(upload("websrv.swf_thumb", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>")).await)
+            .into_owned();
+        assert!(ok.contains("\"success\":true"), "{ok}");
+        let url = crate::site_config::value(&t.st, "websrv.swf_thumb").as_str().unwrap().to_string();
+        assert!(url.starts_with("/s/img/navbar/setting-websrv-swf-thumb.") && url.ends_with(".svg"), "{url}");
+        let file = t.st.cfg().paths.s.join("img/navbar").join(url.trim_start_matches("/s/img/navbar/"));
+        assert!(file.exists());
+        assert_eq!(t.st.cfg().str_or("websrv.swf_thumb", ""), url, "the code sees it");
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains(&format!("<img src=\"{url}\" alt=\"\" class=\"adm-site-preview\"")), "the preview");
+        // an SVG with script, and a key that isn't an image setting
+        let bad = String::from_utf8_lossy(&send(upload("websrv.swf_thumb", "<svg><script>alert(1)</script></svg>")).await).into_owned();
+        assert!(bad.contains("SVG contains scripts"), "{bad}");
+        let wrong = String::from_utf8_lossy(&send(upload("main.upload_limit", "<svg/>")).await).into_owned();
+        assert!(wrong.contains("Unknown image setting"), "{wrong}");
+        assert_eq!(crate::site_config::value(&t.st, "websrv.swf_thumb").as_str(), Some(url.as_str()));
+        // back to the default: our file is gone
+        let p = t.post("/admin/settings/image/delete", &[("csrf_token", "testcsrf"), ("key", "websrv.swf_thumb")], &ck, true).await;
+        assert!(p.body.contains("the default again"), "{}", p.body);
+        assert_eq!(t.st.cfg().str_or("websrv.swf_thumb", ""), "/s/img/swf.png");
+        assert!(!file.exists(), "our upload is deleted");
+        t.finish().await;
+    }
+
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
 
     /// w0bm's ← first, ← prev, next →, last → of a page ("#": switched off).

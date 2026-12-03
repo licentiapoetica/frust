@@ -55,6 +55,15 @@
                         </select>
                         {% elif s.kind == "text" %}
                         <input type="text" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}">
+                        {% elif s.kind == "image" %}
+                        {#- the file field and buttons belong to this setting's own forms below (form=""),
+                            outside the section's form: a form can't hold another -#}
+                        <div class="adm-site-image">
+                            <img src="{{ s.value }}" alt="" class="adm-site-preview" id="{{ s.id }}-preview"{% if not s.value %} hidden{% endif %}>
+                            <input type="file" id="{{ s.id }}" name="file" form="{{ s.id }}-up" class="adm-site-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" data-site-image="{{ s.id }}">
+                            <button type="submit" form="{{ s.id }}-up" class="adm-btn adm-nojs-only">Upload</button>
+                            <button type="submit" form="{{ s.id }}-reset" class="adm-btn adm-btn-ghost adm-site-reset" id="{{ s.id }}-reset-btn"{% if not s.changed %} hidden{% endif %}>Use the default</button>
+                        </div>
                         {% elif s.kind == "lines" %}
                         <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="4" placeholder="one per line">{{ s.value }}</textarea>
                         {% endif %}
@@ -65,6 +74,18 @@
                     <button type="submit" class="adm-btn adm-btn-primary">Save {{ sec.title|lower }}</button>
                 </div>
             </form>
+            {% for s in sec.settings %}{% if s.kind == "image" %}
+            <form id="{{ s.id }}-up" method="post" action="/admin/settings/image/upload" enctype="multipart/form-data" class="adm-site-image-form" data-site-image-form="{{ s.id }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
+                <input type="hidden" name="key" value="{{ s.key }}">
+            </form>
+            <form id="{{ s.id }}-reset" method="post" action="/admin/settings/image/delete" class="adm-site-image-form" data-site-image-form="{{ s.id }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
+                <input type="hidden" name="key" value="{{ s.key }}">
+            </form>
+            {% endif %}{% endfor %}
         </section>
         {% endfor %}
     </div>
