@@ -18515,7 +18515,7 @@ class NotificationSystem {
   // Notification type categorization
   static USER_TYPES = ['comment_reply', 'subscription', 'mention', 'upload_comment'];
   static SYSTEM_TYPES = ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied'];
-  static ADMIN_TYPES = ['invite_request', 'account_application'];
+  static ADMIN_TYPES = ['invite_request', 'account_application', 'server_error'];
 
   constructor() {
     this.bell = document.getElementById('nav-notif-btn');
@@ -19786,6 +19786,22 @@ class NotificationSystem {
     let msg = '';
     let user = n.from_display_name || n.from_user || 'System';
 
+    if (n.type === 'server_error') {
+      // errlog.rs: a new kind of server error (admins only)
+      const msg = escHTML(n.data?.message || '');
+      const where = escHTML(n.data?.location || '');
+      return `
+        <a href="/admin/errors" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="">
+            <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-bug"></i></div>
+            <div class="notif-content">
+                <div class="notif-user"><strong>Server error</strong></div>
+                <div class="notif-msg">${msg}${where ? '<div class="notif-reason">' + where + '</div>' : ''}</div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </a>
+      `;
+    }
+
     if (n.type === 'invite_request' || n.type === 'account_application') {
       // Text typed by the requester: escaped
       const reason = escHTML(n.data?.reason || '');
@@ -19921,6 +19937,22 @@ class NotificationSystem {
 
   renderItem(n) {
     const itemKey = n.item_slug || n.slug || n.item_id;
+
+    if (n.type === 'server_error') {
+      // errlog.rs: a new kind of server error (admins only)
+      const msg = escHTML(n.data?.message || '');
+      const where = escHTML(n.data?.location || '');
+      return `
+        <a href="/admin/errors" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="">
+            <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-bug"></i></div>
+            <div class="notif-content">
+                <div class="notif-user"><strong>Server error</strong></div>
+                <div class="notif-msg">${msg}${where ? '<div class="notif-reason">' + where + '</div>' : ''}</div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </a>
+      `;
+    }
 
     if (n.type === 'invite_request' || n.type === 'account_application') {
       // Text typed by the requester: escaped

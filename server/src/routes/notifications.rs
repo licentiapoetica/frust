@@ -43,7 +43,7 @@ pub fn register(r: &mut Router) {
 const USER_TYPES: [&str; 4] = ["comment_reply", "subscription", "mention", "upload_comment"];
 const SYSTEM_TYPES: [&str; 10] =
     ["approve", "deny", "item_deleted", "upload_success", "upload_error", "admin_pending", "report", "warning", "invite_approved", "invite_denied"];
-const ADMIN_TYPES: [&str; 2] = ["invite_request", "account_application"];
+const ADMIN_TYPES: [&str; 3] = ["invite_request", "account_application", "server_error"];
 
 fn type_filter(tab: Option<&str>) -> Option<Vec<String>> {
     let l: &[&str] = match tab? {
@@ -113,7 +113,7 @@ fn unread_filter(s: &Session) -> crate::db::Sql {
              OR ("#,
         !dnd,
         r#" AND (
-                 (n.type IN ('upload_success', 'upload_error') AND "#,
+                 (n.type IN ('upload_success', 'upload_error', 'server_error') AND "#,
         sys,
         r#") OR (n.type IN ('comment', 'comment_reply', 'mention', 'subscription', 'upload_comment') AND "#,
         usr,
@@ -849,7 +849,8 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
     match channel {
         "notifications" => {
             let ty = data["type"].as_str().unwrap_or("").to_string();
-            const SYS: [&str; 2] = ["upload_success", "upload_error"];
+            // the same as unread_filter: these follow "system notifications" (and do-not-disturb)
+            const SYS: [&str; 3] = ["upload_success", "upload_error", "server_error"];
             const USR: [&str; 5] = ["comment", "comment_reply", "mention", "subscription", "upload_comment"];
             let ev = json!({ "type": "notify", "data": data });
             for c in HUB.snapshot() {

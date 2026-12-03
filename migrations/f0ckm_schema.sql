@@ -99,6 +99,7 @@ DROP INDEX IF EXISTS public.idx_user_ips_user_id;
 DROP INDEX IF EXISTS public.idx_user_halls_user_id;
 DROP INDEX IF EXISTS public.idx_user_halls_assign_item;
 DROP INDEX IF EXISTS public.idx_user_halls_assign_hall;
+DROP INDEX IF EXISTS public.idx_error_log_last_seen;
 DROP INDEX IF EXISTS public.idx_user_emoji_favorites_user_id;
 DROP INDEX IF EXISTS public.idx_user_alias_userid;
 DROP INDEX IF EXISTS public.idx_user_alias_type;
@@ -171,6 +172,8 @@ ALTER TABLE IF EXISTS ONLY public.user_api_keys DROP CONSTRAINT IF EXISTS user_a
 ALTER TABLE IF EXISTS ONLY public.tags DROP CONSTRAINT IF EXISTS tags_id;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_unique;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_primary;
+ALTER TABLE IF EXISTS ONLY public.error_log DROP CONSTRAINT IF EXISTS error_log_pkey;
+ALTER TABLE IF EXISTS ONLY public.error_log DROP CONSTRAINT IF EXISTS error_log_fingerprint_key;
 ALTER TABLE IF EXISTS ONLY public.schema_migrations DROP CONSTRAINT IF EXISTS schema_migrations_pkey;
 ALTER TABLE IF EXISTS ONLY public.sticker_packs DROP CONSTRAINT IF EXISTS sticker_packs_tg_name_key;
 ALTER TABLE IF EXISTS ONLY public.sticker_packs DROP CONSTRAINT IF EXISTS sticker_packs_pkey;
@@ -218,6 +221,7 @@ ALTER TABLE IF EXISTS public.webauthn_credentials ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.user_warnings ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.user_ips ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.user_halls ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.error_log ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.sticker_packs ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.reports ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.private_messages ALTER COLUMN id DROP DEFAULT;
@@ -266,6 +270,8 @@ DROP SEQUENCE IF EXISTS public.user_id_seq;
 DROP TABLE IF EXISTS public.tags;
 DROP SEQUENCE IF EXISTS public.tags_id_seq;
 DROP SEQUENCE IF EXISTS public.sticker_packs_id_seq;
+DROP SEQUENCE IF EXISTS public.error_log_id_seq;
+DROP TABLE IF EXISTS public.error_log;
 DROP TABLE IF EXISTS public.schema_migrations;
 DROP TABLE IF EXISTS public.sticker_packs;
 DROP TABLE IF EXISTS public.scraper_blocks;
@@ -1321,6 +1327,45 @@ CREATE TABLE public.site_settings (
 
 
 --
+-- Name: error_log; Type: TABLE; Schema: public; Owner: -
+-- Errors the server logged, grouped by kind (server/src/errlog.rs), for /admin/errors.
+--
+
+CREATE TABLE public.error_log (
+    id integer NOT NULL,
+    fingerprint text NOT NULL,
+    target text NOT NULL,
+    location text,
+    sample text NOT NULL,
+    message text NOT NULL,
+    count bigint DEFAULT 1 NOT NULL,
+    first_seen timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen timestamp with time zone DEFAULT now() NOT NULL,
+    notified_at timestamp with time zone
+);
+
+
+--
+-- Name: error_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.error_log_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: error_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.error_log_id_seq OWNED BY public.error_log.id;
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 -- The numbered migrations (migrations/NNNN_name.sql) a database has had; a fresh install records
 -- them all (server/src/migrations.rs).
@@ -1970,6 +2015,13 @@ ALTER TABLE ONLY public.reports ALTER COLUMN id SET DEFAULT nextval('public.repo
 
 
 --
+-- Name: error_log id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.error_log ALTER COLUMN id SET DEFAULT nextval('public.error_log_id_seq'::regclass);
+
+
+--
 -- Name: sticker_packs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2321,6 +2373,22 @@ ALTER TABLE ONLY public.scraper_blocks
 
 ALTER TABLE ONLY public.site_settings
     ADD CONSTRAINT site_settings_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: error_log error_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.error_log
+    ADD CONSTRAINT error_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: error_log error_log_fingerprint_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.error_log
+    ADD CONSTRAINT error_log_fingerprint_key UNIQUE (fingerprint);
 
 
 --
@@ -2864,6 +2932,13 @@ CREATE INDEX idx_user_alias_type ON public.user_alias USING btree (type);
 --
 
 CREATE INDEX idx_user_alias_userid ON public.user_alias USING btree (userid);
+
+
+--
+-- Name: idx_error_log_last_seen; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_error_log_last_seen ON public.error_log USING btree (last_seen DESC);
 
 
 --
