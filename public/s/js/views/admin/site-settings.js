@@ -72,7 +72,53 @@
       });
   }
 
+  // An image setting: upload the picked file (or go back to the default) with its own form, and
+  // show the new image
+  function sendImage(form, id) {
+    var data = new FormData(form);
+    var file = form.id.slice(-3) === '-up' ? document.getElementById(id) : null;
+    if (file) {
+      if (!file.files.length) return;
+      data.set('file', file.files[0]);
+    }
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(form) },
+      body: file ? data : new URLSearchParams(data)
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (res) {
+        if (file) file.value = '';
+        flash(res.msg || (res.success ? 'Saved' : 'Failed'), res.success ? 'success' : 'error');
+        if (!res.success) return;
+        var preview = document.getElementById(id + '-preview');
+        if (preview && res.url) {
+          preview.src = res.url;
+          preview.hidden = false;
+        }
+        // "Use the default" only while an image of our own is set
+        var reset = document.getElementById(id + '-reset-btn');
+        if (reset) reset.hidden = !file;
+        return refreshMarks();
+      })
+      .catch(function () { flash('Network error: not saved', 'error'); });
+  }
+
+  // the image forms sit outside the sections (their fields are tied to them with form="")
+  document.addEventListener('submit', function (e) {
+    var form = e.target.closest && e.target.closest('form.adm-site-image-form');
+    if (!form || !root.contains(form)) return;
+    e.preventDefault();
+    sendImage(form, form.dataset.siteImageForm);
+  });
+
   root.addEventListener('change', function (e) {
+    if (e.target.matches('input[type="file"][data-site-image]')) {
+      var up = document.getElementById(e.target.dataset.siteImage + '-up');
+      if (up) sendImage(up, e.target.dataset.siteImage);
+      return;
+    }
     var form = e.target.closest('form.adm-site-form');
     if (!form || e.target.type === 'hidden') return;
     // a number that the browser itself finds out of range: say so, don't send it
@@ -85,6 +131,7 @@
   // Enter in a field saves like leaving it (no page load)
   root.addEventListener('submit', function (e) {
     var form = e.target.closest('form.adm-site-form');
+    if (e.submitter && e.submitter.form && e.submitter.form !== form) return;
     if (!form) return;
     e.preventDefault();
     save(form, document.activeElement);

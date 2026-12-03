@@ -48,6 +48,9 @@ pub fn register(r: &mut Router) {
     r.post(r"^\/admin\/fy_brand$", fy_brand_save);
     r.pre(Method::POST, r"^\/admin\/favicon\/upload$", None, favicon_upload);
     r.pre(Method::POST, r"^\/admin\/favicon\/delete$", None, favicon_delete);
+    // the site settings' images (crate::site_config, Kind::Image: the Flash / archive thumbnails)
+    r.pre(Method::POST, r"^\/admin\/settings\/image\/upload$", None, setting_image_upload);
+    r.pre(Method::POST, r"^\/admin\/settings\/image\/delete$", None, setting_image_delete);
     r.pre(Method::GET, r"^\/api\/v2\/settings\/uploadBanner$", None, banner_state);
     r.pre(Method::POST, r"^\/api\/v2\/settings\/uploadBanner$", None, banner_upload);
     r.pre(Method::DELETE, r"^\/api\/v2\/settings\/uploadBanner$", None, banner_delete);
@@ -965,6 +968,133 @@ async fn favicon_store(st: &AppState, s: &Session, form: &multipart::Form) -> Re
     crate::social::helpers::audit_log(st, s.id, "update_favicon", "system", "0", Some(json!({ "url": public_url }))).await;
     refresh_manifest_icons(st);
     send(json!({ "success": true, "url": public_url, "msg": "Favicon updated" }), 200)
+}
+
+/// An image setting of the admin panel by its config path (`key`), or the response to send.
+fn image_setting(key: Option<&str>) -> Result<&'static crate::site_config::Setting, Res> {
+    match key.and_then(crate::site_config::find) {
+        Some(s) if matches!(s.kind, crate::site_config::Kind::Image) => Ok(s),
+        _ => Err(fail(400, "Unknown image setting")),
+    }
+}
+
+/// Our uploads of a setting are `/s/img/navbar/setting-<key>.<time>.<ext>`.
+fn setting_image_prefix(key: &str) -> String {
+    format!("setting-{}.", key.replace(|c: char| !c.is_ascii_alphanumeric(), "-"))
+}
+
+/// `POST /admin/settings/image/upload` (multipart: `key`, `file`; `back` without JavaScript): the
+/// image becomes the setting's value, at most 512 px (animated GIFs stay animated, SVGs checked).
+async fn setting_image_upload(st: AppState, mut req: Req) -> Res {
+    let (s, header_ok) = match admin_session(&req) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let ajax = crate::auth::is_ajax(&req);
+    let form = match admin_form(&st, &mut req, &s, header_ok).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let back = form.text("back").and_then(crate::nojs::safe_back);
+    let resp = setting_image_store(&st, &s, &form).await;
+    drop(form);
+    finish_form(&st, ajax, back, resp).await
+}
+
+async fn setting_image_store(st: &AppState, s: &Session, form: &multipart::Form) -> Res {
+    let setting = match image_setting(form.text("key")) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let file = match admin_file(form) {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let dir = navbar_dir(st);
+    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
+        tracing::error!("[SETTINGS IMAGE] {e}");
+        return send(json!({ "success": false, "msg": "Upload failed" }), 500);
+    }
+    let prefix = setting_image_prefix(setting.key);
+    let ts = crate::util::now_ms();
+    let name = if declared_mime(file) == "image/svg+xml" {
+        let name = format!("{prefix}{ts}.svg");
+        if let Err(r) = store_svg(file, &dir.join(&name), "SETTINGS IMAGE").await {
+            return r;
+        }
+        name
+    } else {
+        let detected = match crate::media::mime::detect(&file.path).await {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::error!("[SETTINGS IMAGE] file(1) failed: {e}");
+                return fail(500, "Failed to process image");
+            }
+        };
+        let ext = match detected.as_str() {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            _ => return fail(400, &format!("Invalid file type. Allowed: png, jpg, webp, gif, svg. Got: {detected}")),
+        };
+        let name = format!("{prefix}{ts}.{ext}");
+        let dest = dir.join(&name);
+        let r = match coder(&detected) {
+            Some(c) => {
+                let input = format!("{c}:{}", file.path.to_string_lossy());
+                let out = dest.to_string_lossy().into_owned();
+                if ext == "gif" {
+                    magick(&[&input, "-coalesce", "-resize", "512x512>", "-layers", "optimize", &out]).await
+                } else {
+                    magick(&[&input, "-resize", "512x512>", "-strip", &out]).await
+                }
+            }
+            None => Err(anyhow::anyhow!("no decoder for {detected}")),
+        };
+        if let Err(e) = r {
+            tracing::error!("[SETTINGS IMAGE] {e}");
+            let _ = tokio::fs::remove_file(&dest).await;
+            return send(json!({ "success": false, "msg": "Failed to process image (ImageMagick required)" }), 500);
+        }
+        name
+    };
+    crate::media::make_public(&dir.join(&name)).await;
+    let url = format!("/s/img/navbar/{name}");
+    let old = crate::site_config::value(st, setting.key);
+    if let Err(e) = crate::site_config::save(st, &[(setting.key, json!(url))]).await {
+        tracing::error!("[SETTINGS IMAGE] saving failed: {e:#}");
+        let _ = tokio::fs::remove_file(dir.join(&name)).await;
+        return send(json!({ "success": false, "msg": "Upload failed" }), 500);
+    }
+    delete_own_file(st, old.as_str().unwrap_or(""), &prefix).await;
+    crate::audit::log(st, s.id, "update_settings", "system", None, json!({ setting.key: url })).await;
+    send(json!({ "success": true, "url": url, "msg": format!("{} updated", setting.label) }), 200)
+}
+
+/// `POST /admin/settings/image/delete` (`key`): back to the default image; our upload is deleted.
+async fn setting_image_delete(st: AppState, mut req: Req) -> Res {
+    let s = match admin_session_simple(&mut req).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let body = req.post().await?.clone();
+    let setting = match image_setting(body.get("key").and_then(Value::as_str)) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let old = crate::site_config::value(&st, setting.key);
+    let default = crate::site_config::default_value(setting);
+    if old == default {
+        return send(json!({ "success": true, "url": default, "msg": "Already the default" }), 200);
+    }
+    if let Err(e) = crate::site_config::save(&st, &[(setting.key, default.clone())]).await {
+        tracing::error!("[SETTINGS IMAGE] reset failed: {e:#}");
+        return send(json!({ "success": false, "msg": "Reset failed" }), 500);
+    }
+    delete_own_file(&st, old.as_str().unwrap_or(""), &setting_image_prefix(setting.key)).await;
+    crate::audit::log(&st, s.id, "update_settings", "system", None, json!({ setting.key: default })).await;
+    send(json!({ "success": true, "url": default, "msg": format!("{}: the default again", setting.label) }), 200)
 }
 
 /// Remake the PWA icons for the new favicon in the background (/manifest.json would also do it).
