@@ -152,7 +152,8 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
 }
 
 fn too_large(session: &Session, limit: f64) -> Res {
-    tracing::error!("[UPLOAD HANDLER ERROR] [BODY_TOO_LARGE] User: {}. Limit: {}", session.user, crate::util::format_size_f(limit));
+    // the uploader picked too big a file: a warning, not a server error
+    tracing::warn!("[UPLOAD] [BODY_TOO_LARGE] User: {}. Limit: {}", session.user, crate::util::format_size_f(limit));
     fail(413, &format!("File too large (max {})", crate::util::format_size_f(limit)))
 }
 
