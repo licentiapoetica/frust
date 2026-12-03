@@ -41,6 +41,12 @@ scratch every time.
 Running it again is safe: existing `.env`/`config.yaml` are kept and no second admin is created.
 The database schema and default settings are created on the first start.
 
+Updating: `./install.sh update` pulls the latest `main` (fast-forward only; it stops when tracked
+files were changed in the checkout, `config.yaml` and `.env` aren't tracked), rebuilds, restarts (a
+few seconds of downtime) and lists the commits that came in. f0ckm applies database changes itself
+on its first start; a database change that fails stops it from starting, and the installer reports
+the crash.
+
 Moving an existing site: `./install.sh --import-db /path/to/dump.sql` (or `IMPORT_DB=...`) loads a
 `pg_dump` of its database before f0ckm starts (plain SQL, also `.gz`/`.zst`/`.xz`/`.bz2`, or
 `pg_dump -Fc`); a fresh install also asks for one. f0ckm brings it up to the current schema on its

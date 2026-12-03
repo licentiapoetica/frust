@@ -32,6 +32,11 @@
 # The old folder stays as f0ckm-data/postgres-<old version>; when anything fails, it is put back.
 # ./install.sh --rollback-db goes back to it afterwards (losing what was written since). PG_UPGRADE=0
 # in .env stays on the old version; ./install.sh --upgrade-db upgrades anyway.
+#
+# Updating: ./install.sh update pulls the latest main (fast-forward only; it stops when tracked files
+# were changed here; config.yaml and .env aren't tracked), then rebuilds and restarts like a normal
+# run (a few seconds of downtime) and shows which commits came in. Database changes are applied by
+# f0ckm itself on its first start. Already up to date: nothing is rebuilt.
 set -euo pipefail
 
 say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -41,8 +46,10 @@ die()  { printf '\033[31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 IMPORT_DB=${IMPORT_DB:-}
 UPGRADE_DB=
 ROLLBACK_DB=
+UPDATE=
 while [ $# -gt 0 ]; do
     case $1 in
+        update|--update) UPDATE=1; shift ;;
         --import-db) [ $# -ge 2 ] || die "--import-db needs a dump file"; IMPORT_DB=$2; shift 2 ;;
         --import-db=*) IMPORT_DB=${1#*=}; shift ;;
         --upgrade-db) UPGRADE_DB=1; shift ;;
@@ -71,6 +78,43 @@ dump_owner() {
 [ -n "$IMPORT_DB" ] && resolve_dump
 START_DIR=$PWD
 cd "$(dirname "$0")"
+
+# ── ./install.sh update ──────────────────────────────────────────────────────────
+# Pull first, then run the installer as it is after the pull (bash reads a script while running it,
+# so the pulled install.sh must not run on from the old one's position): it rebuilds and restarts.
+# git runs as the checkout's owner, also under sudo (git refuses a repository owned by someone else).
+if [ -n "$UPDATE" ]; then
+    as_owner() {
+        local u; u=$(stat -c %u .)
+        if [ "$(id -u)" = "$u" ]; then "$@"; else sudo -u "#$u" "$@"; fi
+    }
+    [ -f .env ] || die "nothing is installed here yet: run ./install.sh first"
+    as_owner git rev-parse --git-dir >/dev/null 2>&1 || die "this folder isn't a git checkout, so it can't be updated with git"
+    changed=$(as_owner git status --porcelain --untracked-files=no)
+    if [ -n "$changed" ]; then
+        printf '%s\n' "$changed" >&2
+        die "these tracked files were changed here; commit, move or undo them (git stash), then update again"
+    fi
+    as_owner git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
+        || die "the branch '$(as_owner git branch --show-current)' follows no remote branch (git branch -u origin/main)"
+    from=$(as_owner git rev-parse --short HEAD)
+    say "Pulling the latest version"
+    as_owner git pull --ff-only || die "git pull --ff-only failed (local commits? then: git pull --rebase); nothing was changed"
+    to=$(as_owner git rev-parse --short HEAD)
+    if [ "$from" = "$to" ]; then
+        say "Already up to date ($to): nothing to rebuild"
+        exit 0
+    fi
+    say "Updating $from -> $to"
+    as_owner git log --oneline --no-decorate "$from..$to" | head -n 30
+    n=$(as_owner git rev-list --count "$from..$to")
+    [ "$n" -le 30 ] || echo "    ... and $((n - 30)) more"
+    args=()
+    [ -z "$IMPORT_DB" ] || args+=(--import-db "$IMPORT_DB")
+    [ -z "$UPGRADE_DB" ] || args+=(--upgrade-db)
+    [ -z "$ROLLBACK_DB" ] || args+=(--rollback-db)
+    UPDATED_FROM=$from UPDATED_TO=$to exec bash ./install.sh ${args[@]+"${args[@]}"}
+fi
 secret() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-40}" || true; }
 ask() { # ask VAR "question" [default]: keeps VAR when already set in the environment
     local var=$1 q=$2 def=${3:-} ans
@@ -794,3 +838,7 @@ if [ -n "$PGU_DONE" ]; then
     echo "    and the dump in $PGU_DIR/. Once the site works, free the space: sudo rm -rf $PGDATA_DIR-$PGU_DONE $PGU_DIR"
 fi
 [ -z "$DOCKER_GROUP_NOTE" ] || warn "$DOCKER_GROUP_NOTE"
+if [ -n "${UPDATED_FROM:-}" ]; then
+    echo
+    say "Updated $UPDATED_FROM -> $UPDATED_TO"
+fi
