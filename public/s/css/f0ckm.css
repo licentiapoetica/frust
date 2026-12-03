@@ -25495,6 +25495,15 @@ html.no-js :where(.adm) .adm-site-search {
   padding: 14px 16px 6px;
 }
 
+/* a number with its unit (MB) */
+:where(.adm) .adm-site-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--adm-muted);
+}
+
 /* an image setting: the current image, the file field and its buttons */
 :where(.adm) .adm-site-image {
   display: flex;

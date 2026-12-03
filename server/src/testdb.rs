@@ -578,6 +578,45 @@ mod tests {
         t.finish().await;
     }
 
+    /// The comment settings: a size entered in MB is kept in bytes, host and type lists are cleaned
+    /// up and checked line by line.
+    #[tokio::test]
+    async fn site_settings_comments_section() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#comments"), ("section", "comments")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let p = t
+            .post(
+                "/api/v2/admin/settings",
+                &form(&[
+                    ("set:websrv.fileupload_comments_size", "2,5"),
+                    ("set:websrv.allowed_comment_images", "https://Tenor.com/\n\nmedia.giphy.com\n"),
+                    ("set:websrv.fileupload_comments_mimes", "image\nvideo/mp4"),
+                ]),
+                &ck,
+                true,
+            )
+            .await;
+        assert!(p.body.contains("3 settings saved."), "{}", p.body);
+        let cfg = t.st.cfg();
+        assert_eq!(cfg.int("websrv.fileupload_comments_size"), Some(2_621_440), "2.5 MB in bytes");
+        assert_eq!(cfg.str_list("websrv.allowed_comment_images"), Some(vec!["tenor.com".to_string(), "media.giphy.com".to_string()]));
+        assert_eq!(cfg.str_list("websrv.fileupload_comments_mimes"), Some(vec!["image".to_string(), "video/mp4".to_string()]));
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("value=\"2.5\" min=\"0.01\""), "shown in MB");
+        assert!(page.contains(">tenor.com\nmedia.giphy.com</textarea>"));
+        // a line that isn't a host is named
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.allowed_comment_images", "tenor.com\nnot a host")]), &ck, true).await;
+        assert!(p.body.contains("Image hosts: has to be host names, one per line (like tenor.com), not \\\"not a host\\\""), "{}", p.body);
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.fileupload_comments_size", "lots")]), &ck, true).await;
+        assert!(p.body.contains("File size: has to be a size in MB"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// An image setting takes an upload (here an SVG: no ImageMagick needed), shows it, refuses an
     /// unsafe file and unknown keys, and goes back to the default, deleting our file.
     #[tokio::test]

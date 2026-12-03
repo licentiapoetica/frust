@@ -49,6 +49,8 @@
                         </label>
                         {% elif s.kind == "int" %}
                         <input type="number" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-number adm-number-wide" value="{{ s.value }}" min="{{ s.min }}" max="{{ s.max }}" step="1" required>
+                        {% elif s.kind == "megabytes" %}
+                        <span class="adm-site-unit"><input type="number" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-number adm-number-wide" value="{{ s.value }}" min="0.01" max="{{ s.max }}" step="0.01" required> MB</span>
                         {% elif s.kind == "choice" %}
                         <select id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-select">
                             {% for o in s.options %}<option value="{{ o.value }}"{% if o.value == s.value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
