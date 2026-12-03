@@ -175,7 +175,7 @@ Usage:
   f0ckm users passwd <user> ['<password>']
   f0ckm users unban-inactive [--dry-run]
 Passwords left out are read from stdin. unban-inactive lifts the bans of the inactivity ban
-(websrv.inactivity_ban_days) and nothing else; turn that setting off first, or they come back. Delete accounts from the admin panel (it reassigns their
+(admin panel → Site settings → Registration) and nothing else; turn it off there first, or they come back. Delete accounts from the admin panel (it reassigns their
 content to deleted_user).";
 
 pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
@@ -264,7 +264,9 @@ pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
             sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null where id = ANY("#, ids, ")").execute(&st.db).await?;
             println!("Unbanned {} account(s): {}", rows.len(), names.join(", "));
             if st.cfg().int("websrv.inactivity_ban_days").unwrap_or(0) > 0 {
-                println!("Note: websrv.inactivity_ban_days is still on; accounts still inactive that long are banned again within 6 hours.");
+                println!(
+                    "Note: the inactivity ban is still on (Site settings → Registration); accounts still inactive that long are banned again within 6 hours."
+                );
             }
             Ok(0)
         }

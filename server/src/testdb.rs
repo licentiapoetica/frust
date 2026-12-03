@@ -500,6 +500,31 @@ mod tests {
         t.finish().await;
     }
 
+    /// config.yaml's open_registration decided while the web toggle was off: carried over once into
+    /// the dashboard's switch, which alone decides now; with the toggle on, the switch stays as it was.
+    #[tokio::test]
+    async fn registration_toggle_is_carried_over_once() {
+        let open_reg = |c: &mut Value| {
+            c["websrv"]["open_registration"] = true.into();
+            c["websrv"]["open_registration_web_toggle"] = false.into();
+        };
+        let Some(t) = open(open_reg).await else { return };
+        let cfg = t.st.cfg();
+        assert!(t.st.settings.registration_open(&cfg), "config.yaml had it open: open");
+        let row: String = sqlx::query_scalar("SELECT value FROM site_settings WHERE key = 'registration_open'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(row, "true");
+        assert!(!crate::site_config::retire_registration_toggle(&t.st, &cfg).await.unwrap(), "once only");
+        // listed as ignored on the settings page
+        let page = t.get("/admin/settings", Some(&format!("session={}", t.login(12).await))).await.body;
+        assert!(page.contains("<code>websrv.open_registration</code>") && page.contains("<code>websrv.open_registration_web_toggle</code>"));
+        t.finish().await;
+
+        // the toggle on (the example): the dashboard's switch decides, as before (closed)
+        let Some(t) = open(|c| c["websrv"]["open_registration"] = true.into()).await else { return };
+        assert!(!t.st.settings.registration_open(&t.st.cfg()));
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

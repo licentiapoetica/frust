@@ -224,17 +224,19 @@ fn spawn_background_tasks(st: &state::AppState) {
         }
     });
 
-    // Inactivity ban
+    // Inactivity ban: the days are read at every check (admin panel → Site settings → Registration),
+    // so changing them needs no restart; 0 is off
     let days = cfg.int("websrv.inactivity_ban_days").unwrap_or(0);
-    if days <= 0 {
-        tracing::info!("[BOOT] Inactivity ban: DISABLED (set websrv.inactivity_ban_days > 0 to enable)");
-    } else {
-        tracing::info!("[BOOT] Inactivity ban: enabled — threshold {days} days (config: websrv.inactivity_ban_days)");
+    tracing::info!("[BOOT] Inactivity ban: {}", if days > 0 { format!("{days} days") } else { "off".into() });
+    {
         let s = st.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(60)).await;
             loop {
-                ban_inactive_users(&s, days).await;
+                let days = s.cfg().int("websrv.inactivity_ban_days").unwrap_or(0);
+                if days > 0 {
+                    ban_inactive_users(&s, days).await;
+                }
                 tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
             }
         });

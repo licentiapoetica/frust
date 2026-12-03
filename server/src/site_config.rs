@@ -19,7 +19,9 @@
 //! - **Restart:** a setting only read at startup is marked so on the page.
 //!
 //! `websrv.allow_comment_deletion` is gone: the `comment_delete` permission alone decides
-//! ([`retire_comment_deletion`] carries the old switch over once).
+//! ([`retire_comment_deletion`] carries the old switch over once). So are `websrv.open_registration`
+//! and `open_registration_web_toggle`: the dashboard's Registration switch alone decides
+//! ([`retire_registration_toggle`]).
 
 use crate::config::Config;
 use crate::state::AppState;
@@ -87,6 +89,11 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "features", title: "Features", intro: "Parts of the site that can be switched on and off." },
     Section { id: "uploads", title: "Uploads", intro: "What can be uploaded, how much, and how it is checked." },
     Section { id: "comments", title: "Comments", intro: "What comments can hold and how they look." },
+    Section {
+        id: "registration",
+        title: "Registration",
+        intro: "How accounts come about, and when they end. Opening registration and applications are on the dashboard.",
+    },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -326,6 +333,75 @@ pub const SETTINGS: &[Setting] = &[
         default: r#"["image", "video", "audio"]"#,
         restart: false,
     },
+    // Registration
+    toggle(
+        "websrv.open_registration_require_mail_andor_token",
+        "registration",
+        "",
+        "Email or invite needed",
+        "With registration open, a new account needs a confirmed email (activation link) or an invite token. Off: a name and a password are enough.",
+        false,
+    ),
+    Setting {
+        key: "websrv.inactivity_ban_days",
+        section: "registration",
+        group: "",
+        label: "Ban inactive accounts after",
+        description: "Days without a visit after which a member's account is banned and its sessions end (admins and moderators excepted). Checked every 6 hours; 0 is off. On a site with many old accounts this bans most of them at once (f0ckm users unban-inactive lifts those bans).",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "0",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.user_invite_slots",
+        section: "registration",
+        group: "Invites",
+        label: "Invites per member",
+        description: "Invite tokens a member can have; a slot frees up 30 days after its token was used.",
+        kind: Kind::Int { min: 1, max: 1000 },
+        default: "2",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.invite_criteria.uploads",
+        section: "registration",
+        group: "Invites",
+        label: "Uploads before inviting",
+        description: "Uploads a member needs before they may invite.",
+        kind: Kind::Int { min: 0, max: 1000000 },
+        default: "150",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.invite_criteria.age_days",
+        section: "registration",
+        group: "Invites",
+        label: "Account age before inviting",
+        description: "Days since the account was made.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "90",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.invite_criteria.comments",
+        section: "registration",
+        group: "Invites",
+        label: "Comments before inviting",
+        description: "Comments a member needs.",
+        kind: Kind::Int { min: 0, max: 1000000 },
+        default: "500",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.invite_criteria.tags",
+        section: "registration",
+        group: "Invites",
+        label: "Tags before inviting",
+        description: "Tags a member needs to have added.",
+        kind: Kind::Int { min: 0, max: 1000000 },
+        default: "1000",
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -504,6 +580,9 @@ pub async fn init(st: &AppState) {
     if let Err(e) = retire_comment_deletion(st, &cfg).await {
         tracing::error!("[SETTINGS] carrying over websrv.allow_comment_deletion failed: {e:#}");
     }
+    if let Err(e) = retire_registration_toggle(st, &cfg).await {
+        tracing::error!("[SETTINGS] carrying over websrv.open_registration failed: {e:#}");
+    }
     for s in SETTINGS {
         let v = import_value(&cfg, s);
         // DO NOTHING: another process (or an earlier start) imported it already
@@ -584,6 +663,40 @@ pub async fn retire_comment_deletion(st: &AppState, cfg: &Config) -> anyhow::Res
     Ok(true)
 }
 
+/// config.yaml keys that are gone without a setting of their own (carried over once, see the
+/// `retire_*` functions): listed as ignored like the moved ones.
+const RETIRED: &[&str] = &["websrv.allow_comment_deletion", "websrv.open_registration", "websrv.open_registration_web_toggle"];
+
+/// Whether registration is open was config.yaml's `websrv.open_registration`, unless
+/// `open_registration_web_toggle` gave it to the dashboard's switch (`registration_open`). The
+/// switch alone decides now. Once: when config.yaml decided, its value becomes the switch's, so the
+/// site behaves as before. Returns whether it ran.
+pub async fn retire_registration_toggle(st: &AppState, cfg: &Config) -> anyhow::Result<bool> {
+    let mut tx = st.db.begin().await?;
+    let first = sqlx::query("INSERT INTO site_settings (key, value) VALUES ('retired:open_registration', 'true') ON CONFLICT (key) DO NOTHING")
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        == 1;
+    if !first {
+        return Ok(false);
+    }
+    if cfg.is_false("websrv.open_registration_web_toggle") {
+        let open = cfg.truthy("websrv.open_registration");
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ('registration_open', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(if open { "true" } else { "false" })
+            .execute(&mut *tx)
+            .await?;
+        st.settings.update(|s| s.registration_open = open);
+        tracing::info!(
+            "[SETTINGS] registration was decided by config.yaml ({}): the dashboard's switch decides now, set to that",
+            if open { "open" } else { "closed" }
+        );
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Reads the values again (a change in the panel, here or in another process) and applies them.
 pub async fn reload(st: &AppState) {
     let rows: Vec<(String, String)> = match sqlx::query_as("SELECT key, value FROM site_settings WHERE key LIKE 'config:%'").fetch_all(&st.db).await {
@@ -624,7 +737,7 @@ pub fn over(st: &AppState, cfg: Config) -> Config {
 
 /// Settings config.yaml still sets (from before they moved to the panel).
 pub fn ignored_keys(file: &Config) -> Vec<&'static str> {
-    SETTINGS.iter().filter(|s| !file.get(s.key).is_null()).map(|s| s.key).collect()
+    SETTINGS.iter().map(|s| s.key).chain(RETIRED.iter().copied()).filter(|k| !file.get(k).is_null()).collect()
 }
 
 /// A setting's current value.
