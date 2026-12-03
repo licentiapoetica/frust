@@ -36,7 +36,7 @@
         btn.onclick = async () => {
             const activeTabEl = document.querySelector('.notif-page-tab.active');
             const tab = activeTabEl ? activeTabEl.dataset.tab : container.dataset.tab;
-            const res = await fetch('/api/notifications/read?tab=' + encodeURIComponent(tab), { method: 'POST' });
+            const res = await fetch('/api/notifications/read?tab=' + encodeURIComponent(tab), { method: 'POST', headers: { 'X-CSRF-Token': window.getCsrfToken() } });
             const data = await res.json();
             if (data.success) {
                 document.querySelectorAll('.notif-item.unread').forEach(el => el.classList.remove('unread'));
