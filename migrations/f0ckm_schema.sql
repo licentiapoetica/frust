@@ -171,6 +171,7 @@ ALTER TABLE IF EXISTS ONLY public.user_api_keys DROP CONSTRAINT IF EXISTS user_a
 ALTER TABLE IF EXISTS ONLY public.tags DROP CONSTRAINT IF EXISTS tags_id;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_unique;
 ALTER TABLE IF EXISTS ONLY public.tags_assign DROP CONSTRAINT IF EXISTS tags_assign_item_id_tag_id_primary;
+ALTER TABLE IF EXISTS ONLY public.schema_migrations DROP CONSTRAINT IF EXISTS schema_migrations_pkey;
 ALTER TABLE IF EXISTS ONLY public.sticker_packs DROP CONSTRAINT IF EXISTS sticker_packs_tg_name_key;
 ALTER TABLE IF EXISTS ONLY public.sticker_packs DROP CONSTRAINT IF EXISTS sticker_packs_pkey;
 ALTER TABLE IF EXISTS ONLY public.scraper_blocks DROP CONSTRAINT IF EXISTS scraper_blocks_pkey;
@@ -265,6 +266,7 @@ DROP SEQUENCE IF EXISTS public.user_id_seq;
 DROP TABLE IF EXISTS public.tags;
 DROP SEQUENCE IF EXISTS public.tags_id_seq;
 DROP SEQUENCE IF EXISTS public.sticker_packs_id_seq;
+DROP TABLE IF EXISTS public.schema_migrations;
 DROP TABLE IF EXISTS public.sticker_packs;
 DROP TABLE IF EXISTS public.scraper_blocks;
 DROP TABLE IF EXISTS public.scraper_activity;
@@ -1319,6 +1321,19 @@ CREATE TABLE public.site_settings (
 
 
 --
+-- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
+-- The numbered migrations (migrations/NNNN_name.sql) a database has had; a fresh install records
+-- them all (server/src/migrations.rs).
+--
+
+CREATE TABLE public.schema_migrations (
+    version integer NOT NULL,
+    name text NOT NULL,
+    applied_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: sticker_packs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2306,6 +2321,14 @@ ALTER TABLE ONLY public.scraper_blocks
 
 ALTER TABLE ONLY public.site_settings
     ADD CONSTRAINT site_settings_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.schema_migrations
+    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
 
 
 --

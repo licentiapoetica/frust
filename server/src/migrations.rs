@@ -1,4 +1,19 @@
-//! Schema changes applied at every start (idempotent), from index.mjs.
+//! Database upgrades (wiki: Decisions, "Database changes").
+//!
+//! A fresh install builds everything from `migrations/f0ckm_schema.sql` and marks every numbered
+//! migration as done. An existing database gets, at every start:
+//! 1. the **baseline**, [`STARTUP_MIGRATIONS`]: idempotent statements from before numbered
+//!    migrations, so installs on any old version still upgrade. Frozen: new changes never go here
+//!    (`tests::the_baseline_is_frozen`).
+//! 2. the **numbered migrations** `migrations/NNNN_name.sql` it hasn't had yet, each exactly once, in
+//!    order, recorded in `schema_migrations`. Each runs in a transaction, unless its first line is
+//!    `-- no-transaction` (e.g. `CREATE INDEX CONCURRENTLY`). A failed one stops the start.
+//!
+//! Every database change goes into `f0ckm_schema.sql` and a new numbered file, in the same change.
+//! `testdb` tests that a fresh database and an upgraded old one come out the same.
+
+use anyhow::{Context, Result, bail};
+use std::path::Path;
 
 pub const STARTUP_MIGRATIONS: &[&str] = &[
     r#"ALTER TABLE "user" ADD COLUMN IF NOT EXISTS groups text[] DEFAULT '{}'"#,
@@ -420,13 +435,123 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     END $$"#,
 ];
 
+/// A `migrations/NNNN_name.sql` file.
+#[derive(Debug, Clone)]
+pub struct Numbered {
+    pub version: i32,
+    pub name: String,
+    pub sql: String,
+    /// false when the file starts with `-- no-transaction`
+    pub transaction: bool,
+}
+
+/// Every numbered migration in `<base>/migrations`, in order. Names are `NNNN_words.sql` (four
+/// digits, unique); anything else in the folder (the schema, notes) is not a migration.
+pub fn numbered(base: &Path) -> Result<Vec<Numbered>> {
+    let dir = base.join("migrations");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&dir).with_context(|| format!("{}", dir.display()))? {
+        let path = entry?.path();
+        let Some(file) = path.file_name().and_then(|f| f.to_str()) else { continue };
+        let Some(stem) = file.strip_suffix(".sql") else { continue };
+        let Some((num, name)) = stem.split_once('_') else { continue };
+        if num.len() != 4 || !num.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+            bail!("migrations/{file}: the name after the number must be lowercase words joined by _");
+        }
+        let sql = std::fs::read_to_string(&path).with_context(|| format!("migrations/{file}"))?;
+        let transaction = !sql.lines().next().is_some_and(|l| l.trim() == "-- no-transaction");
+        out.push(Numbered { version: num.parse()?, name: stem.to_string(), sql, transaction });
+    }
+    out.sort_by_key(|m| m.version);
+    if let Some(w) = out.windows(2).find(|w| w[0].version == w[1].version) {
+        bail!("migrations/{}.sql and {}.sql have the same number", w[0].name, w[1].name);
+    }
+    Ok(out)
+}
+
+/// The table numbered migrations are recorded in (also in f0ckm_schema.sql).
+const TABLE: &str = "CREATE TABLE IF NOT EXISTS public.schema_migrations (
+    version integer PRIMARY KEY,
+    name text NOT NULL,
+    applied_at timestamp with time zone DEFAULT now() NOT NULL
+)";
+/// Held while numbered migrations run, so two servers starting at once don't both run one.
+const LOCK: i64 = 0x0066_3063_6b6d_6967; // "f0ckmig" in ASCII
+
+/// Runs the numbered migrations this database hasn't had, in order; returns how many ran.
+pub async fn run_numbered(db: &sqlx::PgPool, base: &Path) -> Result<usize> {
+    let all = numbered(base)?;
+    let mut conn = db.acquire().await?;
+    sqlx::raw_sql(TABLE).execute(&mut *conn).await.context("schema_migrations")?;
+    sqlx::query("SELECT pg_advisory_lock($1)").bind(LOCK).execute(&mut *conn).await?;
+    let result = async {
+        let done: Vec<i32> = sqlx::query_scalar("SELECT version FROM schema_migrations").fetch_all(&mut *conn).await?;
+        let mut ran = 0;
+        for m in all.iter().filter(|m| !done.contains(&m.version)) {
+            tracing::info!("[BOOT] migration {}", m.name);
+            let record = sqlx::query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)").bind(m.version).bind(&m.name);
+            let sql = sqlx::AssertSqlSafe(m.sql.as_str());
+            if m.transaction {
+                let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+                sqlx::raw_sql(sql).execute(&mut *tx).await.with_context(|| format!("migration {} failed (rolled back)", m.name))?;
+                record.execute(&mut *tx).await?;
+                tx.commit().await?;
+            } else {
+                sqlx::raw_sql(sql).execute(&mut *conn).await.with_context(|| format!("migration {} failed", m.name))?;
+                record.execute(&mut *conn).await?;
+            }
+            ran += 1;
+        }
+        anyhow::Ok(ran)
+    }
+    .await;
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK).execute(&mut *conn).await;
+    result
+}
+
+/// A fresh database (built from f0ckm_schema.sql) already has what every numbered migration adds.
+pub async fn mark_all_applied(db: &sqlx::PgPool, base: &Path) -> Result<()> {
+    sqlx::raw_sql(TABLE).execute(db).await?;
+    for m in numbered(base)? {
+        sqlx::query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2) ON CONFLICT (version) DO NOTHING")
+            .bind(m.version)
+            .bind(&m.name)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    /// How many statements the baseline had when it was frozen (2026-12-03). Lower it when a
+    /// statement is dropped; never raise it.
+    const BASELINE: usize = 114;
+
     #[test]
     fn one_statement_each() {
         for m in super::STARTUP_MIGRATIONS {
             assert!(!m.contains("r#\"") && !m.contains("\"#"), "merged statements: {m}");
             assert!(m.matches("CREATE TABLE").count() <= 1, "more than one CREATE TABLE: {m}");
+        }
+    }
+
+    /// New database changes go into numbered files, never into the baseline.
+    #[test]
+    fn the_baseline_is_frozen() {
+        assert!(super::STARTUP_MIGRATIONS.len() <= BASELINE, "STARTUP_MIGRATIONS grew: put the change in migrations/NNNN_name.sql");
+    }
+
+    #[test]
+    fn numbered_files_are_well_formed() {
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let all = super::numbered(&base).unwrap();
+        assert!(!all.is_empty());
+        for (i, m) in all.iter().enumerate() {
+            assert_eq!(m.version, i as i32 + 1, "{}: numbers go 0001, 0002, ... without gaps", m.name);
         }
     }
 }

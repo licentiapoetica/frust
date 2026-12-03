@@ -90,6 +90,10 @@ async fn wait_for_db(st: &state::AppState) {
                         Ok(text) => match sqlx::raw_sql(sqlx::AssertSqlSafe(text.as_str())).execute(&st.db).await {
                             Ok(_) => {
                                 tracing::info!("[BOOT] Database schema initialization complete!");
+                                // The schema already has what every numbered migration adds
+                                if let Err(e) = migrations::mark_all_applied(&st.db, &st.cfg().base).await {
+                                    tracing::error!("[BOOT] Recording the numbered migrations failed: {e:#}");
+                                }
                                 // Fresh database: default settings and rating tags, so `f0ckm seed` isn't a setup step.
                                 // Only here, since seeding resets renamed rating tags.
                                 if let Err(e) = cli::seed(st).await {
@@ -334,16 +338,13 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
 /// to do, and while it waits behind a running query every new query on that table queues behind
 /// it: one slow query froze every item page for seconds. So each statement only waits briefly for
 /// its lock and tries again later instead of holding the queue.
-pub async fn prepare_db(st: &state::AppState) {
+///
+/// Then the numbered migrations (migrations.rs): a failed one is an error, and the server doesn't
+/// start on half a schema.
+pub async fn prepare_db(st: &state::AppState) -> Result<()> {
     const ATTEMPTS: u32 = 20;
     wait_for_db(st).await;
-    let mut conn = match st.db.acquire().await {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!("[BOOT] startup migrations skipped, no database connection: {e}");
-            return;
-        }
-    };
+    let mut conn = st.db.acquire().await.context("database migrations: no database connection")?;
     let _ = sqlx::raw_sql("SET lock_timeout = '500ms'").execute(&mut *conn).await;
     for m in migrations::STARTUP_MIGRATIONS {
         let first = m.lines().next().unwrap_or("").trim();
@@ -362,6 +363,12 @@ pub async fn prepare_db(st: &state::AppState) {
         }
     }
     let _ = sqlx::raw_sql("RESET lock_timeout").execute(&mut *conn).await;
+    drop(conn);
+    let ran = migrations::run_numbered(&st.db, &st.cfg().base).await.context("database migrations")?;
+    if ran > 0 {
+        tracing::info!("[BOOT] {ran} database migration(s) applied");
+    }
+    Ok(())
 }
 
 #[tokio::main]
@@ -431,7 +438,7 @@ async fn main() -> Result<()> {
     tracing::info!("Git hash: {}", if st.git_hash.is_empty() { "unknown" } else { &st.git_hash });
 
     net_guard::start().await.context("outgoing request guard")?;
-    prepare_db(&st).await;
+    prepare_db(&st).await?;
     ensure_nsfl_tag(&st).await;
     settings::load_from_db(&st).await;
     private_items::init(&st).await;
