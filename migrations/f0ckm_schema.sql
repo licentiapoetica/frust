@@ -1344,7 +1344,8 @@ CREATE TABLE public.error_log (
     notified_at timestamp with time zone,
     last_request text,
     last_user_id integer,
-    last_who text
+    last_who text,
+    level text DEFAULT 'error'::text NOT NULL
 );
 
 

@@ -26954,6 +26954,31 @@ a.mq-btn.mq-btn-danger:hover {
 }
 
 /* ---- admin/errors.html (server errors, errlog.rs) ---- */
+/* Errors / Warnings (plain links, ?tab=warnings) */
+#main .adm-errs-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+#main .adm-errs-tab {
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  margin-bottom: -1px;
+  color: var(--adm-muted);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+#main .adm-errs-tab.is-active {
+  border-color: var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+}
+
 #main .adm-errs-clear-all {
   margin: 0 0 10px;
 }

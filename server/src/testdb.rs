@@ -310,6 +310,7 @@ mod tests {
     async fn server_errors_are_grouped_and_notify_admins() {
         let Some(t) = open(|_| {}).await else { return };
         let c = |m: &str, loc: &str| crate::errlog::Caught {
+            level: "error",
             target: "f0ckm::media".into(),
             location: Some(loc.into()),
             message: m.into(),
@@ -346,6 +347,12 @@ mod tests {
         crate::errlog::record(&t.st, &c("item 4 failed", "q.rs:1")).await.unwrap();
         assert_eq!(notes().await, 3);
 
+        // a warning: listed on its own tab, never notifies
+        crate::errlog::record(&t.st, &crate::errlog::Caught { level: "warn", ..c("item 9 failed", "q.rs:1") }).await.unwrap();
+        assert_eq!(notes().await, 3, "warnings don't notify");
+        let levels: Vec<(String, i64)> = sqlx::query_as("SELECT level, count(*) FROM error_log GROUP BY 1 ORDER BY 1").fetch_all(t.db()).await.unwrap();
+        assert_eq!(levels, [("error".to_string(), 2), ("warn".to_string(), 1)], "a warning is its own kind, apart from the same error");
+
         let p = t.get("/healthz", None).await;
         assert_eq!((p.status, p.body.as_str()), (200, "ok"));
         let root = t.login(12).await;
@@ -357,6 +364,8 @@ mod tests {
             .unwrap();
         assert_eq!(unread, 0, "opening the list marks the notifications read");
         assert!(p.body.contains("item # failed") && p.body.contains("disk full"));
+        let w = t.get("/admin/errors?tab=warnings", Some(&format!("session={root}"))).await;
+        assert!(w.body.contains("item # failed") && !w.body.contains("disk full") && w.body.contains("name=\"level\" value=\"warn\""), "the warnings tab");
         let alice = t.login(10).await;
         assert_ne!(t.get("/admin/errors", Some(&format!("session={alice}"))).await.status, 200);
         t.finish().await;
