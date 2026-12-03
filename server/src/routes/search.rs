@@ -339,6 +339,7 @@ pub fn item_url(item_ref: &Value, input: &str, strict: bool) -> String {
 /// - guests see SFW only, plus whatever `websrv.public_nsfw` / `public_untagged` open up;
 /// - anonymous accounts see the ratings of `anonymous_permissions.allowed_modes`;
 /// - both see only the media types of `allowed_mimes`.
+///
 /// Members see everything and narrow it down with `rating:` / `type:`.
 fn visitor_filter(cfg: &crate::config::Config, session: Option<&crate::session::Session>) -> Sql {
     let mut vis = crate::f0cklib::visibility_filter(session);

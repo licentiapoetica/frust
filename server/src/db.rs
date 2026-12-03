@@ -462,6 +462,42 @@ fn decode_numeric(b: &[u8]) -> Option<String> {
     Some(out)
 }
 
+/// Accessors for JSON rows with JavaScript-style coercion.
+pub trait RowExt {
+    fn val(&self, key: &str) -> &Value;
+    fn str(&self, key: &str) -> Option<&str>;
+    fn string(&self, key: &str) -> String;
+    fn i64(&self, key: &str) -> Option<i64>;
+    fn f64(&self, key: &str) -> Option<f64>;
+    fn bool(&self, key: &str) -> bool;
+}
+
+impl RowExt for Row {
+    fn val(&self, key: &str) -> &Value {
+        static NULL: Value = Value::Null;
+        self.get(key).unwrap_or(&NULL)
+    }
+    fn str(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(Value::as_str)
+    }
+    fn string(&self, key: &str) -> String {
+        match self.get(key) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(v) => v.to_string(),
+        }
+    }
+    fn i64(&self, key: &str) -> Option<i64> {
+        self.get(key).and_then(crate::config::as_int)
+    }
+    fn f64(&self, key: &str) -> Option<f64> {
+        self.get(key).and_then(crate::config::as_f64)
+    }
+    fn bool(&self, key: &str) -> bool {
+        self.get(key).map(crate::config::truthy).unwrap_or(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,41 +533,5 @@ mod tests {
         assert_eq!(a, "SELECT 1 FROM t WHERE a = $1 AND b = $2\n/* int4,int8 */");
         assert_ne!(a, b);
         assert_eq!(crate::sql!("SELECT 1").sql(), "SELECT 1");
-    }
-}
-
-/// Accessors for JSON rows with JavaScript-style coercion.
-pub trait RowExt {
-    fn val(&self, key: &str) -> &Value;
-    fn str(&self, key: &str) -> Option<&str>;
-    fn string(&self, key: &str) -> String;
-    fn i64(&self, key: &str) -> Option<i64>;
-    fn f64(&self, key: &str) -> Option<f64>;
-    fn bool(&self, key: &str) -> bool;
-}
-
-impl RowExt for Row {
-    fn val(&self, key: &str) -> &Value {
-        static NULL: Value = Value::Null;
-        self.get(key).unwrap_or(&NULL)
-    }
-    fn str(&self, key: &str) -> Option<&str> {
-        self.get(key).and_then(Value::as_str)
-    }
-    fn string(&self, key: &str) -> String {
-        match self.get(key) {
-            Some(Value::String(s)) => s.clone(),
-            Some(Value::Null) | None => String::new(),
-            Some(v) => v.to_string(),
-        }
-    }
-    fn i64(&self, key: &str) -> Option<i64> {
-        self.get(key).and_then(crate::config::as_int)
-    }
-    fn f64(&self, key: &str) -> Option<f64> {
-        self.get(key).and_then(crate::config::as_f64)
-    }
-    fn bool(&self, key: &str) -> bool {
-        self.get(key).map(crate::config::truthy).unwrap_or(false)
     }
 }

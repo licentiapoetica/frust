@@ -621,7 +621,7 @@ impl Drop for PrefixCleanup {
 }
 
 fn last_line(out: &crate::proc::Output) -> Option<String> {
-    out.stdout_str().lines().map(str::trim).filter(|l| !l.is_empty()).last().map(str::to_string)
+    out.stdout_str().lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string)
 }
 
 enum Download {

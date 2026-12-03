@@ -863,7 +863,7 @@ fn json_ld_entry(m: &mut Map<String, Value>, e: &Value) {
     }
     if let Some(v) = field("about").filter(|_| !has(m, "ld_about")) {
         let sub = v.get("name").filter(|n| t(n)).cloned().or_else(|| v.as_str().map(|s| json!(s)));
-        if let Some(s) = sub.filter(|s| t(s)) {
+        if let Some(s) = sub.filter(t) {
             m.insert("ld_about".into(), json!(value_text(&s).trim()));
         }
     }

@@ -371,7 +371,7 @@ mod tests {
             draft_from_body(&json!({ "poll_question": " Best? ", "poll_options": "a\r\n\n b \nc" })),
             Ok(Some(Draft { question: "Best?".into(), options: vec!["a".into(), "b".into(), "c".into()], is_anonymous: false }))
         );
-        assert_eq!(draft_from_body(&json!({ "poll_question": "q", "poll_options": "a\nb", "poll_anonymous": "1" })).unwrap().unwrap().is_anonymous, true);
+        assert!(draft_from_body(&json!({ "poll_question": "q", "poll_options": "a\nb", "poll_anonymous": "1" })).unwrap().unwrap().is_anonymous);
         // the scripts' JSON
         let d = draft_from_body(&json!({ "poll": "{\"question\":\"q\",\"options\":[\"x\",\"y\"]}" })).unwrap().unwrap();
         assert!(d.is_anonymous);

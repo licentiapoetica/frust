@@ -263,7 +263,7 @@ async fn status(st: AppState, req: Req) -> Res {
     };
     let status = status_of(&row);
     let reason = if status == "denied" || status == "removed" {
-        reasons_for(&st, &[id as i64]).await.remove(&(id as i64)).filter(|v| crate::config::truthy(v)).unwrap_or(Value::Null)
+        reasons_for(&st, &[id as i64]).await.remove(&(id as i64)).filter(crate::config::truthy).unwrap_or(Value::Null)
     } else {
         Value::Null
     };

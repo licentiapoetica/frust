@@ -211,7 +211,7 @@ async fn set_background(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": false, "msg": "URL not from an allowed host" }), 400);
     }
     let opts = body.get("opts").and_then(Value::as_str).filter(|o| !o.is_empty()).unwrap_or("center / cover no-repeat");
-    let css = format!("url({}) {}", Value::String(url).to_string(), safe_bg_opts(opts));
+    let css = format!("url({}) {}", Value::String(url), safe_bg_opts(opts));
     save_setting(&st, "background", Some(&css)).await;
     match notify(&st, "global_chat_background", json!({ "background": css }).to_string()).await {
         Ok(()) => j(json!({ "success": true, "background": css }), 200),

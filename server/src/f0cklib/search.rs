@@ -47,7 +47,7 @@ pub fn search(rows: &Value, word: &str) -> Option<Vec<Value>> {
     let list = rows.as_array()?;
     let mut out: Vec<Value> = list
         .iter()
-        .map(|row| {
+        .filter_map(|row| {
             let tag = row.get("tag").and_then(Value::as_str).unwrap_or("");
             let sc = score(tag, word);
             let mut r = match row {
@@ -60,7 +60,6 @@ pub fn search(rows: &Value, word: &str) -> Option<Vec<Value>> {
                 Value::Object(r)
             })
         })
-        .flatten()
         .collect();
     // Array.prototype.sort is stable
     out.sort_by(|a, b| {

@@ -317,7 +317,7 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         // Maintenance mode: item media only for admins (emojis stay, the login page uses them)
         if MEDIA.is_match(&path) && st.settings.maintenance_on() && !cfg.truthy("websrv.private_society") {
             let admin = match req.cookie("session") {
-                Some(c) => media_user(st, &c.to_string()).await.is_some_and(|u| u.bool("admin") && !u.bool("banned")),
+                Some(c) => media_user(st, c).await.is_some_and(|u| u.bool("admin") && !u.bool("banned")),
                 None => false,
             };
             if !admin {
@@ -326,7 +326,7 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         }
         if let Some(hit) = crate::private_items::from_path(st, &path) {
             let user = match req.cookie("session") {
-                Some(c) => media_user(st, &c.to_string()).await,
+                Some(c) => media_user(st, c).await,
                 None => None,
             };
             let banned = user.as_ref().map(|u| u.bool("banned")).unwrap_or(true);

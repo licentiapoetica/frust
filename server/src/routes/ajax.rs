@@ -51,7 +51,7 @@ fn req_mode(req: &Req) -> i64 {
 }
 
 fn is_prefetch(req: &Req) -> bool {
-    req.query("prefetch") == Some("1") || [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].iter().any(|h| *h == Some("prefetch"))
+    req.query("prefetch") == Some("1") || [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].contains(&Some("prefetch"))
 }
 
 fn session_value(session: Option<&Session>) -> Value {

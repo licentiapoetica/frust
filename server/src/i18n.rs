@@ -34,9 +34,12 @@ pub fn is_selectable(cfg: &crate::config::Config, lang: &str) -> bool {
     selectable_langs(cfg).contains(&lang)
 }
 
+/// A locale file as last read: its modification time and its contents.
+type Cached = (Option<SystemTime>, Arc<Value>);
+
 pub struct I18n {
     dir: PathBuf,
-    cache: RwLock<HashMap<String, (Option<SystemTime>, Arc<Value>)>>,
+    cache: RwLock<HashMap<String, Cached>>,
 }
 
 impl I18n {

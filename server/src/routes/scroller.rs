@@ -162,7 +162,7 @@ fn chan_ref(id: &str) -> Option<(&str, &str)> {
 
 /// `?ids=1,2,3` / `?exclude=…` → positive integers (parseInt semantics), capped.
 fn id_list(raw: &str, cap: usize) -> Vec<i32> {
-    raw.split(',').filter_map(|n| crate::social::helpers::js_parse_int(n)).filter(|&n| n > 0 && n <= i32::MAX as i64).map(|n| n as i32).take(cap).collect()
+    raw.split(',').filter_map(crate::social::helpers::js_parse_int).filter(|&n| n > 0 && n <= i32::MAX as i64).map(|n| n as i32).take(cap).collect()
 }
 
 /// Rows hidden from this viewer: private uploads of others (moderators see everything).

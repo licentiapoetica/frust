@@ -158,7 +158,7 @@ async fn unread_by_tab(st: &AppState, s: &Session) -> anyhow::Result<Value> {
 async fn unread(st: AppState, req: Req) -> Res {
     let Some(s) = req.session() else { return j(json!({ "success": false }), 401) };
     let nsfl = st.cfg().nsfl_tag_id() as i32;
-    let q = sql!(@select_head(nsfl), @unread_filter(&s), " ORDER BY n.created_at DESC LIMIT 1000");
+    let q = sql!(@select_head(nsfl), @unread_filter(s), " ORDER BY n.created_at DESC LIMIT 1000");
     match q.fetch_all(&st.db).await {
         Ok(rows) => {
             let list: Vec<Value> = rows.into_iter().map(|n| process(&st, n)).collect();
@@ -248,7 +248,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "pagination": { "page": 1, "next": if has_more { json!(2) } else { Value::Null } },
         "link": { "main": "/notifications", "path": "/" },
         "activeTab": tab,
-        "tabUnread": unread_by_tab(&st, &s).await?,
+        "tabUnread": unread_by_tab(&st, s).await?,
         "domain": cfg.str_or("main.url.domain", ""),
         "active_mode": s.mode.unwrap_or(0),
     });
@@ -464,7 +464,7 @@ fn fmt_expires(v: Option<&Value>) -> Value {
             Ok(d) => json!(crate::tpl::locale_string_str(&d.with_timezone(&chrono::Local), None)),
             Err(_) => json!(s),
         },
-        Some(Value::Number(n)) => match n.as_i64().and_then(|ms| chrono::DateTime::from_timestamp_millis(ms)) {
+        Some(Value::Number(n)) => match n.as_i64().and_then(chrono::DateTime::from_timestamp_millis) {
             Some(d) => json!(crate::tpl::locale_string_str(&d.with_timezone(&chrono::Local), None)),
             None => json!(n),
         },

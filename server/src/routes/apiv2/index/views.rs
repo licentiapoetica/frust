@@ -88,14 +88,14 @@ async fn count(st: &AppState, req: &Req, item_id: i32) -> bool {
         WINDOW_MINUTES,
         ") RETURNING item_id) UPDATE items SET views = views + 1 WHERE id IN (SELECT item_id FROM mark) RETURNING views"
     );
-    let counted = match q.fetch_optional(&st.db).await {
+
+    match q.fetch_optional(&st.db).await {
         Ok(r) => r.is_some(),
         Err(e) => {
             tracing::error!("[VIEWS] item {item_id}: {e}");
             false
         }
-    };
-    counted
+    }
 }
 
 /// A guest's viewer key for a day: no IP in it, a new one every day.

@@ -899,13 +899,7 @@ pub(crate) async fn set_item_rating(
         Some("nsfl") => nsfl_id,
         _ => match current {
             Some(1) => 2,
-            Some(2) => {
-                if cfg.enable_nsfl() {
-                    nsfl_id
-                } else {
-                    1
-                }
-            }
+            Some(2) if cfg.enable_nsfl() => nsfl_id,
             _ => 1,
         },
     };

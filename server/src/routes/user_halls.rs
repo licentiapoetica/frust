@@ -594,10 +594,7 @@ async fn api_update(st: AppState, mut req: Req) -> Res {
     } else {
         None
     };
-    let description = match body.get("description") {
-        None => None,
-        Some(v) => Some(if crate::config::truthy(v) { js_str(Some(v)) } else { None }),
-    };
+    let description = body.get("description").map(|v| if crate::config::truthy(v) { js_str(Some(v)) } else { None });
     let is_private = body.get("is_private").map(truthy_flag);
     let update = halls::UserHallUpdate { name, new_slug, description: description.map(|d| d.map(|d| d.trim().to_string())), is_private };
     let result = halls::update_user_hall(&st, uid, &slug, update).await;

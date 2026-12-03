@@ -509,7 +509,7 @@ async fn generic(st: AppState, req: Req) -> Res {
         }
         let item_id = data["item"]["id"].as_i64().unwrap_or(0);
         if sref.is_some() || !cfg.truthy("main.hide_comments_from_public") {
-            let prefetch = [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].iter().any(|h| *h == Some("prefetch"));
+            let prefetch = [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].contains(&Some("prefetch"));
             if let Some(s) = sref.filter(|s| s.id != 0) {
                 if !prefetch {
                     let (db, uid) = (st.db.clone(), s.id);
@@ -597,7 +597,9 @@ pub(crate) async fn apply_search_nav(st: &AppState, req: &Req, data: &mut Value,
     let Some(id) = data["item"]["id"].as_i64() else { return Ok(()) };
     let page_id = data["pagination"]["page"].clone();
     if let Some(Value::Object(nav)) = super::search::nav(st, req, q, strict, id, &page_id).await? {
-        data.as_object_mut().map(|m| m.extend(nav));
+        if let Some(m) = data.as_object_mut() {
+            m.extend(nav)
+        }
     }
     Ok(())
 }

@@ -181,7 +181,7 @@ pub fn locale_number(f: f64) -> String {
     let digits = int.to_string();
     let mut grouped = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(c);
@@ -257,7 +257,7 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0)
     });
-    env.add_function("now", || crate::util::now_ms());
+    env.add_function("now", crate::util::now_ms);
     env.add_function("floor", |x: f64| x.floor() as i64);
     env.add_function("ceil", |x: f64| x.ceil() as i64);
     env.add_function(
@@ -1531,7 +1531,7 @@ mod tests {
         assert!(html.contains("<a href=\"#c3\" class=\"comment-context-link\">&gt;&gt;3</a>"));
         assert!(html.contains("<div class=\"comment-content\">x &lt;b&gt;</div>"));
         assert!(html.contains("<a href=\"/user/al\""));
-        let empty = env.get_template("snippets/comments-static.html").unwrap().render(to_jvalue(&serde_json::json!({ "static_comments": [] }))).unwrap();
+        let empty = env.get_template("snippets/comments-static.html").unwrap().render(to_jvalue(serde_json::json!({ "static_comments": [] }))).unwrap();
         assert!(!empty.contains("comments-static"));
     }
 
@@ -1552,7 +1552,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let tpl = r#"{% from "snippets/comment-poll.html" import poll %}{{ poll(p, "/5#c2", "tok") }}"#;
-        let render = |p: serde_json::Value| env.render_named_str("poll-test.html", tpl, to_jvalue(&serde_json::json!({ "p": p }))).unwrap();
+        let render = |p: serde_json::Value| env.render_named_str("poll-test.html", tpl, to_jvalue(serde_json::json!({ "p": p }))).unwrap();
 
         let html = render(sample_poll(true, false));
         assert!(html.contains(r#"<div class="comment-poll has-voted" id="poll-7" data-poll-id="7" data-comment-id="2">"#), "{html}");
@@ -2756,12 +2756,12 @@ mod tests {
                 "from_user": user, "from_display_name": "", "from_user_id": 7, "username_color": "#f00", "comment_content": "hi", "mime": "video/mp4" })
         };
         let tpl = env.get_template("frontends/w0bm/snippets/notifications-list.html").unwrap();
-        let html = tpl.render(to_jvalue(&serde_json::json!({ "notifications": [row("Kibi", "upload_comment"), row("Bob", "comment_reply")] }))).unwrap();
+        let html = tpl.render(to_jvalue(serde_json::json!({ "notifications": [row("Kibi", "upload_comment"), row("Bob", "comment_reply")] }))).unwrap();
         assert!(html.contains("<span class=\"w0bm-msg-from w0bm-usercolor\" style=\"--user-color: #f00\">Kibi</span> commented on your video #abc"));
         assert!(html.contains(">Bob</span> replied"));
-        let anon = tpl.render(to_jvalue(&serde_json::json!({ "notifications": [row("anon_x1", "upload_comment")] }))).unwrap();
+        let anon = tpl.render(to_jvalue(serde_json::json!({ "notifications": [row("anon_x1", "upload_comment")] }))).unwrap();
         assert!(anon.contains("<span class=\"w0bm-msg-from\">anonymous</span> commented on your video #abc") && !anon.contains("anon_x1"));
-        let hidden = tpl.render(to_jvalue(&serde_json::json!({ "is_anonymized": true, "notifications": [row("Kibi", "upload_comment")] }))).unwrap();
+        let hidden = tpl.render(to_jvalue(serde_json::json!({ "is_anonymized": true, "notifications": [row("Kibi", "upload_comment")] }))).unwrap();
         assert!(hidden.contains(">anonymous</span>") && !hidden.contains("Kibi"));
     }
 
@@ -2781,7 +2781,7 @@ mod tests {
         let render_with = |session: Value, polls: bool| {
             env.get_template("frontends/w0bm/partials/comments.html")
                 .unwrap()
-                .render(to_jvalue(&serde_json::json!({ "item": { "id": 9 }, "static_comments": comments, "session": session, "allow_comment_deletion": true,
+                .render(to_jvalue(serde_json::json!({ "item": { "id": 9 }, "static_comments": comments, "session": session, "allow_comment_deletion": true,
                 "enable_comment_polls": polls, "csrf_token": "tok" })))
                 .unwrap()
         };
@@ -2843,7 +2843,7 @@ mod tests {
         let mut row = serde_json::json!({ "id": 2, "item_id": 5, "item_slug": null, "content": "vote pls", "created_at": "2026-11-19T10:00:00Z" });
         row["poll"] = sample_poll(true, false);
         let page = env.get_template("frontends/w0bm/comments_user.html").unwrap()
-            .render(to_jvalue(&serde_json::json!({ "user": { "user": "bob" }, "comments": [row, { "id": 1, "item_id": 5, "content": "x", "created_at": "2026-11-19T09:00:00Z", "poll": null }],
+            .render(to_jvalue(serde_json::json!({ "user": { "user": "bob" }, "comments": [row, { "id": 1, "item_id": 5, "content": "x", "created_at": "2026-11-19T09:00:00Z", "poll": null }],
                 "url": url, "csrf_token": "tok", "session": { "user": "kibi" } }))).unwrap();
         if let Ok(f) = std::env::var("F0CKM_DUMP_W0BM_COMMENTS") {
             std::fs::write(format!("{f}.user.html"), &page).unwrap();
@@ -2866,7 +2866,7 @@ mod tests {
                 "timestamp": { "timefull": "x", "timeago": "1 day ago" }, "tags": {}, "mime": "video/mp4", "dest": "/b/x.mp4", "favorites": [] })
             };
             let render = |local: Value| {
-                env.get_template(view).unwrap().render(to_jvalue(&serde_json::json!({ "item": item(local), "enable_item_slugs": true }))).unwrap()
+                env.get_template(view).unwrap().render(to_jvalue(serde_json::json!({ "item": item(local), "enable_item_slugs": true }))).unwrap()
             };
             let rehosted = render(Value::from(42));
             assert!(rehosted.contains("href=\"/6BHrY1UUphB\" class=\"timestamp-link\""), "{view}");
@@ -2908,7 +2908,7 @@ mod tests {
             "can_rate_item": !propose, "can_propose_rating": propose, "captcha_scopes": [] })
         };
         let render = |view: &str, propose: bool| {
-            env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(&ctx(propose))).unwrap_or_else(|e| panic!("{view}: {e:#}"))
+            env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(ctx(propose))).unwrap_or_else(|e| panic!("{view}: {e:#}"))
         };
 
         for view in ["item-partial-modern.html", "item-partial-legacy.html"] {
@@ -2984,7 +2984,7 @@ mod tests {
             let render = |explain: bool, guest: bool| {
                 env.get_template(view)
                     .unwrap_or_else(|e| panic!("{view}: {e}"))
-                    .render(to_jvalue(&ctx(explain, guest)))
+                    .render(to_jvalue(ctx(explain, guest)))
                     .unwrap_or_else(|e| panic!("{view}: {e:#}"))
             };
             // guests may search too
@@ -3180,7 +3180,7 @@ mod tests {
             let html = env
                 .get_template("frontends/w0bm/item.html")
                 .unwrap()
-                .render(to_jvalue(&serde_json::json!({ "item": item,
+                .render(to_jvalue(serde_json::json!({ "item": item,
                 "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "url": { "pathname": "/5", "search": "", "qs": {} },
                 "pagination": { "start": 1, "end": 9, "next": 6, "prev": 4 }, "link": { "main": "/", "suffix": "" } })))
                 .unwrap();
@@ -3276,7 +3276,7 @@ mod tests {
             ),
         ] {
             let render = |v: Option<&str>| {
-                env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(&ctx(v))).unwrap_or_else(|e| panic!("{view}: {e:#}"))
+                env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(ctx(v))).unwrap_or_else(|e| panic!("{view}: {e:#}"))
             };
             for grid in [render(None), render(Some("grid"))] {
                 for m in grid_marks {
@@ -3310,7 +3310,7 @@ mod tests {
             serde_json::json!({ "session": { "user": "bob" }, "max_file_size": "350 MB", "min_tags": min_tags,
             "upload_types": [{ "kind": "video", "exts": ["webm", "mov"] }, { "kind": "pdf", "exts": ["pdf"] }], "require_video_sound": sound })
         };
-        let w0bm = |min_tags: i64, sound: bool| env.get_template("frontends/w0bm/upload.html").unwrap().render(to_jvalue(&ctx(min_tags, sound))).unwrap();
+        let w0bm = |min_tags: i64, sound: bool| env.get_template("frontends/w0bm/upload.html").unwrap().render(to_jvalue(ctx(min_tags, sound))).unwrap();
         let one = w0bm(1, true);
         assert!(one.contains("<span class=\"w0bm-ul-dndtype\"><b>video</b> webm mov</span><span class=\"w0bm-ul-dndtype\">pdf</span>"));
         assert!(one.contains("At least <b>1 tag</b>"));
@@ -3318,7 +3318,7 @@ mod tests {
         let three = w0bm(3, false);
         assert!(three.contains("At least <b>3 tags</b>"));
         assert!(!three.contains("must have"));
-        let form = |sound: bool| env.get_template("snippets/upload-form.html").unwrap().render(to_jvalue(&ctx(1, sound))).unwrap();
+        let form = |sound: bool| env.get_template("snippets/upload-form.html").unwrap().render(to_jvalue(ctx(1, sound))).unwrap();
         let f = form(true);
         assert!(f.contains("<p class=\"upload-form-drop-types\"><span>.webm</span><span>.mov</span><span>.pdf</span></p>"));
         assert!(f.contains("upload-form-drop-sound"));
@@ -3861,7 +3861,7 @@ mod tests {
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let tag = |yaml: &str| {
             let cfg = crate::media::test_cfg(yaml);
-            let html = env.get_template("snippets/f0ck-core-script.html").unwrap().render(to_jvalue(&json!({ "bad_apple": bad_apple(&cfg) }))).unwrap();
+            let html = env.get_template("snippets/f0ck-core-script.html").unwrap().render(to_jvalue(json!({ "bad_apple": bad_apple(&cfg) }))).unwrap();
             html.lines().find(|l| l.contains("f0ck-core.js")).unwrap().to_string()
         };
         let on = tag("websrv: {}");
@@ -3928,7 +3928,7 @@ mod tests {
         for fe in ["f0ckm", "f0ckgle", "f0ckyou", "f0ckv2", "w0bm"] {
             let view = if fe == "f0ckm" { "about.html".to_string() } else { format!("frontends/{fe}/about.html") };
             let ctx = |session: serde_json::Value| {
-                to_jvalue(&serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": fe, "frontends": ["f0ckm", fe],
+                to_jvalue(serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": fe, "frontends": ["f0ckm", fe],
                     "enable_global_chat": true, "session": session, "mode": 1, "modes": ["sfw", "nsfw", "untagged", "all"],
                     "url": { "pathname": "/about", "search": "", "qs": {} }, "tmp": {}, "anon_permissions_json": "{}", "captcha_scopes": [],
                     // the page data blocks' raw values (so the dumped pages run)
@@ -3994,7 +3994,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let head = |css: &str| {
-            env.get_template("frontends/w0bm/partials/head-assets.html").unwrap().render(to_jvalue(&serde_json::json!({ "user_font_css": css }))).unwrap()
+            env.get_template("frontends/w0bm/partials/head-assets.html").unwrap().render(to_jvalue(serde_json::json!({ "user_font_css": css }))).unwrap()
         };
         assert!(
             head("/user-font.css?f=Inter-Bold.woff2").contains("<link rel=\"stylesheet\" id=\"user-font-css\" href=\"/user-font.css?f=Inter-Bold.woff2\">")

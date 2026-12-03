@@ -521,7 +521,7 @@ async fn settings_save(st: AppState, mut req: Req) -> Res {
         None => {}
     }
     match upload_multiplier {
-        Some(m) if m == 0.0 => crate::settings::remove(&st, "upload_multiplier").await?,
+        Some(0.0) => crate::settings::remove(&st, "upload_multiplier").await?,
         Some(m) => save_setting(&st, "upload_multiplier", &crate::util::js_num(m)).await?,
         None => {}
     }

@@ -1465,7 +1465,7 @@ pub(crate) async fn static_item_comments(
             "/a/default.png".to_string()
         } else if let Some(f) = c.str("avatar_file").filter(|f| !f.is_empty()) {
             format!("/a/{f}")
-        } else if let Some(a) = c.get("avatar").and_then(|a| crate::config::as_int(a)) {
+        } else if let Some(a) = c.get("avatar").and_then(crate::config::as_int) {
             format!("/t/{a}.webp")
         } else {
             "/a/default.png".to_string()

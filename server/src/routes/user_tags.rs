@@ -147,7 +147,7 @@ mod tests {
         let env = crate::tpl::build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         for (page, has_more) in [(1, false), (1, true), (2, true), (5, false)] {
             let (pagination, link) = tags_pagination("w0bm", page, has_more);
-            let ctx = crate::tpl::to_jvalue(&serde_json::json!({ "pagination": pagination, "link": link }));
+            let ctx = crate::tpl::to_jvalue(serde_json::json!({ "pagination": pagination, "link": link }));
             for tpl in ["snippets/pagination.html", "frontends/w0bm/partials/pagination.html", "frontends/f0ckv2/snippets/pagination.html"] {
                 let html = env.get_template(tpl).unwrap().render(&ctx).unwrap_or_else(|e| panic!("{tpl} page {page}: {e:#}"));
                 if has_more {

@@ -389,7 +389,7 @@ fn dim(v: &Value) -> Option<i32> {
         Value::String(s) => s.trim().parse::<f64>().ok()?,
         _ => return None,
     };
-    (f.is_finite() && f >= 1.0 && f <= 100_000.0).then_some(f as i32)
+    (f.is_finite() && (1.0..=100_000.0).contains(&f)).then_some(f as i32)
 }
 
 /// The item a 4chan file was already rehosted as (by any `src` form the views look up).
@@ -583,7 +583,7 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
         }
         Err(e) => {
             let _ = tokio::fs::remove_file(&dest_path).await;
-            return Err(e.into());
+            return Err(e);
         }
     };
     st.invalidate_upload_count_cache(&owner);

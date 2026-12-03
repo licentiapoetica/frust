@@ -290,7 +290,6 @@ fn block_map_child(lines: &[String], e: &Entry, ind: usize) -> Option<(usize, us
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn add_missing_keeps_existing_and_copies_comments() {

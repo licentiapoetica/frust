@@ -751,17 +751,14 @@ pub async fn get_tag_feed_items(st: &AppState, o: &TagFeedOpts<'_>) -> anyhow::R
             let mut m = Map::new();
             for (k, v) in base {
                 m.insert(k.clone(), v);
-                match k.as_str() {
-                    "dest" => {
-                        let thumb =
-                            if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(format!("/t/{}.webp", r.i64("id").unwrap_or(0))) };
-                        m.insert("thumb".into(), thumb);
-                        m.insert("matching_sub_dest".into(), or_null(r.val("matching_sub_dest")));
-                        m.insert("matching_sub_mime".into(), or_null(r.val("matching_sub_mime")));
-                        m.insert("matching_sub_thumb".into(), or_null(r.val("matching_sub_thumb")));
-                        m.insert("target_subf0ck_slug".into(), or_null(r.val("target_subf0ck_slug")));
-                    }
-                    _ => {}
+                if k.as_str() == "dest" {
+                    let thumb =
+                        if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(format!("/t/{}.webp", r.i64("id").unwrap_or(0))) };
+                    m.insert("thumb".into(), thumb);
+                    m.insert("matching_sub_dest".into(), or_null(r.val("matching_sub_dest")));
+                    m.insert("matching_sub_mime".into(), or_null(r.val("matching_sub_mime")));
+                    m.insert("matching_sub_thumb".into(), or_null(r.val("matching_sub_thumb")));
+                    m.insert("target_subf0ck_slug".into(), or_null(r.val("target_subf0ck_slug")));
                 }
             }
             m.insert("score".into(), json!(0));

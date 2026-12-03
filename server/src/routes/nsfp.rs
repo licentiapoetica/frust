@@ -121,7 +121,7 @@ async fn search(st: AppState, req: Req) -> Res {
         .await
     {
         Ok(tags) => j(json!({ "success": true, "tags": tags }), 200),
-        Err(e) => err500(e.into()),
+        Err(e) => err500(e),
     }
 }
 

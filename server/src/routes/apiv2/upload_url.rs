@@ -549,7 +549,7 @@ fn sanitize_error(e: &CmdErr, url: &str) -> String {
         if stderr.starts_with("curl: ") {
             return stderr.to_string();
         }
-        if let Some(last) = stderr.split('\n').map(str::trim).filter(|l| !l.is_empty() && !l.contains("WARNING:")).last() {
+        if let Some(last) = stderr.split('\n').map(str::trim).rfind(|l| !l.is_empty() && !l.contains("WARNING:")) {
             return last.to_string();
         }
     }
@@ -706,7 +706,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
     let url = job.url.as_str();
-    let last = |s: String| s.trim().split('\n').map(str::trim).filter(|l| !l.is_empty()).last().map(str::to_string);
+    let last = |s: String| s.trim().split('\n').map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string);
 
     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 1 (constrained) download for {url} (user: {})", job.owner);
     set_progress(job_id, json!({ "stage": "downloading", "percent": 0 }));

@@ -289,7 +289,7 @@ fn page_data(f: &Filter, page: i64, rows: Vec<Row>, matched: &[Row], all: &[Row]
         .collect();
 
     let pages = ((total + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
-    let entries: Vec<Value> = rows.into_iter().map(|r| entry(r, &f, &names)).collect();
+    let entries: Vec<Value> = rows.into_iter().map(|r| entry(r, f, names)).collect();
     let page_href = |p: i64| f.href(&if p > 1 { vec![("page", p.to_string())] } else { vec![] });
 
     json!({

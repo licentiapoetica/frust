@@ -466,7 +466,7 @@ mod backend {
 
     pub fn start_registration(rp: &Rp, handle: Uuid, name: &str, display: &str, exclude: &[String]) -> anyhow::Result<(Value, State)> {
         let wa = webauthn(rp)?;
-        let exclude: Vec<CredentialID> = exclude.iter().filter_map(|c| from_b64url(c)).map(CredentialID::from).collect();
+        let exclude: Vec<CredentialID> = exclude.iter().filter_map(|c| from_b64url(c)).collect();
         let (ccr, state) = wa.start_passkey_registration(handle, name, display, (!exclude.is_empty()).then_some(exclude))?;
         let mut options = serde_json::to_value(&ccr)?["publicKey"].take();
         // Logins are username-less (discoverable), so the credential must be a resident key.

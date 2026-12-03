@@ -418,7 +418,7 @@ async fn thumbnail_inner(
             }
             args.extend(["--get-thumbnail", "--", link]);
             let cover_url = match proc::spawn_with("yt-dlp", &args, quiet()).await {
-                Ok(o) => o.stdout_str().lines().map(str::trim).filter(|l| !l.is_empty()).last().map(str::to_string),
+                Ok(o) => o.stdout_str().lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string),
                 Err(e) => {
                     tracing::warn!("[QUEUE] yt-dlp thumbnail fetch failed for SoundCloud track ({link}): {e}");
                     None

@@ -301,6 +301,12 @@ pub fn test_cfg(yaml: &str) -> Config {
     Config { raw, paths, base: d }
 }
 
+/// JavaScript runtime yt-dlp uses for YouTube (`--js-runtimes`): `main.ytdlp_js_runtime`, default
+/// `deno` (installed in the Docker image; set `node`, `bun` or `quickjs` for hosts without deno).
+pub fn ytdlp_js_runtime(cfg: &Config) -> String {
+    cfg.str_or("main.ytdlp_js_runtime", "deno").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,10 +391,4 @@ mod tests {
         assert_eq!(max_volume_db("[x] max_volume: -inf dB"), Some(f64::NEG_INFINITY));
         assert_eq!(max_volume_db("nothing here"), None);
     }
-}
-
-/// JavaScript runtime yt-dlp uses for YouTube (`--js-runtimes`): `main.ytdlp_js_runtime`, default
-/// `deno` (installed in the Docker image; set `node`, `bun` or `quickjs` for hosts without deno).
-pub fn ytdlp_js_runtime(cfg: &Config) -> String {
-    cfg.str_or("main.ytdlp_js_runtime", "deno").to_string()
 }

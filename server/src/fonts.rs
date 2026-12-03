@@ -654,10 +654,10 @@ mod tests {
     /// A minimal sfnt with an `fvar` table (wdth 75–100, wght 200–800).
     fn fvar_font() -> Vec<u8> {
         let mut fvar = vec![0, 1, 0, 0, 0, 16, 0, 2, 0, 2, 0, 20, 0, 0, 0, 0];
-        for (tag, lo, def, hi) in [(b"wdth", 75, 100, 100), (b"wght", 200, 400, 800)] {
+        for (tag, lo, def, hi) in [(b"wdth", 75i32, 100, 100), (b"wght", 200, 400, 800)] {
             fvar.extend_from_slice(tag);
             for v in [lo, def, hi] {
-                fvar.extend_from_slice(&((v as i32) << 16).to_be_bytes());
+                fvar.extend_from_slice(&(v << 16).to_be_bytes());
             }
             fvar.extend_from_slice(&[0, 0, 1, 0]);
         }

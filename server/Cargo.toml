@@ -23,6 +23,14 @@ lto = "off"
 [profile.fast.package.f0ckm]
 opt-level = 0
 
+# Clippy runs in CI with warnings as errors (wiki: Decisions). Switched off: style lints whose
+# rewrites would only be churn here (nested `if`s, the big error type of the request handlers,
+# functions taking many arguments).
+[lints.clippy]
+collapsible_if = "allow"
+result_large_err = "allow"
+too_many_arguments = "allow"
+
 [dependencies]
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", features = ["multipart", "macros", "ws"] }

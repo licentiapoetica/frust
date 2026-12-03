@@ -722,7 +722,7 @@ async fn import_telegram_pack(st: AppState, mut req: Req) -> Res {
         ", ",
         &tg_name,
         ", ",
-        Some(set_title.clone()).filter(|_| set["title"].is_string()),
+        set["title"].is_string().then(|| set_title.clone()),
         ", ",
         stickers.len() as i32,
         ") RETURNING id, name, tg_name, tg_title"

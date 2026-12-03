@@ -719,7 +719,7 @@ impl Upload {
             crate::proc::spawn_with("yt-dlp", &argv, crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(1800), ..Default::default() })
                 .await;
         let path = match res {
-            Ok(out) => out.stdout_str().lines().map(str::trim).filter(|l| !l.is_empty()).last().map(str::to_string),
+            Ok(out) => out.stdout_str().lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string),
             Err(err) => {
                 tracing::warn!(
                     "[PARSER] yt-dlp download failed for {}: {}",

@@ -11,6 +11,7 @@
 //!   * .onion visitors by Tor circuit (`tor:<id>`, crate::tor_listener),
 //!   * other guests by IP, the /64 for IPv6, as a keyed hash (`ip:<16 hex>`): no raw IP is kept,
 //!     not even in memory.
+//!
 //! Admins and moderators are never counted.
 //!
 //! Every client's requests are also summed per hour (items, files, thumbnails, assets, pages, API
@@ -550,7 +551,7 @@ pub fn live(g: &GuardConfig, n: usize) -> Vec<Live> {
             blocked: GUARD.block_of(c.key(), now).map(|b| (b.until, b.enforced)),
         })
         .collect();
-    out.sort_by(|a, b| (b.estimate, b.act.items + b.act.files, b.act.requests).cmp(&(a.estimate, a.act.items + a.act.files, a.act.requests)));
+    out.sort_by_key(|a| std::cmp::Reverse((a.estimate, a.act.items + a.act.files, a.act.requests)));
     out.truncate(n);
     out
 }

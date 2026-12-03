@@ -36,7 +36,7 @@ pub fn no_store(mut r: Response) -> Response {
 pub fn page_param(req: &Req) -> i64 {
     match req.query("page") {
         None => 1,
-        Some(p) => crate::social::helpers::js_number(p).filter(|f| f.is_finite()).map(|f| f.trunc().max(1.0).min(1.0e9) as i64).unwrap_or(1),
+        Some(p) => crate::social::helpers::js_number(p).filter(|f| f.is_finite()).map(|f| f.trunc().clamp(1.0, 1.0e9) as i64).unwrap_or(1),
     }
 }
 
