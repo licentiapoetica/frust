@@ -102,6 +102,11 @@ pub const SECTIONS: &[Section] = &[
         title: "Guests and anonymous accounts",
         intro: "Guests are visitors without an account; anonymous accounts are tied to a device instead of a password. What anonymous accounts may do (upload, comment, favourite, ...) is the Anon role on the Permissions page.",
     },
+    Section {
+        id: "privacy",
+        title: "Privacy and retention",
+        intro: "What is stored about visitors, and for how long. The privacy page shows these values. Hashing IPs stays in config.yaml, with its secret.",
+    },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -482,6 +487,85 @@ pub const SETTINGS: &[Setting] = &[
         default: r#"["image", "video", "audio", "flash", "pdf"]"#,
         restart: false,
     },
+    // Privacy and retention
+    toggle(
+        "websrv.log_user_ips",
+        "privacy",
+        "",
+        "Store IP addresses",
+        "Members' IP addresses are stored (for bans and abuse checks), hashed when config.yaml's hash_user_ips is on. Off: none are stored.",
+        false,
+    ),
+    Setting {
+        key: "websrv.retention_ip_days",
+        section: "privacy",
+        group: "Retention",
+        label: "IP addresses",
+        description: "Days until stored IP addresses are deleted. 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "30",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.retention_activity_log_days",
+        section: "privacy",
+        group: "Retention",
+        label: "Activity log of anonymous accounts",
+        description: "Days until their actions, IPs and fingerprints in the log are deleted. 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "90",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.retention_login_attempts_days",
+        section: "privacy",
+        group: "Retention",
+        label: "Login attempts",
+        description: "Days until login attempts (hashed IP and name) are deleted. 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "30",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.retention_sessions_days",
+        section: "privacy",
+        group: "Retention",
+        label: "Unused sessions",
+        description: "Days a session may go unused before it is deleted (logged out). 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "365",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.retention_fingerprint_days",
+        section: "privacy",
+        group: "Retention",
+        label: "Device fingerprints",
+        description: "Days an anonymous account may be inactive before its fingerprint is cleared (never while it's banned). 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "365",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.retention_scraper_days",
+        section: "privacy",
+        group: "Retention",
+        label: "Scraper guard",
+        description: "Days until the scraper guard's request counts and past blocks are deleted. 0 keeps them.",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "30",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.dm_attachment_expiry_days",
+        section: "privacy",
+        group: "Messages",
+        label: "Files in direct messages",
+        description: "Days until files sent in direct messages expire.",
+        kind: Kind::Int { min: 1, max: 3650 },
+        default: "90",
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -846,6 +930,8 @@ const RETIRED: &[&str] = &[
     "anonymous_permissions.tag_vote",
     // never applied: anonymous_permissions.anonymize_users always won
     "main.anon_anonymize",
+    // never read
+    "websrv.cleanup_timeframe_days",
 ];
 
 /// Whether registration is open was config.yaml's `websrv.open_registration`, unless

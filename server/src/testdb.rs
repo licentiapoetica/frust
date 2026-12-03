@@ -575,6 +575,25 @@ mod tests {
         t.finish().await;
     }
 
+    /// Retention days from the panel reach the cleanup job; 0 keeps forever, the DM expiry needs 1.
+    #[tokio::test]
+    async fn site_settings_retention() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#privacy"), ("section", "privacy")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.retention_ip_days", "7"), ("set:websrv.retention_sessions_days", "0")]), &ck, true).await;
+        assert!(p.body.contains("2 settings saved."), "{}", p.body);
+        let r = crate::retention::get_retention(&t.st.cfg());
+        assert_eq!((r.ip, r.sessions), (7, 0));
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.dm_attachment_expiry_days", "0")]), &ck, true).await;
+        assert!(p.body.contains("Files in direct messages: has to be"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {
