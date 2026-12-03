@@ -15541,25 +15541,25 @@ textarea.mod-reason:focus {
   text-decoration: none;
 }
 
-/* ---- mod/audit.html: audit log (filters, summary, entry list, admin section); rows also come from audit.js (copies of the page's own markup) ---- */
+/* ---- mod/audit.html: audit log (filters, summary, entry list, admin section); rows also come from audit.js (copies of the page's own markup). The filters and the summary are shared with admin/errors.html (.adm-errs) ---- */
 .adm-audit {
   --audit-cat: var(--adm-muted);
 }
 
-.adm-audit .audit-filters {
+:is(.adm-audit, .adm-errs) .audit-filters {
   margin: 0 0 18px;
   padding: 14px 16px;
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
 }
 
-.adm-audit .audit-filters-grid {
+:is(.adm-audit, .adm-errs) .audit-filters-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 10px 12px;
 }
 
-.adm-audit .audit-field {
+:is(.adm-audit, .adm-errs) .audit-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -15567,11 +15567,11 @@ textarea.mod-reason:focus {
   min-width: 0;
 }
 
-.adm-audit .audit-field-wide {
+:is(.adm-audit, .adm-errs) .audit-field-wide {
   grid-column: span 2;
 }
 
-.adm-audit .audit-field-label {
+:is(.adm-audit, .adm-errs) .audit-field-label {
   font-size: 0.72em;
   font-weight: 700;
   text-transform: uppercase;
@@ -15579,11 +15579,11 @@ textarea.mod-reason:focus {
   color: var(--adm-muted);
 }
 
-.adm-audit .audit-field .adm-text {
+:is(.adm-audit, .adm-errs) .audit-field .adm-text {
   width: 100%;
 }
 
-.adm-audit .audit-filters-actions {
+:is(.adm-audit, .adm-errs) .audit-filters-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -15591,21 +15591,21 @@ textarea.mod-reason:focus {
 }
 
 /* Summary: totals and chips that narrow the filter */
-.adm-audit .audit-summary {
+:is(.adm-audit, .adm-errs) .audit-summary {
   margin-bottom: 12px;
 }
 
-.adm-audit .audit-summary-total {
+:is(.adm-audit, .adm-errs) .audit-summary-total {
   margin: 0 0 8px;
   color: var(--adm-muted);
 }
 
-.adm-audit .audit-summary-total strong {
+:is(.adm-audit, .adm-errs) .audit-summary-total strong {
   color: var(--adm-text);
   font-size: 1.15em;
 }
 
-.adm-audit .audit-chips {
+:is(.adm-audit, .adm-errs) .audit-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -15614,7 +15614,7 @@ textarea.mod-reason:focus {
   list-style: none;
 }
 
-.adm-audit .audit-chip {
+:is(.adm-audit, .adm-errs) .audit-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -15631,13 +15631,13 @@ textarea.mod-reason:focus {
   border-left-color: var(--adm-accent);
 }
 
-.adm-audit .audit-chip:hover,
-.adm-audit .audit-chip.is-active {
+:is(.adm-audit, .adm-errs) .audit-chip:hover,
+:is(.adm-audit, .adm-errs) .audit-chip.is-active {
   border-color: var(--adm-accent);
   text-decoration: none;
 }
 
-.adm-audit .audit-chip-n {
+:is(.adm-audit, .adm-errs) .audit-chip-n {
   color: var(--adm-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -26954,29 +26954,20 @@ a.mq-btn.mq-btn-danger:hover {
 }
 
 /* ---- admin/errors.html (server errors, errlog.rs) ---- */
-/* Errors / Warnings (plain links, ?tab=warnings) */
+/* Errors / Warnings: the notifications page's tabs (.notif-page-tab), here as links */
 #main .adm-errs-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
   margin: 0 0 12px;
-  border-bottom: 1px solid var(--adm-border);
 }
 
-#main .adm-errs-tab {
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  margin-bottom: -1px;
-  color: var(--adm-muted);
+#main a.notif-page-tab {
+  display: block;
+  text-align: center;
   text-decoration: none;
-  font-weight: 700;
 }
 
-#main .adm-errs-tab.is-active {
-  border-color: var(--adm-border);
-  background: var(--adm-surface);
-  color: var(--adm-text);
+#main .adm-errs-tab-count {
+  margin-left: 6px;
+  opacity: 0.7;
 }
 
 #main .adm-errs-clear-all {

@@ -1,6 +1,9 @@
-// Server errors admin page (views/admin/errors.html): sends the clear forms with fetch and swaps the
-// list ([data-errs-live]) for the server's fresh one, after a clear and every 30 s, so new errors
-// show up without a reload. Without JavaScript the forms post and come back (crate::nojs).
+// Server errors admin page (views/admin/errors.html). Without JavaScript everything is plain links
+// and forms (tabs, filters, chips; the clear forms post and come back, crate::nojs). Here:
+// - the tabs, the filter form and the chips ([data-errs-nav]) load the page in place (history
+//   entry, back/forward work) and swap its live parts and the filter form;
+// - the clear forms are sent with fetch;
+// - the live parts ([data-errs-live]) refresh every 30 s, keeping the filter form as it is typed.
 (function () {
   'use strict';
   var root = document.getElementById('adm-errs');
@@ -16,10 +19,10 @@
       (form.querySelector('input[name="csrf_token"]') || {}).value || '';
   }
 
-  function refresh() {
-    if (busy) return Promise.resolve();
+  // Swaps the live parts (and with `withForm` the filter form) for the server's fresh ones
+  function refresh(withForm) {
+    if (busy && !withForm) return Promise.resolve();
     busy = true;
-    // the open tab (?tab=warnings) comes along
     return fetch(location.pathname + location.search, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) {
@@ -28,17 +31,45 @@
           var fresh = doc.querySelector('[data-errs-live="' + el.getAttribute('data-errs-live') + '"]');
           if (!fresh) return;
           // keep opened "Latest message" boxes open
-          var open = Array.prototype.map.call(el.querySelectorAll('details[open]'), function (d) { return d.closest('.adm-err').id; });
+          var open = Array.prototype.map.call(el.querySelectorAll('details[open]'), function (d) { return (d.closest('.adm-err') || {}).id; });
           var node = document.importNode(fresh, true);
-          open.forEach(function (id) { var d = node.querySelector('#' + id + ' details'); if (d) d.open = true; });
+          open.forEach(function (id) { var d = id && node.querySelector('#' + id + ' details'); if (d) d.open = true; });
           el.replaceWith(node);
         });
+        if (withForm) {
+          var form = document.getElementById('errs-filters');
+          var freshForm = doc.getElementById('errs-filters');
+          if (form && freshForm) form.replaceWith(document.importNode(freshForm, true));
+        }
       })
       .catch(function () { /* server restarting: next time */ })
       .then(function () { busy = false; });
   }
 
+  // Another tab, filter or chip: in place, with a history entry
+  function go(url) {
+    history.pushState({ errs: 1 }, '', url);
+    refresh(true);
+  }
+  window.addEventListener('popstate', function () { refresh(true); });
+
+  root.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-errs-nav]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(a.getAttribute('href'));
+  });
+
   root.addEventListener('submit', function (e) {
+    var filters = e.target.closest('form#errs-filters');
+    if (filters) {
+      e.preventDefault();
+      var params = new URLSearchParams();
+      new FormData(filters).forEach(function (v, k) { if (String(v).trim()) params.append(k, v); });
+      var qs = params.toString();
+      go(filters.getAttribute('action') + (qs ? '?' + qs : ''));
+      return;
+    }
     var form = e.target.closest('form.adm-errs-form');
     if (!form) return;
     e.preventDefault();
@@ -59,11 +90,11 @@
       .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
       .then(function (data) {
         flash(data.msg || (data.success ? 'Done' : 'Failed'), data.success ? 'success' : 'error');
-        if (data.success) return refresh();
+        if (data.success) return refresh(true);
       })
       .catch(function () { flash('Network error', 'error'); })
       .then(function () { if (button && button.isConnected) button.disabled = false; });
   });
 
-  setInterval(function () { if (!document.hidden) refresh(); }, 30000);
+  setInterval(function () { if (!document.hidden) refresh(false); }, 30000);
 })();
