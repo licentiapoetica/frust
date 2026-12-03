@@ -1,8 +1,8 @@
 //! Passkeys (WebAuthn) on top of `webauthn-rs`.
 //!
 //! Replaces the hand-rolled ES256 verifier of the Node server (src/inc/webauthn.mjs). Credentials are
-//! serialized `webauthn_rs::prelude::Passkey` values in `webauthn_credentials` (see
-//! migrations/rust_webauthn.sql); the old `passkey_credentials` table is not used.
+//! serialized `webauthn_rs::prelude::Passkey` values in `webauthn_credentials`; the old
+//! `passkey_credentials` table is dropped at startup.
 //!
 //! Ceremony state stays on the server: `start_*` stores it in memory keyed by the challenge it sent
 //! (5-minute expiry, single use, bounded), `take_for` removes it again (found by the challenge in the
