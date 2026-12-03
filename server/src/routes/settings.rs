@@ -77,7 +77,7 @@ async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
         // A passkey can confirm account changes instead of the password
         "has_passkeys": user.bool("has_passkeys"),
         "user_banner_enabled": cfg.enabled("websrv.user_banner_enabled"),
-        "enable_swf": cfg.get("enable_swf"),
+        "enable_swf": cfg.truthy("websrv.enable_swf"),
         "enable_data_export": !anon && cfg.truthy("websrv.enable_data_export"),
         "enable_user_api_keys": api_keys,
         "api_key": api_key,
@@ -102,7 +102,7 @@ fn guest_page(st: &AppState, req: &Req) -> axum::response::Response {
         "guest": true,
         "session": false,
         "excluded_tags": [],
-        "enable_swf": cfg.get("enable_swf"),
+        "enable_swf": cfg.truthy("websrv.enable_swf"),
         "enable_data_export": false,
         "enable_user_api_keys": false,
         "enable_user_invites": false,
