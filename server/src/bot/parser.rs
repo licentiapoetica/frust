@@ -838,9 +838,8 @@ impl Upload {
             progress.say(&format!("lol, go f0ck yourself ({mime})")).await;
             return Ok(false);
         }
-        let category = mime.split('/').next().unwrap_or("");
-        let allowed = cfg.str_list("allowedMimes").unwrap_or_default();
-        if !allowed.iter().any(|a| a == &mime || a == category) {
+        // the same list as the web upload's (with the types a switched-on kind brings along)
+        if !crate::media::mime::allowed_mimes(cfg).iter().any(|a| a == &mime) {
             let _ = tokio::fs::remove_file(&source).await;
             progress.say(&format!("lol, go f0ck yourself (blocked type: {mime})")).await;
             return Ok(false);
