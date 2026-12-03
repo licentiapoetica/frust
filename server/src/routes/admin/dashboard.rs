@@ -81,18 +81,19 @@ async fn dashboard(st: AppState, req: Req) -> Res {
             (SELECT count(*)::int FROM "user" WHERE EXISTS (SELECT 1 FROM anon_identities ai WHERE ai.user_id = "user".id)) AS anon_users,
             (SELECT count(*)::int FROM items WHERE active = false AND is_deleted = true AND is_purged = false) AS trash,
             (SELECT count(*)::int FROM invite_requests WHERE status = 'pending') AS invite_requests,
-            (SELECT count(*)::int FROM account_applications WHERE status = 'pending') AS applications"#
+            (SELECT count(*)::int FROM account_applications WHERE status = 'pending') AS applications,
+            (SELECT count(*)::int FROM error_log WHERE last_seen > now() - interval '1 day') AS errors"#
     );
     let dash = match q.fetch_optional(&st.db).await {
         Ok(Some(r)) => {
             let n = |k: &str| r.i64(k).unwrap_or(0);
-            json!({ "open_reports": n("open_reports"), "users": n("users"), "anon_users": n("anon_users"), "trash": n("trash"), "invite_requests": n("invite_requests"), "applications": n("applications") })
+            json!({ "open_reports": n("open_reports"), "users": n("users"), "anon_users": n("anon_users"), "trash": n("trash"), "invite_requests": n("invite_requests"), "applications": n("applications"), "errors": n("errors") })
         }
         other => {
             if let Err(e) = other {
                 tracing::error!("[ADMIN] dashboard counters failed: {}", err_msg(&e));
             }
-            json!({ "open_reports": 0, "users": 0, "anon_users": 0, "trash": 0, "invite_requests": 0, "applications": 0 })
+            json!({ "open_reports": 0, "users": 0, "anon_users": 0, "trash": 0, "invite_requests": 0, "applications": 0, "errors": 0 })
         }
     };
     let s = st.settings.get();

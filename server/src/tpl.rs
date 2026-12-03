@@ -2746,6 +2746,47 @@ mod tests {
         assert!(dialog.contains("href=\"/user/al/lists\""));
     }
 
+    /// A `server_error` notification (errlog.rs) links to /admin/errors with its message in every
+    /// frontend; the errors page lists the kinds with a clear form each (plain forms, crate::nojs).
+    #[test]
+    fn server_errors_in_every_frontend() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let n = serde_json::json!({ "id": 3, "type": "server_error", "reference_id": 12, "item_id": null, "is_read": false,
+            "created_at": "2026-01-01T00:00:00.000Z", "data": { "message": "item # failed: <timeout>", "location": "src/media/queue.rs:42" } });
+        let ctx =
+            serde_json::json!({ "notifications": [n], "session": { "user": "root", "id": 12, "admin": true }, "activeTab": "admin", "csrf_token": "tok" });
+        for view in [
+            "snippets/notifications-list.html",
+            "frontends/w0bm/snippets/notifications-list.html",
+            "frontends/f0ckv2/notifications.html",
+            "frontends/f0ckyou/notifications.html",
+            "frontends/f0ckgle/notifications.html",
+        ] {
+            let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+            assert!(html.contains("href=\"/admin/errors\""), "{view}: no link to the errors page");
+            assert!(html.contains("item # failed: &lt;timeout&gt;"), "{view}: message missing or not escaped");
+        }
+
+        let errors = serde_json::json!([{ "id": 12, "target": "f0ckm::media::queue", "location": "src/media/queue.rs:42", "sample": "item # failed",
+            "message": "item 4711 failed: <timeout>", "count": 3, "first_seen": "2026-01-01T00:00:00Z", "last_seen": "2026-01-02T00:00:00Z", "recent": true }]);
+        let page = |errors: Value| {
+            env.get_template("admin/errors.html")
+                .unwrap()
+                .render(to_jvalue(
+                    serde_json::json!({ "errors": errors, "recent_count": 1, "csrf_token": "tok", "session": { "user": "root", "admin": true } }),
+                ))
+                .unwrap()
+        };
+        let html = page(errors);
+        assert!(html.contains("<div class=\"adm-err adm-err-recent\" id=\"error-12\">"));
+        assert!(html.contains("<strong class=\"adm-err-count\" title=\"times\">3&times;</strong>"));
+        assert!(html.contains("item 4711 failed: &lt;timeout&gt;"), "the full message, escaped");
+        assert!(html.contains("<input type=\"hidden\" name=\"id\" value=\"12\">") && html.contains("<input type=\"hidden\" name=\"all\" value=\"1\">"));
+        let empty = page(serde_json::json!([]));
+        assert!(empty.contains("No errors in the last 30 days.") && !empty.contains("name=\"all\""));
+    }
+
     /// w0bm's notification rows name who commented (anonymous for anon accounts and anonymized viewers).
     #[test]
     fn w0bm_notifications_name_the_commenter() {

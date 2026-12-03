@@ -26900,6 +26900,80 @@ a.mq-btn.mq-btn-danger:hover {
   padding: 16px;
 }
 
+/* ---- admin/errors.html (server errors, errlog.rs) ---- */
+#main .adm-errs-clear-all {
+  margin: 0 0 10px;
+}
+
+#main .adm-err {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+#main .adm-err:last-child {
+  border-bottom: 0;
+}
+
+/* seen in the last 24 hours */
+#main .adm-err-recent {
+  background: rgba(255, 107, 107, 0.05);
+}
+
+#main .adm-err-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+#main .adm-err-count {
+  color: #ff6b6b;
+}
+
+#main .adm-err-place {
+  overflow-wrap: anywhere;
+}
+
+#main .adm-err-meta {
+  color: var(--adm-muted);
+  font-size: 0.82em;
+}
+
+#main .adm-err-sample {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+#main .adm-err-details {
+  margin: 0 0 8px;
+  font-size: 0.85em;
+}
+
+#main .adm-err-details summary {
+  cursor: pointer;
+  color: var(--adm-muted);
+}
+
+#main .adm-err-message {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--adm-border);
+}
+
+#main .adm-err form {
+  margin: 0;
+}
+
+#main .adm-err-empty {
+  margin: 0;
+  padding: 16px;
+  font-size: 0.85em;
+}
+
 /* ---- admin/tokens.html (table rows are built by the page script) ---- */
 #main .btn-upload.adm-tokens-generate {
   width: auto;
