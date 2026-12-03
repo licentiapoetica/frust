@@ -177,7 +177,8 @@ impl Prepared {
     fn item_ref(&self, r: &serde_json::Map<String, Value>) -> Value {
         match r.get("slug") {
             Some(s) if self.slugs && crate::config::truthy(s) => s.clone(),
-            _ => r.get("id").cloned().unwrap_or(Value::Null),
+            // a string: item 0 is an item too, but a number 0 is false for `{% if pagination.prev %}`
+            _ => r.get("id").and_then(Value::as_i64).map(|id| Value::String(id.to_string())).unwrap_or(Value::Null),
         }
     }
 

@@ -127,6 +127,24 @@ pub(super) fn ratings_are_only_mode(mode: i64, ratings: Option<&Vec<String>>) ->
     ratings.map(|r| r.iter().all(|x| x == name)).unwrap_or(true)
 }
 
+/// "← first" of a context (pagination.start): its oldest item, but not item 0 (kept for meme
+/// reasons, reached with prev / next): first is item 1 then. Item 0 alone is still the first.
+pub(super) fn first_of(list: &[(i64, Value)]) -> Option<&(i64, Value)> {
+    list.iter().find(|e| e.0 > 0).or(list.first())
+}
+
+/// A neighbour's part of the item page's links (pagination.prev / next / start / end): its slug, or
+/// its id as a string. Item 0 (old imports) is an item too, but a number 0 is false for `truthy` and
+/// the templates' `{% if pagination.prev %}`: "← first" in "all" mode pointed at the item itself and
+/// item 1 had no "next →". (With slugs they are strings anyway.)
+pub(super) fn nav_ref(row: Option<&Row>, slugs: bool, fallback: Value) -> Value {
+    match row {
+        Some(r) if slugs && r.bool("slug") => r.val("slug").clone(),
+        Some(r) => r.i64("id").map(|id| json!(id.to_string())).unwrap_or(fallback),
+        None => fallback,
+    }
+}
+
 /// A context's items (id, slug) in id order, from `st.caches.item_context` or `q` (then cached).
 /// None without a query, or when the context is too big to hold.
 pub(super) async fn context_list(st: &AppState, q: Option<Sql>) -> anyhow::Result<Option<std::sync::Arc<Vec<(i64, Value)>>>> {
@@ -443,12 +461,12 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         // prev/next are a random pick from the cached context (ORDER BY random() sorted all of
         // it on every click); first/last stay its real ends
         let next: Vec<Row> = pick_random(list, itemid).map(row).into_iter().collect();
-        (next.clone(), next, list.first().map(row).into_iter().collect(), list.last().map(row).into_iter().collect(), vec![])
+        (next.clone(), next, first_of(list).map(row).into_iter().collect(), list.last().map(row).into_iter().collect(), vec![])
     } else if o.random {
         // prev/next are a random pick; first/last stay the real ends of the context (tag, user, ...)
         let qs = [
             neighbour(sql!("and items.id != ", id32), Sql::new("order by random()"), 1),
-            neighbour(Sql::empty(), Sql::new("order by items.id asc"), 1),
+            neighbour(Sql::new("and items.id > 0"), Sql::new("order by items.id asc"), 1),
             neighbour(Sql::empty(), Sql::new("order by items.id desc"), 1),
         ];
         let (next, start, end) = tokio::try_join!(qs[0].fetch_all(&st.db), qs[1].fetch_all(&st.db), qs[2].fetch_all(&st.db))?;
@@ -466,7 +484,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         (
             above.first().map(row).into_iter().collect(),
             below.last().map(row).into_iter().collect(),
-            list.first().map(row).into_iter().collect(),
+            first_of(list).map(row).into_iter().collect(),
             list.last().map(row).into_iter().collect(),
             near,
         )
@@ -477,7 +495,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         let qs = [
             neighbour(sql!("and items.id > ", id32), Sql::new("order by items.id asc"), NEAR),
             neighbour(sql!("and items.id < ", id32), Sql::new("order by items.id desc"), NEAR),
-            neighbour(Sql::empty(), Sql::new("order by items.id asc"), 1),
+            neighbour(Sql::new("and items.id > 0"), Sql::new("order by items.id asc"), 1),
             neighbour(Sql::empty(), Sql::new("order by items.id desc"), 1),
         ];
         let (above, below, start, end) =
@@ -751,13 +769,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         && (is_repost || !reposts.is_empty());
     let slug_val = actitem.val("slug").clone();
     let has_slug = slugs && crate::config::truthy(&slug_val);
-    let pick = |rows: &Vec<Row>, fallback: Value| -> Value {
-        match rows.first() {
-            Some(r) if slugs && r.bool("slug") => r.val("slug").clone(),
-            Some(r) if r.bool("id") => r.val("id").clone(),
-            _ => fallback,
-        }
-    };
+    let pick = |rows: &Vec<Row>, fallback: Value| nav_ref(rows.first(), slugs, fallback);
     let channel = if actitem.str("usernetwork") == Some("Telegram") && actitem.str("userchannel") != cfg.str("websrv.domain") {
         json!("anonymous")
     } else {
@@ -855,8 +867,8 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         "item": item_v,
         "title": format!("{} - {}", if has_slug { crate::tpl::js_to_string(&crate::tpl::to_jvalue(&slug_val)) } else { itemid.to_string() }, cfg.str_or("websrv.domain", "")),
         "pagination": {
-            "end": pick(&end_item, json!(itemid)),
-            "start": pick(&start_item, json!(itemid)),
+            "end": pick(&end_item, json!(itemid.to_string())),
+            "start": pick(&start_item, json!(itemid.to_string())),
             "next": pick(&next_item, Value::Null),
             "prev": pick(&prev_item, Value::Null),
             "page": page_id,
@@ -1085,6 +1097,32 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
 #[cfg(test)]
 mod tests {
     use serde_json::Value;
+
+    #[test]
+    fn first_skips_item_0() {
+        let l = |ids: &[i64]| ids.iter().map(|&i| (i, Value::Null)).collect::<Vec<_>>();
+        assert_eq!(super::first_of(&l(&[0, 1, 5])).map(|e| e.0), Some(1));
+        assert_eq!(super::first_of(&l(&[0, 7])).map(|e| e.0), Some(7));
+        assert_eq!(super::first_of(&l(&[3, 7])).map(|e| e.0), Some(3));
+        assert_eq!(super::first_of(&l(&[0])).map(|e| e.0), Some(0));
+        assert_eq!(super::first_of(&l(&[])).map(|e| e.0), None);
+    }
+
+    #[test]
+    fn nav_ref_keeps_item_0() {
+        let row = |id: i64, slug: Value| -> crate::db::Row {
+            let mut m = crate::db::Row::new();
+            m.insert("id".into(), serde_json::json!(id));
+            m.insert("slug".into(), slug);
+            m
+        };
+        let fb = || serde_json::json!("7");
+        assert_eq!(super::nav_ref(Some(&row(0, Value::Null)), false, fb()), serde_json::json!("0"));
+        assert_eq!(super::nav_ref(Some(&row(0, Value::Null)), true, fb()), serde_json::json!("0"));
+        assert_eq!(super::nav_ref(Some(&row(5, serde_json::json!("abc"))), true, fb()), serde_json::json!("abc"));
+        assert_eq!(super::nav_ref(Some(&row(5, serde_json::json!("abc"))), false, fb()), serde_json::json!("5"));
+        assert_eq!(super::nav_ref(None, false, fb()), fb());
+    }
 
     #[test]
     fn tags_driver_only_for_the_modes_own_rating() {

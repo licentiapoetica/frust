@@ -2819,6 +2819,33 @@ mod tests {
         }
     }
 
+    /// Item 0 (kept for meme reasons): prev / next reach it, "← first" (w0bm) and » (f0ckv2) go to
+    /// item 1 and are off there. The route hands out ids as strings (f0cklib::item::nav_ref).
+    #[test]
+    fn item_0_is_reached_but_first_is_item_1() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        // (item, newer, older, "first" / » on)
+        for (id, newer, older, first_on) in [(5, Some("6"), Some("4"), true), (1, Some("2"), Some("0"), false), (0, Some("1"), None, false)] {
+            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/b/x.mp4", "tags": [], "favorites": [],
+                    "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
+                "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "captcha_scopes": [],
+                "url": { "pathname": format!("/{id}"), "search": "", "qs": {} }, "here": format!("/{id}"), "tmp": {},
+                "pagination": { "start": "1", "end": "9", "next": newer, "prev": older }, "link": { "main": "/", "suffix": "" } });
+            let render = |view: &str| env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+            let w0bm = render("frontends/w0bm/item.html");
+            let want = if first_on { "<a class=\"first\" href=\"/1\">".to_string() } else { "<a class=\"first w0bm-invisible\" href=\"#\"".to_string() };
+            assert!(w0bm.contains(&want), "w0bm, item {id}: {want}");
+            let want = match older { Some(o) => format!("<a id=\"next\" href=\"/{o}\">"), None => "<a id=\"next\" class=\"w0bm-invisible\"".into() };
+            assert!(w0bm.contains(&want), "w0bm, item {id}: {want}");
+            let v2 = render("frontends/f0ckv2/item.html");
+            let nav = v2.split("<nav class=\"pagination\">").nth(1).and_then(|n| n.split("</nav>").next()).unwrap();
+            let last = nav.split("<a href=\"").last().unwrap();
+            assert!(last.starts_with("/1\""), "f0ckv2, item {id}: {last}");
+            assert_eq!(last.split('>').next().unwrap().contains("disabled"), !first_on, "f0ckv2, item {id}: »");
+        }
+    }
+
     /// w0bm's item picture: a click opens the zoom view (:target without JavaScript), never a bigger
     /// picture in the page; an album's pictures too, other media neither.
     /// F0CKM_DUMP_W0BM_ZOOM=<dir> writes the pages out (<name>.html).

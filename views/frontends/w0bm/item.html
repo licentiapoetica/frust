@@ -43,8 +43,9 @@
             {#- prev / next go newest first, like f0ckm and the grid: ← prev is the newer item
                 (pagination.next), next → the older one (pagination.prev). ← first is the very first
                 upload (pagination.start, the oldest) and last → the latest (pagination.end), each
-                only when the item isn't that one already -#}
-            {% if pagination.prev %}
+                only when the item isn't that one already. Item 0 doesn't count as first (the server
+                skips it), so item 1 has no "← first" although item 0 is older -#}
+            {% if (pagination.prev and (pagination.start|string) != (item.id|string) and not (item.slug and (pagination.start|string) == (item.slug|string))) %}
             <a class="first" href="{{ link.main }}{{ pagination.start }}{{ link.suffix }}">← first</a>
             {% else %}
             <a class="first w0bm-invisible" href="#" aria-hidden="true" tabindex="-1">← first</a>
