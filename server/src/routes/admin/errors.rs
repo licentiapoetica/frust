@@ -1,5 +1,5 @@
 //! Server errors (errlog.rs): the kinds of error the server logged in the last 30 days, newest
-//! first, for admins. Clearing a kind (or all) removes it from the list; it comes back, with a new
+//! first, for admins. Opening the page marks the admin's server_error notifications read. Clearing a kind (or all) removes it from the list; it comes back, with a new
 //! notification, when it happens again.
 //!
 //! Plain forms (`back`, see crate::nojs); public/s/js/views/admin/errors.js sends them with fetch
@@ -18,6 +18,11 @@ pub fn register(r: &mut Router) {
 }
 
 async fn page(st: AppState, req: Req) -> Res {
+    // Seen: the admin's server_error notifications are read once the list is open, in every
+    // frontend and without JavaScript (they belong to no item, so nothing else marks them).
+    if let Some(me) = req.session().map(|s| s.id as i32) {
+        let _ = sql!("UPDATE notifications SET is_read = true WHERE user_id = ", me, " AND type = 'server_error' AND is_read = false").execute(&st.db).await;
+    }
     let list = sql!(
         r#"SELECT id, target, location, sample, message, count, first_seen, last_seen, last_request, last_user_id, last_who,
                   last_seen > now() - interval '1 day' AS recent
