@@ -7,6 +7,10 @@
 //! days. Admins get a `server_error` notification when a kind is new, or comes back after a quiet
 //! day; never more than once a day per kind. The list is at /admin/errors (routes/admin/errors.rs).
 //!
+//! An error logged while handling a request also records which one (method and path, no query
+//! string) and who sent it: the account, a guest, or an anonymous account (never which one).
+//! Errors of background tasks have no request.
+//!
 //! Logging never waits for the database: events go into a small queue and are dropped when it is
 //! full or the database is away. The writer's own failures go to stderr, not through `tracing`, so
 //! a database outage can't feed itself.
@@ -25,6 +29,50 @@ pub struct Caught {
     pub target: String,
     pub location: Option<String>,
     pub message: String,
+    /// the request it happened in (None: a background task)
+    pub request: Option<RequestCtx>,
+}
+
+/// The request being handled, for the errors logged while handling it (app::handle sets it).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequestCtx {
+    /// `GET /random`: method and path, without the query string (it can hold search terms, tokens)
+    pub request: String,
+    /// the account's id (None for guests and anonymous accounts)
+    pub user_id: Option<i64>,
+    /// the account's name, `guest`, `anonymous` (an anonymous account), or `unknown` before the
+    /// session was read
+    pub who: String,
+}
+
+tokio::task_local! {
+    pub static REQUEST: std::cell::RefCell<RequestCtx>;
+}
+
+impl RequestCtx {
+    pub fn new(method: &str, path: &str) -> RequestCtx {
+        let path: String = path.chars().take(300).collect();
+        RequestCtx { request: format!("{method} {path}"), user_id: None, who: "unknown".into() }
+    }
+}
+
+/// Who sent the request being handled (called once the session is known).
+pub fn set_session(session: Option<&crate::session::Session>) {
+    let (user_id, who) = who(session);
+    let _ = REQUEST.try_with(|c| {
+        let mut c = c.borrow_mut();
+        c.user_id = user_id;
+        c.who = who;
+    });
+}
+
+/// The account (id, name), `guest` or `anonymous`: an anonymous account stays anonymous here too.
+pub fn who(session: Option<&crate::session::Session>) -> (Option<i64>, String) {
+    match session {
+        Some(s) if s.is_anon => (None, "anonymous".into()),
+        Some(s) if !s.user.is_empty() && s.id > 0 => (Some(s.id), s.user.clone()),
+        _ => (None, "guest".into()),
+    }
 }
 
 static QUEUE: OnceLock<mpsc::Sender<Caught>> = OnceLock::new();
@@ -55,7 +103,8 @@ impl<S: Subscriber> Layer<S> for ErrorLayer {
             None => f.to_string(),
         });
         // full or no writer yet: dropped (the line is still in the log)
-        let _ = tx.try_send(Caught { target: meta.target().to_string(), location, message: v.text() });
+        let request = REQUEST.try_with(|c| c.borrow().clone()).ok();
+        let _ = tx.try_send(Caught { target: meta.target().to_string(), location, message: v.text(), request });
     }
 }
 
@@ -165,10 +214,11 @@ pub async fn record(st: &AppState, c: &Caught) -> anyhow::Result<()> {
     let fp = fingerprint(c);
     let row: (i32, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>, bool) = sqlx::query_as(
         r#"WITH before AS (SELECT last_seen FROM error_log WHERE fingerprint = $1)
-           INSERT INTO error_log (fingerprint, target, location, sample, message)
-           VALUES ($1, $2, $3, $4, $5)
+           INSERT INTO error_log (fingerprint, target, location, sample, message, last_request, last_user_id, last_who)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (fingerprint) DO UPDATE
-             SET count = error_log.count + 1, message = EXCLUDED.message, last_seen = now()
+             SET count = error_log.count + 1, message = EXCLUDED.message, last_seen = now(),
+                 last_request = EXCLUDED.last_request, last_user_id = EXCLUDED.last_user_id, last_who = EXCLUDED.last_who
            RETURNING id, (SELECT last_seen FROM before), notified_at,
                      notified_at IS NULL OR notified_at < now() - interval '1 day'"#,
     )
@@ -177,6 +227,9 @@ pub async fn record(st: &AppState, c: &Caught) -> anyhow::Result<()> {
     .bind(&c.location)
     .bind(sample(&c.message))
     .bind(&c.message)
+    .bind(c.request.as_ref().map(|r| r.request.as_str()))
+    .bind(c.request.as_ref().and_then(|r| r.user_id).map(|id| id as i32))
+    .bind(c.request.as_ref().map(|r| r.who.as_str()))
     .fetch_one(&st.db)
     .await?;
     let (id, before, _notified, may_notify) = row;
@@ -189,7 +242,7 @@ pub async fn record(st: &AppState, c: &Caught) -> anyhow::Result<()> {
 
 async fn notify_admins(st: &AppState, id: i32, c: &Caught) -> anyhow::Result<()> {
     let short: String = sample(&c.message).chars().take(140).collect();
-    let data = serde_json::json!({ "message": short, "location": c.location });
+    let data = serde_json::json!({ "message": short, "location": c.location, "request": c.request.as_ref().map(|r| &r.request), "who": c.request.as_ref().map(|r| &r.who) });
     let mut tx = st.db.begin().await?;
     sqlx::query("UPDATE error_log SET notified_at = now() WHERE id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query(
@@ -220,9 +273,47 @@ mod tests {
         assert_eq!(sample("an unclosed \"quote stays"), "an unclosed \"quote stays");
     }
 
+    /// An error logged while a request is handled names it and who sent it; one outside a request
+    /// (a background task) has none. (Not this module's target: the layer skips its own events.)
+    #[tokio::test]
+    async fn errors_carry_their_request() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let (layer, mut rx) = layer();
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+        let ctx = std::cell::RefCell::new(RequestCtx::new("GET", "/random"));
+        REQUEST
+            .scope(ctx, async {
+                tracing::error!(target: "f0ckm::test", "before the session {}", 1);
+                set_session(Some(&crate::session::Session { id: 7, user: "alice".into(), ..Default::default() }));
+                tracing::error!(target: "f0ckm::test", "boom {}", 2);
+                tracing::warn!(target: "f0ckm::test", "only a warning");
+            })
+            .await;
+        tracing::error!(target: "f0ckm::test", "in the background");
+        let who = |c: Caught| c.request.map(|r| (r.request, r.user_id, r.who));
+        assert_eq!(who(rx.try_recv().unwrap()), Some(("GET /random".into(), None, "unknown".into())));
+        let c = rx.try_recv().unwrap();
+        assert_eq!(c.message, "boom 2");
+        assert_eq!(who(c), Some(("GET /random".into(), Some(7), "alice".into())));
+        let c = rx.try_recv().unwrap();
+        assert_eq!(c.message, "in the background", "warnings aren't caught");
+        assert_eq!(who(c), None);
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn who_sent_it() {
+        let mut s = crate::session::Session { id: 7, user: "alice".into(), ..Default::default() };
+        assert_eq!(who(Some(&s)), (Some(7), "alice".to_string()));
+        s.is_anon = true;
+        assert_eq!(who(Some(&s)), (None, "anonymous".to_string()), "anonymous accounts stay anonymous");
+        assert_eq!(who(None), (None, "guest".to_string()));
+        assert_eq!(RequestCtx::new("GET", "/random").request, "GET /random");
+    }
+
     #[test]
     fn fingerprints_follow_kind_and_place() {
-        let c = |m: &str, loc: &str| Caught { target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into() };
+        let c = |m: &str, loc: &str| Caught { target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into(), request: None };
         assert_eq!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 2 failed", "a.rs:1")));
         assert_ne!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 1 failed", "b.rs:9")));
         assert_ne!(fingerprint(&c("item 1 failed", "a.rs:1")), fingerprint(&c("item 1 broke", "a.rs:1")));

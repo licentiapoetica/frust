@@ -1341,7 +1341,10 @@ CREATE TABLE public.error_log (
     count bigint DEFAULT 1 NOT NULL,
     first_seen timestamp with time zone DEFAULT now() NOT NULL,
     last_seen timestamp with time zone DEFAULT now() NOT NULL,
-    notified_at timestamp with time zone
+    notified_at timestamp with time zone,
+    last_request text,
+    last_user_id integer,
+    last_who text
 );
 
 
