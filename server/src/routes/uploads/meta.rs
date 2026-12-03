@@ -145,7 +145,9 @@ pub fn exif_fields(tags: &serde_json::Map<String, Value>, r: &mut Results) -> (b
 pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
     let Some(session) = req.session.clone() else { return fail(401, "Unauthorized") };
     if !csrf_header_ok(&req, &session) {
-        tracing::error!("[META-EXTRACT] CSRF mismatch for {}", session.user);
+        // no account name: the error list records who sent the request (errlog.rs), and a name
+        // in the message would make one kind of error per account
+        tracing::error!("[META-EXTRACT] CSRF mismatch");
         return fail(403, "Invalid CSRF token");
     }
     let cfg = st.cfg();

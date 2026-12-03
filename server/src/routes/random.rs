@@ -34,7 +34,8 @@ fn parse_referer(referer: &str) -> RefOpts {
 
     let mut o = RefOpts::default();
     let Ok(url) = url::Url::parse(referer) else {
-        tracing::error!("[RANDOM] Failed to parse referer URL: {referer}");
+        // the visitor's header, not a fault of the server: a warning (not in the admin's error list)
+        tracing::warn!("[RANDOM] Failed to parse referer URL: {referer}");
         return o;
     };
     let path = url.path();

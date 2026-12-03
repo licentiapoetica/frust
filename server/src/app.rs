@@ -954,13 +954,9 @@ pub async fn validate_csrf(req: &mut Req) -> bool {
     match token {
         Some(t) if crate::util::ct_eq(&t, &expected) => true,
         t => {
-            tracing::error!(
-                "[CSRF] Blocked {} {} for user {}. Reason: {}",
-                req.method,
-                req.path,
-                req.session.as_ref().map(|s| s.user.as_str()).unwrap_or(""),
-                if t.is_none() { "Missing token" } else { "Token mismatch" }
-            );
+            // Who sent it is in the error list's entry (errlog.rs); a name in the message would make
+            // one kind of error per account
+            tracing::error!("[CSRF] Blocked {} {}. Reason: {}", req.method, req.path, if t.is_none() { "Missing token" } else { "Token mismatch" });
             false
         }
     }
