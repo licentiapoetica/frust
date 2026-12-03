@@ -30,7 +30,9 @@ pub async fn handle(State(st): State<AppState>, ConnectInfo(addr): ConnectInfo<S
     let path = req.path.clone();
     let wants_json = req.wants_json();
 
-    let resp = match pipeline(&st, req).await {
+    // errors logged while handling it name the request and who sent it (errlog.rs)
+    let ctx = std::cell::RefCell::new(crate::errlog::RequestCtx::new(method.as_str(), &path));
+    let resp = match crate::errlog::REQUEST.scope(ctx, pipeline(&st, req)).await {
         Ok(r) => r,
         Err(e) => e.into_response_for(wants_json),
     };
@@ -102,6 +104,7 @@ async fn pipeline(st: &AppState, mut req: Req) -> Res {
     if let Some(r) = session_middleware(st, &mut req).await? {
         return Ok(r);
     }
+    crate::errlog::set_session(req.session.as_ref());
     if let Some(r) = csrf_middleware(st, &mut req).await? {
         return Ok(r);
     }

@@ -26944,6 +26944,14 @@ a.mq-btn.mq-btn-danger:hover {
   overflow-wrap: anywhere;
 }
 
+/* the request of the latest occurrence and who sent it */
+#main .adm-err-request {
+  margin: 0 0 8px;
+  color: var(--adm-muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 #main .adm-err-details {
   margin: 0 0 8px;
   font-size: 0.85em;

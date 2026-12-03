@@ -307,7 +307,12 @@ mod tests {
     #[tokio::test]
     async fn server_errors_are_grouped_and_notify_admins() {
         let Some(t) = open(|_| {}).await else { return };
-        let c = |m: &str, loc: &str| crate::errlog::Caught { target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into() };
+        let c = |m: &str, loc: &str| crate::errlog::Caught {
+            target: "f0ckm::media".into(),
+            location: Some(loc.into()),
+            message: m.into(),
+            request: Some(crate::errlog::RequestCtx { request: "GET /random".into(), user_id: Some(10), who: "alice".into() }),
+        };
         let notes = || async {
             let n: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE type = 'server_error' AND user_id = 12").fetch_one(t.db()).await.unwrap();
             let others: i64 =
@@ -320,6 +325,9 @@ mod tests {
         let (kinds, count, message): (i64, i64, String) =
             sqlx::query_as("SELECT count(*) OVER (), count, message FROM error_log").fetch_one(t.db()).await.unwrap();
         assert_eq!((kinds, count, message.as_str()), (1, 2, "item 2 failed"));
+        let (request, user_id, who): (String, i32, String) =
+            sqlx::query_as("SELECT last_request, last_user_id, last_who FROM error_log").fetch_one(t.db()).await.unwrap();
+        assert_eq!((request.as_str(), user_id, who.as_str()), ("GET /random", 10, "alice"));
         assert_eq!(notes().await, 1, "one notification for the new kind");
 
         crate::errlog::record(&t.st, &c("disk full", "d.rs:9")).await.unwrap();

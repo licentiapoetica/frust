@@ -2769,7 +2769,12 @@ mod tests {
         }
 
         let errors = serde_json::json!([{ "id": 12, "target": "f0ckm::media::queue", "location": "src/media/queue.rs:42", "sample": "item # failed",
-            "message": "item 4711 failed: <timeout>", "count": 3, "first_seen": "2026-01-01T00:00:00Z", "last_seen": "2026-01-02T00:00:00Z", "recent": true }]);
+            "message": "item 4711 failed: <timeout>", "count": 3, "first_seen": "2026-01-01T00:00:00Z", "last_seen": "2026-01-02T00:00:00Z", "recent": true,
+            "last_request": "GET /random", "last_user_id": 7, "last_who": "Alice" },
+            { "id": 13, "target": "f0ckm::x", "location": "x.rs:1", "sample": "s", "message": "m", "count": 1, "first_seen": "", "last_seen": "", "recent": false,
+              "last_request": "POST /api/x", "last_user_id": null, "last_who": "anonymous" },
+            { "id": 14, "target": "f0ckm::y", "location": "y.rs:1", "sample": "s", "message": "m", "count": 1, "first_seen": "", "last_seen": "", "recent": false,
+              "last_request": null, "last_user_id": null, "last_who": null }]);
         let page = |errors: Value| {
             env.get_template("admin/errors.html")
                 .unwrap()
@@ -2783,6 +2788,10 @@ mod tests {
         assert!(html.contains("<strong class=\"adm-err-count\" title=\"times\">3&times;</strong>"));
         assert!(html.contains("item 4711 failed: &lt;timeout&gt;"), "the full message, escaped");
         assert!(html.contains("<input type=\"hidden\" name=\"id\" value=\"12\">") && html.contains("<input type=\"hidden\" name=\"all\" value=\"1\">"));
+        // the latest request and who sent it: an account (linked), an anonymous account (never named), none
+        assert!(html.contains("Last: <code>GET /random</code> by\n                        <a href=\"/user/alice\">Alice</a>"), "{html}");
+        assert!(html.contains("Last: <code>POST /api/x</code> by\n                        an anonymous account"));
+        assert!(html.contains("Last: a background task (no request)"));
         let empty = page(serde_json::json!([]));
         assert!(empty.contains("No errors in the last 30 days.") && !empty.contains("name=\"all\""));
     }

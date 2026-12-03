@@ -25,6 +25,17 @@
                         <span class="adm-err-meta">last {{ e.last_seen|locale_string(lang) }} · first {{ e.first_seen|locale_string(lang) }}</span>
                     </div>
                     <p class="adm-err-sample">{{ e.sample }}</p>
+                    <p class="adm-err-request">
+                        {%- if e.last_request -%}
+                        Last: <code>{{ e.last_request }}</code> by
+                        {% if e.last_user_id %}<a href="/user/{{ e.last_who|lower }}">{{ e.last_who }}</a>
+                        {%- elif e.last_who == "anonymous" %}an anonymous account
+                        {%- elif e.last_who == "guest" %}a guest
+                        {%- else %}a visitor (before the session was read){% endif %}
+                        {%- else -%}
+                        Last: a background task (no request)
+                        {%- endif -%}
+                    </p>
                     <details class="adm-err-details">
                         <summary>Latest message</summary>
                         <pre class="adm-err-message">{{ e.message }}</pre>

@@ -19,7 +19,7 @@ pub fn register(r: &mut Router) {
 
 async fn page(st: AppState, req: Req) -> Res {
     let list = sql!(
-        r#"SELECT id, target, location, sample, message, count, first_seen, last_seen,
+        r#"SELECT id, target, location, sample, message, count, first_seen, last_seen, last_request, last_user_id, last_who,
                   last_seen > now() - interval '1 day' AS recent
            FROM error_log ORDER BY last_seen DESC LIMIT 300"#
     )
