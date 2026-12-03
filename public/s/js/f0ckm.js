@@ -18724,7 +18724,8 @@ class NotificationSystem {
               window.f0ckDebug(`[SSE] Notification for current item ${itemId} — auto-marking as read`);
               fetch(`/api/notifications/item/${itemId}/read`, {
                 method: 'POST',
-                keepalive: true
+                keepalive: true,
+                headers: { 'X-CSRF-Token': window.getCsrfToken() }
               }).catch(err => console.error('[SSE] Failed to auto-mark notification as read', err));
               // Still refresh the badge count in the dropdown
               // (pollDebounced above will update the count)
@@ -19399,7 +19400,8 @@ class NotificationSystem {
         // Fire and forget (keepalive ensures it survives navigation)
         fetch(`/api/notifications/${link.dataset.id}/read`, {
           method: 'POST',
-          keepalive: true
+          keepalive: true,
+          headers: { 'X-CSRF-Token': window.getCsrfToken() }
         }).catch(err => console.error("Failed to mark read", err));
 
         // Decrement badge count if not already decremented by markItemRead
@@ -20250,7 +20252,8 @@ class NotificationSystem {
     if (serverId && window.f0ckSession?.logged_in) {
       fetch(`/api/notifications/item/${encodeURIComponent(serverId)}/read`, {
         method: 'POST',
-        keepalive: true
+        keepalive: true,
+        headers: { 'X-CSRF-Token': window.getCsrfToken() }
       }).catch(() => {});
     }
   }
