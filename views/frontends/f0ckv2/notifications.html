@@ -29,7 +29,7 @@
             {% elif n.type == "admin_pending" %}new upload waiting for <a href="/mod/approve">approval</a>
             {% elif n.type == "report" %}new <a href="/mod/reports">report</a> #{{ n.reference_id }}
             {% elif n.type == "warning" %}you got a warning: {{ n.reason }}
-            {% elif n.type == "invite_request" %}new <a href="/admin">invite request</a>
+            {% elif n.type == "invite_request" %}new <a href="/admin/tokens#invite-requests">invite request</a>
             {% elif n.type == "account_application" %}new <a href="/admin/applications">account application</a>
             {% elif n.type == "server_error" %}new <a href="/admin/errors">server error</a>{% if n.data and n.data.message %}: {{ n.data.message }}{% endif %}
             {% elif n.type == "invite_approved" %}your invite request was approved

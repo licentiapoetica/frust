@@ -451,6 +451,26 @@ mod tests {
         t.finish().await;
     }
 
+    /// Admin notifications without an item are read once the admin opens their page.
+    #[tokio::test]
+    async fn admin_pages_mark_their_notifications_read() {
+        let Some(t) = open(|_| {}).await else { return };
+        for ty in ["invite_request", "account_application", "server_error"] {
+            sqlx::query("INSERT INTO notifications (user_id, type, reference_id) VALUES (12, $1, 0)").bind(ty).execute(t.db()).await.unwrap();
+        }
+        let root = format!("session={}", t.login(12).await);
+        for (page, ty) in [("/admin/tokens", "invite_request"), ("/admin/applications", "account_application"), ("/admin/errors", "server_error")] {
+            assert_eq!(t.get(page, Some(&root)).await.status, 200, "{page}");
+            let unread: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = 12 AND type = $1 AND NOT is_read")
+                .bind(ty)
+                .fetch_one(t.db())
+                .await
+                .unwrap();
+            assert_eq!(unread, 0, "{page} marks {ty} read");
+        }
+        t.finish().await;
+    }
+
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
 
     /// w0bm's ← first, ← prev, next →, last → of a page ("#": switched off).

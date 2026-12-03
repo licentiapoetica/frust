@@ -45,6 +45,17 @@ pub fn register(r: &mut Router) {
 }
 
 /// Message for the client from an error (first line only — no SQL text).
+/// The admin opened the page these notifications point to: they are read (in every frontend and
+/// without JavaScript; they belong to no item, so nothing else marks them). The bell follows live
+/// (the notify_notification trigger).
+pub(crate) async fn mark_read(st: &AppState, req: &crate::http::Req, notification_type: &str) {
+    if let Some(me) = req.session().map(|s| s.id as i32) {
+        let _ = sql!("UPDATE notifications SET is_read = true WHERE user_id = ", me, " AND type = ", notification_type, " AND is_read = false")
+            .execute(&st.db)
+            .await;
+    }
+}
+
 pub(crate) fn err_msg(e: &anyhow::Error) -> String {
     e.to_string().lines().next().unwrap_or("").to_string()
 }

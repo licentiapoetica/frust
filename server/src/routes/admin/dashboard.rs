@@ -197,6 +197,8 @@ async fn deny_redirect(_st: AppState, req: Req) -> Res {
 // ── Invite tokens / requests ────────────────────────────────────────────────
 
 async fn tokens_page(st: AppState, req: Req) -> Res {
+    // the invite requests are listed here
+    super::mark_read(&st, &req, "invite_request").await;
     render(&st, &req, "admin/tokens", json!({ "session": req.session_value(), "tmp": null }))
 }
 
