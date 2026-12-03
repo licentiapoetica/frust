@@ -94,6 +94,8 @@ pub struct Inner {
     pub http: reqwest::Client,
     pub bot: crate::bot::BotHandle,
     pub router: std::sync::OnceLock<Arc<crate::http::Router>>,
+    /// The admin panel's feature switches (crate::features).
+    pub features: crate::features::State,
 }
 
 #[derive(Clone)]

@@ -732,8 +732,9 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
 
 // ── Postgres LISTEN ─────────────────────────────────────────────────────────
 
-const CHANNELS: [&str; 22] = [
+const CHANNELS: [&str; 23] = [
     "notifications",
+    "features",
     "warnings",
     "bans",
     "profile_update",
@@ -830,6 +831,8 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
             crate::maintenance::reload(st).await;
             HUB.broadcast(&json!({ "type": "maintenance", "data": { "enabled": st.settings.maintenance_on() } }));
         }
+        // feature switches changed in the admin panel (by any process): take them over
+        "features" => crate::features::reload(st).await,
         "emojis_updated" => HUB.broadcast(&json!({ "type": "emojis_updated" })),
         "global_chat_clear" => HUB.broadcast(&json!({ "type": "global_chat_clear" })),
         _ => {
