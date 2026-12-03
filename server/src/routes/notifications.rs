@@ -59,7 +59,8 @@ fn j(v: Value, code: u16) -> Res {
     Ok(json_resp(&v, code))
 }
 
-/// Shared SELECT list/joins of the notification queries.
+/// Shared SELECT list/joins of the notification queries. `reference_id` is a comment only for the
+/// comment notifications; a report's is the report, a server error's its error_log row, most others 0.
 fn select_head(nsfl: i32) -> crate::db::Sql {
     sql!(
         r#"SELECT n.id, n.type, n.item_id, i.slug as item_slug, n.reference_id, n.created_at, n.is_read, n.data,
@@ -75,7 +76,7 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
         nsfl,
         r#" THEN 'nsfl' ELSE NULL END as item_mode
         FROM notifications n
-        LEFT JOIN comments c ON n.reference_id = c.id
+        LEFT JOIN comments c ON n.reference_id = c.id AND n.type IN ('comment', 'comment_reply', 'mention', 'subscription', 'upload_comment')
         LEFT JOIN "user" u ON c.user_id = u.id
         LEFT JOIN user_options uo ON u.id = uo.user_id
         LEFT JOIN items i ON n.item_id = i.id"#
