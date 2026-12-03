@@ -63,7 +63,24 @@ fn apply_extras(mut resp: Response, out: &crate::http::OutExtras) -> Response {
     resp
 }
 
+/// `GET /healthz`: `200 ok` while the server answers and the database does within 3 s, else `503`.
+/// Only that, for anyone (no session, no details): Docker's healthcheck reads it, and a database
+/// outage shows as "unhealthy" without restarting the app (the watchdog only acts on a hang).
+async fn healthz(st: &AppState) -> Response {
+    let db = tokio::time::timeout(std::time::Duration::from_secs(3), sqlx::query("SELECT 1").execute(&st.db)).await;
+    let mut r = match db {
+        Ok(Ok(_)) => reply(200, "text/plain; charset=utf-8", "ok"),
+        _ => reply(503, "text/plain; charset=utf-8", "database unreachable"),
+    };
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
 async fn pipeline(st: &AppState, mut req: Req) -> Res {
+    // Before sessions, gates and maintenance: Docker's healthcheck and monitors ask without a session
+    if req.path == "/healthz" {
+        return Ok(healthz(st).await);
+    }
     if let Some(r) = security_headers(st, &req) {
         return Ok(r);
     }
