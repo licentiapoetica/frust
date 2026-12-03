@@ -44,7 +44,6 @@ allowedModes:
   - all
   - nsfl
 enable_nsfl: false
-enable_comments: true
 enable_item_slugs: true
 enable_anonymous_access: false
 anonymous_permissions:
@@ -112,8 +111,8 @@ scraper_guard:
   block_hours: 6
   status: 200            # HTTP status of the check page (API calls get 429)
 websrv:
-  # The feature switches and the upload rules are set in the admin panel (dashboard → Tools →
-  # Site settings). Keys of them still in config.yaml are ignored.
+  # The feature switches, the upload rules and the comment settings are set in the admin panel
+  # (dashboard → Tools → Site settings). Keys of them still in config.yaml are ignored.
   port: "1337"
   # Extra origins allowed to call /api/ with cookies (CORS). The site URL and main.onion are always allowed.
   # cors_origins: ["https://tools.example.com"]
@@ -202,10 +201,6 @@ websrv:
     comments: 500
     tags: 1000
   cleanup_timeframe_days: 30
-  allowed_comment_images:
-    - i.imgur.com
-    - tenor.com
-    - giphy.com
   # Content-Security-Policy. Scripts only run from this site or with the per-page nonce.
   # report_only: true logs violations (see "[CSP]" in the log) without blocking anything.
   csp:
@@ -216,25 +211,12 @@ websrv:
     extra_connect: []
     extra_frame: []
     extra_script: []
-  embed_youtube_in_comments: true
-  comment_polls_unvote: true
-  fileupload_comments_multifile: true
-  fileupload_comments_size: 104857600
-  fileupload_comments_max: 5
   fileupload_comments_mode: attachment
-  fileupload_comments_mimes:
-    - image
-    - video
-    - audio
   show_content_warning: false
-  # Comment layout for guests and users who haven't picked one: 0 = tree (threaded replies), 1 = linear (flat, oldest first).
-  # Users can change it in their settings unless an admin locked it for their account.
-  default_comment_display_mode: 1
   phrases:
     - Hello World
   ban_video: ""
   user_alternative_infobox: true
-  comment_banner_max_height: 300
   user_alternative_steuerung: false
   expose_repost_links_to_guests: false
   open_registration: false
