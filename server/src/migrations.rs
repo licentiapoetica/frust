@@ -13,17 +13,17 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     r#"ALTER TABLE items ADD COLUMN IF NOT EXISTS original_filename text DEFAULT NULL"#,
     r#"ALTER TABLE items ADD COLUMN IF NOT EXISTS title text DEFAULT NULL"#,
     r#"ALTER TABLE items ADD COLUMN IF NOT EXISTS uploader_ip character varying(128) DEFAULT NULL"#,
-    // migrations/add_private_unlisted_uploads.sql (slugs are filled in by backfill_slugs at boot)
+    // private and unlisted uploads (slugs are filled in by backfill_slugs at boot)
     r#"ALTER TABLE items ADD COLUMN IF NOT EXISTS visibility smallint DEFAULT 0 NOT NULL"#,
     r#"ALTER TABLE items ADD COLUMN IF NOT EXISTS slug character varying(16) UNIQUE"#,
     r#"ALTER TABLE user_options ADD COLUMN IF NOT EXISTS default_upload_visibility smallint DEFAULT 0"#,
-    // migrations/add_expiring_uploads.sql
+    // expiring uploads
     r#"CREATE INDEX IF NOT EXISTS idx_items_expires_at ON items(expires_at) WHERE ((expires_at IS NOT NULL) AND (is_purged = false))"#,
-    // migrations/add_reporter_ip.sql, add_anon_activity_and_bans.sql
+    // the reporter's IP, anonymous activity and bans
     r#"ALTER TABLE reports ADD COLUMN IF NOT EXISTS reporter_ip text"#,
     r#"ALTER TABLE comments ADD COLUMN IF NOT EXISTS ip character varying(128)"#,
     r#"ALTER TABLE meme_templates ADD COLUMN IF NOT EXISTS category character varying(100) DEFAULT 'General'"#,
-    // anonymous accounts (migrations/add_anon_identities.sql, add_passkey_credentials.sql, add_hardware_fingerprint_bans.sql)
+    // anonymous accounts (identities, passkeys, hardware fingerprint bans)
     r#"CREATE TABLE IF NOT EXISTS anon_identities (
       id SERIAL PRIMARY KEY,
       user_id integer NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -38,7 +38,7 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     )"#,
     r#"CREATE INDEX IF NOT EXISTS idx_anon_identities_user_id ON anon_identities(user_id)"#,
     r#"CREATE INDEX IF NOT EXISTS idx_anon_identities_hw ON anon_identities(hw_fingerprint)"#,
-    // migrations/add_anon_activity_and_bans.sql
+    // anonymous activity and bans
     r#"CREATE TABLE IF NOT EXISTS anon_activity_log (
       id SERIAL PRIMARY KEY,
       user_id integer NOT NULL,
@@ -84,7 +84,7 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
       expires_at timestamp with time zone
     )"#,
     r#"CREATE INDEX IF NOT EXISTS idx_banned_hw_expires ON banned_hardware_fingerprints(expires_at)"#,
-    // migrations/add_user_recommendation_affinity.sql
+    // recommendations: a user's affinity to tags
     r#"CREATE TABLE IF NOT EXISTS user_tag_affinity (
       user_id integer NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
       tag_id integer NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
@@ -142,7 +142,7 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     r#"DROP INDEX IF EXISTS idx_items_xd_score"#,
     r#"ALTER TABLE items DROP COLUMN IF EXISTS xd_score"#,
     r#"ALTER TABLE user_options DROP COLUMN IF EXISTS min_xd_score"#,
-    // migrations/rust_webauthn.sql
+    // passkeys (webauthn-rs)
     r#"CREATE TABLE IF NOT EXISTS webauthn_credentials (
       id serial PRIMARY KEY,
       user_id integer NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -168,11 +168,11 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
       data JSONB,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )"#,
-    // migrations/add_session_passkey_credential.sql: the passkey that opened a session
+    // the passkey that opened a session
     r#"ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS passkey_credential_id TEXT"#,
-    // migrations/add_report_categories.sql
+    // report categories
     r#"ALTER TABLE reports ADD COLUMN IF NOT EXISTS categories text[] DEFAULT '{}'"#,
-    // migrations/add_invite_requests.sql: anonymous users asking admins for an invite token
+    // invite requests: anonymous users asking admins for an invite token
     r#"CREATE TABLE IF NOT EXISTS invite_requests (
       id SERIAL PRIMARY KEY,
       user_id INTEGER REFERENCES "user"(id) ON DELETE SET NULL,
@@ -188,7 +188,7 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     r#"CREATE INDEX IF NOT EXISTS idx_invite_requests_fingerprint ON invite_requests(fingerprint)"#,
     r#"CREATE INDEX IF NOT EXISTS idx_invite_requests_status ON invite_requests(status)"#,
     r#"CREATE INDEX IF NOT EXISTS idx_invite_requests_pending ON invite_requests(created_at) WHERE (status = 'pending')"#,
-    // migrations/add_account_applications.sql: guests applying for an account with a message
+    // account applications: guests applying for an account with a message
     // instead of an invite token (the "user" row is created when an admin approves)
     r#"CREATE TABLE IF NOT EXISTS account_applications (
       id SERIAL PRIMARY KEY,
@@ -207,10 +207,10 @@ pub const STARTUP_MIGRATIONS: &[&str] = &[
     r#"CREATE UNIQUE INDEX IF NOT EXISTS idx_account_applications_pending_login ON account_applications(login) WHERE (status = 'pending')"#,
     r#"CREATE INDEX IF NOT EXISTS idx_account_applications_login ON account_applications(login)"#,
     r#"CREATE INDEX IF NOT EXISTS idx_account_applications_status ON account_applications(status, created_at)"#,
-    // migrations/add_application_passkey.sql: an application made with a passkey besides the
+    // an account application made with a passkey besides the
     // password keeps the passkey (webauthn::NewPasskey) until an admin approves it
     r#"ALTER TABLE account_applications ADD COLUMN IF NOT EXISTS passkey JSONB"#,
-    // migrations/fix_null_visibility.sql, then make the column NOT NULL (only touches the table once)
+    // items without a visibility become public, then the column is NOT NULL (only touches the table once)
     r#"DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM information_schema.columns
                  WHERE table_schema = 'public' AND table_name = 'items' AND column_name = 'visibility' AND is_nullable = 'YES') THEN
