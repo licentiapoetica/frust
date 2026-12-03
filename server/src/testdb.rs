@@ -301,6 +301,52 @@ mod tests {
         b.finish().await;
     }
 
+    /// Server errors (errlog.rs): one row per kind, counted; the admins (root) get one
+    /// notification per new kind and again when a kind comes back after a quiet day; the page is
+    /// for admins only; /healthz answers without a session.
+    #[tokio::test]
+    async fn server_errors_are_grouped_and_notify_admins() {
+        let Some(t) = open(|_| {}).await else { return };
+        let c = |m: &str, loc: &str| crate::errlog::Caught { target: "f0ckm::media".into(), location: Some(loc.into()), message: m.into() };
+        let notes = || async {
+            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE type = 'server_error' AND user_id = 12").fetch_one(t.db()).await.unwrap();
+            let others: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM notifications WHERE type = 'server_error' AND user_id <> 12").fetch_one(t.db()).await.unwrap();
+            assert_eq!(others, 0, "only admins are told");
+            n
+        };
+        crate::errlog::record(&t.st, &c("item 1 failed", "q.rs:1")).await.unwrap();
+        crate::errlog::record(&t.st, &c("item 2 failed", "q.rs:1")).await.unwrap();
+        let (kinds, count, message): (i64, i64, String) =
+            sqlx::query_as("SELECT count(*) OVER (), count, message FROM error_log").fetch_one(t.db()).await.unwrap();
+        assert_eq!((kinds, count, message.as_str()), (1, 2, "item 2 failed"));
+        assert_eq!(notes().await, 1, "one notification for the new kind");
+
+        crate::errlog::record(&t.st, &c("disk full", "d.rs:9")).await.unwrap();
+        assert_eq!(notes().await, 2, "another kind, another notification");
+
+        // the first kind was quiet for two days: when it comes back, the admins hear of it again
+        sqlx::query("UPDATE error_log SET last_seen = now() - interval '2 days', notified_at = now() - interval '2 days' WHERE location = 'q.rs:1'")
+            .execute(t.db())
+            .await
+            .unwrap();
+        crate::errlog::record(&t.st, &c("item 3 failed", "q.rs:1")).await.unwrap();
+        assert_eq!(notes().await, 3);
+        // ... but only once a day
+        crate::errlog::record(&t.st, &c("item 4 failed", "q.rs:1")).await.unwrap();
+        assert_eq!(notes().await, 3);
+
+        let p = t.get("/healthz", None).await;
+        assert_eq!((p.status, p.body.as_str()), (200, "ok"));
+        let root = t.login(12).await;
+        let p = t.get("/admin/errors", Some(&format!("session={root}"))).await;
+        assert_eq!(p.status, 200);
+        assert!(p.body.contains("item # failed") && p.body.contains("disk full"));
+        let alice = t.login(10).await;
+        assert_ne!(t.get("/admin/errors", Some(&format!("session={alice}"))).await.status, 200);
+        t.finish().await;
+    }
+
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
 
     /// w0bm's ← first, ← prev, next →, last → of a page ("#": switched off).
