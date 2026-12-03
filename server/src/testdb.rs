@@ -364,6 +364,15 @@ mod tests {
             .unwrap();
         assert_eq!(unread, 0, "opening the list marks the notifications read");
         assert!(p.body.contains("item # failed") && p.body.contains("disk full"));
+        // the filters: by text, by file, by who (the chips and selects offer what there is)
+        let ck = format!("session={root}");
+        let by_text = t.get("/admin/errors?q=disk", Some(&ck)).await.body;
+        assert!(by_text.contains("disk full") && !by_text.contains("item # failed") && by_text.contains("value=\"disk\""));
+        let by_file = t.get("/admin/errors?file=q.rs", Some(&ck)).await.body;
+        assert!(by_file.contains("item # failed") && !by_file.contains("disk full") && by_file.contains("<option value=\"q.rs\" selected>q.rs (1)</option>"));
+        let by_who = t.get("/admin/errors?who=alice", Some(&ck)).await.body;
+        assert!(by_who.contains("item # failed") && by_who.contains("disk full") && by_who.contains("<strong>2</strong> kinds"));
+        assert!(t.get("/admin/errors?who=bob", Some(&ck)).await.body.contains("Nothing matches these filters."));
         let w = t.get("/admin/errors?tab=warnings", Some(&format!("session={root}"))).await;
         assert!(w.body.contains("item # failed") && !w.body.contains("disk full") && w.body.contains("name=\"level\" value=\"warn\""), "the warnings tab");
         let alice = t.login(10).await;

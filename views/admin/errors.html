@@ -6,13 +6,69 @@
         <h2>Server errors</h2>
         <p class="adm-page-intro">What the server logged in the last 30 days, grouped by kind: the same message (numbers and quoted values left out) from the same place. Admins get a notification when a kind of <strong>error</strong> is new or comes back after a quiet day; <strong>warnings</strong> only collect here. Clearing removes a kind from the list; it comes back if it happens again.</p>
         {%- set warn = (tab == "warnings") %}
-        {%- set here = ("/admin/errors?tab=warnings" if warn else "/admin/errors") %}
+        {%- macro who_label(k) -%}
+        {%- if k == "guest" %}Guests{% elif k == "anonymous" %}Anonymous accounts{% elif k == "background" %}Background tasks{% elif k == "unknown" %}Before the session was read{% else %}{{ k }}{% endif -%}
+        {%- endmacro %}
+
+        {#- the notifications page's tabs (.notif-page-tabs), as links: they work without JavaScript -#}
+        <div class="notif-page-tabs adm-errs-tabs" data-errs-live="tabs">
+            <a href="/admin/errors" data-errs-nav class="notif-page-tab{% if not warn %} active{% endif %}"{% if not warn %} aria-current="page"{% endif %}>Errors <span class="adm-errs-tab-count" title="kinds seen in the last 24 hours">{{ recent_errors }}</span></a>
+            <a href="/admin/errors?tab=warnings" data-errs-nav class="notif-page-tab{% if warn %} active{% endif %}"{% if warn %} aria-current="page"{% endif %}>Warnings <span class="adm-errs-tab-count" title="kinds seen in the last 24 hours">{{ recent_warnings }}</span></a>
+        </div>
+
+        {#- the audit log's filters (shared styles); outside the live parts, so the 30 s refresh never
+            clears what is being typed -#}
+        <form class="audit-filters" id="errs-filters" method="get" action="/admin/errors" role="search">
+            {% if warn %}<input type="hidden" name="tab" value="warnings">{% endif %}
+            <div class="audit-filters-grid">
+                <label class="audit-field">
+                    <span class="audit-field-label">File</span>
+                    <select name="file" class="adm-text adm-select">
+                        <option value="">Anywhere</option>
+                        {% for f in files %}
+                        <option value="{{ f.key }}"{% if filter.file == f.key %} selected{% endif %}>{{ f.key }} ({{ f.count }})</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="audit-field">
+                    <span class="audit-field-label">Who</span>
+                    <select name="who" class="adm-text adm-select">
+                        <option value="">Anyone</option>
+                        {% for p in people %}
+                        <option value="{{ p.key }}"{% if filter.who == p.key %} selected{% endif %}>{{ who_label(p.key) }} ({{ p.count }})</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="audit-field audit-field-wide">
+                    <span class="audit-field-label">Search</span>
+                    <input type="search" name="q" class="adm-text" value="{{ filter.q }}" maxlength="200" autocomplete="off" placeholder="Text in the message, the place, the request or who">
+                </label>
+                <label class="audit-field">
+                    <span class="audit-field-label">Last seen from</span>
+                    <input type="date" name="from" class="adm-text" value="{{ filter.from }}">
+                </label>
+                <label class="audit-field">
+                    <span class="audit-field-label">To</span>
+                    <input type="date" name="to" class="adm-text" value="{{ filter.to }}">
+                </label>
+            </div>
+            <div class="audit-filters-actions">
+                <button type="submit" class="adm-btn adm-btn-primary"><i class="fa-solid fa-filter" aria-hidden="true"></i> Filter</button>
+                {% if filter_active %}<a href="{{ ("/admin/errors?tab=warnings" if warn else "/admin/errors") }}" data-errs-nav class="adm-btn adm-btn-ghost">Reset</a>{% endif %}
+            </div>
+        </form>
 
         <section class="adm-section" data-errs-live="list">
-            <nav class="adm-errs-tabs" aria-label="Errors or warnings">
-                <a href="/admin/errors" class="adm-errs-tab{% if not warn %} is-active{% endif %}"{% if not warn %} aria-current="page"{% endif %}><i class="fa-solid fa-bug"></i> Errors <span class="adm-count" title="kinds seen in the last 24 hours">{{ recent_errors }}</span></a>
-                <a href="/admin/errors?tab=warnings" class="adm-errs-tab{% if warn %} is-active{% endif %}"{% if warn %} aria-current="page"{% endif %}><i class="fa-solid fa-triangle-exclamation"></i> Warnings <span class="adm-count" title="kinds seen in the last 24 hours">{{ recent_warnings }}</span></a>
-            </nav>
+            <div class="audit-summary">
+                <p class="audit-summary-total"><strong>{{ summary.kinds|locale_number }}</strong> {{ ("kind" if summary.kinds == 1 else "kinds") }}, {{ summary.times|locale_number }} {{ ("time" if summary.times == 1 else "times") }}{% if filter_active %} match{% endif %}</p>
+                {% if summary.files %}
+                <ul class="audit-chips" aria-label="By file">
+                    {% for c in summary.files %}
+                    <li><a href="{{ c.href }}" data-errs-nav class="audit-chip{% if c.active %} is-active{% endif %}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {{ c.key }} <span class="audit-chip-n">{{ c.count|locale_number }}</span></a></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
             {% if errors %}
             <form method="post" action="/api/v2/admin/errors/clear" class="adm-errs-form adm-errs-clear-all">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -54,7 +110,7 @@
                     </form>
                 </div>
                 {% else %}
-                <p class="adm-err-empty adm-muted">No {{ ("warnings" if warn else "errors") }} in the last 30 days.</p>
+                <p class="adm-err-empty adm-muted">{% if filter_active %}Nothing matches these filters.{% else %}No {{ ("warnings" if warn else "errors") }} in the last 30 days.{% endif %}</p>
                 {% endfor %}
             </div>
         </section>

@@ -2781,7 +2781,8 @@ mod tests {
             env.get_template("admin/errors.html")
                 .unwrap()
                 .render(to_jvalue(
-                    serde_json::json!({ "errors": errors, "tab": "errors", "recent_errors": 1, "recent_warnings": 0, "csrf_token": "tok", "session": { "user": "root", "admin": true } }),
+                    serde_json::json!({ "errors": errors, "tab": "errors", "here": "/admin/errors", "filter": {}, "filter_active": false, "files": [], "people": [],
+                    "summary": { "kinds": 3, "times": 5, "files": [] }, "recent_errors": 1, "recent_warnings": 0, "csrf_token": "tok", "session": { "user": "root", "admin": true } }),
                 ))
                 .unwrap()
         };
