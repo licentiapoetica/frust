@@ -24,6 +24,7 @@ fn fail(msg: &str) -> Res {
 }
 
 async fn page(st: AppState, req: Req) -> Res {
+    super::mark_read(&st, &req, "account_application").await;
     // Never the password hash or the passkey
     let list = sql!(
         r#"SELECT a.id, a.username, a.email, a.message, a.status, a.created_at, a.reviewed_at, a.user_id,

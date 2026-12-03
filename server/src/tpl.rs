@@ -2798,6 +2798,31 @@ mod tests {
         assert!(empty.contains("No errors in the last 30 days.") && !empty.contains("name=\"all\""));
     }
 
+    /// Invite requests and account applications link to their admin page in every frontend (they
+    /// fell through to the comment row in w0bm and the default list, with a link to `/#c0`).
+    #[test]
+    fn admin_notifications_link_their_page() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        for (ty, href) in [("invite_request", "/admin/tokens#invite-requests"), ("account_application", "/admin/applications")] {
+            let n = serde_json::json!({ "id": 4, "type": ty, "reference_id": 0, "item_id": null, "is_read": false, "created_at": "2026-01-01T00:00:00.000Z",
+                "data": { "username": "newbie", "reason": "let me in" } });
+            let ctx =
+                serde_json::json!({ "notifications": [n], "session": { "user": "root", "id": 12, "admin": true }, "activeTab": "admin", "csrf_token": "tok" });
+            for view in [
+                "snippets/notifications-list.html",
+                "frontends/w0bm/snippets/notifications-list.html",
+                "frontends/f0ckv2/notifications.html",
+                "frontends/f0ckyou/notifications.html",
+                "frontends/f0ckgle/notifications.html",
+            ] {
+                let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+                assert!(html.contains(&format!("href=\"{href}\"")), "{view}, {ty}: no link to {href}");
+                assert!(!html.contains("#c0"), "{view}, {ty}: rendered as a comment");
+            }
+        }
+    }
+
     /// w0bm's notification rows name who commented (anonymous for anon accounts and anonymized viewers).
     #[test]
     fn w0bm_notifications_name_the_commenter() {

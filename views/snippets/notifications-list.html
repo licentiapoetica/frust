@@ -103,6 +103,15 @@
         <div class="notif-time">{{ n.created_at|locale_string }}</div>
     </div>
 </a>
+{% elif n.type == "invite_request" or n.type == "account_application" %}
+<a href="{{ ("/admin/applications" if n.type == "account_application" else "/admin/tokens#invite-requests") }}" class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="">
+    <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-inbox"></i></div>
+    <div class="notif-content">
+        <div class="notif-user"><strong>{{ ((n.data.username if n.data else "") or "???") }}</strong></div>
+        <div class="notif-msg"><strong>{{ ("Account application" if n.type == "account_application" else "Invite request") }}</strong>{% if n.data and n.data.reason %}<div class="notif-list-reason">{{ n.data.reason }}</div>{% endif %}</div>
+        <div class="notif-time">{{ n.created_at|locale_string }}</div>
+    </div>
+</a>
 {% elif n.type == "server_error" %}
 <a href="/admin/errors" class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="">
     <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-bug"></i></div>
