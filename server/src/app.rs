@@ -244,6 +244,15 @@ fn private_cache(p: &str) -> &'static str {
     if is_thumb_path(p) { "private, max-age=3600, stale-while-revalidate=604800" } else { "private, max-age=3600" }
 }
 
+/// Site assets (`/s/`) are cached for a day. Stylesheets and scripts asked for without a version
+/// (`?v=<mtime>`) are checked again every time instead (an answer of 304 while unchanged): the
+/// `@import`s in f0ck-shell.css and other references the templates can't version would otherwise
+/// keep an old f0ckm.css for a day after an update.
+fn asset_cache(path: &str, query: &str) -> &'static str {
+    let versioned = query.split('&').any(|kv| kv.starts_with("v="));
+    if !versioned && (path.ends_with(".css") || path.ends_with(".js")) { "no-cache" } else { "public, max-age=86400" }
+}
+
 fn static_cache_headers(st: &AppState, req: &Req) {
     let p = req.path.as_str();
     let starts = |prefixes: &[&str]| prefixes.iter().any(|x| p.starts_with(x));
@@ -258,7 +267,7 @@ fn static_cache_headers(st: &AppState, req: &Req) {
     } else if is_thumb_path(p) {
         req.set_header("cache-control", THUMB_CACHE);
     } else if p.starts_with("/s/") && !p.starts_with("/s/emojis/") && !p.starts_with("/s/koepfe/") {
-        req.set_header("cache-control", "public, max-age=86400");
+        req.set_header("cache-control", asset_cache(p, &req.raw_query));
     } else if p.starts_with("/a/") {
         req.set_header("cache-control", "public, max-age=3600, stale-while-revalidate=86400");
     } else if starts(&["/memes/", "/s/emojis/", "/s/koepfe/"]) {
@@ -998,4 +1007,15 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
     }
     let _ = fail;
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn unversioned_styles_and_scripts_are_checked_again() {
+        assert_eq!(super::asset_cache("/s/css/f0ckm.css", ""), "no-cache");
+        assert_eq!(super::asset_cache("/s/js/f0ck-core.js", "x=1"), "no-cache");
+        assert_eq!(super::asset_cache("/s/css/f0ckm.css", "v=1796308699025"), "public, max-age=86400");
+        assert_eq!(super::asset_cache("/s/img/swf.png", ""), "public, max-age=86400");
+    }
 }
