@@ -103,6 +103,15 @@
         <div class="notif-time">{{ n.created_at|locale_string }}</div>
     </div>
 </a>
+{% elif n.type == "server_error" %}
+<a href="/admin/errors" class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="">
+    <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-bug"></i></div>
+    <div class="notif-content">
+        <div class="notif-user"><strong>Server error</strong></div>
+        <div class="notif-msg">{{ (n.data.message if n.data else "") }}{% if n.data and n.data.location %}<div class="notif-list-reason">{{ n.data.location }}</div>{% endif %}</div>
+        <div class="notif-time">{{ n.created_at|locale_string }}</div>
+    </div>
+</a>
 {% elif n.type == "warning" %}
 <div class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="{{ (n.item_id or "") }}" data-item-slug="{{ (n.item_slug or "") }}">
     <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-triangle-exclamation"></i></div>

@@ -130,6 +130,9 @@ pub async fn run_retention(st: &AppState) {
         step!("anon.hw_fingerprint", sql!("update anon_identities set hw_fingerprint = null where hw_fingerprint is not null and last_seen < ", @c));
     }
 
+    // the admin panel's error list (errlog.rs): kinds not seen for 30 days
+    step!("error_log", sql!("delete from error_log where last_seen < ").append(&before(30)));
+
     match crate::audit::prune_older_than(st, st.settings.audit_retention_days()).await {
         Ok(n) if n > 0 => counts.push(("audit_log", n)),
         Ok(_) => {}

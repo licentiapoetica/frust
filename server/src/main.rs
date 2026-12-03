@@ -15,6 +15,7 @@ mod config;
 mod config_write;
 mod csp;
 mod db;
+mod errlog;
 mod f0cklib;
 mod fonts;
 mod gate;
@@ -381,11 +382,21 @@ async fn main() -> Result<()> {
         Some(_) => ("warn", tracing_subscriber::fmt::writer::BoxMakeWriter::new(std::io::stderr)),
         None => ("info,sqlx=warn,tower_http=warn", tracing_subscriber::fmt::writer::BoxMakeWriter::new(std::io::stdout)),
     };
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| default_filter.into()))
-        .with_target(false)
-        .with_writer(writer)
-        .init();
+    // The server also keeps its errors for the admin panel (errlog.rs); CLI commands only print them
+    let errors = command.is_none().then(errlog::layer);
+    let (error_layer, error_queue) = match errors {
+        Some((l, q)) => (Some(l), Some(q)),
+        None => (None, None),
+    };
+    {
+        use tracing_subscriber::layer::SubscriberExt;
+        use tracing_subscriber::util::SubscriberInitExt;
+        tracing_subscriber::registry()
+            .with(tracing_subscriber::fmt::layer().with_target(false).with_writer(writer))
+            .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| default_filter.into()))
+            .with(error_layer)
+            .init();
+    }
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let base = std::env::var("F0CKM_BASE").map(std::path::PathBuf::from).unwrap_or(std::env::current_dir()?);
@@ -439,6 +450,9 @@ async fn main() -> Result<()> {
 
     net_guard::start().await.context("outgoing request guard")?;
     prepare_db(&st).await?;
+    if let Some(q) = error_queue {
+        errlog::spawn_writer(&st, q);
+    }
     ensure_nsfl_tag(&st).await;
     settings::load_from_db(&st).await;
     private_items::init(&st).await;
