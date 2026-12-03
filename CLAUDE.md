@@ -17,7 +17,7 @@ How:
 Every change goes through a pull request into `main` of `licentiapoetica/frust`; nobody pushes to `main` (it is protected). Decided in the wiki's [Decisions](https://github.com/licentiapoetica/frust/wiki/Decisions) page.
 
 - Work on a branch per task, made from `main`, and open a pull request (`gh pr create`). The owner reviews and merges it; it merges with **rebase and merge**, so keep commits logical and each one passing.
-- CI (`.github/workflows/ci.yml`) must be green: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (with the database tests against Postgres, `server/src/testdb.rs`) and the Docker build. Run the first three locally before pushing (in `server/`; with `F0CKM_TEST_DATABASE_URL` set, see `server/tests/data/edge/README.md`).
+- CI (`.github/workflows/ci.yml`) must be green: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (with the database tests against Postgres, `server/src/testdb.rs`). The Docker image is built only after a merge into `main`, not for pull requests. Run the three locally before pushing (in `server/`; with `F0CKM_TEST_DATABASE_URL` set, see `server/tests/data/edge/README.md`).
 - A bug that only real data shows (an odd item, a setting) gets a case in the edge-case data set `server/tests/data/edge/` and a test that uses it.
 - Dependabot's safe updates merge by themselves; breaking ones carry the `needs-port` label and are ported in their own pull request, one dependency each, with the code changes.
 
