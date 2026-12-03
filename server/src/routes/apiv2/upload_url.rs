@@ -8,8 +8,8 @@ use crate::db::RowExt;
 use crate::http::{Group, Req, Res, Router, json_resp, with_header};
 use crate::media::{self, mime, queue};
 use crate::perms::{self, P};
-use crate::routes::uploads::{assign_tag, ensure_tag};
 use crate::routes::uploads::upload::validate_remote_url;
+use crate::routes::uploads::{assign_tag, ensure_tag};
 use crate::session::Session;
 use crate::settings as s;
 use crate::social::helpers::{js_str, js_truthy};
@@ -99,7 +99,8 @@ async fn progress(st: AppState, mut req: Req) -> Res {
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
-static YT_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?\?(?:\S*?&?v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").unwrap());
+static YT_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?\?(?:\S*?&?v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").unwrap());
 
 /// Automatic tags for a URL: `youtube` for YouTube links.
 fn auto_tags_from_url(url: &str) -> Vec<String> {
@@ -107,7 +108,11 @@ fn auto_tags_from_url(url: &str) -> Vec<String> {
     let host = u.host_str().unwrap_or("").to_lowercase();
     let parts: Vec<&str> = host.split('.').collect();
     let short = ["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne"];
-    let domain = if parts.len() >= 3 && short.contains(&parts[parts.len() - 2]) { parts[parts.len() - 3..].join(".") } else { parts[parts.len().saturating_sub(2)..].join(".") };
+    let domain = if parts.len() >= 3 && short.contains(&parts[parts.len() - 2]) {
+        parts[parts.len() - 3..].join(".")
+    } else {
+        parts[parts.len().saturating_sub(2)..].join(".")
+    };
     let yt = |d: &str| d.ends_with("youtube.com") || d.ends_with("youtu.be");
     if yt(&domain) || yt(&host) { vec!["youtube".into()] } else { vec![] }
 }
@@ -158,17 +163,10 @@ async fn save_comment(st: &AppState, item_id: i64, user_id: i64, content: &str) 
         return;
     }
     let filtered = crate::social::helpers::apply_word_filter(st, content).await;
-    if let Err(e) = sql!(
-        "INSERT INTO comments (item_id, user_id, parent_id, content) VALUES (",
-        item_id as i32,
-        ", ",
-        user_id as i32,
-        ", NULL, ",
-        filtered.trim(),
-        ")"
-    )
-    .execute(&st.db)
-    .await
+    if let Err(e) =
+        sql!("INSERT INTO comments (item_id, user_id, parent_id, content) VALUES (", item_id as i32, ", ", user_id as i32, ", NULL, ", filtered.trim(), ")")
+            .execute(&st.db)
+            .await
     {
         tracing::error!("[UPLOAD] Failed to save upload comment: {e}");
     }
@@ -314,7 +312,9 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     }
     let tags: Vec<String> = field("tags")
         .filter(|t| !t.is_empty())
-        .map(|t| t.split(',').map(str::trim).filter(|t| !t.is_empty() && !["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str())).map(str::to_string).collect())
+        .map(|t| {
+            t.split(',').map(str::trim).filter(|t| !t.is_empty() && !["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str())).map(str::to_string).collect()
+        })
         .unwrap_or_default();
     let min_tags = st.settings.min_tags();
     if !is_shitpost && min_tags > 0 && (tags.len() as i64) < min_tags {
@@ -396,7 +396,13 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     let job_id = queue::genuuid();
     JOBS.lock().insert(
         job_id.clone(),
-        Job { owner: session.id, state: json!({ "stage": "queued", "percent": 0, "speed": null, "eta": null, "done": false, "error": null }).as_object().cloned().unwrap_or_default() },
+        Job {
+            owner: session.id,
+            state: json!({ "stage": "queued", "percent": 0, "speed": null, "eta": null, "done": false, "error": null })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        },
     );
     {
         let (st, job_id) = (st.clone(), job_id.clone());
@@ -408,7 +414,18 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     ))
 }
 
-async fn insert_item(st: &AppState, cfg: &Config, job: &UrlJob, src: &str, dest: &str, mime: &str, size: i64, checksum: &str, phash: Option<String>, manual: bool) -> anyhow::Result<i64> {
+async fn insert_item(
+    st: &AppState,
+    cfg: &Config,
+    job: &UrlJob,
+    src: &str,
+    dest: &str,
+    mime: &str,
+    size: i64,
+    checksum: &str,
+    phash: Option<String>,
+    manual: bool,
+) -> anyhow::Result<i64> {
     let now = crate::util::now_secs();
     let expires_at = media::calculate_expires_at(cfg, job.expiry.as_deref(), now);
     let id: i32 = sql!(
@@ -653,7 +670,8 @@ async fn ytdlp_with_progress(args: &[&str], job_id: &str) -> Result<String, CmdE
 async fn own_tmp_file(tmp: &Path, uuid: &str, printed: &str) -> Option<PathBuf> {
     let tmp_real = tokio::fs::canonicalize(tmp).await.unwrap_or_else(|_| tmp.to_path_buf());
     let real = tokio::fs::canonicalize(printed).await.ok()?;
-    let ok = real.parent() == Some(tmp_real.as_path()) && real.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{uuid}."))) && real.is_file();
+    let ok =
+        real.parent() == Some(tmp_real.as_path()) && real.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{uuid}."))) && real.is_file();
     ok.then_some(real)
 }
 
@@ -694,8 +712,20 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     set_progress(job_id, json!({ "stage": "downloading", "percent": 0 }));
     let mut a1 = base.clone();
     a1.extend([
-        "-f", "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w", "--max-filesize", &max_k, "--postprocessor-args", "ffmpeg:-bitexact", "-o", &out_tpl,
-        "--print", "after_move:filepath", "--merge-output-format", "mp4", "--", url,
+        "-f",
+        "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w",
+        "--max-filesize",
+        &max_k,
+        "--postprocessor-args",
+        "ffmpeg:-bitexact",
+        "-o",
+        &out_tpl,
+        "--print",
+        "after_move:filepath",
+        "--merge-output-format",
+        "mp4",
+        "--",
+        url,
     ]);
     let printed = match ytdlp_with_progress(&a1, job_id).await {
         Ok(o) => last(o),
@@ -739,9 +769,29 @@ async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: Opt
         .unwrap_or_else(|| url.to_string());
     let max_b = crate::util::js_num(max);
     let mut a: Vec<&str> = vec![
-        "-s", "-S", "-f", "-L", "--proto", "=http,https", "--proto-redir", "=http,https", "-o", &t, "--max-filesize", &max_b, "--connect-timeout", "30",
-        "--max-time", "300", "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "--referer", &referer, "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8", "-H",
+        "-s",
+        "-S",
+        "-f",
+        "-L",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        "=http,https",
+        "-o",
+        &t,
+        "--max-filesize",
+        &max_b,
+        "--connect-timeout",
+        "30",
+        "--max-time",
+        "300",
+        "--user-agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "--referer",
+        &referer,
+        "-H",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        "-H",
         "Accept-Language: en-US,en;q=0.9",
     ];
     if let Some(p) = proxy {
@@ -878,7 +928,10 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
     let mut linked = false;
     if bypass {
         let like = format!("{}_bypass_%", crate::util::escape_like(&checksum));
-        if let Some(r) = sql!("SELECT dest FROM items WHERE checksum = ", checksum.as_str(), " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1").fetch_optional(&st.db).await? {
+        if let Some(r) = sql!("SELECT dest FROM items WHERE checksum = ", checksum.as_str(), " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1")
+            .fetch_optional(&st.db)
+            .await?
+        {
             let d = r.string("dest");
             if media::is_plain_name(&d) {
                 if let Ok(real) = tokio::fs::canonicalize(cfg.paths.b.join(&d)).await {

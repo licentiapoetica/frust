@@ -198,7 +198,10 @@ impl Matrix {
             }
             // initial sync: build the room cache, don't deliver old messages
             let filter = enc(&json!({ "room": { "timeline": { "limit": 10 } } }).to_string());
-            let v = self.api(reqwest::Method::GET, &format!("/_matrix/client/v3/sync?timeout=0&filter={filter}"), None, Duration::from_secs(120)).await.context("initial sync")?;
+            let v = self
+                .api(reqwest::Method::GET, &format!("/_matrix/client/v3/sync?timeout=0&filter={filter}"), None, Duration::from_secs(120))
+                .await
+                .context("initial sync")?;
             self.process_sync(&v, false);
             *self.since.lock() = v["next_batch"].as_str().map(str::to_string);
             self.prepared().await;
@@ -218,7 +221,8 @@ impl Matrix {
     /// `sync` state PREPARED: profile, `ready` event, join the configured rooms.
     async fn prepared(&self) {
         let uid = self.user_id();
-        let profile = self.api(reqwest::Method::GET, &format!("/_matrix/client/v3/profile/{}", enc(&uid)), None, Duration::from_secs(30)).await.unwrap_or(Value::Null);
+        let profile =
+            self.api(reqwest::Method::GET, &format!("/_matrix/client/v3/profile/{}", enc(&uid)), None, Duration::from_secs(30)).await.unwrap_or(Value::Null);
         *self.me.lock() = json!({
             "nickname": profile["displayname"].as_str().unwrap_or(&uid),
             "username": uid,
@@ -310,7 +314,10 @@ impl Matrix {
     async fn resolve_reply(&self, room_id: &str, event_id: &str) -> Option<ReplyTo> {
         let ev = match self.cached_event(room_id, event_id) {
             Some(e) => e,
-            None => match self.api(reqwest::Method::GET, &format!("/_matrix/client/v3/rooms/{}/event/{}", enc(room_id), enc(event_id)), None, Duration::from_secs(30)).await {
+            None => match self
+                .api(reqwest::Method::GET, &format!("/_matrix/client/v3/rooms/{}/event/{}", enc(room_id), enc(event_id)), None, Duration::from_secs(30))
+                .await
+            {
                 Ok(e) => e,
                 Err(e) => {
                     tracing::error!("[Matrix] Failed to fetch remote event {event_id}: {e:#}");
@@ -407,10 +414,7 @@ impl Matrix {
     pub async fn download(&self, mxc: &str, max_bytes: u64) -> Result<Vec<u8>> {
         let (server, id) = parse_mxc(mxc).with_context(|| format!("Invalid MXC URL format: {mxc}"))?;
         let mut last = anyhow::anyhow!("All download strategies failed.");
-        for url in [
-            format!("{}/_matrix/client/v1/media/download/{server}/{id}", self.base),
-            format!("{}/_matrix/media/v3/download/{server}/{id}", self.base),
-        ] {
+        for url in [format!("{}/_matrix/client/v1/media/download/{server}/{id}", self.base), format!("{}/_matrix/media/v3/download/{server}/{id}", self.base)] {
             match self.fetch_limited(&url, max_bytes).await {
                 Ok(b) => return Ok(b),
                 Err(e) => last = e,
@@ -421,7 +425,8 @@ impl Matrix {
 
     async fn fetch_limited(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>> {
         use futures::StreamExt;
-        let res = self.http.get(url).bearer_auth(&self.token).timeout(Duration::from_secs(600)).send().await.map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
+        let res =
+            self.http.get(url).bearer_auth(&self.token).timeout(Duration::from_secs(600)).send().await.map_err(|e| anyhow::anyhow!("{}", e.without_url()))?;
         if !res.status().is_success() {
             bail!("HTTP Error {}", res.status());
         }

@@ -140,13 +140,16 @@ fn merge_map(
                 let at = match prev_key.as_ref().and_then(|p| cur_entries.iter().find(|e| &e.key == p)) {
                     Some(e) => e.end,
                     // First setting of the example's mapping: before everything else in it.
-                    None if prev_key.is_none() => cur_entries.first().map(|e| {
-                        let mut s = e.line;
-                        while s > start && lines[s - 1].trim_start().starts_with('#') && indent(&lines[s - 1]) <= ind {
-                            s -= 1;
-                        }
-                        s
-                    }).unwrap_or(end),
+                    None if prev_key.is_none() => cur_entries
+                        .first()
+                        .map(|e| {
+                            let mut s = e.line;
+                            while s > start && lines[s - 1].trim_start().starts_with('#') && indent(&lines[s - 1]) <= ind {
+                                s -= 1;
+                            }
+                            s
+                        })
+                        .unwrap_or(end),
                     None => cur_entries.last().map(|e| e.end).unwrap_or(end),
                 };
                 let n = block.len();
@@ -318,7 +321,11 @@ mod tests {
         let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../config_example.yaml");
         let Ok(text) = std::fs::read_to_string(p) else { return };
         assert!(add_missing(&text, &text).unwrap().1.is_empty());
-        let trimmed: String = text.lines().filter(|l| !l.starts_with("  socks:") && !l.starts_with("    enabled: true") && !l.starts_with("  meme_creator:")).map(|l| format!("{l}\n")).collect();
+        let trimmed: String = text
+            .lines()
+            .filter(|l| !l.starts_with("  socks:") && !l.starts_with("    enabled: true") && !l.starts_with("  meme_creator:"))
+            .map(|l| format!("{l}\n"))
+            .collect();
         let (out, added) = add_missing(&trimmed, &text).unwrap();
         assert_eq!(added, ["main.socks", "websrv.bad_apple.enabled", "websrv.meme_creator", "websrv.csp.enabled"]);
         assert_eq!(parse_yaml(&out).unwrap(), parse_yaml(&text).unwrap());

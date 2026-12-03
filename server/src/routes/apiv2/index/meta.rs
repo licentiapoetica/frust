@@ -101,7 +101,8 @@ pub(crate) async fn item_fields(st: &AppState, session: Option<&crate::session::
         if !crate::f0cklib::may_access_item(st, session, id).await? {
             return Ok(Err((404, "Item not found".into())));
         }
-        let Some(item) = sql!("SELECT dest, mime, original_filename FROM items WHERE id = ", id, " AND is_deleted = false").fetch_optional(&st.db).await? else {
+        let Some(item) = sql!("SELECT dest, mime, original_filename FROM items WHERE id = ", id, " AND is_deleted = false").fetch_optional(&st.db).await?
+        else {
             return Ok(Err((404, "Item not found".into())));
         };
         let mime = item.string("mime");
@@ -137,7 +138,22 @@ pub(crate) async fn item_fields(st: &AppState, session: Option<&crate::session::
             exif_fields(st, &full, &mut f).await;
         } else {
             let meta = crate::media::queue::get_video_metadata(&full).await.unwrap_or_default();
-            for k in ["title", "TITLE", "comment", "COMMENT", "artist", "ARTIST", "album_artist", "ALBUM_ARTIST", "author", "AUTHOR", "genre", "GENRE", "description", "DESCRIPTION"] {
+            for k in [
+                "title",
+                "TITLE",
+                "comment",
+                "COMMENT",
+                "artist",
+                "ARTIST",
+                "album_artist",
+                "ALBUM_ARTIST",
+                "author",
+                "AUTHOR",
+                "genre",
+                "GENRE",
+                "description",
+                "DESCRIPTION",
+            ] {
                 if let Some(Value::String(v)) = meta.get(k) {
                     f.add(v.trim());
                 }
@@ -174,9 +190,31 @@ async fn exif_fields(st: &AppState, full: &Path, f: &mut Fields) {
     };
     let truthy = crate::config::truthy;
     for field in [
-        "Title", "ObjectName", "Headline", "Caption", "CaptionAbstract", "Description", "ImageDescription", "UserComment", "Comment", "Artist", "Creator",
-        "By-line", "Credit", "Source", "Copyright", "CopyrightNotice", "Rights", "Keywords", "Subject", "Category", "SupplementalCategories", "Software",
-        "Make", "Model", "LensModel",
+        "Title",
+        "ObjectName",
+        "Headline",
+        "Caption",
+        "CaptionAbstract",
+        "Description",
+        "ImageDescription",
+        "UserComment",
+        "Comment",
+        "Artist",
+        "Creator",
+        "By-line",
+        "Credit",
+        "Source",
+        "Copyright",
+        "CopyrightNotice",
+        "Rights",
+        "Keywords",
+        "Subject",
+        "Category",
+        "SupplementalCategories",
+        "Software",
+        "Make",
+        "Model",
+        "LensModel",
     ] {
         match tags.get(field) {
             Some(Value::Array(a)) => a.iter().for_each(|v| f.add(&value_text(v))),
@@ -402,18 +440,15 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
         let key: String = k.to_lowercase().chars().filter(|c| !matches!(c, '-' | '_') && !c.is_whitespace()).collect();
         lower.insert(key, json!(value_text(v).trim()));
     }
-    let pick = |keys: &[&str]| keys.iter().find_map(|k| lower.get(*k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string)).unwrap_or_default();
+    let pick =
+        |keys: &[&str]| keys.iter().find_map(|k| lower.get(*k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string)).unwrap_or_default();
     let mut title = pick(&["title", "tracktitle", "song", "songname", "name"]);
     let mut artist = pick(&["artist", "albumartist", "author", "performer", "creator", "composer", "byline"]);
     let album = pick(&["album", "albumtitle"]);
     let genre = pick(&["genre"]);
     let date = pick(&["date", "year"]);
     if title.is_empty() && artist.is_empty() {
-        let name = if original.is_empty() {
-            full.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
-        } else {
-            original.clone()
-        };
+        let name = if original.is_empty() { full.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { original.clone() };
         if let Some(c) = ARTIST_TITLE_RE.captures(&name) {
             artist = TRACK_NO_RE.replace(&c[1], "").trim().to_string();
             title = c[2].trim().to_string();
@@ -531,7 +566,19 @@ async fn fetch_meta(st: &AppState, url: &str, may_fetch: bool) -> (Value, u16) {
         }
         for attempt in 1..=2 {
             let mut a = proxy.clone();
-            a.extend(["--quiet", "--no-warnings", "--js-runtimes", js_runtime.as_str(), "--print", "%(title)s", "--print", "%(uploader)s", "--skip-download", "--", &url]);
+            a.extend([
+                "--quiet",
+                "--no-warnings",
+                "--js-runtimes",
+                js_runtime.as_str(),
+                "--print",
+                "%(title)s",
+                "--print",
+                "%(uploader)s",
+                "--skip-download",
+                "--",
+                &url,
+            ]);
             match spawn_with("yt-dlp", &a, opts(120, false)).await {
                 Ok(o) => {
                     let l = lines(&o.stdout_str());
@@ -559,8 +606,20 @@ async fn fetch_meta(st: &AppState, url: &str, may_fetch: bool) -> (Value, u16) {
     for attempt in 1..=3 {
         let mut a = proxy.clone();
         a.extend([
-            "--quiet", "--no-warnings", "--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--print", "%(title)s", "--print", "%(uploader)s", "--print",
-            "%(webpage_url_domain)s", "--skip-download", "--", &url,
+            "--quiet",
+            "--no-warnings",
+            "--js-runtimes",
+            js_runtime.as_str(),
+            "--geo-bypass",
+            "--print",
+            "%(title)s",
+            "--print",
+            "%(uploader)s",
+            "--print",
+            "%(webpage_url_domain)s",
+            "--skip-download",
+            "--",
+            &url,
         ]);
         let r = match spawn_with("yt-dlp", &a, opts(120, false)).await {
             Ok(o) => {
@@ -597,8 +656,21 @@ async fn fetch_meta(st: &AppState, url: &str, may_fetch: bool) -> (Value, u16) {
     for attempt in 1..=3 {
         let mut a = proxy.clone();
         a.extend([
-            "-s", "-L", "--proto", "=http,https", "--proto-redir", "=http,https", "--max-time", "5", "--user-agent", UA_120, "--max-filesize", "2097152",
-            "--fail", "--", &url,
+            "-s",
+            "-L",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "--max-time",
+            "5",
+            "--user-agent",
+            UA_120,
+            "--max-filesize",
+            "2097152",
+            "--fail",
+            "--",
+            &url,
         ]);
         match spawn_with("curl", &a, opts(30, true)).await {
             Ok(o) if o.code == Some(0) => {
@@ -753,10 +825,7 @@ fn json_ld_entry(m: &mut Map<String, Value>, e: &Value) {
             Value::Array(a) => a.clone(),
             other => vec![other.clone()],
         };
-        list.iter()
-            .map(|x| x.get("name").filter(|n| t(n)).cloned().unwrap_or_else(|| x.clone()))
-            .filter_map(|x| x.as_str().map(str::to_string))
-            .collect()
+        list.iter().map(|x| x.get("name").filter(|n| t(n)).cloned().unwrap_or_else(|| x.clone())).filter_map(|x| x.as_str().map(str::to_string)).collect()
     };
     if let Some(v) = field("name").filter(|_| !has(m, "ld_name")) {
         m.insert("ld_name".into(), json!(value_text(v).trim()));

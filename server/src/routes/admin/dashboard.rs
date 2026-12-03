@@ -169,10 +169,13 @@ async fn session_delete(st: AppState, mut req: Req) -> Res {
         Ok(())
     }
     .await;
-    Ok(json_resp(&match r {
-        Ok(()) => json!({ "success": true }),
-        Err(e) => fail_json(&e),
-    }, 200))
+    Ok(json_resp(
+        &match r {
+            Ok(()) => json!({ "success": true }),
+            Err(e) => fail_json(&e),
+        },
+        200,
+    ))
 }
 
 async fn approve_redirect(_st: AppState, req: Req) -> Res {
@@ -218,7 +221,13 @@ fn new_token() -> String {
 async fn insert_token(st: &AppState, created_by: i64) -> anyhow::Result<(String, i64)> {
     let token = new_token();
     let row = sql!(
-        "insert into invite_tokens (token, created_at, created_by) values (", token.clone(), ", ", crate::util::now_secs(), ", ", created_by as i32, ") returning id"
+        "insert into invite_tokens (token, created_at, created_by) values (",
+        token.clone(),
+        ", ",
+        crate::util::now_secs(),
+        ", ",
+        created_by as i32,
+        ") returning id"
     )
     .fetch_optional(&st.db)
     .await?;
@@ -244,20 +253,24 @@ async fn token_delete(st: AppState, mut req: Req) -> Res {
         return Ok(json_resp(&json!({ "success": false }), 200));
     };
     // Revoke any linked invite request and notify the user
-    let linked = sql!("SELECT ir.id, ir.user_id FROM invite_requests ir WHERE ir.token_id = ", id, " AND ir.status = 'approved'")
-        .fetch_optional(&st.db)
-        .await?;
+    let linked =
+        sql!("SELECT ir.id, ir.user_id FROM invite_requests ir WHERE ir.token_id = ", id, " AND ir.status = 'approved'").fetch_optional(&st.db).await?;
     if let Some(l) = linked {
         sql!(
-            "UPDATE invite_requests SET status = 'revoked', reviewed_at = NOW(), reviewed_by = ", sid(&req) as i32,
-            " WHERE id = ", l.i64("id").unwrap_or(0) as i32
+            "UPDATE invite_requests SET status = 'revoked', reviewed_at = NOW(), reviewed_by = ",
+            sid(&req) as i32,
+            " WHERE id = ",
+            l.i64("id").unwrap_or(0) as i32
         )
         .execute(&st.db)
         .await?;
         if let Some(uid) = l.i64("user_id") {
             sql!(
-                "INSERT INTO notifications (user_id, type, reference_id, data) VALUES (", uid as i32, ", 'invite_denied', 0, ",
-                json!({ "revoked": true }), ")"
+                "INSERT INTO notifications (user_id, type, reference_id, data) VALUES (",
+                uid as i32,
+                ", 'invite_denied', 0, ",
+                json!({ "revoked": true }),
+                ")"
             )
             .execute(&st.db)
             .await?;
@@ -303,9 +316,7 @@ async fn pending_request(st: &AppState, body: &Value) -> Result<(i32, Row), Resp
 async fn notify_requester(st: &AppState, fingerprint: &str, kind: &str, data: Value) -> anyhow::Result<()> {
     let anon = sql!("SELECT user_id FROM anon_identities WHERE fingerprint = ", fingerprint, " LIMIT 1").fetch_optional(&st.db).await?;
     if let Some(uid) = anon.and_then(|r| r.i64("user_id")) {
-        sql!("INSERT INTO notifications (user_id, type, reference_id, data) VALUES (", uid as i32, ", ", kind, ", 0, ", data, ")")
-            .execute(&st.db)
-            .await?;
+        sql!("INSERT INTO notifications (user_id, type, reference_id, data) VALUES (", uid as i32, ", ", kind, ", 0, ", data, ")").execute(&st.db).await?;
     }
     Ok(())
 }
@@ -323,8 +334,12 @@ async fn invite_approve(st: AppState, mut req: Req) -> Res {
     let r: anyhow::Result<String> = async {
         let (token, token_id) = insert_token(&st, sid(&req)).await?;
         sql!(
-            "UPDATE invite_requests SET status = 'approved', token_id = ", token_id as i32, ", reviewed_by = ", sid(&req) as i32,
-            ", reviewed_at = NOW() WHERE id = ", id
+            "UPDATE invite_requests SET status = 'approved', token_id = ",
+            token_id as i32,
+            ", reviewed_by = ",
+            sid(&req) as i32,
+            ", reviewed_at = NOW() WHERE id = ",
+            id
         )
         .execute(&st.db)
         .await?;
@@ -347,9 +362,7 @@ async fn invite_deny(st: AppState, mut req: Req) -> Res {
         Err(r) => return Ok(r),
     };
     let r: anyhow::Result<()> = async {
-        sql!("UPDATE invite_requests SET status = 'denied', reviewed_by = ", sid(&req) as i32, ", reviewed_at = NOW() WHERE id = ", id)
-            .execute(&st.db)
-            .await?;
+        sql!("UPDATE invite_requests SET status = 'denied', reviewed_by = ", sid(&req) as i32, ", reviewed_at = NOW() WHERE id = ", id).execute(&st.db).await?;
         let fp = request.string("fingerprint");
         notify_requester(&st, &fp, "invite_denied", json!({ "request_id": id })).await?;
         tracing::info!("[INVITE-REQ] Denied request #{id} (fp: {}…)", fp_prefix(&fp));

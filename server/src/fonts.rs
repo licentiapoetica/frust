@@ -478,7 +478,6 @@ pub fn preview_css(cfg: &Config) -> String {
     css
 }
 
-
 // ── variable fonts: the `wght` axis of a font file ──────────────────────────
 
 /// Weight range of a variable font's `wght` axis, None for a static font. Read from the file
@@ -626,9 +625,7 @@ mod tests {
 
     #[test]
     fn weights_group_into_one_family() {
-        let fams = group(
-            ["Manrope-Bold.woff2", "Manrope-Regular.woff2", "Manrope-Light.woff2", "Hack.woff", "Some-Thing.ttf"].map(String::from).to_vec(),
-        );
+        let fams = group(["Manrope-Bold.woff2", "Manrope-Regular.woff2", "Manrope-Light.woff2", "Hack.woff", "Some-Thing.ttf"].map(String::from).to_vec());
         let names: Vec<_> = fams.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Hack", "Manrope", "Some-Thing"]);
         let manrope = &fams[1];
@@ -639,11 +636,15 @@ mod tests {
 
     #[test]
     fn chosen_weight_becomes_normal() {
-        let fams = group(["M-ExtraLight.woff2", "M-Light.woff2", "M-Regular.woff2", "M-Medium.woff2", "M-Bold.woff2", "M-ExtraBold.woff2"].map(String::from).to_vec());
+        let fams =
+            group(["M-ExtraLight.woff2", "M-Light.woff2", "M-Regular.woff2", "M-Medium.woff2", "M-Bold.woff2", "M-ExtraBold.woff2"].map(String::from).to_vec());
         let m = &fams[0];
         let w = |file: &str| m.faces_for(file).iter().map(|(f, w)| format!("{f}:{w}")).collect::<Vec<_>>().join(" ");
         // the regular face: everything as it is
-        assert_eq!(w("M-Regular.woff2"), "M-ExtraLight.woff2:200 M-Light.woff2:300 M-Regular.woff2:400 M-Medium.woff2:500 M-Bold.woff2:700 M-ExtraBold.woff2:800");
+        assert_eq!(
+            w("M-Regular.woff2"),
+            "M-ExtraLight.woff2:200 M-Light.woff2:300 M-Regular.woff2:400 M-Medium.woff2:500 M-Bold.woff2:700 M-ExtraBold.woff2:800"
+        );
         // light text: Light takes 400, bold stays bold
         assert_eq!(w("M-Light.woff2"), "M-ExtraLight.woff2:200 M-Light.woff2:400 M-Medium.woff2:500 M-Bold.woff2:700 M-ExtraBold.woff2:800");
         // heavy text: Bold takes 400, bold text gets ExtraBold
@@ -707,7 +708,10 @@ mod tests {
         assert_eq!(fams[0].real_faces(), [("M-ExtraLight.woff2".to_string(), 200), ("M-Light.woff2".to_string(), 300), ("M-Bold.woff2".to_string(), 700)]);
         let var = Family { name: "S".into(), faces: vec![("S.ttf".into(), 400)], variable: Some(("S.ttf".into(), 300, 700)) };
         assert_eq!(var.real_faces().iter().map(|(_, w)| *w).collect::<Vec<_>>(), [300, 400, 500, 600, 700]);
-        assert_eq!(faces_css(&var.real_faces()[..1], "BrandFont"), "@font-face { font-family: 'BrandFont'; src: url('/s/fonts/S.ttf'); font-weight: 300; font-display: swap; }\n");
+        assert_eq!(
+            faces_css(&var.real_faces()[..1], "BrandFont"),
+            "@font-face { font-family: 'BrandFont'; src: url('/s/fonts/S.ttf'); font-weight: 300; font-display: swap; }\n"
+        );
     }
 
     #[test]
@@ -740,4 +744,3 @@ mod tests {
         assert_eq!(fams[0].primary(), "X-Light.woff2");
     }
 }
-

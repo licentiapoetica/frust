@@ -73,11 +73,9 @@ async fn setting(st: &AppState, key: &str) -> Option<String> {
 }
 
 async fn save_setting(st: &AppState, key: &str, value: Option<&str>) {
-    let r = sql!(
-        "INSERT INTO global_chat_settings (key, value) VALUES (", key, ", ", value, ") ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
-    )
-    .execute(&st.db)
-    .await;
+    let r = sql!("INSERT INTO global_chat_settings (key, value) VALUES (", key, ", ", value, ") ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+        .execute(&st.db)
+        .await;
     if let Err(e) = r {
         tracing::warn!("[Chat] Could not persist setting: {key} {e}");
     }
@@ -156,13 +154,16 @@ async fn get_background(st: AppState, _req: Req) -> Res {
 /// Hosts a chat background may come from: the site itself plus `allowed_comment_images`.
 fn bg_url_allowed(st: &AppState, url: &str) -> bool {
     let cfg = st.cfg();
-    let base = cfg.str("main.url.base").filter(|b| !b.is_empty()).map(str::to_string).unwrap_or_else(|| format!("http://{}", cfg.str_or("main.url.domain", "")));
+    let base =
+        cfg.str("main.url.base").filter(|b| !b.is_empty()).map(str::to_string).unwrap_or_else(|| format!("http://{}", cfg.str_or("main.url.domain", "")));
     let site_host = url::Url::parse(&base)
         .ok()
-        .and_then(|u| u.host_str().map(|h| match u.port() {
-            Some(p) => format!("{h}:{p}"),
-            None => h.to_string(),
-        }))
+        .and_then(|u| {
+            u.host_str().map(|h| match u.port() {
+                Some(p) => format!("{h}:{p}"),
+                None => h.to_string(),
+            })
+        })
         .unwrap_or_default();
     let mut hosts = vec![site_host];
     hosts.extend(cfg.str_list("websrv.allowed_comment_images").unwrap_or_default());
@@ -175,7 +176,8 @@ fn bg_url_allowed(st: &AppState, url: &str) -> bool {
 
 /// `opts.replace(/[;<>{}]/g, '')`, plus no escapes, quotes or CSS functions that load resources.
 fn safe_bg_opts(opts: &str) -> String {
-    static FUNCS: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"(?i)(url|image|image-set|-webkit-image-set|cross-fade|element|expression|src)\s*\(").unwrap());
+    static FUNCS: Lazy<regex::Regex> =
+        Lazy::new(|| regex::Regex::new(r"(?i)(url|image|image-set|-webkit-image-set|cross-fade|element|expression|src)\s*\(").unwrap());
     let stripped: String = opts.chars().filter(|c| !matches!(c, ';' | '<' | '>' | '{' | '}' | '\\' | '"' | '\'')).collect();
     let mut out = stripped;
     while FUNCS.is_match(&out) {

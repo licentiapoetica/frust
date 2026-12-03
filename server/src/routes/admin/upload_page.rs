@@ -1,7 +1,7 @@
 //! The upload page (src/inc/routes/upload.mjs).
 
-use crate::perms::{self, P};
 use crate::http::{Guard, Req, Res, Router, check_guard, html, redirect};
+use crate::perms::{self, P};
 use crate::sql;
 use crate::state::AppState;
 use serde_json::{Value, json};

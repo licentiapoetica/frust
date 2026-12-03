@@ -34,7 +34,8 @@ async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
     // The old route also loaded `select * from user_sessions` (session hashes and CSRF tokens of
     // all the user's devices) into the template data; the template never used it.
     let excluded = sql!(
-        "select t.id, t.tag, t.normalized from unnest((select excluded_tags from user_options where user_id = ", uid,
+        "select t.id, t.tag, t.normalized from unnest((select excluded_tags from user_options where user_id = ",
+        uid,
         ")) as et(id) join tags t on t.id = et.id"
     )
     .fetch_all(&st.db)
@@ -221,7 +222,8 @@ async fn save(st: AppState, mut req: Req) -> Res {
                 q.push(", comment_display_mode = ").bind(mode);
             }
         }
-        let vis_allowed = cfg.get("allow_user_upload_visibility") != &Value::Bool(false) && cfg.get("websrv.allow_user_upload_visibility") != &Value::Bool(false);
+        let vis_allowed =
+            cfg.get("allow_user_upload_visibility") != &Value::Bool(false) && cfg.get("websrv.allow_user_upload_visibility") != &Value::Bool(false);
         if let Some(vis) = field("default_upload_visibility").and_then(|v| v.parse::<i16>().ok()).filter(|v| (0..=2).contains(v)) {
             if vis_allowed && !s.is_anon {
                 q.push(", default_upload_visibility = ").bind(vis);
@@ -259,7 +261,8 @@ async fn export_data(st: AppState, req: Req) -> Res {
     }
     let uploads = sql!("select id, dest, mime from items where username = ", s.user.clone(), " and active = true order by id desc").fetch_all(&st.db).await?;
     let favorites = sql!(
-        "select i.id, i.dest, i.mime from items i join favorites f on f.item_id = i.id where f.user_id = ", s.id as i32,
+        "select i.id, i.dest, i.mime from items i join favorites f on f.item_id = i.id where f.user_id = ",
+        s.id as i32,
         " and i.active = true order by f.item_id desc"
     )
     .fetch_all(&st.db)

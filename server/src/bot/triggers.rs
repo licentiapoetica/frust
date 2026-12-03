@@ -203,7 +203,9 @@ async fn f0ckgag(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let nsfl = cfg.nsfl_tag_id() as i32;
     let mut q = sql!(
         "SELECT i.id, i.mime, i.size, i.username, i.stamp, i.title,
-           (SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ", nsfl, ") ORDER BY ta.tag_id ASC LIMIT 1) AS rating
+           (SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ",
+        nsfl,
+        ") ORDER BY ta.tag_id ASC LIMIT 1) AS rating
          FROM items i "
     );
     if dat.contains('.') {
@@ -276,16 +278,7 @@ async fn f0ck(rt: Arc<Runtime>, e: Message) -> Result<()> {
     match e.args.first().map(String::as_str) {
         Some("stats") => {
             let (b, t, ca) = (dir_stats(&cfg.paths.b).await, dir_stats(&cfg.paths.t).await, dir_stats(&cfg.paths.ca).await);
-            e.reply(&format!(
-                "{} f0cks: {}, {} thumbnails: {}, {} coverarts: {}",
-                b.0,
-                fs(b.1 as f64),
-                t.0,
-                fs(t.1 as f64),
-                ca.0,
-                fs(ca.1 as f64)
-            ))
-            .await;
+            e.reply(&format!("{} f0cks: {}, {} thumbnails: {}, {} coverarts: {}", b.0, fs(b.1 as f64), t.0, fs(t.1 as f64), ca.0, fs(ca.1 as f64))).await;
         }
         Some("limit") => {
             let (max, large) = (st.settings.upload_limit(&cfg, false), st.settings.upload_limit(&cfg, true));
@@ -306,7 +299,12 @@ async fn f0ck(rt: Arc<Runtime>, e: Message) -> Result<()> {
             e.reply(&format!("{missing}, {}, {}", ids.len(), have.len())).await;
         }
         Some("uptime") => {
-            let out = crate::proc::spawn_with("sudo", &["-n", "systemctl", "status", "f0ck"], crate::proc::Opts { ignore_exit_code: true, quiet: true, ..Default::default() }).await?;
+            let out = crate::proc::spawn_with(
+                "sudo",
+                &["-n", "systemctl", "status", "f0ck"],
+                crate::proc::Opts { ignore_exit_code: true, quiet: true, ..Default::default() },
+            )
+            .await?;
             if let Some(line) = out.stdout_str().lines().nth(2) {
                 e.reply(&line.trim().replace("Active: active (running)", "i'm active")).await;
             }
@@ -344,12 +342,8 @@ async fn f0ck(rt: Arc<Runtime>, e: Message) -> Result<()> {
 // ── help.mjs ────────────────────────────────────────────────────────────────
 
 pub fn help_text(rt: &Runtime, kind: Kind, level: i64, trigger_word: &str) -> String {
-    let mut cmds: Vec<String> = rt
-        .triggers
-        .iter()
-        .filter(|t| t.active && t.clients.contains(&kind) && t.level <= level)
-        .filter_map(|t| t.help.map(str::to_string))
-        .collect();
+    let mut cmds: Vec<String> =
+        rt.triggers.iter().filter(|t| t.active && t.clients.contains(&kind) && t.level <= level).filter_map(|t| t.help.map(str::to_string)).collect();
     let rules = |bare_tags| super::parser::Rules::from_site(&rt.st.cfg(), rt.st.settings.min_tags(), bare_tags);
     cmds.push(match kind {
         Kind::Matrix | Kind::Tg => rules(true).usage(trigger_word, false),
@@ -428,7 +422,9 @@ async fn link_account(rt: &Runtime, token: &str, alias: &str, kind: &str, case_i
         return Ok(LinkResult::Taken);
     }
     let mut tx = db.begin().await?;
-    sql!("INSERT INTO user_alias (userid, alias, type) VALUES (", user_id as i32, ", ", alias, ", ", kind, ") ON CONFLICT DO NOTHING").execute(&mut *tx).await?;
+    sql!("INSERT INTO user_alias (userid, alias, type) VALUES (", user_id as i32, ", ", alias, ", ", kind, ") ON CONFLICT DO NOTHING")
+        .execute(&mut *tx)
+        .await?;
     sql!("DELETE FROM link_token WHERE token = ", token).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(LinkResult::Linked)

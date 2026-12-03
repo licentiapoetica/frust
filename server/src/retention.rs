@@ -44,11 +44,15 @@ fn days(cfg: &Config, key: &str, default: i64) -> i64 {
         Value::String(s) => crate::social::helpers::js_parse_int(s).filter(|n| *n > 0).unwrap_or(0),
         Value::Number(n) => n.as_f64().map(|f| f.trunc() as i64).filter(|n| *n > 0).unwrap_or(0),
         // parseInt(true / [..] / {..}) is NaN (arrays: parseInt of their string form)
-        Value::Array(a) => a.first().and_then(|f| match f {
-            Value::Number(n) => n.as_f64().map(|f| f.trunc() as i64),
-            Value::String(s) => crate::social::helpers::js_parse_int(s),
-            _ => None,
-        }).filter(|n| *n > 0).unwrap_or(0),
+        Value::Array(a) => a
+            .first()
+            .and_then(|f| match f {
+                Value::Number(n) => n.as_f64().map(|f| f.trunc() as i64),
+                Value::String(s) => crate::social::helpers::js_parse_int(s),
+                _ => None,
+            })
+            .filter(|n| *n > 0)
+            .unwrap_or(0),
         _ => 0,
     }
 }
@@ -180,7 +184,9 @@ mod tests {
     fn periods() {
         let c = crate::media::test_cfg("websrv: {}");
         assert_eq!(get_retention(&c), Retention { ip: 30, activity_log: 90, login_attempts: 30, sessions: 365, fingerprint: 365, scraper: 30 });
-        let c = crate::media::test_cfg("websrv: { retention_ip_days: 0, retention_sessions_days: '7', retention_activity_log_days: -3, retention_login_attempts_days: 'x', retention_fingerprint_days: '' }");
+        let c = crate::media::test_cfg(
+            "websrv: { retention_ip_days: 0, retention_sessions_days: '7', retention_activity_log_days: -3, retention_login_attempts_days: 'x', retention_fingerprint_days: '' }",
+        );
         assert_eq!(get_retention(&c), Retention { ip: 0, activity_log: 0, login_attempts: 0, sessions: 7, fingerprint: 365, scraper: 30 });
     }
 }

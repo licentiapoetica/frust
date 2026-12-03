@@ -143,8 +143,7 @@ pub fn calc_speed(bytes: f64, secs: f64) -> f64 {
 
 /// lib.timeAgo
 pub fn time_ago(i18n: &crate::i18n::Translator, seconds_ago: i64) -> String {
-    const EPOCHS: [(&str, i64); 6] =
-        [("year", 31536000), ("month", 2592000), ("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)];
+    const EPOCHS: [(&str, i64); 6] = [("year", 31536000), ("month", 2592000), ("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)];
     for (name, secs) in EPOCHS {
         let interval = seconds_ago / secs;
         if interval >= 1 {
@@ -251,16 +250,8 @@ pub fn get_multi_rating_mode(cfg: &Config, ratings: &[String]) -> Option<String>
 /// JavaScript `encodeURIComponent`.
 pub fn encode_uri_component(s: &str) -> String {
     use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-    const SET: &AsciiSet = &NON_ALPHANUMERIC
-        .remove(b'-')
-        .remove(b'_')
-        .remove(b'.')
-        .remove(b'!')
-        .remove(b'~')
-        .remove(b'*')
-        .remove(b'\'')
-        .remove(b'(')
-        .remove(b')');
+    const SET: &AsciiSet =
+        &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'!').remove(b'~').remove(b'*').remove(b'\'').remove(b'(').remove(b')');
     utf8_percent_encode(s, SET).to_string()
 }
 
@@ -501,16 +492,21 @@ pub async fn get_tags(
     if let Some(sub) = subf0ck_id.filter(|s| !s.is_empty()) {
         if let Some(n) = sub.trim().parse::<i64>().ok().filter(|&n| n > 0) {
             album_item_id = crate::sql!(
-                "SELECT id FROM album_items WHERE (id = ", n as i32, " OR (item_id = ", itemid32, " AND order_index = ", n as i32,
-                ")) AND item_id = ", itemid32, " LIMIT 1"
+                "SELECT id FROM album_items WHERE (id = ",
+                n as i32,
+                " OR (item_id = ",
+                itemid32,
+                " AND order_index = ",
+                n as i32,
+                ")) AND item_id = ",
+                itemid32,
+                " LIMIT 1"
             )
             .fetch_scalar(&st.db)
             .await?;
         }
         if album_item_id.is_none() {
-            album_item_id = crate::sql!("SELECT id FROM album_items WHERE slug = ", sub, " AND item_id = ", itemid32, " LIMIT 1")
-                .fetch_scalar(&st.db)
-                .await?;
+            album_item_id = crate::sql!("SELECT id FROM album_items WHERE slug = ", sub, " AND item_id = ", itemid32, " LIMIT 1").fetch_scalar(&st.db).await?;
         }
     }
 
@@ -531,9 +527,7 @@ pub async fn get_tags(
             let mut q = cols("album_items_tags_assign");
             q.push(r#"where "album_items_tags_assign".album_item_id = "#).bind(aid).push(ORDER).push(r#", "tags".id asc"#);
             let mut tags = q.fetch_all(&st.db).await?;
-            let has_sub_rating = tags.iter().any(|t| {
-                matches!(t.str("normalized"), Some("sfw" | "nsfw" | "nsfl")) || matches!(t.i64("id"), Some(1 | 2))
-            });
+            let has_sub_rating = tags.iter().any(|t| matches!(t.str("normalized"), Some("sfw" | "nsfw" | "nsfl")) || matches!(t.i64("id"), Some(1 | 2)));
             if !has_sub_rating {
                 let mut q = cols("tags_assign");
                 q.push(r#"where "tags_assign".item_id = "#)

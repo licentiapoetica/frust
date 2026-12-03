@@ -22,11 +22,7 @@ pub fn allowed_mimes(cfg: &Config) -> Vec<String> {
 pub fn allowed_from(mimes: &[String], cats: Option<Vec<String>>) -> Vec<String> {
     match cats {
         None => mimes.to_vec(),
-        Some(cats) => mimes
-            .iter()
-            .filter(|m| cats.iter().any(|c| if c.contains('/') { *m == c } else { m.starts_with(&format!("{c}/")) }))
-            .cloned()
-            .collect(),
+        Some(cats) => mimes.iter().filter(|m| cats.iter().any(|c| if c.contains('/') { *m == c } else { m.starts_with(&format!("{c}/")) })).cloned().collect(),
     }
 }
 
@@ -46,8 +42,7 @@ pub fn is_flash(mime: &str) -> bool {
 pub fn upload_types(cfg: &Config, pdf: bool) -> Vec<(&'static str, Vec<String>)> {
     let swf = cfg.truthy("websrv.enable_swf");
     let archive = cfg.truthy("websrv.enable_archive");
-    let mut groups: Vec<(&'static str, Vec<String>)> =
-        ["video", "image", "audio", "flash", "pdf", "archive"].into_iter().map(|k| (k, Vec::new())).collect();
+    let mut groups: Vec<(&'static str, Vec<String>)> = ["video", "image", "audio", "flash", "pdf", "archive"].into_iter().map(|k| (k, Vec::new())).collect();
     for m in allowed_mimes(cfg) {
         let kind = if is_flash(&m) {
             if !swf {
@@ -145,10 +140,7 @@ async fn holds_tar(path: &Path, tool: &str) -> bool {
 
 /// A stored file name without its extension, two-part tar extensions included.
 pub fn file_stem(name: &str) -> &str {
-    TAR_EXTS
-        .iter()
-        .find_map(|e| name.strip_suffix(e)?.strip_suffix('.'))
-        .unwrap_or_else(|| name.rsplit_once('.').map_or(name, |(stem, _)| stem))
+    TAR_EXTS.iter().find_map(|e| name.strip_suffix(e)?.strip_suffix('.')).unwrap_or_else(|| name.rsplit_once('.').map_or(name, |(stem, _)| stem))
 }
 
 /// Image detection from the first bytes (meta_extract_handler): JPEG, PNG, WebP, GIF, TIFF.

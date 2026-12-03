@@ -94,11 +94,56 @@ const fn mod_power(p: P, key: &'static str, label: &'static str, desc: &'static 
 /// accounts, moderators) are what each role could do before permissions existed.
 pub const PERMS: &[Perm] = &[
     perm(P::Upload, "upload", "Uploads", "Upload", "Upload files: upload page, drag and drop, API keys, 4chan rehosts.", true, false, true),
-    perm(P::UploadUrl, "upload_url", "Uploads", "Upload from a link", "Let the site download a file from a link (when link uploads are on).", true, false, true),
-    perm(P::UploadLarge, "upload_large", "Uploads", "Big uploads", "Files up to max upload size × big upload multiplier (admin panel → Settings → Uploads).", false, false, true),
-    perm(P::UploadUnlimited, "upload_unlimited", "Uploads", "No upload limit", "No limit on the number of uploads every 12 hours (main.upload_limit) and of comment files.", false, false, true),
-    perm(P::UploadSkipApproval, "upload_skip_approval", "Uploads", "Skip approval", "Uploads go live right away, even with manual approval or below the trusted upload threshold.", false, false, true),
-    perm(P::EditOwnItems, "edit_own_items", "Uploads", "Edit own uploads", "Change the title, OC mark, visibility, expiry and thumbnail of their own uploads.", true, false, true),
+    perm(
+        P::UploadUrl,
+        "upload_url",
+        "Uploads",
+        "Upload from a link",
+        "Let the site download a file from a link (when link uploads are on).",
+        true,
+        false,
+        true,
+    ),
+    perm(
+        P::UploadLarge,
+        "upload_large",
+        "Uploads",
+        "Big uploads",
+        "Files up to max upload size × big upload multiplier (admin panel → Settings → Uploads).",
+        false,
+        false,
+        true,
+    ),
+    perm(
+        P::UploadUnlimited,
+        "upload_unlimited",
+        "Uploads",
+        "No upload limit",
+        "No limit on the number of uploads every 12 hours (main.upload_limit) and of comment files.",
+        false,
+        false,
+        true,
+    ),
+    perm(
+        P::UploadSkipApproval,
+        "upload_skip_approval",
+        "Uploads",
+        "Skip approval",
+        "Uploads go live right away, even with manual approval or below the trusted upload threshold.",
+        false,
+        false,
+        true,
+    ),
+    perm(
+        P::EditOwnItems,
+        "edit_own_items",
+        "Uploads",
+        "Edit own uploads",
+        "Change the title, OC mark, visibility, expiry and thumbnail of their own uploads.",
+        true,
+        false,
+        true,
+    ),
     perm(P::Comment, "comment", "Comments", "Comment", "Write comments and replies.", true, true, true),
     perm(P::CommentFiles, "comment_files", "Comments", "Files in comments", "Attach files to comments (when comment uploads are on).", true, false, true),
     perm(P::CommentPoll, "comment_poll", "Comments", "Start polls", "Add polls to their comments (when comment polls are on).", true, true, true),
@@ -107,7 +152,16 @@ pub const PERMS: &[Perm] = &[
     perm(P::Fav, "fav", "Items", "Favourite", "Add items to their favourites.", true, true, true),
     perm(P::Tag, "tag", "Items", "Add tags", "Add tags to items.", true, true, true),
     perm(P::Rate, "rate", "Items", "Rate own uploads", "Change the rating (sfw / nsfw / nsfl) of their own uploads.", true, false, true),
-    perm(P::RateAny, "rate_any", "Items", "Rate any upload", "Change the rating (sfw / nsfw / nsfl) of anyone's uploads. Without it they can only propose a rating, which a moderator applies from the reports.", false, false, true),
+    perm(
+        P::RateAny,
+        "rate_any",
+        "Items",
+        "Rate any upload",
+        "Change the rating (sfw / nsfw / nsfl) of anyone's uploads. Without it they can only propose a rating, which a moderator applies from the reports.",
+        false,
+        false,
+        true,
+    ),
     perm(P::Report, "report", "Items", "Report", "Report items, comments and users to the moderators.", true, true, true),
     perm(P::Subscribe, "subscribe", "Items", "Subscribe", "Subscribe to items' comments and to their own uploads.", true, true, true),
     perm(P::Lists, "lists", "Items", "Lists", "Make their own lists and add items to them (when lists are on).", true, false, true),
@@ -226,9 +280,7 @@ impl PermConfig {
     pub fn parse(text: &str) -> PermConfig {
         let Ok(v) = serde_json::from_str::<Value>(text) else { return PermConfig::default() };
         let map = |v: Option<&Value>| -> BTreeMap<String, BTreeMap<String, bool>> {
-            v.and_then(Value::as_object)
-                .map(|m| m.iter().map(|(k, v)| (k.clone(), parse_overrides(v))).collect())
-                .unwrap_or_default()
+            v.and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), parse_overrides(v))).collect()).unwrap_or_default()
         };
         let mut roles = map(v.get("roles"));
         roles.retain(|k, _| Role::from_key(k).is_some());
@@ -421,10 +473,7 @@ pub fn roles_json(cfg: &Config, pc: &PermConfig) -> Value {
                 continue;
             }
             let set = pc.roles.get(role.key()).and_then(|r| r.get(perm.key)).copied();
-            m.insert(
-                perm.key.to_string(),
-                json!({ "value": pc.role_default(cfg, role, perm), "builtin": builtin_default(cfg, role, perm), "set": set }),
-            );
+            m.insert(perm.key.to_string(), json!({ "value": pc.role_default(cfg, role, perm), "builtin": builtin_default(cfg, role, perm), "set": set }));
         }
         out.insert(role.key().to_string(), Value::Object(m));
     }
@@ -512,7 +561,9 @@ mod tests {
 
     #[test]
     fn parsing_drops_unknown() {
-        let pc = PermConfig::parse(r#"{"roles":{"user":{"comment":false,"nope":true},"guest":{"fav":true}},"groups":{"VIP":{"fav":true},"vip":{"fav":"deny","x":1}}}"#);
+        let pc = PermConfig::parse(
+            r#"{"roles":{"user":{"comment":false,"nope":true},"guest":{"fav":true}},"groups":{"VIP":{"fav":true},"vip":{"fav":"deny","x":1}}}"#,
+        );
         assert_eq!(pc.roles.len(), 1);
         assert_eq!(pc.roles["user"].len(), 1);
         assert_eq!(pc.groups.len(), 1);

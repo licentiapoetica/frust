@@ -93,13 +93,10 @@ pub fn comment_ids(rows: &[Row]) -> Vec<i32> {
 
 /// Attachment rows (`comment_files`) per comment id.
 pub async fn load_files(st: &AppState, ids: &[i32]) -> anyhow::Result<HashMap<i64, Vec<Value>>> {
-    let files = sql!(
-        "SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ANY(",
-        ids.to_vec(),
-        "::int[]) ORDER BY id ASC"
-    )
-    .fetch_all(&st.db)
-    .await?;
+    let files =
+        sql!("SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ANY(", ids.to_vec(), "::int[]) ORDER BY id ASC")
+            .fetch_all(&st.db)
+            .await?;
     let mut map: HashMap<i64, Vec<Value>> = HashMap::new();
     for f in files {
         if let Some(cid) = f.i64("comment_id") {
@@ -227,7 +224,6 @@ pub fn process_embeds(st: &AppState, comments: Vec<Row>) -> Vec<Row> {
         .collect()
 }
 
-
 /// `f0cklib.getSubscriptionStatus(userId, itemId)`
 pub async fn get_subscription_status(st: &AppState, user_id: i64, item: &str) -> bool {
     if st.cfg().get("enable_comments") == &Value::Bool(false) {
@@ -237,17 +233,11 @@ pub async fn get_subscription_status(st: &AppState, user_id: i64, item: &str) ->
     if user_id == 0 {
         return false;
     }
-    sql!(
-        "SELECT 1 FROM comment_subscriptions WHERE user_id = ",
-        user_id,
-        " AND item_id = ",
-        id,
-        " AND is_subscribed = true"
-    )
-    .fetch_optional(&st.db)
-    .await
-    .map(|r| r.is_some())
-    .unwrap_or(false)
+    sql!("SELECT 1 FROM comment_subscriptions WHERE user_id = ", user_id, " AND item_id = ", id, " AND is_subscribed = true")
+        .fetch_optional(&st.db)
+        .await
+        .map(|r| r.is_some())
+        .unwrap_or(false)
 }
 
 /// `f0cklib.markNotificationsRead(userId, itemId)`
@@ -256,18 +246,22 @@ pub async fn mark_notifications_read(st: &AppState, user_id: i64, item: &str) {
     if user_id == 0 {
         return;
     }
-    if let Err(e) = sql!("UPDATE notifications SET is_read = true WHERE user_id = ", user_id, " AND item_id = ", id, " AND is_read = false")
-        .execute(&st.db)
-        .await
+    if let Err(e) =
+        sql!("UPDATE notifications SET is_read = true WHERE user_id = ", user_id, " AND item_id = ", id, " AND is_read = false").execute(&st.db).await
     {
         tracing::error!("[F0CKLIB] Error marking notifications as read: {e}");
     }
 }
 
-
 /// Anonymized copy of a comment row (`isAnonymizeSession`), as in GET /api/comments.
 pub fn anonymize(mut c: Row) -> Row {
-    for (k, v) in [("username", json!("anonymous")), ("display_name", Value::Null), ("username_color", Value::Null), ("avatar", Value::Null), ("avatar_file", Value::Null)] {
+    for (k, v) in [
+        ("username", json!("anonymous")),
+        ("display_name", Value::Null),
+        ("username_color", Value::Null),
+        ("avatar", Value::Null),
+        ("avatar_file", Value::Null),
+    ] {
         c.insert(k.into(), v);
     }
     c

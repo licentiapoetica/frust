@@ -200,7 +200,8 @@ async fn withdraw(st: AppState, mut req: Req) -> Res {
     .map(|f| f as i32);
     let Some(id) = id else { return jr(400, json!({ "success": false, "msg": "No ID provided" })) };
 
-    let row = sql!("select id, username, dest, mime, is_album, active, is_deleted, is_purged from items where id = ", id, " limit 1").fetch_optional(&st.db).await?;
+    let row =
+        sql!("select id, username, dest, mime, is_album, active, is_deleted, is_purged from items where id = ", id, " limit 1").fetch_optional(&st.db).await?;
     let owner = session_owner_name(req.session());
     let Some(row) = row.filter(|r| is_owner_of(r, owner.as_deref())) else { return jr(404, json!({ "success": false, "msg": "Upload not found" })) };
     if row.bool("active") || row.bool("is_deleted") || row.bool("is_purged") {

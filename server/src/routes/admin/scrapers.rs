@@ -144,12 +144,8 @@ async fn page(st: AppState, req: Req) -> Res {
     top_q.append(&since).push(" GROUP BY client ORDER BY max_h DESC, requests DESC LIMIT 30");
     let top = top_q.fetch_all(&st.db).await?;
 
-    let keys: Vec<String> = live
-        .iter()
-        .map(|l| l.key.clone())
-        .chain(blocks.iter().map(|b| b.string("client")))
-        .chain(top.iter().map(|t| t.string("client")))
-        .collect();
+    let keys: Vec<String> =
+        live.iter().map(|l| l.key.clone()).chain(blocks.iter().map(|b| b.string("client"))).chain(top.iter().map(|t| t.string("client"))).collect();
     let names = user_names(&st, &keys).await;
 
     let live_json: Vec<Value> = live

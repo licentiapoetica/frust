@@ -1,12 +1,12 @@
 //! Item mutations of apiv2/index.mjs: tag rename, title, delete (post / album entry), favourites,
 //! OC flag, visibility, re-thumbnailing, expiry and rating.
 
-use crate::perms::{self, P};
 use super::j;
 use crate::db::{Row, RowExt};
 use crate::f0cklib::recommend::spawn_update_user_affinity;
 use crate::http::{Guard, Req, Res};
 use crate::media::{delete as mdel, is_plain_name, queue};
+use crate::perms::{self, P};
 use crate::private_items as pi;
 use crate::session::Session;
 use crate::settings as s;
@@ -85,7 +85,8 @@ async fn notify_uploader(st: &AppState, username: &str, by: i64, item_id: i32, r
     if username.is_empty() {
         return Ok(());
     }
-    let Some(uid) = sql!(r#"SELECT id FROM "user" WHERE login = "#, username, r#" OR "user" = "#, username, " LIMIT 1").fetch_scalar::<i32, _>(&st.db).await? else {
+    let Some(uid) = sql!(r#"SELECT id FROM "user" WHERE login = "#, username, r#" OR "user" = "#, username, " LIMIT 1").fetch_scalar::<i32, _>(&st.db).await?
+    else {
         return Ok(());
     };
     if uid as i64 == by {
@@ -189,13 +190,10 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
     let sub_slug = present(post.get("sub_slug")).filter(|v| crate::config::truthy(v)).and_then(|v| js_str(Some(v)));
     let sub_index = present(post.get("order_index")).and_then(|v| js_str(Some(v))).filter(|v| !v.is_empty());
 
-    let all: Vec<Row> = sql!(
-        "SELECT id, item_id, dest, mime, size, checksum, order_index, slug FROM album_items WHERE item_id = ",
-        postid,
-        " ORDER BY order_index ASC"
-    )
-    .fetch_all(&st.db)
-    .await?;
+    let all: Vec<Row> =
+        sql!("SELECT id, item_id, dest, mime, size, checksum, order_index, slug FROM album_items WHERE item_id = ", postid, " ORDER BY order_index ASC")
+            .fetch_all(&st.db)
+            .await?;
     if all.is_empty() {
         return j(json!({ "success": false, "msg": "No album items found" }), 404);
     }
@@ -255,9 +253,7 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
     let remaining: Vec<&Row> = all.iter().filter(|s| s.i64("id") != Some(tid as i64)).collect();
     let order_index = target.i64("order_index").unwrap_or(0);
     let cover_deleted = order_index == 0;
-    sql!("UPDATE album_items SET order_index = order_index - 1 WHERE item_id = ", postid, " AND order_index > ", order_index as i32)
-        .execute(&st.db)
-        .await?;
+    sql!("UPDATE album_items SET order_index = order_index - 1 WHERE item_id = ", postid, " AND order_index > ", order_index as i32).execute(&st.db).await?;
     let count = remaining.len() as i32;
     if cover_deleted {
         let c = remaining[0];
@@ -354,9 +350,15 @@ pub(super) async fn toggle_fav(st: AppState, mut req: Req) -> Res {
 
     let action = present(post.get("action")).and_then(|v| js_str(Some(v)));
     let fav_req = present(post.get("favorited"));
-    let should_fav = if matches!(action.as_deref(), Some("add" | "favorite")) || matches!(fav_req, Some(Value::Bool(true))) || fav_req.and_then(Value::as_str) == Some("true") {
+    let should_fav = if matches!(action.as_deref(), Some("add" | "favorite"))
+        || matches!(fav_req, Some(Value::Bool(true)))
+        || fav_req.and_then(Value::as_str) == Some("true")
+    {
         true
-    } else if matches!(action.as_deref(), Some("delete" | "remove" | "unfavorite")) || matches!(fav_req, Some(Value::Bool(false))) || fav_req.and_then(Value::as_str) == Some("false") {
+    } else if matches!(action.as_deref(), Some("delete" | "remove" | "unfavorite"))
+        || matches!(fav_req, Some(Value::Bool(false)))
+        || fav_req.and_then(Value::as_str) == Some("false")
+    {
         false
     } else {
         !existing
@@ -448,12 +450,14 @@ pub(super) async fn favorites_import(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": true, "imported": 0 }), 200);
     }
     let r: anyhow::Result<i64> = async {
-        let valid: Vec<i32> = sql!("SELECT id FROM items WHERE id = ANY(", ids, "::int[]) AND active = true AND is_deleted = false").fetch_scalar_list(&st.db).await?;
+        let valid: Vec<i32> =
+            sql!("SELECT id FROM items WHERE id = ANY(", ids, "::int[]) AND active = true AND is_deleted = false").fetch_scalar_list(&st.db).await?;
         let mut count = 0;
         for item_id in valid {
-            let inserted = sql!("INSERT INTO favorites (user_id, item_id) VALUES (", session.id as i32, ", ", item_id, ") ON CONFLICT DO NOTHING RETURNING item_id")
-                .fetch_optional(&st.db)
-                .await?;
+            let inserted =
+                sql!("INSERT INTO favorites (user_id, item_id) VALUES (", session.id as i32, ", ", item_id, ") ON CONFLICT DO NOTHING RETURNING item_id")
+                    .fetch_optional(&st.db)
+                    .await?;
             if inserted.is_some() {
                 count += 1;
                 spawn_update_user_affinity(&st, session.id, item_id as i64, 5.0);
@@ -488,7 +492,9 @@ pub(super) async fn toggle_oc(st: AppState, mut req: Req) -> Res {
     }
     let postid: Option<i32> = (postid.fract() == 0.0 && postid.abs() <= i32::MAX as f64).then_some(postid as i32);
     let item = match postid {
-        Some(p) => sql!("SELECT id, username, is_oc FROM items WHERE id = ", p, " AND active = true AND is_deleted = false LIMIT 1").fetch_optional(&st.db).await?,
+        Some(p) => {
+            sql!("SELECT id, username, is_oc FROM items WHERE id = ", p, " AND active = true AND is_deleted = false LIMIT 1").fetch_optional(&st.db).await?
+        }
         None => None,
     };
     let (Some(postid), Some(item)) = (postid, item) else {
@@ -527,7 +533,8 @@ pub(super) async fn toggle_oc(st: AppState, mut req: Req) -> Res {
         if new_status {
             audit_log(&st, session.id, "add_tag", "item", &postid.to_string(), Some(json!({ "tag": name, "auto": true }))).await;
         } else {
-            audit_log(&st, session.id, "delete_tag", "item", &postid.to_string(), Some(json!({ "tag": name, "auto": true, "reason": "OC status removed" }))).await;
+            audit_log(&st, session.id, "delete_tag", "item", &postid.to_string(), Some(json!({ "tag": name, "auto": true, "reason": "OC status removed" })))
+                .await;
         }
     }
     audit_log(&st, session.id, "toggle_oc", "item", &postid.to_string(), Some(json!({ "old": old, "new": new_status }))).await;
@@ -566,14 +573,19 @@ pub(super) async fn set_visibility(st: AppState, mut req: Req) -> Res {
     if cfg.is_false("enable_private_uploads") && !session.admin {
         return j(json!({ "success": false, "msg": "Private uploads feature disabled" }), 403);
     }
-    let postid = post.get("postid").filter(|v| crate::config::truthy(v)).or_else(|| post.get("id").filter(|v| crate::config::truthy(v))).and_then(|v| js_str(Some(v)));
+    let postid =
+        post.get("postid").filter(|v| crate::config::truthy(v)).or_else(|| post.get("id").filter(|v| crate::config::truthy(v))).and_then(|v| js_str(Some(v)));
     let visibility = visibility_param(&post);
     let (Some(postid), Some(visibility)) = (postid, visibility) else {
         return j(json!({ "success": false, "msg": "Invalid parameters" }), 400);
     };
     let item = if is_numeric(&postid) {
         match postid.parse::<i32>() {
-            Ok(n) => sql!("SELECT id, slug, username, visibility, dest FROM items WHERE id = ", n, " AND active = true AND is_deleted = false LIMIT 1").fetch_optional(&st.db).await?,
+            Ok(n) => {
+                sql!("SELECT id, slug, username, visibility, dest FROM items WHERE id = ", n, " AND active = true AND is_deleted = false LIMIT 1")
+                    .fetch_optional(&st.db)
+                    .await?
+            }
             Err(_) => None,
         }
     } else {
@@ -636,9 +648,13 @@ pub(super) async fn bulk_visibility(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": false, "msg": "Invalid item IDs" }), 400);
     }
     let r: anyhow::Result<Value> = async {
-        let items = sql!("SELECT id, dest, username, COALESCE(visibility, 0) AS visibility FROM items WHERE id = ANY(", ids, "::int[]) AND active = true AND is_deleted = false")
-            .fetch_all(&st.db)
-            .await?;
+        let items = sql!(
+            "SELECT id, dest, username, COALESCE(visibility, 0) AS visibility FROM items WHERE id = ANY(",
+            ids,
+            "::int[]) AND active = true AND is_deleted = false"
+        )
+        .fetch_all(&st.db)
+        .await?;
         let changed: Vec<&Row> = items.iter().filter(|it| it.i64("visibility") != Some(visibility)).collect();
         if changed.is_empty() {
             return Ok(json!({ "success": true, "updated": 0, "visibility": visibility, "msg": "Nothing to change" }));
@@ -797,18 +813,23 @@ pub(super) async fn rating(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": false, "msg": "Unauthorized" }), 403);
     }
 
-    let subf0ck: Value = [post.get("subf0ck_id").cloned(), req.query("subf0ck_id").map(|q| json!(q))]
-        .into_iter()
-        .flatten()
-        .find(crate::config::truthy)
-        .unwrap_or(Value::Null);
+    let subf0ck: Value =
+        [post.get("subf0ck_id").cloned(), req.query("subf0ck_id").map(|q| json!(q))].into_iter().flatten().find(crate::config::truthy).unwrap_or(Value::Null);
     let sub_str = js_str(Some(&subf0ck));
     let mut album_item_id: Option<i32> = None;
     if let Some(sub) = &sub_str {
         if let Some(n) = crate::social::helpers::js_number(sub).filter(|n| n.fract() == 0.0 && *n > 0.0 && *n <= i32::MAX as f64) {
             let n = n as i32;
             album_item_id = sql!(
-                "SELECT id FROM album_items WHERE (id = ", n, " OR (item_id = ", itemid, " AND order_index = ", n, ")) AND item_id = ", itemid, " LIMIT 1"
+                "SELECT id FROM album_items WHERE (id = ",
+                n,
+                " OR (item_id = ",
+                itemid,
+                " AND order_index = ",
+                n,
+                ")) AND item_id = ",
+                itemid,
+                " LIMIT 1"
             )
             .fetch_scalar(&st.db)
             .await?;
@@ -855,18 +876,22 @@ pub(crate) async fn set_item_rating(
     let mut tx = st.db.begin().await?;
     sql!("SELECT id FROM items WHERE id = ", itemid, " FOR UPDATE").execute(&mut *tx).await?;
     let current: Option<i32> = match album_item_id {
-        Some(aid) => sql!("SELECT tag_id FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id = ANY(", rating_ids.clone(), "::int[]) LIMIT 1")
+        Some(aid) => {
+            sql!("SELECT tag_id FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id = ANY(", rating_ids.clone(), "::int[]) LIMIT 1")
+                .fetch_scalar(&mut *tx)
+                .await?
+        }
+        None => {
+            sql!(
+                "SELECT tag_id FROM tags_assign WHERE item_id = ",
+                itemid,
+                " AND (tag_id = ANY(",
+                rating_ids.clone(),
+                "::int[]) OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl'))) ORDER BY tag_id DESC LIMIT 1"
+            )
             .fetch_scalar(&mut *tx)
-            .await?,
-        None => sql!(
-            "SELECT tag_id FROM tags_assign WHERE item_id = ",
-            itemid,
-            " AND (tag_id = ANY(",
-            rating_ids.clone(),
-            "::int[]) OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl'))) ORDER BY tag_id DESC LIMIT 1"
-        )
-        .fetch_scalar(&mut *tx)
-        .await?,
+            .await?
+        }
     };
     let new_id: i32 = match req_rating {
         Some("sfw") => 1,
@@ -886,7 +911,9 @@ pub(crate) async fn set_item_rating(
     };
     match album_item_id {
         Some(aid) => {
-            sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id = ANY(", rating_ids.clone(), "::int[])").execute(&mut *tx).await?;
+            sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id = ANY(", rating_ids.clone(), "::int[])")
+                .execute(&mut *tx)
+                .await?;
             sql!("INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", aid, ", ", new_id, ", ", uid, ")").execute(&mut *tx).await?;
         }
         None => {

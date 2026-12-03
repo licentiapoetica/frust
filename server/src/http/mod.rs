@@ -32,11 +32,7 @@ impl<E: Into<anyhow::Error>> From<E> for AppError {
 impl AppError {
     pub fn into_response_for(self, wants_json: bool) -> Response {
         let msg = crate::util::log_error(&format!("{:#}", self.0), "Unhandled route error");
-        if wants_json {
-            json_resp(&json!({ "success": false, "msg": msg }), 500)
-        } else {
-            reply(500, "text/html", "500 - internal server error")
-        }
+        if wants_json { json_resp(&json!({ "success": false, "msg": msg }), 500) } else { reply(500, "text/html", "500 - internal server error") }
     }
 }
 
@@ -132,11 +128,7 @@ pub fn decode_uri(s: &str) -> String {
 /// Strip trailing slashes but keep a lone `/` (flummpress: `/(?!^.)(\/+)?$/`).
 fn normalize_path(p: &str) -> String {
     let trimmed = p.trim_end_matches('/');
-    if trimmed.is_empty() {
-        if p.is_empty() { "/".into() } else { p[..1].to_string() }
-    } else {
-        trimmed.to_string()
-    }
+    if trimmed.is_empty() { if p.is_empty() { "/".into() } else { p[..1].to_string() } } else { trimmed.to_string() }
 }
 
 /// Resolve `.` / `..` segments like the WHATWG URL parser.
@@ -650,11 +642,7 @@ pub async fn check_guard(st: &AppState, req: &mut Req, guard: Guard) -> Option<R
                 return Some(if is_api { fail(401, "Unauthorized") } else { redirect("/login") });
             };
             if !crate::settings::can_use_chan(st, Some(s)) {
-                return Some(if is_api {
-                    crate::perms::denied(crate::perms::P::Chan)
-                } else {
-                    reply(403, "text/html", CHAN_DENIED_HTML)
-                });
+                return Some(if is_api { crate::perms::denied(crate::perms::P::Chan) } else { reply(403, "text/html", CHAN_DENIED_HTML) });
             }
             None
         }

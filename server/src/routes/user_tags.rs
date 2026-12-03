@@ -61,9 +61,7 @@ async fn api_user_tags(st: AppState, req: Req) -> Res {
         return Ok(reply(403, "text/html", json!({ "success": false, "msg": "Access denied" }).to_string()));
     }
     let name = user_param(&req);
-    let row = sql!(r#"SELECT "user".id, "user".user FROM "user" WHERE "user".user ILIKE "#, user_like(&name), " LIMIT 1")
-        .fetch_optional(&st.db)
-        .await?;
+    let row = sql!(r#"SELECT "user".id, "user".user FROM "user" WHERE "user".user ILIKE "#, user_like(&name), " LIMIT 1").fetch_optional(&st.db).await?;
     let Some(u) = row else {
         return Ok(reply(404, "text/html", json!({ "success": false, "msg": "User not found" }).to_string()));
     };
@@ -83,10 +81,7 @@ async fn api_user_tags(st: AppState, req: Req) -> Res {
             "tag-cards",
             json!({ "toptags": tags, "tagger": user_name, "user": { "user": user_name }, "session": member_session(&req) }),
         );
-        return Ok(crate::http::json_resp(
-            &json!({ "success": true, "html": html, "currentPage": page, "pagination": pagination, "hasMore": has_more }),
-            200,
-        ));
+        return Ok(crate::http::json_resp(&json!({ "success": true, "html": html, "currentPage": page, "pagination": pagination, "hasMore": has_more }), 200));
     }
     Ok(crate::http::json_resp(&json!({ "success": true, "tags": tags, "currentPage": page, "hasMore": has_more }), 200))
 }

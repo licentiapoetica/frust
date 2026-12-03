@@ -399,11 +399,7 @@ impl BotHandle {
     pub async fn send(&self, network: &str, target: &str, message: &str) {
         let client = {
             let clients = self.clients.read();
-            clients
-                .iter()
-                .find(|c| c.kind().as_str() == network)
-                .or_else(|| clients.iter().find(|c| c.network().eq_ignore_ascii_case(network)))
-                .cloned()
+            clients.iter().find(|c| c.kind().as_str() == network).or_else(|| clients.iter().find(|c| c.network().eq_ignore_ascii_case(network))).cloned()
         };
         match client {
             // like matrixClient.send(room, msg) in the web routes (no DM handling)

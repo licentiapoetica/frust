@@ -3,9 +3,9 @@
 
 use crate::auth::{SessionSpec, is_ajax};
 use crate::cap::Captcha;
-use crate::security::Settle;
 use crate::db::RowExt;
 use crate::http::{Req, Res, Router, html, html_code, json_raw, raw, redirect, reply};
+use crate::security::Settle;
 use crate::sql;
 use crate::state::AppState;
 use axum::http::{HeaderValue, header};
@@ -156,7 +156,13 @@ async fn login(st: AppState, mut req: Req) -> Res {
     let by_email = username.contains('@');
     let user = sql!(
         r#"select id, password, activated, banned, ban_reason, ban_expires, force_password_change from "user" where "login" = "#,
-        login.clone(), " or (", by_email, " and lower(email) = lower(", username.trim().to_string(), r#")) order by ("login" = "#, login.clone(),
+        login.clone(),
+        " or (",
+        by_email,
+        " and lower(email) = lower(",
+        username.trim().to_string(),
+        r#")) order by ("login" = "#,
+        login.clone(),
         ") desc, id limit 1"
     )
     .fetch_optional(&st.db)
@@ -166,7 +172,8 @@ async fn login(st: AppState, mut req: Req) -> Res {
         // No account yet: with the password of an application (see `register_post`) the answer is
         // its state. One Argon2 run, as for the dummy hash.
         let app = sql!(
-            "select password, status from account_applications where login = ", login,
+            "select password, status from account_applications where login = ",
+            login,
             " and status in ('pending', 'denied') and password <> '' order by id desc limit 1"
         )
         .fetch_optional(&st.db)
@@ -208,9 +215,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
             // Right password: not a failed guess
             crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;
             let reason = user.str("ban_reason").filter(|r| !r.is_empty()).unwrap_or("none");
-            let exp_text = expires
-                .map(|e| e.with_timezone(&chrono::Utc).format("%Y-%m-%d %H:%M").to_string())
-                .unwrap_or_else(|| "never".into());
+            let exp_text = expires.map(|e| e.with_timezone(&chrono::Utc).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| "never".into());
             if ajax {
                 return Ok(json_raw(
                     &json!({ "success": false, "banned": true, "msg": format!("You are banned! reason: {reason} expire: {exp_text}"), "redirect": "/banned" }),
@@ -302,7 +307,9 @@ async fn purge_expired_invites(st: &AppState) -> anyhow::Result<()> {
     let cutoff = crate::util::now_secs() - INVITE_TOKEN_TTL_SECS;
     sql!(
         "UPDATE invite_requests SET status = 'revoked' WHERE status = 'approved' AND token_id IN
-         (SELECT id FROM invite_tokens WHERE is_used IS NOT TRUE AND created_at <= ", cutoff, ")"
+         (SELECT id FROM invite_tokens WHERE is_used IS NOT TRUE AND created_at <= ",
+        cutoff,
+        ")"
     )
     .execute(&st.db)
     .await?;
@@ -312,8 +319,11 @@ async fn purge_expired_invites(st: &AppState) -> anyhow::Result<()> {
     }
     // Account applications: decided ones (name, message, IP hash) and ones nobody answered
     let n = sql!(
-        "DELETE FROM account_applications WHERE (status <> 'pending' AND reviewed_at < now() - make_interval(days => ", APPLICATION_KEEP_DAYS,
-        ")) OR (status = 'pending' AND created_at < now() - make_interval(days => ", APPLICATION_PENDING_DAYS, "))"
+        "DELETE FROM account_applications WHERE (status <> 'pending' AND reviewed_at < now() - make_interval(days => ",
+        APPLICATION_KEEP_DAYS,
+        ")) OR (status = 'pending' AND created_at < now() - make_interval(days => ",
+        APPLICATION_PENDING_DAYS,
+        "))"
     )
     .execute(&st.db)
     .await?;
@@ -644,10 +654,7 @@ async fn activate(st: AppState, req: Req) -> Res {
 
 /// SQLSTATE of a database error inside an anyhow chain.
 fn pg_code(e: &anyhow::Error) -> Option<String> {
-    e.chain()
-        .find_map(|c| c.downcast_ref::<sqlx::Error>())
-        .and_then(|e| e.as_database_error())
-        .and_then(|d| d.code().map(|c| c.into_owned()))
+    e.chain().find_map(|c| c.downcast_ref::<sqlx::Error>()).and_then(|e| e.as_database_error()).and_then(|d| d.code().map(|c| c.into_owned()))
 }
 
 enum Created {
@@ -685,8 +692,20 @@ pub(crate) async fn insert_user(st: &AppState, conn: &mut sqlx::PgConnection, u:
     let cfg = st.cfg();
     let id: i32 = sql!(
         r#"insert into "user" ("login", "password", "user", "created_at", "admin", "is_moderator", "email", "activated", "activation_token") values ("#,
-        u.username.to_lowercase(), ", ", u.hash.to_string(), ", ", u.username.to_string(), ", to_timestamp(", crate::util::now_secs() as f64,
-        "), false, false, ", u.email.map(str::to_string), ", ", u.activated, ", ", u.activation_token.map(str::to_string), ") returning id"
+        u.username.to_lowercase(),
+        ", ",
+        u.hash.to_string(),
+        ", ",
+        u.username.to_string(),
+        ", to_timestamp(",
+        crate::util::now_secs() as f64,
+        "), false, false, ",
+        u.email.map(str::to_string),
+        ", ",
+        u.activated,
+        ", ",
+        u.activation_token.map(str::to_string),
+        ") returning id"
     )
     .fetch_scalar::<i32, _>(&mut *conn)
     .await?
@@ -813,9 +832,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
         render_error!("Username taken");
     }
     // JS `.length` counts UTF-16 units
-    let Some(password) = password.filter(|p| p.encode_utf16().count() >= 20) else {
-        render_error!("Password must be at least 20 characters long.")
-    };
+    let Some(password) = password.filter(|p| p.encode_utf16().count() >= 20) else { render_error!("Password must be at least 20 characters long.") };
     if password_confirm.as_deref() != Some(password.as_str()) {
         render_error!("Passwords do not match.");
     }
@@ -860,7 +877,9 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     }
     if let Some(t) = &token {
         let ok = sql!(
-            "select id from invite_tokens where token = ", t.clone(), " and is_used = false and created_at > ",
+            "select id from invite_tokens where token = ",
+            t.clone(),
+            " and is_used = false and created_at > ",
             crate::util::now_secs() - INVITE_TOKEN_TTL_SECS
         )
         .fetch_optional(&st.db)
@@ -909,8 +928,10 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     if applying && !ip.is_empty() {
         // One open application per address, and a pause after a declined one
         let last = sql!(
-            "select status from account_applications where ip_hash = ", crate::security::hash_ip(&cfg, &ip),
-            " and (status = 'pending' or (status = 'denied' and reviewed_at > now() - make_interval(days => ", APPLICATION_COOLDOWN_DAYS,
+            "select status from account_applications where ip_hash = ",
+            crate::security::hash_ip(&cfg, &ip),
+            " and (status = 'pending' or (status = 'denied' and reviewed_at > now() - make_interval(days => ",
+            APPLICATION_COOLDOWN_DAYS,
             "))) order by (status = 'pending') desc limit 1"
         )
         .fetch_optional(&st.db)
@@ -1056,8 +1077,21 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
             None => None,
         };
         let inserted = sql!(
-            "insert into account_applications (login, username, password, passkey, email, message, ip_hash) values (", s.username.to_lowercase(), ", ",
-            s.username.clone(), ", ", s.hash.clone(), ", ", passkey, "::jsonb, ", s.email.clone(), ", ", s.application.clone(), ", ", ip_hash, ")"
+            "insert into account_applications (login, username, password, passkey, email, message, ip_hash) values (",
+            s.username.to_lowercase(),
+            ", ",
+            s.username.clone(),
+            ", ",
+            s.hash.clone(),
+            ", ",
+            passkey,
+            "::jsonb, ",
+            s.email.clone(),
+            ", ",
+            s.application.clone(),
+            ", ",
+            ip_hash,
+            ")"
         )
         .execute(&st.db)
         .await;
@@ -1074,8 +1108,11 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
         if !admins.is_empty() {
             let data = json!({ "username": s.username, "reason": s.application.chars().take(100).collect::<String>() });
             let sent = sql!(
-                "INSERT INTO notifications (user_id, type, reference_id, data) SELECT a, 'account_application', 0, ", data,
-                "::jsonb FROM unnest(", admins, "::int[]) AS a"
+                "INSERT INTO notifications (user_id, type, reference_id, data) SELECT a, 'account_application', 0, ",
+                data,
+                "::jsonb FROM unnest(",
+                admins,
+                "::int[]) AS a"
             )
             .execute(&st.db)
             .await;
@@ -1093,12 +1130,25 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
         let user_id = if let Some(uid) = s.upgrade_id {
             let old = sql!(r#"select login from "user" where id = "#, uid as i32, " for update").fetch_optional(&mut *tx).await?;
             if let Some(old_login) = old.as_ref().and_then(|o| o.str("login")).filter(|l| !l.is_empty()) {
-                sql!("update items set username = ", s.username.clone(), " where lower(username) = lower(", old_login.to_string(), ")").execute(&mut *tx).await?;
+                sql!("update items set username = ", s.username.clone(), " where lower(username) = lower(", old_login.to_string(), ")")
+                    .execute(&mut *tx)
+                    .await?;
             }
             sql!(
-                r#"update "user" set "login" = "#, s.username.to_lowercase(), r#", "password" = "#, hash.clone(), r#", "user" = "#, s.username.clone(),
-                r#", "email" = "#, s.email.clone(), r#", "activated" = "#, s.activated, r#", "activation_token" = "#, s.activation_token.clone(),
-                " where id = ", uid as i32
+                r#"update "user" set "login" = "#,
+                s.username.to_lowercase(),
+                r#", "password" = "#,
+                hash.clone(),
+                r#", "user" = "#,
+                s.username.clone(),
+                r#", "email" = "#,
+                s.email.clone(),
+                r#", "activated" = "#,
+                s.activated,
+                r#", "activation_token" = "#,
+                s.activation_token.clone(),
+                " where id = ",
+                uid as i32
             )
             .execute(&mut *tx)
             .await?;
@@ -1108,7 +1158,13 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
             sql!("delete from anon_identities where user_id = ", uid as i32).execute(&mut *tx).await?;
             uid
         } else {
-            let new = NewUser { username: &s.username, hash: &hash, email: s.email.as_deref(), activated: s.activated, activation_token: s.activation_token.as_deref() };
+            let new = NewUser {
+                username: &s.username,
+                hash: &hash,
+                email: s.email.as_deref(),
+                activated: s.activated,
+                activation_token: s.activation_token.as_deref(),
+            };
             insert_user(st, &mut tx, new).await? as i64
         };
         if let Some(p) = &passkey {
@@ -1120,7 +1176,10 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
         // The invite token is consumed in the same transaction, so a token can't be used twice
         if let Some(t) = &s.token {
             let used = sql!(
-                "update invite_tokens set is_used = true, used_by = ", user_id as i32, ", used_at = now() where token = ", t.clone(),
+                "update invite_tokens set is_used = true, used_by = ",
+                user_id as i32,
+                ", used_at = now() where token = ",
+                t.clone(),
                 " and is_used = false"
             )
             .execute(&mut *tx)

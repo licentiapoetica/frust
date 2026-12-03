@@ -314,7 +314,10 @@ async fn hall_image(st: AppState, req: Req) -> Res {
         if let Some(r) = serve_custom(&req, &custom_dir(&st).join(format!("{slug}.webp"))).await {
             return Ok(Some(r));
         }
-        name = sql!("SELECT name FROM halls WHERE slug = ", slug.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| crate::db::RowExt::string(&r, "name"));
+        name = sql!("SELECT name FROM halls WHERE slug = ", slug.as_str(), " LIMIT 1")
+            .fetch_optional(&st.db)
+            .await?
+            .map(|r| crate::db::RowExt::string(&r, "name"));
         if name.is_none() {
             return Ok(None);
         }

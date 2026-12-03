@@ -74,7 +74,12 @@ pub(crate) fn group_emojis(rows: &[Row]) -> (Vec<Value>, Vec<Value>) {
         if let Some(p) = pid {
             packs.entry(Some(p)).or_insert_with(|| {
                 order.push(Some(p));
-                let name = [e.str("pack_name"), e.str("tg_title")].into_iter().flatten().find(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Pack #{p}"));
+                let name = [e.str("pack_name"), e.str("tg_title")]
+                    .into_iter()
+                    .flatten()
+                    .find(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("Pack #{p}"));
                 let thumb = e.str("pack_thumb_url").filter(|s| !s.is_empty()).map(|s| json!(s)).unwrap_or(Value::Null);
                 let mut m = Map::new();
                 m.insert("id".into(), e.val("pack_id").clone());
@@ -237,11 +242,9 @@ async fn rename_pack(st: AppState, mut req: Req) -> Res {
             sql!("UPDATE custom_emojis SET name = ", new, " WHERE id = ", *eid).execute(&mut *tx).await?;
             renamed += 1;
             let like = format!("%:{}:%", crate::util::escape_like(old));
-            comments += sql!(
-                "UPDATE comments SET content = REPLACE(content, ", format!(":{old}:"), ", ", format!(":{new}:"), ") WHERE content LIKE ", like
-            )
-            .execute(&mut *tx)
-            .await?;
+            comments += sql!("UPDATE comments SET content = REPLACE(content, ", format!(":{old}:"), ", ", format!(":{new}:"), ") WHERE content LIKE ", like)
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
         Ok(Some((renamed, comments)))
@@ -395,7 +398,10 @@ async fn delete_emoji(st: AppState, req: Req) -> Res {
 
 async fn favorites(st: AppState, req: Req) -> Res {
     let uid = req.session().map(|s| s.id).unwrap_or(0) as i32;
-    match sql!("SELECT emoji_name AS name, emoji_url AS url FROM user_emoji_favorites WHERE user_id = ", uid, " ORDER BY created_at ASC").fetch_all(&st.db).await {
+    match sql!("SELECT emoji_name AS name, emoji_url AS url FROM user_emoji_favorites WHERE user_id = ", uid, " ORDER BY created_at ASC")
+        .fetch_all(&st.db)
+        .await
+    {
         Ok(rows) => send(json!({ "success": true, "favorites": rows }), 200),
         Err(e) => {
             tracing::error!("[EMOJI FAVS GET] {e}");
@@ -418,7 +424,12 @@ async fn toggle_favorite(st: AppState, mut req: Req) -> Res {
         sql!("DELETE FROM user_emoji_favorites WHERE user_id = ", uid, " AND emoji_name = ", &name).execute(&st.db).await
     } else {
         sql!(
-            "INSERT INTO user_emoji_favorites (user_id, emoji_name, emoji_url) VALUES (", uid, ", ", &name, ", ", &url,
+            "INSERT INTO user_emoji_favorites (user_id, emoji_name, emoji_url) VALUES (",
+            uid,
+            ", ",
+            &name,
+            ", ",
+            &url,
             ") ON CONFLICT (user_id, emoji_name) DO NOTHING"
         )
         .execute(&st.db)
@@ -544,7 +555,8 @@ async fn edit_emoji(st: AppState, mut req: Req) -> Res {
         if url.is_empty() {
             url = current.string("url");
         }
-        let row = sql!("UPDATE custom_emojis SET name = ", &name, ", url = ", &url, " WHERE id = ", id, " RETURNING id, name, url").fetch_optional(&st.db).await?;
+        let row =
+            sql!("UPDATE custom_emojis SET name = ", &name, ", url = ", &url, " WHERE id = ", id, " RETURNING id, name, url").fetch_optional(&st.db).await?;
         notify_emojis(&st).await;
         Ok(send(json!({ "success": true, "emoji": row }), 200))
     }
@@ -705,8 +717,15 @@ async fn import_telegram_pack(st: AppState, mut req: Req) -> Res {
     tracing::info!("[STICKER PACK] Found {} stickers in \"{set_title}\"", stickers.len());
 
     let new_pack = match sql!(
-        "INSERT INTO sticker_packs (name, tg_name, tg_title, sticker_count) VALUES (", &pack_title, ", ", &tg_name, ", ",
-        Some(set_title.clone()).filter(|_| set["title"].is_string()), ", ", stickers.len() as i32, ") RETURNING id, name, tg_name, tg_title"
+        "INSERT INTO sticker_packs (name, tg_name, tg_title, sticker_count) VALUES (",
+        &pack_title,
+        ", ",
+        &tg_name,
+        ", ",
+        Some(set_title.clone()).filter(|_| set["title"].is_string()),
+        ", ",
+        stickers.len() as i32,
+        ") RETURNING id, name, tg_name, tg_title"
     )
     .fetch_optional(&st.db)
     .await

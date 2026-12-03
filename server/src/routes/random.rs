@@ -64,11 +64,7 @@ async fn random(st: AppState, req: Req) -> Res {
     let o = req.header("referer").filter(|r| !r.is_empty()).map(parse_referer).unwrap_or_default();
 
     let ratings = req.cookie("ratings").filter(|r| !r.is_empty()).map(|r| {
-        crate::util::decode_lossy(r)
-            .split(['|', ','])
-            .filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged"))
-            .map(str::to_string)
-            .collect::<Vec<_>>()
+        crate::util::decode_lossy(r).split(['|', ',']).filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged")).map(str::to_string).collect::<Vec<_>>()
     });
     let cookie_mime = req.cookie("mime").map(|m| crate::util::decode_lossy(m).trim().to_string()).filter(|m| !m.is_empty());
     let mime = match req.query("mime") {
@@ -114,13 +110,7 @@ async fn random(st: AppState, req: Req) -> Res {
         None => crate::tpl::js_to_string(&crate::tpl::to_jvalue(&data["itemid"])),
     };
     // link.main is already percent-encoded (the old code encoded it a second time)
-    let target = format!(
-        "{}{}{}{}",
-        link["main"].as_str().unwrap_or("/"),
-        link["path"].as_str().unwrap_or(""),
-        id,
-        link["suffix"].as_str().unwrap_or("")
-    );
+    let target = format!("{}{}{}{}", link["main"].as_str().unwrap_or("/"), link["path"].as_str().unwrap_or(""), id, link["suffix"].as_str().unwrap_or(""));
     // no ?random=1 marker in the address bar: the frontends' "r" and the /random link land on the
     // plain item URL, like f0ckm.js's own random does
     Ok(redirect(&target))

@@ -189,9 +189,8 @@ pub fn parse_prefix(prefix: &str) -> Option<(String, String, String)> {
 }
 
 fn color_code(name: &str) -> Option<&'static str> {
-    const COLORS: [&str; 16] = [
-        "white", "black", "navy", "green", "red", "brown", "purple", "orange", "yellow", "lightgreen", "teal", "cyan", "blue", "magenta", "gray", "lightgray",
-    ];
+    const COLORS: [&str; 16] =
+        ["white", "black", "navy", "green", "red", "brown", "purple", "orange", "yellow", "lightgreen", "teal", "cyan", "blue", "magenta", "gray", "lightgray"];
     const CODES: [&str; 16] = ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15"];
     COLORS.iter().position(|c| *c == name).map(|i| CODES[i])
 }
@@ -854,32 +853,30 @@ mod tests {
     async fn verify_needs_a_fresh_identified_whois() {
         let (irc, mut out, _ev) = client(false);
         // +r (307): the account is the nick
-        let r = verify_with(&irc, &mut out, "Alice", &[
-            ":srv 311 bot Alice ~al host * :Alice",
-            ":srv 307 bot Alice :is identified for this nick",
-            ":srv 318 bot Alice :End of /WHOIS list.",
-        ]).await;
+        let r = verify_with(
+            &irc,
+            &mut out,
+            "Alice",
+            &[":srv 311 bot Alice ~al host * :Alice", ":srv 307 bot Alice :is identified for this nick", ":srv 318 bot Alice :End of /WHOIS list."],
+        )
+        .await;
         assert_eq!(r.as_deref(), Some("Alice"));
         // logged in (330): the services account
-        let r = verify_with(&irc, &mut out, "bob", &[
-            ":srv 311 bot bob ~b host * :Bob",
-            ":srv 330 bot bob bob_acc :is logged in as",
-            ":srv 318 bot bob :End of /WHOIS list.",
-        ]).await;
+        let r = verify_with(
+            &irc,
+            &mut out,
+            "bob",
+            &[":srv 311 bot bob ~b host * :Bob", ":srv 330 bot bob bob_acc :is logged in as", ":srv 318 bot bob :End of /WHOIS list."],
+        )
+        .await;
         assert_eq!(r.as_deref(), Some("bob_acc"));
         // Alice was identified a moment ago; now someone holds the nick without +r: the old 307
         // in the cache doesn't count
-        let r = verify_with(&irc, &mut out, "Alice", &[
-            ":srv 311 bot Alice ~evil other * :Alice",
-            ":srv 318 bot Alice :End of /WHOIS list.",
-        ]).await;
+        let r = verify_with(&irc, &mut out, "Alice", &[":srv 311 bot Alice ~evil other * :Alice", ":srv 318 bot Alice :End of /WHOIS list."]).await;
         assert_eq!(r, None);
         assert_eq!(irc.cached_user("Alice").unwrap()["registered"], false);
         // no such nick: only 401 + 318, the cached entry of bob doesn't count
-        let r = verify_with(&irc, &mut out, "bob", &[
-            ":srv 401 bot bob :No such nick",
-            ":srv 318 bot bob :End of /WHOIS list.",
-        ]).await;
+        let r = verify_with(&irc, &mut out, "bob", &[":srv 401 bot bob :No such nick", ":srv 318 bot bob :End of /WHOIS list."]).await;
         assert_eq!(r, None);
         // a nick change or quit drops the cached identity
         irc.handle(&parse(":srv 311 bot carol ~c h * :C").unwrap());

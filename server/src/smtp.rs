@@ -25,12 +25,7 @@ pub async fn send_mail(cfg: &Config, mail: Mail<'_>) -> anyhow::Result<()> {
 
     let from: Mailbox = cfg.str_or("smtp.from", "").parse()?;
     let to: Mailbox = mail.to.parse()?;
-    let msg = Message::builder()
-        .from(from)
-        .to(to)
-        .subject(mail.subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(mail.body.to_string())?;
+    let msg = Message::builder().from(from).to(to).subject(mail.subject).header(ContentType::TEXT_PLAIN).body(mail.body.to_string())?;
 
     let tls = TlsParameters::new(host.to_string())?;
     let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)

@@ -323,7 +323,8 @@ pub struct UserHallUpdate {
 /// `f0cklib.updateUserHall(userId, slug, { name, newSlug, description, is_private })`
 pub async fn update_user_hall(st: &AppState, user_id: i64, slug: &str, u: UserHallUpdate) -> Value {
     let r: anyhow::Result<Value> = async {
-        let Some(hall) = sql!("SELECT id FROM user_halls WHERE user_id = ", user_id as i32, " AND slug = ", slug, " LIMIT 1").fetch_optional(&st.db).await? else {
+        let Some(hall) = sql!("SELECT id FROM user_halls WHERE user_id = ", user_id as i32, " AND slug = ", slug, " LIMIT 1").fetch_optional(&st.db).await?
+        else {
             return Ok(failure("List not found"));
         };
         let hall_id = hall.i64("id").unwrap_or(0) as i32;

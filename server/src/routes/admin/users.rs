@@ -129,9 +129,21 @@ async fn users_page(st: AppState, req: Req) -> Res {
         let mut cond = Sql::empty();
         if !q.is_empty() {
             if exact {
-                cond.push(" AND (lower(u.login) = lower(").bind(q.clone()).push(") OR lower(u.user) = lower(").bind(q.clone()).push(") OR lower(u.email) = lower(").bind(q.clone()).push("))");
+                cond.push(" AND (lower(u.login) = lower(")
+                    .bind(q.clone())
+                    .push(") OR lower(u.user) = lower(")
+                    .bind(q.clone())
+                    .push(") OR lower(u.email) = lower(")
+                    .bind(q.clone())
+                    .push("))");
             } else {
-                cond.push(" AND (u.login ILIKE ").bind(pattern.clone()).push(" OR u.user ILIKE ").bind(pattern.clone()).push(" OR u.email ILIKE ").bind(pattern.clone()).push(")");
+                cond.push(" AND (u.login ILIKE ")
+                    .bind(pattern.clone())
+                    .push(" OR u.user ILIKE ")
+                    .bind(pattern.clone())
+                    .push(" OR u.email ILIKE ")
+                    .bind(pattern.clone())
+                    .push(")");
             }
         }
         match status.as_str() {
@@ -392,7 +404,9 @@ async fn set_role(st: AppState, mut req: Req) -> Res {
 fn parse_groups(v: Option<&Value>) -> Vec<String> {
     let norm = |s: &str| s.trim().to_lowercase();
     match v {
-        Some(Value::Array(a)) => a.iter().map(|x| norm(&crate::social::helpers::js_str(Some(x)).unwrap_or_else(|| "null".into()))).filter(|s| !s.is_empty()).collect(),
+        Some(Value::Array(a)) => {
+            a.iter().map(|x| norm(&crate::social::helpers::js_str(Some(x)).unwrap_or_else(|| "null".into()))).filter(|s| !s.is_empty()).collect()
+        }
         Some(Value::String(s)) => s.split(',').map(norm).filter(|s| !s.is_empty()).collect(),
         _ => vec![],
     }
@@ -461,7 +475,8 @@ async fn lock_layout(st: AppState, mut req: Req) -> Res {
         }
         q.push(" WHERE user_id = ").bind(uid).push(" RETURNING user_id");
         q.fetch_optional(&st.db).await?.ok_or_else(|| anyhow::anyhow!("User options not found"))?;
-        crate::audit::log(&st, sid(&req), if locked { "lock_user_layout" } else { "unlock_user_layout" }, "user", uid.to_string(), json!({ "mode": mode })).await;
+        crate::audit::log(&st, sid(&req), if locked { "lock_user_layout" } else { "unlock_user_layout" }, "user", uid.to_string(), json!({ "mode": mode }))
+            .await;
         Ok(json!({
             "success": true,
             "msg": format!("User layout {}.", if locked { "locked" } else { "unlocked" }),
@@ -487,13 +502,12 @@ async fn ensure_ghost_user(st: &AppState) -> anyhow::Result<i32> {
     )
     .execute(&st.db)
     .await?;
-    let id = find()
-        .fetch_optional(&st.db)
-        .await?
-        .and_then(|r| r.i64("id"))
-        .ok_or_else(|| anyhow::anyhow!("Could not create the \"deleted_user\" ghost account."))? as i32;
+    let id =
+        find().fetch_optional(&st.db).await?.and_then(|r| r.i64("id")).ok_or_else(|| anyhow::anyhow!("Could not create the \"deleted_user\" ghost account."))?
+            as i32;
     sql!(
-        "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, avatar_file, display_name) VALUES (", id,
+        "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, avatar_file, display_name) VALUES (",
+        id,
         ", 0, 'amoled', 0, null, 'default.png', 'deleted user') ON CONFLICT (user_id) DO NOTHING"
     )
     .execute(&st.db)
@@ -649,9 +663,16 @@ async fn reassign_uploads(st: AppState, mut req: Req) -> Res {
         if source_id.map(|s| s as i64) == Some(target_id) {
             anyhow::bail!("Source and target user are the same.");
         }
-        let count = sql!("UPDATE items SET username = ", target_login.clone(), " WHERE username ILIKE ", like(&source_login), " OR username ILIKE ", like(&source_user))
-            .execute(&st.db)
-            .await?;
+        let count = sql!(
+            "UPDATE items SET username = ",
+            target_login.clone(),
+            " WHERE username ILIKE ",
+            like(&source_login),
+            " OR username ILIKE ",
+            like(&source_user)
+        )
+        .execute(&st.db)
+        .await?;
         crate::audit::log(
             &st,
             sid(&req),
@@ -686,15 +707,17 @@ async fn bulk_delete_items(st: AppState, mut req: Req) -> Res {
             names = Some((username.clone(), username.clone()));
         }
         let (login, user) = names.ok_or_else(|| anyhow::anyhow!("User not found"))?;
-        let ids: Vec<i32> = sql!("UPDATE items SET is_deleted = true, active = false WHERE username ILIKE ", like(&login), " OR username ILIKE ", like(&user), " RETURNING id")
-            .fetch_all(&st.db)
-            .await?
-            .iter()
-            .filter_map(|r| r.i64("id").map(|i| i as i32))
-            .collect();
+        let ids: Vec<i32> =
+            sql!("UPDATE items SET is_deleted = true, active = false WHERE username ILIKE ", like(&login), " OR username ILIKE ", like(&user), " RETURNING id")
+                .fetch_all(&st.db)
+                .await?
+                .iter()
+                .filter_map(|r| r.i64("id").map(|i| i as i32))
+                .collect();
         let count = ids.len() as u64;
         crate::routes::reports::resolve_for_deleted_items(&st, ids, Some(sid(&req) as i32)).await;
-        crate::audit::log(&st, sid(&req), "admin_bulk_delete_items", "user", uid.map(|i| i.to_string()), json!({ "target_login": login, "count": count })).await;
+        crate::audit::log(&st, sid(&req), "admin_bulk_delete_items", "user", uid.map(|i| i.to_string()), json!({ "target_login": login, "count": count }))
+            .await;
         Ok(json!({ "success": true, "count": count, "msg": format!("Successfully marked {count} items as deleted.") }))
     }
     .await;
@@ -719,8 +742,15 @@ async fn reset_login_attempts(st: AppState, mut req: Req) -> Res {
         let username = body_str(&body, "username").filter(|u| !u.is_empty()).ok_or_else(|| anyhow::anyhow!("Missing username"))?;
         crate::security::clear_attempts(&st, None, &username).await;
         let target = sql!(r#"SELECT id FROM "user" WHERE login = "#, username.clone(), " LIMIT 1").fetch_optional(&st.db).await?;
-        crate::audit::log(&st, sid(&req), "admin_reset_login_attempts", "user", target.and_then(|t| t.i64("id")).map(|i| i.to_string()), json!({ "target_login": username }))
-            .await;
+        crate::audit::log(
+            &st,
+            sid(&req),
+            "admin_reset_login_attempts",
+            "user",
+            target.and_then(|t| t.i64("id")).map(|i| i.to_string()),
+            json!({ "target_login": username }),
+        )
+        .await;
         Ok(json!({ "success": true, "msg": format!("Successfully reset login attempts for {username}.") }))
     }
     .await;
@@ -770,7 +800,13 @@ async fn rename(st: AppState, mut req: Req) -> Res {
             anyhow::bail!("New username is the same as the current one.");
         }
         let conflict = sql!(
-            r#"SELECT id FROM "user" WHERE (lower(login) = "#, new_login.clone(), r#" OR lower("user") = lower("#, new_name.clone(), ")) AND id != ", uid, " LIMIT 1"
+            r#"SELECT id FROM "user" WHERE (lower(login) = "#,
+            new_login.clone(),
+            r#" OR lower("user") = lower("#,
+            new_name.clone(),
+            ")) AND id != ",
+            uid,
+            " LIMIT 1"
         )
         .fetch_optional(&st.db)
         .await?;
@@ -881,12 +917,24 @@ async fn set_display_name(st: AppState, mut req: Req) -> Res {
         let trimmed = body_str(&body, "display_name").unwrap_or_default().trim().to_string();
         let name: Option<String> = (!trimmed.is_empty()).then(|| trimmed.clone());
         sql!(
-            "INSERT INTO user_options (user_id, display_name, mode, theme, excluded_tags) VALUES (", uid, ", ", name.clone(),
-            ", 0, '4d', '{}'::integer[]) ON CONFLICT (user_id) DO UPDATE SET display_name = ", name.clone()
+            "INSERT INTO user_options (user_id, display_name, mode, theme, excluded_tags) VALUES (",
+            uid,
+            ", ",
+            name.clone(),
+            ", 0, '4d', '{}'::integer[]) ON CONFLICT (user_id) DO UPDATE SET display_name = ",
+            name.clone()
         )
         .execute(&st.db)
         .await?;
-        crate::audit::log(&st, sid(&req), "admin_set_display_name", "user", uid.to_string(), json!({ "target_login": target.val("login"), "display_name": name })).await;
+        crate::audit::log(
+            &st,
+            sid(&req),
+            "admin_set_display_name",
+            "user",
+            uid.to_string(),
+            json!({ "target_login": target.val("login"), "display_name": name }),
+        )
+        .await;
         // The target's live session updates its navbar
         let payload = json!({ "user_id": uid, "user": target.val("user"), "display_name": name });
         let _ = sql!("SELECT pg_notify('profile_update', ", payload.to_string(), ")").execute(&st.db).await;
@@ -904,8 +952,13 @@ async fn subscribe_to_uploads(st: AppState, mut req: Req) -> Res {
         let t = target_user(&st, uid).await.map_err(|_| anyhow::anyhow!("User not found"))?;
         // Items by login or display name (case-insensitive) — covers renamed and legacy accounts
         sql!(
-            "INSERT INTO comment_subscriptions (user_id, item_id) SELECT ", uid, ", i.id FROM items i WHERE i.username ILIKE ",
-            like(&t.string("login")), " OR i.username ILIKE ", like(&t.string("user")), " ON CONFLICT DO NOTHING"
+            "INSERT INTO comment_subscriptions (user_id, item_id) SELECT ",
+            uid,
+            ", i.id FROM items i WHERE i.username ILIKE ",
+            like(&t.string("login")),
+            " OR i.username ILIKE ",
+            like(&t.string("user")),
+            " ON CONFLICT DO NOTHING"
         )
         .execute(&st.db)
         .await?;
@@ -930,7 +983,8 @@ async fn search(st: AppState, req: Req) -> Res {
         return Ok(json_resp(&json!([]), 200));
     }
     let r = sql!(
-        r#"SELECT id, login as user FROM "user" WHERE login ILIKE "#, format!("%{}%", crate::util::escape_like(&q)),
+        r#"SELECT id, login as user FROM "user" WHERE login ILIKE "#,
+        format!("%{}%", crate::util::escape_like(&q)),
         " AND activated = true AND banned = false ORDER BY login ASC LIMIT 10"
     )
     .fetch_all(&st.db)

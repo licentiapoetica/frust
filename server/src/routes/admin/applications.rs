@@ -107,8 +107,12 @@ async fn approve(st: AppState, mut req: Req) -> Res {
         }
         // The account has the password hash (or the passkey) now
         sql!(
-            "UPDATE account_applications SET status = 'approved', password = '', passkey = NULL, user_id = ", user_id, ", reviewed_by = ", reviewer,
-            ", reviewed_at = NOW() WHERE id = ", id
+            "UPDATE account_applications SET status = 'approved', password = '', passkey = NULL, user_id = ",
+            user_id,
+            ", reviewed_by = ",
+            reviewer,
+            ", reviewed_at = NOW() WHERE id = ",
+            id
         )
         .execute(&mut *tx)
         .await?;
@@ -138,7 +142,10 @@ async fn deny(st: AppState, mut req: Req) -> Res {
     let Some(id) = posted_id(&body) else { return fail("Missing application id") };
     let reviewer = req.session().map(|s| s.id).unwrap_or(0) as i32;
     let app = sql!(
-        "UPDATE account_applications SET status = 'denied', reviewed_by = ", reviewer, ", reviewed_at = NOW() WHERE id = ", id,
+        "UPDATE account_applications SET status = 'denied', reviewed_by = ",
+        reviewer,
+        ", reviewed_at = NOW() WHERE id = ",
+        id,
         " AND status = 'pending' RETURNING username"
     )
     .fetch_optional(&st.db)

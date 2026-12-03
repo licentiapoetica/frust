@@ -57,7 +57,18 @@ pub async fn log_anon_activity(st: &AppState, req: &Req, action: &str, target_id
     let fingerprint = s.fingerprint.clone().or_else(|| s.anon_fingerprint.clone());
     let target: Option<i32> = target_id.filter(|t| *t != 0).and_then(|t| i32::try_from(t).ok());
     let mut q = Sql::new("INSERT INTO anon_activity_log (user_id, fingerprint, hw_fingerprint, ip, action, target_id, details) VALUES (");
-    q.bind(s.id as i32).push(", ").bind(fingerprint).push(", ").bind(None::<String>).push(", ").bind(ip).push(", ").bind(action).push(", ").bind(target).push(", ");
+    q.bind(s.id as i32)
+        .push(", ")
+        .bind(fingerprint)
+        .push(", ")
+        .bind(None::<String>)
+        .push(", ")
+        .bind(ip)
+        .push(", ")
+        .bind(action)
+        .push(", ")
+        .bind(target)
+        .push(", ");
     match details {
         Some(d) => q.bind(d),
         None => q.push("NULL"),
@@ -138,9 +149,13 @@ pub fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&[Stri
             let public_untagged = cfg.truthy("websrv.public_untagged");
             if (eff_mode == 0 || eff_mode == 3 || mode.is_none()) && few {
                 base = match (public_nsfw, public_untagged) {
-                    (true, true) => format!("(items.id in (select item_id from tags_assign where tag_id in (1, 2)) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"),
+                    (true, true) => format!(
+                        "(items.id in (select item_id from tags_assign where tag_id in (1, 2)) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"
+                    ),
                     (true, false) => "items.id in (select item_id from tags_assign where tag_id in (1, 2))".into(),
-                    (false, true) => format!("(items.id in (select item_id from tags_assign where tag_id = 1) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"),
+                    (false, true) => format!(
+                        "(items.id in (select item_id from tags_assign where tag_id = 1) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"
+                    ),
                     (false, false) => "items.id in (select item_id from tags_assign where tag_id = 1)".into(),
                 };
             } else if eff_mode == 2 {
@@ -261,13 +276,7 @@ pub fn comment_globalfilter_tags(st: &AppState, session: Option<&Session>) -> Ve
 pub fn ratings_from_cookie(req: &Req) -> Option<Vec<String>> {
     let raw = req.cookie("ratings").filter(|r| !r.is_empty())?;
     let decoded = crate::util::decode_lossy(raw);
-    Some(
-        decoded
-            .split(['|', ','])
-            .filter(|r| ["sfw", "nsfw", "nsfl", "untagged"].contains(r))
-            .map(str::to_string)
-            .collect(),
-    )
+    Some(decoded.split(['|', ',']).filter(|r| ["sfw", "nsfw", "nsfl", "untagged"].contains(r)).map(str::to_string).collect())
 }
 
 /// `/* <mode-override> */`: `?mode=0..3` beats the session mode.

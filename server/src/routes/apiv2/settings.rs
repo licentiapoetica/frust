@@ -198,9 +198,8 @@ async fn notify_profile(st: &AppState, payload: Value) -> anyhow::Result<()> {
 
 /// Delete all sessions of the user except the current one, dropping their cached lookups.
 async fn end_other_sessions(st: &AppState, user_id: i32, keep_sess_id: i64) -> anyhow::Result<()> {
-    let rows = sql!(r#"delete from "user_sessions" where user_id = "#, user_id, " and id != ", keep_sess_id as i32, " returning session")
-        .fetch_all(&st.db)
-        .await?;
+    let rows =
+        sql!(r#"delete from "user_sessions" where user_id = "#, user_id, " and id != ", keep_sess_id as i32, " returning session").fetch_all(&st.db).await?;
     for r in rows {
         if let Some(h) = r.str("session") {
             st.invalidate_session_cache(h);
@@ -260,7 +259,8 @@ fn exclude_forbidden(st: &AppState, req: &Req) -> bool {
 
 async fn excluded_tag_rows(st: &AppState, user_id: i32) -> anyhow::Result<Vec<Row>> {
     sql!(
-        "select t.id, t.tag, t.normalized from unnest((select excluded_tags from user_options where user_id = ", user_id,
+        "select t.id, t.tag, t.normalized from unnest((select excluded_tags from user_options where user_id = ",
+        user_id,
         ")) as et(id) join tags t on t.id = et.id"
     )
     .fetch_all(&st.db)
@@ -315,8 +315,13 @@ async fn excluded_tags_add(st: AppState, mut req: Req) -> Res {
             .await?;
     } else {
         sql!(
-            "update user_options set excluded_tags = array_append(coalesce(excluded_tags, '{}'), ", tag_id,
-            ") where user_id = ", uid(&req), " and not (", tag_id, " = any(coalesce(excluded_tags, '{}')))"
+            "update user_options set excluded_tags = array_append(coalesce(excluded_tags, '{}'), ",
+            tag_id,
+            ") where user_id = ",
+            uid(&req),
+            " and not (",
+            tag_id,
+            " = any(coalesce(excluded_tags, '{}')))"
         )
         .execute(&st.db)
         .await?;
@@ -392,11 +397,9 @@ async fn link_unlink(st: AppState, req: Req) -> Res {
         return fail("Error unlinking account", 500);
     };
     let kind = req.param("type").unwrap_or("").to_string();
-    let r = sql!(
-        "DELETE FROM user_alias WHERE lower(alias) = lower(", alias, ") AND userid = ", uid(&req), " AND type = ", kind, " RETURNING alias"
-    )
-    .fetch_all(&st.db)
-    .await;
+    let r = sql!("DELETE FROM user_alias WHERE lower(alias) = lower(", alias, ") AND userid = ", uid(&req), " AND type = ", kind, " RETURNING alias")
+        .fetch_all(&st.db)
+        .await;
     match r {
         Ok(rows) if !rows.is_empty() => j(json!({ "success": true, "msg": "Account unlinked" }), 200),
         Ok(_) => fail("Account not found", 404),
@@ -706,7 +709,9 @@ async fn font(st: AppState, mut req: Req) -> Res {
     }
     // Optional weight (families with several weights), kept only when the family has it
     let weight = font.as_deref().and_then(|f| crate::fonts::weight_for(&st.cfg(), f, body.get("weight").and_then(crate::config::as_int)));
-    if let Err(e) = sql!("update user_options set font = ", font.clone(), ", font_weight = ", weight.map(i32::from), " where user_id = ", uid(&req)).execute(&st.db).await {
+    if let Err(e) =
+        sql!("update user_options set font = ", font.clone(), ", font_weight = ", weight.map(i32::from), " where user_id = ", uid(&req)).execute(&st.db).await
+    {
         return logged_500("Update Font", e, "Error updating font");
     }
     refresh_session(&st, &req);
@@ -720,7 +725,9 @@ async fn font_size(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     let size = crate::fonts::size_for(body.get("size").and_then(crate::config::as_int));
     let entry = json!({ crate::tpl::frontend_for(&st, &st.cfg(), Some(&req)): size.unwrap_or(100) });
-    if let Err(e) = sql!("update user_options set font_sizes = coalesce(font_sizes, '{}'::jsonb) || ", entry, " where user_id = ", uid(&req)).execute(&st.db).await {
+    if let Err(e) =
+        sql!("update user_options set font_sizes = coalesce(font_sizes, '{}'::jsonb) || ", entry, " where user_id = ", uid(&req)).execute(&st.db).await
+    {
         return logged_500("Update Font Size", e, "Error updating text size");
     }
     refresh_session(&st, &req);
@@ -728,18 +735,14 @@ async fn font_size(st: AppState, mut req: Req) -> Res {
 }
 
 async fn me(st: AppState, req: Req) -> Res {
-    let row = sql!(
-        r#"SELECT u.login, u.user, uo.display_name FROM "user" u LEFT JOIN user_options uo ON uo.user_id = u.id WHERE u.id = "#,
-        uid(&req),
-        " LIMIT 1"
-    )
-    .fetch_optional(&st.db)
-    .await?;
+    let row =
+        sql!(r#"SELECT u.login, u.user, uo.display_name FROM "user" u LEFT JOIN user_options uo ON uo.user_id = u.id WHERE u.id = "#, uid(&req), " LIMIT 1")
+            .fetch_optional(&st.db)
+            .await?;
     let Some(row) = row else { return j(json!({ "success": false }), 404) };
     let display = row.str("display_name").filter(|d| !d.is_empty());
     j(json!({ "success": true, "login": row.val("login"), "user": row.val("user"), "display_name": display }), 200)
 }
-
 
 async fn ruffle(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
@@ -783,7 +786,14 @@ async fn alternative_infobox(st: AppState, mut req: Req) -> Res {
         .or_else(|| cfg.str("websrv.theme").filter(|t| !t.is_empty()).map(str::to_string))
         .unwrap_or_else(|| "amoled".into());
     let r = sql!(
-        "insert into user_options (user_id, use_alternative_infobox, mode, theme) values (", s.id as i32, ", ", v, ", ", mode, ", ", theme,
+        "insert into user_options (user_id, use_alternative_infobox, mode, theme) values (",
+        s.id as i32,
+        ", ",
+        v,
+        ", ",
+        mode,
+        ", ",
+        theme,
         ") on conflict (user_id) do update set use_alternative_infobox = excluded.use_alternative_infobox"
     )
     .execute(&st.db)
@@ -901,7 +911,12 @@ async fn api_key_regenerate(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let sharex = sharex_config(cfg.str_or("main.url.domain", ""), cfg.str_or("main.url.full", ""), &key)?;
     let r = sql!(
-        "INSERT INTO user_api_keys (user_id, key_hash, key_tail, created_at) VALUES (", uid(&req), ", ", crate::util::sha256(&key), ", ", key_tail(&key),
+        "INSERT INTO user_api_keys (user_id, key_hash, key_tail, created_at) VALUES (",
+        uid(&req),
+        ", ",
+        crate::util::sha256(&key),
+        ", ",
+        key_tail(&key),
         ", now()) ON CONFLICT (user_id) DO UPDATE SET key_hash = EXCLUDED.key_hash, key_tail = EXCLUDED.key_tail, created_at = now()"
     )
     .execute(&st.db)
@@ -1022,11 +1037,18 @@ struct Stats {
 
 async fn invite_stats(st: &AppState, user_id: i32, username: &str) -> anyhow::Result<Stats> {
     let row = sql!(
-        "SELECT (SELECT COUNT(*) FROM items WHERE username = ", username, " AND active = true AND is_deleted = false)::int AS upload_count,
+        "SELECT (SELECT COUNT(*) FROM items WHERE username = ",
+        username,
+        " AND active = true AND is_deleted = false)::int AS upload_count,
           EXTRACT(EPOCH FROM (NOW() - u.created_at)) / 86400 AS age_days,
-          (SELECT COUNT(*) FROM comments WHERE user_id = ", user_id, " AND is_deleted = false)::int AS comment_count,
-          (SELECT COUNT(*) FROM tags_assign WHERE user_id = ", user_id, r#")::int AS tag_count
-        FROM "user" u WHERE u.id = "#, user_id
+          (SELECT COUNT(*) FROM comments WHERE user_id = ",
+        user_id,
+        " AND is_deleted = false)::int AS comment_count,
+          (SELECT COUNT(*) FROM tags_assign WHERE user_id = ",
+        user_id,
+        r#")::int AS tag_count
+        FROM "user" u WHERE u.id = "#,
+        user_id
     )
     .fetch_optional(&st.db)
     .await?
@@ -1122,7 +1144,8 @@ async fn invites_create(st: AppState, req: Req) -> Res {
                 return Ok(fail("You do not meet the eligibility criteria", 403));
             }
             let consumed: i64 = sql!(
-                "SELECT COUNT(*)::int AS n FROM invite_tokens WHERE created_by = ", user_id,
+                "SELECT COUNT(*)::int AS n FROM invite_tokens WHERE created_by = ",
+                user_id,
                 " AND is_used = true AND used_at > now() - interval '30 days'"
             )
             .fetch_optional(&st.db)
@@ -1158,11 +1181,8 @@ async fn invites_delete(st: AppState, mut req: Req) -> Res {
     // `+id`: NaN made the old query fail (500); it can't match a token either way
     let id = js_str(body.get("id")).and_then(|s| crate::social::helpers::js_number(&s)).filter(|f| f.fract() == 0.0 && f.abs() <= i32::MAX as f64);
     let Some(id) = id else { return fail("Token not found or already used", 404) };
-    let r = sql!(
-        "DELETE FROM invite_tokens WHERE id = ", id as i32, " AND created_by = ", uid(&req), " AND is_used = false RETURNING id"
-    )
-    .fetch_all(&st.db)
-    .await;
+    let r =
+        sql!("DELETE FROM invite_tokens WHERE id = ", id as i32, " AND created_by = ", uid(&req), " AND is_used = false RETURNING id").fetch_all(&st.db).await;
     match r {
         Ok(rows) if rows.is_empty() => fail("Token not found or already used", 404),
         Ok(_) => j(json!({ "success": true }), 200),
@@ -1184,9 +1204,8 @@ async fn invite_request(st: AppState, mut req: Req) -> Res {
             return Ok(fail("You already have a registered account", 400));
         }
         let Some(fp) = session_fingerprint(&req) else { return Ok(fail("No passkey identity found", 400)) };
-        let existing = sql!("SELECT id, status FROM invite_requests WHERE fingerprint = ", fp.clone(), " AND status = 'pending' LIMIT 1")
-            .fetch_optional(&st.db)
-            .await?;
+        let existing =
+            sql!("SELECT id, status FROM invite_requests WHERE fingerprint = ", fp.clone(), " AND status = 'pending' LIMIT 1").fetch_optional(&st.db).await?;
         if existing.is_some() {
             return Ok(fail("You already have a pending invite request", 409));
         }
@@ -1199,7 +1218,15 @@ async fn invite_request(st: AppState, mut req: Req) -> Res {
         let secret = crate::security::ip_hash_secrets(&cfg).current;
         let ip_hash = (!ip.is_empty() && !secret.is_empty()).then(|| crate::security::hash_ip_with(&ip, &secret)[..16].to_string());
         sql!(
-            "INSERT INTO invite_requests (user_id, fingerprint, ip_hash, reason) VALUES (", s.id as i32, ", ", fp.clone(), ", ", ip_hash, ", ", reason.clone(), ")"
+            "INSERT INTO invite_requests (user_id, fingerprint, ip_hash, reason) VALUES (",
+            s.id as i32,
+            ", ",
+            fp.clone(),
+            ", ",
+            ip_hash,
+            ", ",
+            reason.clone(),
+            ")"
         )
         .execute(&st.db)
         .await?;
@@ -1210,8 +1237,11 @@ async fn invite_request(st: AppState, mut req: Req) -> Res {
         if !admins.is_empty() {
             let data = json!({ "username": anon_login, "reason": js_truncate(&reason, 100) });
             sql!(
-                "INSERT INTO notifications (user_id, type, reference_id, data) SELECT a, 'invite_request', 0, ", data,
-                "::jsonb FROM unnest(", admins, "::int[]) AS a"
+                "INSERT INTO notifications (user_id, type, reference_id, data) SELECT a, 'invite_request', 0, ",
+                data,
+                "::jsonb FROM unnest(",
+                admins,
+                "::int[]) AS a"
             )
             .execute(&st.db)
             .await?;
@@ -1231,7 +1261,8 @@ async fn invite_request_status(st: AppState, req: Req) -> Res {
         let Some(fp) = session_fingerprint(&req) else { return Ok(json!({ "success": true, "status": null })) };
         let row = sql!(
             "SELECT ir.id, ir.status, ir.created_at, ir.reviewed_at, it.token, it.is_used, it.created_at AS token_created_at FROM invite_requests ir
-             LEFT JOIN invite_tokens it ON it.id = ir.token_id WHERE ir.fingerprint = ", fp,
+             LEFT JOIN invite_tokens it ON it.id = ir.token_id WHERE ir.fingerprint = ",
+            fp,
             " ORDER BY ir.created_at DESC LIMIT 1"
         )
         .fetch_optional(&st.db)
@@ -1239,9 +1270,7 @@ async fn invite_request_status(st: AppState, req: Req) -> Res {
         let Some(row) = row else { return Ok(json!({ "success": true, "status": null })) };
         // Auto-revoke if the token was deleted, used or expired but the status still says approved
         let mut status = row.val("status").clone();
-        let expired = row
-            .i64("token_created_at")
-            .is_some_and(|c| c <= crate::util::now_secs() - crate::routes::register::INVITE_TOKEN_TTL_SECS);
+        let expired = row.i64("token_created_at").is_some_and(|c| c <= crate::util::now_secs() - crate::routes::register::INVITE_TOKEN_TTL_SECS);
         if status == json!("approved") && (!row.bool("token") || row.bool("is_used") || expired) {
             sql!("UPDATE invite_requests SET status = 'revoked' WHERE id = ", row.i64("id").unwrap_or(0) as i32).execute(&st.db).await?;
             status = json!("revoked");

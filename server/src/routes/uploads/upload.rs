@@ -26,7 +26,11 @@ fn auto_tags_from_url(url: &str) -> Vec<String> {
     let host = u.host_str().unwrap_or("").to_lowercase();
     let parts: Vec<&str> = host.split('.').collect();
     let short_slds = ["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne"];
-    let domain = if parts.len() >= 3 && short_slds.contains(&parts[parts.len() - 2]) { parts[parts.len() - 3..].join(".") } else { parts[parts.len().saturating_sub(2)..].join(".") };
+    let domain = if parts.len() >= 3 && short_slds.contains(&parts[parts.len() - 2]) {
+        parts[parts.len() - 3..].join(".")
+    } else {
+        parts[parts.len().saturating_sub(2)..].join(".")
+    };
     let yt = |d: &str| d.ends_with("youtube.com") || d.ends_with("youtu.be");
     if yt(&domain) || yt(&host) { vec!["youtube".into()] } else { vec![] }
 }
@@ -192,9 +196,8 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     let mut title: Option<String> = form.joined("title").map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).map(|t| t.chars().take(500).collect());
     let is_oc = form.flag("is_oc");
 
-    let album_urls: Vec<(usize, String)> = (0..101)
-        .filter_map(|i| form.text(&format!("subf0ck_url_{i}")).map(str::trim).filter(|u| HTTP_RE.is_match(u)).map(|u| (i, u.to_string())))
-        .collect();
+    let album_urls: Vec<(usize, String)> =
+        (0..101).filter_map(|i| form.text(&format!("subf0ck_url_{i}")).map(str::trim).filter(|u| HTTP_RE.is_match(u)).map(|u| (i, u.to_string()))).collect();
     let total_album_items = raw_files.len() + album_urls.len();
     let album_requested = form.flag("is_album") || (total_album_items > 1 && !form.truthy("is_shitpost"));
     if album_requested && !cfg.enabled("websrv.albums_enabled") {
@@ -233,7 +236,12 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         if !(cfg.enabled("allow_user_upload_visibility") && cfg.enabled("websrv.allow_user_upload_visibility")) {
             visibility = sys_default;
         } else {
-            let raw = req.header("x-upload-visibility").filter(|h| !h.is_empty()).map(str::to_string).or_else(|| form.joined("visibility").filter(|v| !v.is_empty())).unwrap_or_default();
+            let raw = req
+                .header("x-upload-visibility")
+                .filter(|h| !h.is_empty())
+                .map(str::to_string)
+                .or_else(|| form.joined("visibility").filter(|v| !v.is_empty()))
+                .unwrap_or_default();
             visibility = match raw.trim().to_lowercase().as_str() {
                 "private" | "2" => 2,
                 "unlisted" | "1" => 1,
@@ -282,7 +290,8 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     }
 
     let is_rating = |t: &str| ["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str());
-    let user_tags: Vec<String> = form.joined("tags").map(|t| t.split(',').map(str::trim).filter(|t| !t.is_empty() && !is_rating(t)).map(str::to_string).collect()).unwrap_or_default();
+    let user_tags: Vec<String> =
+        form.joined("tags").map(|t| t.split(',').map(str::trim).filter(|t| !t.is_empty() && !is_rating(t)).map(str::to_string).collect()).unwrap_or_default();
     let auto_tags = match (&input_url, &file) {
         (Some(u), None) => auto_tags_from_url(u),
         _ => vec![],
@@ -375,11 +384,40 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
 
 /// Insert an `album_items` row; returns its id.
 #[allow(clippy::too_many_arguments)]
-async fn insert_album_item(st: &AppState, item_id: i64, dest: &str, mime: &str, size: i64, checksum: &str, phash: Option<String>, dims: Option<(i32, i32)>, order: i64, slug: &str) -> anyhow::Result<Option<i64>> {
+async fn insert_album_item(
+    st: &AppState,
+    item_id: i64,
+    dest: &str,
+    mime: &str,
+    size: i64,
+    checksum: &str,
+    phash: Option<String>,
+    dims: Option<(i32, i32)>,
+    order: i64,
+    slug: &str,
+) -> anyhow::Result<Option<i64>> {
     let row = sql!(
         "INSERT INTO album_items (item_id, dest, mime, size, checksum, phash, width, height, order_index, slug) VALUES (",
-        item_id as i32, ", ", dest, ", ", mime, ", ", size.min(i32::MAX as i64) as i32, ", ", checksum, ", ", phash, ", ",
-        dims.map(|d| d.0), ", ", dims.map(|d| d.1), ", ", order as i32, ", ", slug, ") RETURNING id"
+        item_id as i32,
+        ", ",
+        dest,
+        ", ",
+        mime,
+        ", ",
+        size.min(i32::MAX as i64) as i32,
+        ", ",
+        checksum,
+        ", ",
+        phash,
+        ", ",
+        dims.map(|d| d.0),
+        ", ",
+        dims.map(|d| d.1),
+        ", ",
+        order as i32,
+        ", ",
+        slug,
+        ") RETURNING id"
     )
     .fetch_optional(&st.db)
     .await?;
@@ -401,7 +439,9 @@ async fn insert_comment(st: &AppState, ctx: &Ctx, item_id: i64) {
         return;
     }
     let content = crate::wordfilter::apply_word_filter(st, &ctx.comment).await;
-    if let Err(e) = sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", ctx.user_id(), ", ", content, ")").execute(&st.db).await {
+    if let Err(e) =
+        sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", ctx.user_id(), ", ", content, ")").execute(&st.db).await
+    {
         tracing::error!("[UPLOAD HANDLER] Failed to insert comment: {e}");
     }
 }
@@ -410,7 +450,10 @@ async fn subscribe_uploader(st: &AppState, cfg: &Config, ctx: &Ctx, item_id: i64
     if !cfg.enabled("enable_comments") {
         return;
     }
-    if let Err(e) = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", ctx.user_id(), ", ", item_id as i32, ") ON CONFLICT DO NOTHING").execute(&st.db).await {
+    if let Err(e) = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", ctx.user_id(), ", ", item_id as i32, ") ON CONFLICT DO NOTHING")
+        .execute(&st.db)
+        .await
+    {
         tracing::error!("[UPLOAD HANDLER] Failed to auto-subscribe uploader: {e}");
     }
 }
@@ -544,7 +587,8 @@ async fn youtube_upload(st: &AppState, req: &Req, cfg: &Config, ctx: &Ctx, video
             let Some(c) = YT_RE.captures(u) else { continue };
             let sub_id = &c[1];
             let sub_checksum = format!("yt_{sub_id}_{}_{ui}", crate::util::now_ms());
-            insert_album_item(st, item_id, &format!("yt:{sub_id}"), "video/youtube", 0, &sub_checksum, None, None, ui as i64, &crate::util::generate_slug(11)).await?;
+            insert_album_item(st, item_id, &format!("yt:{sub_id}"), "video/youtube", 0, &sub_checksum, None, None, ui as i64, &crate::util::generate_slug(11))
+                .await?;
             // The old code also rendered t/<album_item_id>.webp here, which overwrote the
             // thumbnail of the unrelated item with that id; album YouTube thumbs come from
             // img.youtube.com, so nothing is generated.
@@ -602,13 +646,20 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
 
     let mut a1 = base.clone();
     a1.extend([
-        "-f", "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w",
-        "--max-filesize", &max_k,
-        "--postprocessor-args", "ffmpeg:-bitexact",
-        "-o", &out_tpl,
-        "--print", "after_move:filepath",
-        "--merge-output-format", "mp4",
-        "--", url,
+        "-f",
+        "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w",
+        "--max-filesize",
+        &max_k,
+        "--postprocessor-args",
+        "ffmpeg:-bitexact",
+        "-o",
+        &out_tpl,
+        "--print",
+        "after_move:filepath",
+        "--merge-output-format",
+        "mp4",
+        "--",
+        url,
     ]);
     let mut downloaded = match crate::proc::spawn_with("yt-dlp", &a1, quiet()).await {
         Ok(o) => last_line(&o),
@@ -633,12 +684,31 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
                         .unwrap_or_else(|| url.to_string());
                     let max_b = crate::util::js_num(max);
                     let mut c: Vec<&str> = vec![
-                        "-s", "-S", "-f", "-L", "--proto", "=http,https", "--proto-redir", "=http,https", url, "-o", &fb,
-                        "--max-filesize", &max_b, "--connect-timeout", "30", "--max-time", "300",
-                        "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                        "--referer", &referer,
-                        "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-                        "-H", "Accept-Language: en-US,en;q=0.9",
+                        "-s",
+                        "-S",
+                        "-f",
+                        "-L",
+                        "--proto",
+                        "=http,https",
+                        "--proto-redir",
+                        "=http,https",
+                        url,
+                        "-o",
+                        &fb,
+                        "--max-filesize",
+                        &max_b,
+                        "--connect-timeout",
+                        "30",
+                        "--max-time",
+                        "300",
+                        "--user-agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        "--referer",
+                        &referer,
+                        "-H",
+                        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+                        "-H",
+                        "Accept-Language: en-US,en;q=0.9",
                     ];
                     if let Some(p) = &proxy {
                         c.extend(["--proxy", p.as_str()]);
@@ -656,7 +726,8 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     if let Some(p) = downloaded.take() {
         let pb = PathBuf::from(&p);
         if let Ok(real) = tokio::fs::canonicalize(&pb).await {
-            let inside = real.parent() == Some(tmp_real.as_path()) && real.file_name().map(|n| n.to_string_lossy().starts_with(&format!("{uuid}."))).unwrap_or(false);
+            let inside =
+                real.parent() == Some(tmp_real.as_path()) && real.file_name().map(|n| n.to_string_lossy().starts_with(&format!("{uuid}."))).unwrap_or(false);
             if inside && real.is_file() {
                 return Download::Ok(real);
             }
@@ -737,12 +808,8 @@ async fn file_upload(
     let tp = tmp.path.clone();
     let (checksum, phash, dims, audio_mp4) = tokio::join!(
         queue::sha256_file(&tp),
-        async {
-            if archive { None } else { queue::generate_phash(&tp).await }
-        },
-        async {
-            if archive { None } else { queue::dimensions(&tp, &actual).await }
-        },
+        async { if archive { None } else { queue::generate_phash(&tp).await } },
+        async { if archive { None } else { queue::dimensions(&tp, &actual).await } },
         async {
             if !needs_audio_probe {
                 return None;
@@ -751,7 +818,13 @@ async fn file_upload(
                 return Some("audio/mp4");
             }
             let p = tp.to_string_lossy().into_owned();
-            match crate::proc::spawn_with("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p], crate::proc::Opts { quiet: true, ..Default::default() }).await {
+            match crate::proc::spawn_with(
+                "ffprobe",
+                &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p],
+                crate::proc::Opts { quiet: true, ..Default::default() },
+            )
+            .await
+            {
                 Ok(o) if o.stdout_str().trim().is_empty() => Some("audio/mp4"),
                 _ => None,
             }
@@ -793,9 +866,15 @@ async fn file_upload(
     // Bypass mode: link to an existing copy of the same file instead of storing it twice
     let mut linked = false;
     if bypass {
-        let existing = sql!("SELECT dest, checksum FROM items WHERE checksum = ", checksum.clone(), " OR checksum LIKE ", format!("{checksum}_bypass_%"), " ORDER BY id DESC LIMIT 1")
-            .fetch_optional(&st.db)
-            .await?;
+        let existing = sql!(
+            "SELECT dest, checksum FROM items WHERE checksum = ",
+            checksum.clone(),
+            " OR checksum LIKE ",
+            format!("{checksum}_bypass_%"),
+            " ORDER BY id DESC LIMIT 1"
+        )
+        .fetch_optional(&st.db)
+        .await?;
         if let Some(e) = existing {
             let dest = e.string("dest");
             if media::is_plain_name(&dest) {
@@ -827,7 +906,11 @@ async fn file_upload(
 
     let original_filename: Option<String> = match (&file, &input_url) {
         (Some(f), _) => Some(multipart::sanitize_filename(&f.filename)).filter(|n| !n.is_empty()),
-        (None, Some(u)) => url::Url::parse(u).ok().and_then(|p| p.path_segments().and_then(|mut s| s.next_back().map(str::to_string))).map(|n| multipart::sanitize_filename(&n)).filter(|n| !n.is_empty()),
+        (None, Some(u)) => url::Url::parse(u)
+            .ok()
+            .and_then(|p| p.path_segments().and_then(|mut s| s.next_back().map(str::to_string)))
+            .map(|n| multipart::sanitize_filename(&n))
+            .filter(|n| !n.is_empty()),
         _ => None,
     };
 
@@ -846,7 +929,24 @@ async fn file_upload(
     st.invalidate_upload_count_cache(&ctx.owner);
 
     if ctx.is_album {
-        album_items(st, cfg, ctx, form, item_id, &filename, &actual, size, &insert_checksum, phash.clone(), dims, &raw_files, &album_urls, file.is_none(), input_url.as_deref()).await?;
+        album_items(
+            st,
+            cfg,
+            ctx,
+            form,
+            item_id,
+            &filename,
+            &actual,
+            size,
+            &insert_checksum,
+            phash.clone(),
+            dims,
+            &raw_files,
+            &album_urls,
+            file.is_none(),
+            input_url.as_deref(),
+        )
+        .await?;
     }
 
     if ctx.session.is_anon {
@@ -887,7 +987,12 @@ async fn file_upload(
         if ctx.is_album {
             let _ = sql!(
                 "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) SELECT id, ",
-                rid as i32, ", ", ctx.user_id(), " FROM album_items WHERE item_id = ", item_id as i32, " ON CONFLICT DO NOTHING"
+                rid as i32,
+                ", ",
+                ctx.user_id(),
+                " FROM album_items WHERE item_id = ",
+                item_id as i32,
+                " ON CONFLICT DO NOTHING"
             )
             .execute(&st.db)
             .await;
@@ -1012,8 +1117,8 @@ async fn album_items(
             continue;
         };
         // The same switches as for the album's first file
-        let disabled = (sub_mime == "application/pdf" && !st.settings.enable_pdf())
-            || (mime::is_archive_mime(cfg, &sub_mime) && cfg.is_false("websrv.enable_archive"));
+        let disabled =
+            (sub_mime == "application/pdf" && !st.settings.enable_pdf()) || (mime::is_archive_mime(cfg, &sub_mime) && cfg.is_false("websrv.enable_archive"));
         if disabled {
             tracing::warn!("[UPLOAD] Skipping album item #{} ({sub_mime} uploads are disabled)", i + 1);
             continue;
@@ -1027,9 +1132,11 @@ async fn album_items(
         media::move_file(&sub_tmp.path, &sub_dest).await?;
         media::make_public(&sub_dest).await;
         drop(sub_tmp);
-        let sub_id = insert_album_item(st, item_id, &sub_filename, &sub_mime, sub_size, &sum, sub_phash, sub_dims, i as i64, &crate::util::generate_slug(11)).await?;
+        let sub_id =
+            insert_album_item(st, item_id, &sub_filename, &sub_mime, sub_size, &sum, sub_phash, sub_dims, i as i64, &crate::util::generate_slug(11)).await?;
 
-        let raw_sub_tags = form.joined(&format!("subf0ck_tags_{i}")).filter(|t| !t.is_empty()).or_else(|| form.joined(&format!("subtags_{i}")).filter(|t| !t.is_empty()));
+        let raw_sub_tags =
+            form.joined(&format!("subf0ck_tags_{i}")).filter(|t| !t.is_empty()).or_else(|| form.joined(&format!("subtags_{i}")).filter(|t| !t.is_empty()));
         if let (Some(sub_id), Some(raw)) = (sub_id, &raw_sub_tags) {
             let parsed: Vec<&str> = raw
                 .split([',', ';', '\n'])
@@ -1039,9 +1146,17 @@ async fn album_items(
             for t in parsed {
                 let r = async {
                     if let Some(tag_id) = ensure_tag(st, t).await? {
-                        sql!("INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", sub_id as i32, ", ", tag_id as i32, ", ", uid as i32, ") ON CONFLICT DO NOTHING")
-                            .execute(&st.db)
-                            .await?;
+                        sql!(
+                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
+                            sub_id as i32,
+                            ", ",
+                            tag_id as i32,
+                            ", ",
+                            uid as i32,
+                            ") ON CONFLICT DO NOTHING"
+                        )
+                        .execute(&st.db)
+                        .await?;
                         assign_tag(st, item_id, tag_id, uid).await?;
                     }
                     anyhow::Ok(())
@@ -1055,9 +1170,17 @@ async fn album_items(
             for t in &ctx.tags {
                 if let Ok(Some(r)) = sql!("SELECT id FROM tags WHERE normalized = (select slugify(", t.clone(), ")) LIMIT 1").fetch_optional(&st.db).await {
                     if let Some(tag_id) = r.i64("id") {
-                        let _ = sql!("INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", sub_id as i32, ", ", tag_id as i32, ", ", uid as i32, ") ON CONFLICT DO NOTHING")
-                            .execute(&st.db)
-                            .await;
+                        let _ = sql!(
+                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
+                            sub_id as i32,
+                            ", ",
+                            tag_id as i32,
+                            ", ",
+                            uid as i32,
+                            ") ON CONFLICT DO NOTHING"
+                        )
+                        .execute(&st.db)
+                        .await;
                     }
                 }
             }
@@ -1068,10 +1191,15 @@ async fn album_items(
         let (sd, th) = (sub_dest.to_string_lossy().into_owned(), thumb.to_string_lossy().into_owned());
         let r: anyhow::Result<()> = async {
             if sub_mime.starts_with("image/") {
-                crate::proc::spawn("magick", &[&format!("{sd}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th]).await?;
+                crate::proc::spawn("magick", &[&format!("{sd}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th])
+                    .await?;
             } else if sub_mime.starts_with("video/") {
                 if crate::proc::spawn("ffmpegthumbnailer", &["-i", &sd, "-s", "256", "-o", &th]).await.is_err() {
-                    crate::proc::spawn("ffmpeg", &["-y", "-ss", "00:00:01", "-i", &sd, "-vframes", "1", "-vf", "scale=256:256:force_original_aspect_ratio=increase,crop=256:256", &th]).await?;
+                    crate::proc::spawn(
+                        "ffmpeg",
+                        &["-y", "-ss", "00:00:01", "-i", &sd, "-vframes", "1", "-vf", "scale=256:256:force_original_aspect_ratio=increase,crop=256:256", &th],
+                    )
+                    .await?;
                 }
             } else if sub_mime.starts_with("audio/") {
                 let ca = c_dir.join(format!("{sub_uuid}.webp")).to_string_lossy().into_owned();
@@ -1079,7 +1207,11 @@ async fn album_items(
                 if crate::proc::spawn_with("ffmpeg", &["-y", "-i", &sd, "-an", "-vcodec", "webp", "-frames:v", "1", &ca], quiet).await.is_ok()
                     && tokio::fs::metadata(&ca).await.map(|m| m.len() > 0).unwrap_or(false)
                 {
-                    let _ = crate::proc::spawn("magick", &[&format!("{ca}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th]).await;
+                    let _ = crate::proc::spawn(
+                        "magick",
+                        &[&format!("{ca}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th],
+                    )
+                    .await;
                 }
             }
             Ok(())
@@ -1098,7 +1230,19 @@ async fn album_items(
         let Some(c) = YT_RE.captures(u) else { continue };
         let vid = &c[1];
         let sum = format!("yt_{vid}_{}_{index}", crate::util::now_ms());
-        insert_album_item(st, item_id, &format!("yt:{vid}"), "video/youtube", 0, &sum, None, None, (raw_files.len() + pos) as i64, &crate::util::generate_slug(11)).await?;
+        insert_album_item(
+            st,
+            item_id,
+            &format!("yt:{vid}"),
+            "video/youtube",
+            0,
+            &sum,
+            None,
+            None,
+            (raw_files.len() + pos) as i64,
+            &crate::util::generate_slug(11),
+        )
+        .await?;
     }
     Ok(())
 }

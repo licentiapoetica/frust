@@ -9,11 +9,11 @@
 //!   (`!link`); Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
 //!   rest of a media group started with `!w`.
 
-use crate::perms::{self, P};
 use super::events::Runtime;
 use super::{Client, Kind, Message, get_level, pipeline};
 use crate::config::Config;
 use crate::db::RowExt;
+use crate::perms::{self, P};
 use crate::sql;
 use anyhow::Result;
 use once_cell::sync::Lazy;
@@ -26,9 +26,8 @@ use std::sync::Arc;
 
 const ALL: &str = r"https?://([A-Za-z0-9_-]+(?:(?:\.[A-Za-z0-9_-]+)+))([A-Za-z0-9_.,@?^=%&:/~+#-]*[A-Za-z0-9_@?^=%&/~+#-])?";
 static RE_ALL: Lazy<Regex> = Lazy::new(|| Regex::new(&format!("(?i){ALL}")).unwrap());
-static RE_YT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?\?(?:\S*?&?v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").unwrap()
-});
+static RE_YT: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?\?(?:\S*?&?v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").unwrap());
 static RE_IMGUR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:https?:)?//([A-Za-z0-9_]+\.)?imgur\.com/\S+").unwrap());
 static RE_4CHAN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)https?://i\.4cdn\.org/([A-Za-z0-9_]+)/([0-9]+)\.([A-Za-z0-9_]{3,4})").unwrap());
 static RE_INSTA: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?im)(?:https?://www\.)?instagram\.com\S*?/(?:p|reel)/([A-Za-z0-9_]{11})/?").unwrap());
@@ -49,7 +48,6 @@ const TG_MEDIA_KEYS: [&str; 7] = ["video", "audio", "photo", "document", "animat
 
 /// Media groups (Telegram albums) whose first message carried `!w`.
 static MEDIA_GROUPS: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
-
 
 fn trigger_word(cfg: &Config) -> String {
     cfg.str_or("main.trigger", "!w").to_string()
@@ -162,7 +160,10 @@ impl Rating {
 #[derive(Debug, PartialEq, Eq)]
 pub enum WArgs {
     /// `rating` is `None` only when the site doesn't require one.
-    Ok { rating: Option<Rating>, tags: Vec<String> },
+    Ok {
+        rating: Option<Rating>,
+        tags: Vec<String>,
+    },
     /// Nothing given although something is required.
     Help,
     BothRatings,
@@ -349,7 +350,9 @@ struct Progress<'a> {
 impl Progress<'_> {
     async fn say(&self, text: &str) {
         match (&self.e.kind, &self.sent) {
-            (Kind::Tg, Some(m)) if m["message_id"].is_i64() => self.e.edit_message_text(&m["chat"]["id"], m["message_id"].as_i64().unwrap_or(0), text, json!({})).await,
+            (Kind::Tg, Some(m)) if m["message_id"].is_i64() => {
+                self.e.edit_message_text(&m["chat"]["id"], m["message_id"].as_i64().unwrap_or(0), text, json!({})).await
+            }
             _ => {
                 self.e.reply(text).await;
             }
@@ -644,7 +647,13 @@ impl Upload {
             _ => {
                 let args = meta_args(cfg, s, link);
                 let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-                let probed = match crate::proc::spawn_with("yt-dlp", &argv, crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(180), ..Default::default() }).await {
+                let probed = match crate::proc::spawn_with(
+                    "yt-dlp",
+                    &argv,
+                    crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(180), ..Default::default() },
+                )
+                .await
+                {
                     Ok(out) => extract_json(&out.stdout_str()).and_then(|m| m["ext"].as_str().map(str::to_string)),
                     Err(err) => {
                         tracing::warn!("[METADATA ERROR] yt-dlp failed for {shown}: {}", super::telegram::sanitize_url(&err.to_string()));
@@ -658,9 +667,10 @@ impl Upload {
             }
         };
         // .mpg isn't a stored extension, but MPEG video links are taken and transcoded to MP4 below
-        let ext_ok = ext.as_deref().map(str::to_lowercase).is_some_and(|x| {
-            cfg.mimes().values().any(|v| v.as_str() == Some(x.as_str())) || (x == "mpg" && cfg.mimes().contains_key("video/mpeg"))
-        });
+        let ext_ok = ext
+            .as_deref()
+            .map(str::to_lowercase)
+            .is_some_and(|x| cfg.mimes().values().any(|v| v.as_str() == Some(x.as_str())) || (x == "mpg" && cfg.mimes().contains_key("video/mpeg")));
         if s != Site::Mxc && !ext_ok {
             // fix: the old message echoed the raw link — for Telegram files that includes the bot token
             let msg = trunc(&format!("lol, go f0ck yourself (mime schmime: {} for {shown})", ext.as_deref().unwrap_or("undefined")), 1024);
@@ -705,11 +715,17 @@ impl Upload {
         let template = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().to_string();
         let args = download_args(cfg, s, link, max_bytes, &template);
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let res = crate::proc::spawn_with("yt-dlp", &argv, crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(1800), ..Default::default() }).await;
+        let res =
+            crate::proc::spawn_with("yt-dlp", &argv, crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(1800), ..Default::default() })
+                .await;
         let path = match res {
             Ok(out) => out.stdout_str().lines().map(str::trim).filter(|l| !l.is_empty()).last().map(str::to_string),
             Err(err) => {
-                tracing::warn!("[PARSER] yt-dlp download failed for {}: {}", super::telegram::sanitize_url(link), super::telegram::sanitize_url(&err.to_string()));
+                tracing::warn!(
+                    "[PARSER] yt-dlp download failed for {}: {}",
+                    super::telegram::sanitize_url(link),
+                    super::telegram::sanitize_url(&err.to_string())
+                );
                 if s == Site::Imgur {
                     return self.curl_fallback(link, uuid, max_bytes).await.ok_or(fail);
                 }
@@ -737,8 +753,25 @@ impl Upload {
         let referer = referer_for(link, Some("imgur.com"));
         let max = format!("{}", max_bytes as u64);
         let mut args = vec![
-            "-s", "-f", "-L", "-o", &out, "--max-filesize", &max, "--connect-timeout", "30", "--max-time", "300", "--user-agent", PC_UA, "--referer", &referer,
-            "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8", "-H", "Accept-Language: en-US,en;q=0.9",
+            "-s",
+            "-f",
+            "-L",
+            "-o",
+            &out,
+            "--max-filesize",
+            &max,
+            "--connect-timeout",
+            "30",
+            "--max-time",
+            "300",
+            "--user-agent",
+            PC_UA,
+            "--referer",
+            &referer,
+            "-H",
+            "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+            "-H",
+            "Accept-Language: en-US,en;q=0.9",
         ];
         let proxy = crate::media::proxy_url(cfg);
         if let Some(p) = &proxy {
@@ -851,11 +884,8 @@ impl Upload {
 
         let speed = crate::util::calc_speed(size as f64, secs as f64);
         let speed = if speed.is_finite() { format!("{speed:.2} Mbit/s") } else { "yes".into() };
-        let out = format!(
-            "{}size: {} | speed: {speed} | link: {link}",
-            if manual { "[approval pending] " } else { "" },
-            crate::util::format_size_f(size as f64)
-        );
+        let out =
+            format!("{}size: {} | speed: {speed} | link: {link}", if manual { "[approval pending] " } else { "" }, crate::util::format_size_f(size as f64));
         if let (Kind::Tg, Some(m)) = (e.kind, &progress.sent) {
             e.delete_message(&m["chat"]["id"], m["message_id"].as_i64().unwrap_or(0)).await;
         }
@@ -869,7 +899,13 @@ impl Upload {
     fn username(&self, e: &Message) -> String {
         let chat_name = match e.kind {
             Kind::Tg => e.user.username.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| e.user.nick.clone()),
-            _ => if e.user.nick.is_empty() { e.user.username.clone().unwrap_or_default() } else { e.user.nick.clone() },
+            _ => {
+                if e.user.nick.is_empty() {
+                    e.user.username.clone().unwrap_or_default()
+                } else {
+                    e.user.nick.clone()
+                }
+            }
         };
         match &self.website_user {
             Some((_, u)) => u.clone(),
@@ -886,9 +922,30 @@ impl Upload {
         let slug = crate::util::generate_slug(11);
         let item_id: i64 = sql!(
             "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, slug) VALUES (",
-            it.src, ", ", it.dest.clone(), ", ", it.mime.clone(), ", ", it.size as i32, ", ", it.checksum, ", ", it.phash, ", ",
-            trunc(&username, 40), ", ", trunc(&e.channel, 255), ", ", trunc(&e.network, 40), ", ", crate::util::now_secs() as i32, ", ",
-            !it.manual, ", ", slug.clone(), ") RETURNING id"
+            it.src,
+            ", ",
+            it.dest.clone(),
+            ", ",
+            it.mime.clone(),
+            ", ",
+            it.size as i32,
+            ", ",
+            it.checksum,
+            ", ",
+            it.phash,
+            ", ",
+            trunc(&username, 40),
+            ", ",
+            trunc(&e.channel, 255),
+            ", ",
+            trunc(&e.network, 40),
+            ", ",
+            crate::util::now_secs() as i32,
+            ", ",
+            !it.manual,
+            ", ",
+            slug.clone(),
+            ") RETURNING id"
         )
         .fetch_scalar::<i32, _>(&st.db)
         .await?
@@ -1038,7 +1095,10 @@ mod tests {
         assert_eq!(parse_w_args("!w -sfw -nsfw -t a", "!w", Rules { min_tags: 0, ..TG }), WArgs::BothRatings);
         assert_eq!(parse_w_args("!w -t a,b,c", "!w", TG), WArgs::MissingRating);
         assert_eq!(parse_w_args("!w -sfw -t a, b", "!w", TG), WArgs::TooFewTags(2));
-        assert_eq!(parse_w_args("!w -nsfw -t big cat, dog,  dog ,x", "!w", TG), WArgs::Ok { rating: Some(Rating::Nsfw), tags: vec!["big cat".into(), "dog".into(), "x".into()] });
+        assert_eq!(
+            parse_w_args("!w -nsfw -t big cat, dog,  dog ,x", "!w", TG),
+            WArgs::Ok { rating: Some(Rating::Nsfw), tags: vec!["big cat".into(), "dog".into(), "x".into()] }
+        );
         assert_eq!(parse_w_args("!w https://x.org/v.mp4 -sfw a, b", "!w", r2), WArgs::Ok { rating: Some(Rating::Sfw), tags: vec!["a".into(), "b".into()] });
         // rating names don't count as tags (like the web upload)
         assert_eq!(parse_w_args("!w -sfw -t sfw, a", "!w", r2), WArgs::TooFewTags(1));
@@ -1098,7 +1158,10 @@ mod tests {
         assert_eq!(p("https://x.org/v.mp4 -nsfl", on), WArgs::Ok { rating: Some(Rating::Nsfl), tags: vec![] });
         assert_eq!(p("https://x.org/v.mp4 -nsfl -nsfw", on), WArgs::BothRatings);
         // the flag isn't read as a tag on Telegram/Matrix either
-        assert_eq!(parse_w_args("!w -nsfl gore, x", "!w", Rules { nsfl: true, min_tags: 2, ..TG }), WArgs::Ok { rating: Some(Rating::Nsfl), tags: vec!["gore".into(), "x".into()] });
+        assert_eq!(
+            parse_w_args("!w -nsfl gore, x", "!w", Rules { nsfl: true, min_tags: 2, ..TG }),
+            WArgs::Ok { rating: Some(Rating::Nsfl), tags: vec!["gore".into(), "x".into()] }
+        );
         assert_eq!(on.usage("!w", true), "!w <url> -sfw/-nsfw/-nsfl [-t tag1, tag2] (rating required)");
         // site config: enable_nsfl, nsfl_tag_id
         let cfg = test_cfg(json!({ "enable_nsfl": true, "nsfl_tag_id": 7 }));

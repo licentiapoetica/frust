@@ -61,11 +61,7 @@ pub(crate) fn declared_len(req: &Req) -> Option<u64> {
 /// Postgres error code of a failed query (`err.code` in postgres.js). `db::Sql` turns sqlx errors
 /// into message strings, so a unique violation is also recognised by its message.
 pub(crate) fn pg_code(e: &anyhow::Error) -> Option<String> {
-    let code = e
-        .chain()
-        .find_map(|c| c.downcast_ref::<sqlx::Error>())
-        .and_then(|e| e.as_database_error())
-        .and_then(|d| d.code().map(|c| c.into_owned()));
+    let code = e.chain().find_map(|c| c.downcast_ref::<sqlx::Error>()).and_then(|e| e.as_database_error()).and_then(|d| d.code().map(|c| c.into_owned()));
     code.or_else(|| e.to_string().contains("duplicate key value violates unique constraint").then(|| "23505".to_string()))
 }
 

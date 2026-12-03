@@ -146,7 +146,8 @@ async fn on_tags_changed(st: &AppState, payload: &str) {
         }
     };
     let mut names: Vec<String> = Vec::new();
-    let from_payload = data["tags"].as_array().map(|a| a.iter().filter_map(|t| t["tag"].as_str().filter(|s| !s.is_empty()).map(str::to_string)).collect::<Vec<_>>());
+    let from_payload =
+        data["tags"].as_array().map(|a| a.iter().filter_map(|t| t["tag"].as_str().filter(|s| !s.is_empty()).map(str::to_string)).collect::<Vec<_>>());
     for t in current.into_iter().chain(from_payload.unwrap_or_default()) {
         if !names.contains(&t) {
             names.push(t);

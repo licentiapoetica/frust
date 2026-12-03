@@ -37,11 +37,7 @@ fn display_host(st: &AppState, req: &Req) -> String {
         first.split(':').next().unwrap_or("").trim().to_string()
     };
     const LOCAL: [&str; 6] = ["localhost", "127.0.0.1", "::1", "f0ckm", "0.0.0.0", "localhost.localdomain"];
-    if host.is_empty() || LOCAL.contains(&host.to_lowercase().as_str()) {
-        st.cfg().domain().to_string()
-    } else {
-        host
-    }
+    if host.is_empty() || LOCAL.contains(&host.to_lowercase().as_str()) { st.cfg().domain().to_string() } else { host }
 }
 
 /// 16 random uppercase hex digits, like a Cloudflare Ray ID.

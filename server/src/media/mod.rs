@@ -240,9 +240,14 @@ pub fn sound_required(cfg: &Config, mime: &str) -> bool {
 /// True when the video has no audio stream, or only a silent one. When ffprobe/ffmpeg can't tell,
 /// the file is let through.
 pub async fn video_has_no_sound(path: &Path) -> bool {
-    use crate::proc::{spawn_with, Opts};
+    use crate::proc::{Opts, spawn_with};
     let p = path.to_string_lossy().into_owned();
-    let probe = spawn_with("ffprobe", &["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p], Opts { quiet: true, ..Default::default() }).await;
+    let probe = spawn_with(
+        "ffprobe",
+        &["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p],
+        Opts { quiet: true, ..Default::default() },
+    )
+    .await;
     match probe {
         Ok(o) if o.stdout_str().trim().is_empty() => return true,
         Ok(_) => {}
@@ -276,9 +281,22 @@ pub fn test_cfg(yaml: &str) -> Config {
     let d = std::env::temp_dir().join("f0ckm_media_tests");
     let p = |s: &str| d.join(s);
     let paths = crate::config::Paths {
-        a: p("a"), b: p("b"), c: p("c"), t: p("t"), ca: p("ca"), s: p("s"), emojis: p("emojis"), koepfe: p("koepfe"),
-        fonts: p("fonts"), memes: p("memes"), e: p("e"), pending: p("pending"), deleted: p("deleted"),
-        logs: p("logs"), tmp: p("tmp"), import: p("import"),
+        a: p("a"),
+        b: p("b"),
+        c: p("c"),
+        t: p("t"),
+        ca: p("ca"),
+        s: p("s"),
+        emojis: p("emojis"),
+        koepfe: p("koepfe"),
+        fonts: p("fonts"),
+        memes: p("memes"),
+        e: p("e"),
+        pending: p("pending"),
+        deleted: p("deleted"),
+        logs: p("logs"),
+        tmp: p("tmp"),
+        import: p("import"),
     };
     Config { raw, paths, base: d }
 }

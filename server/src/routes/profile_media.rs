@@ -203,7 +203,9 @@ async fn avatar_upload(st: AppState, mut req: Req) -> Res {
 
     let input = format!("{coder}:{}", file.path.to_string_lossy());
     let out = final_path.to_string_lossy().into_owned();
-    if let Err(e) = magick(&[&input, "-coalesce", "-resize", "256x256^", "-gravity", "center", "-background", "none", "-extent", "256x256", "-quality", "50", &out]).await {
+    if let Err(e) =
+        magick(&[&input, "-coalesce", "-resize", "256x256^", "-gravity", "center", "-background", "none", "-extent", "256x256", "-quality", "50", &out]).await
+    {
         tracing::error!("[AVATAR HANDLER] Magick error: {e}");
         let _ = tokio::fs::remove_file(&final_path).await;
         return fail(500, "Failed to process image");
@@ -409,8 +411,18 @@ async fn banner_upload(st: AppState, mut req: Req) -> Res {
     }
 
     let r = sql!(
-        "update user_options set banner_file = ", final_name.clone(), ", banner_position = ", position.clone(), ", banner_size = ", size.clone(),
-        ", banner_repeat = ", repeat.clone(), ", banner_crop = ", crop.clone(), " where user_id = ", s.id as i32
+        "update user_options set banner_file = ",
+        final_name.clone(),
+        ", banner_position = ",
+        position.clone(),
+        ", banner_size = ",
+        size.clone(),
+        ", banner_repeat = ",
+        repeat.clone(),
+        ", banner_crop = ",
+        crop.clone(),
+        " where user_id = ",
+        s.id as i32
     )
     .execute(&st.db)
     .await;

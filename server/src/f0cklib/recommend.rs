@@ -83,11 +83,7 @@ impl Common {
     }
 
     fn exclude_ids_sql(&self) -> Sql {
-        if self.exclude_ids.is_empty() {
-            Sql::empty()
-        } else {
-            sql!("AND items.id != ALL(", self.exclude_ids.clone(), "::int[])")
-        }
+        if self.exclude_ids.is_empty() { Sql::empty() } else { sql!("AND items.id != ALL(", self.exclude_ids.clone(), "::int[])") }
     }
 }
 
@@ -274,26 +270,17 @@ pub async fn update_user_tag_affinity(st: &AppState, user_id: i64, tag: &str, de
     if user_id == 0 || tag.is_empty() || delta == 0.0 {
         return;
     }
-    let tags: Vec<String> = tag
-        .split(',')
-        .map(|t| t.trim().to_lowercase())
-        .filter(|t| !t.is_empty() && !t.starts_with("title:") && !t.starts_with("src:"))
-        .take(10)
-        .collect();
+    let tags: Vec<String> =
+        tag.split(',').map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty() && !t.starts_with("title:") && !t.starts_with("src:")).take(10).collect();
     if tags.is_empty() {
         return;
     }
     let slugs: Vec<String> = tags.iter().map(|t| crate::util::slugify(t)).filter(|s| !s.is_empty()).collect();
     let r: anyhow::Result<()> = async {
-        let ids: Vec<i32> = sql!(
-            "SELECT DISTINCT id FROM tags WHERE LOWER(tag) = ANY(",
-            tags,
-            "::text[]) OR (normalized != '' AND normalized = ANY(",
-            slugs,
-            "::text[]))"
-        )
-        .fetch_scalar_list(&st.db)
-        .await?;
+        let ids: Vec<i32> =
+            sql!("SELECT DISTINCT id FROM tags WHERE LOWER(tag) = ANY(", tags, "::text[]) OR (normalized != '' AND normalized = ANY(", slugs, "::text[]))")
+                .fetch_scalar_list(&st.db)
+                .await?;
         if ids.is_empty() {
             return Ok(());
         }
@@ -354,7 +341,11 @@ fn round1(v: f64) -> f64 {
 
 /// A float as a JSON number the way JavaScript prints it (integral values without `.0`).
 pub fn jnum(v: f64) -> Value {
-    if v.is_finite() && v.fract() == 0.0 && v.abs() < 9.0e15 { json!(v as i64) } else { serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null) }
+    if v.is_finite() && v.fract() == 0.0 && v.abs() < 9.0e15 {
+        json!(v as i64)
+    } else {
+        serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null)
+    }
 }
 
 /// `getPersonalizedRecommendations`: a few items matching the user's tag/creator affinities,
@@ -762,7 +753,8 @@ pub async fn get_tag_feed_items(st: &AppState, o: &TagFeedOpts<'_>) -> anyhow::R
                 m.insert(k.clone(), v);
                 match k.as_str() {
                     "dest" => {
-                        let thumb = if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(format!("/t/{}.webp", r.i64("id").unwrap_or(0))) };
+                        let thumb =
+                            if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(format!("/t/{}.webp", r.i64("id").unwrap_or(0))) };
                         m.insert("thumb".into(), thumb);
                         m.insert("matching_sub_dest".into(), or_null(r.val("matching_sub_dest")));
                         m.insert("matching_sub_mime".into(), or_null(r.val("matching_sub_mime")));

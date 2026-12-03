@@ -22,7 +22,16 @@ pub async fn log(st: &AppState, user_id: i64, action: &str, target_type: &str, t
     let details = if details.is_null() { Value::Object(Default::default()) } else { details };
     let q = sql!(
         "INSERT INTO audit_log (user_id, action, target_type, target_id, details) VALUES (",
-        user_id as i32, ", ", action, ", ", target_type, ", ", target_id.clone(), ", ", details, ") RETURNING id"
+        user_id as i32,
+        ", ",
+        action,
+        ", ",
+        target_type,
+        ", ",
+        target_id.clone(),
+        ", ",
+        details,
+        ") RETURNING id"
     );
     match q.fetch_scalar::<i32, _>(&st.db).await {
         Ok(id) => {
@@ -321,9 +330,7 @@ mod tests {
 
     #[test]
     fn filters() {
-        let q = |pairs: &'static [(&'static str, &'static str)]| {
-            Filter::from_query(move |k| pairs.iter().find(|p| p.0 == k).map(|p| p.1.to_string()))
-        };
+        let q = |pairs: &'static [(&'static str, &'static str)]| Filter::from_query(move |k| pairs.iter().find(|p| p.0 == k).map(|p| p.1.to_string()));
         let f = q(&[("category", "nope"), ("actor", "-3"), ("from", "2026-13-01"), ("to", "2026-02-03"), ("q", "  x  ")]);
         assert_eq!(f, Filter { to: "2026-02-03".into(), q: "x".into(), ..Default::default() });
         assert_eq!(f.href(&[("page", "2".into())]), "/mod/audit?q=x&to=2026-02-03&page=2");

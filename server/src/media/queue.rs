@@ -66,7 +66,9 @@ pub fn dhash(buf: &[u8]) -> String {
 
 async fn probe_duration(path: &Path) -> Option<f64> {
     let p = s(path);
-    let out = proc::spawn_with("ffprobe", &["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", &p], quiet()).await.ok()?;
+    let out = proc::spawn_with("ffprobe", &["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", &p], quiet())
+        .await
+        .ok()?;
     out.stdout_str().trim().parse::<f64>().ok().filter(|d| *d > 0.0)
 }
 
@@ -141,10 +143,7 @@ fn match_count(h: &[String; 3]) -> Sql {
 /// Required matches: 2 when both sides have a 2nd/3rd frame, else 1.
 fn required_matches(h: &[String; 3]) -> Sql {
     let mut q = Sql::new("(CASE WHEN split_part(phash, '_', 3) != '' AND ");
-    q.bind(h[2].clone())
-        .push(" != '' THEN 2 WHEN split_part(phash, '_', 2) != '' AND ")
-        .bind(h[1].clone())
-        .push(" != '' THEN 2 ELSE 1 END)");
+    q.bind(h[2].clone()).push(" != '' THEN 2 WHEN split_part(phash, '_', 2) != '' AND ").bind(h[1].clone()).push(" != '' THEN 2 ELSE 1 END)");
     q
 }
 
@@ -160,7 +159,9 @@ pub async fn check_repost_phash(st: &AppState, hash: Option<&str>) -> Result<Opt
 /// All items with at least one matching frame (`findallrepostphash`).
 pub async fn find_all_repost_phash(st: &AppState, hash: Option<&str>, exclude_id: Option<i64>) -> Result<Vec<Row>> {
     let Some(h) = hash.and_then(phash_parts) else { return Ok(vec![]) };
-    let mut q = sql!("SELECT id, username, stamp FROM items WHERE is_deleted = false AND phash IS NOT NULL AND phash != '' AND phash != 'ERROR' AND phash != 'MISSING' AND phash NOT LIKE '00000000%' ");
+    let mut q = sql!(
+        "SELECT id, username, stamp FROM items WHERE is_deleted = false AND phash IS NOT NULL AND phash != '' AND phash != 'ERROR' AND phash != 'MISSING' AND phash NOT LIKE '00000000%' "
+    );
     if let Some(ex) = exclude_id.filter(|e| *e != 0) {
         q.push("AND id != ").bind(ex as i32).push(" ");
     }
@@ -388,7 +389,8 @@ async fn thumbnail_inner(
                 };
                 let vf = format!("scale={ff_size}:{ff_size}:force_original_aspect_ratio=increase,crop={ff_size}:{ff_size}");
                 let ss = crate::util::js_num(seek_secs);
-                proc::spawn_with("ffmpeg", &["-y", "-ss", &ss, "-color_trc", "1", "-i", &src, "-frames:v", "1", "-update", "1", "-vf", &vf, &tf], quiet()).await?;
+                proc::spawn_with("ffmpeg", &["-y", "-ss", &ss, "-color_trc", "1", "-i", &src, "-frames:v", "1", "-update", "1", "-vf", &vf, &tf], quiet())
+                    .await?;
             }
             match magick(&[&tf, "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"]).await {
                 Ok(o) => {
@@ -429,7 +431,11 @@ async fn thumbnail_inner(
                 if let Some(p) = &proxy {
                     cargs.extend(["--proxy", p.as_str()]);
                 }
-                if proc::spawn("curl", &cargs).await.is_ok() && file_size(&tmp_jpg).await > 0 && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
+                if proc::spawn("curl", &cargs).await.is_ok()
+                    && file_size(&tmp_jpg).await > 0
+                    && magick(&[&tj, &tf]).await.is_ok()
+                    && magick(&[&tj, &ca]).await.is_ok()
+                {
                     *cover = true;
                 }
             }
@@ -448,7 +454,8 @@ async fn thumbnail_inner(
                 *cover = true;
             }
             if !*cover {
-                let ok = proc::spawn_with("ffmpeg", &["-y", "-i", &src, "-an", "-vcodec", "copy", "-frames:v", "1", "-update", "1", &tj], quiet()).await.is_ok();
+                let ok =
+                    proc::spawn_with("ffmpeg", &["-y", "-i", &src, "-an", "-vcodec", "copy", "-frames:v", "1", "-update", "1", &tj], quiet()).await.is_ok();
                 if ok && file_size(&tmp_jpg).await > 0 && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
                     *cover = true;
                 }
@@ -476,7 +483,19 @@ async fn thumbnail_inner(
         let out_arg = format!("-sOutputFile={tf}");
         let gs = proc::spawn_with(
             "gs",
-            &["-q", "-dSAFER", "-dNOPAUSE", "-dBATCH", "-sDEVICE=png16m", "-r150", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4", "-dLastPage=1", &out_arg, &src],
+            &[
+                "-q",
+                "-dSAFER",
+                "-dNOPAUSE",
+                "-dBATCH",
+                "-sDEVICE=png16m",
+                "-r150",
+                "-dTextAlphaBits=4",
+                "-dGraphicsAlphaBits=4",
+                "-dLastPage=1",
+                &out_arg,
+                &src,
+            ],
             quiet(),
         )
         .await;
@@ -506,7 +525,8 @@ async fn thumbnail_inner(
     let crop = format!("{spec}+0+0");
     if matches!(mime, "image/png" | "image/webp" | "image/avif" | "image/gif") {
         // Grey/white checkerboard behind transparent images
-        let (r1, r2, tile, bg, rs) = (s(&work.join("r1.png")), s(&work.join("r2.png")), s(&work.join("tile.png")), s(&work.join("bg.png")), s(&work.join("rs.png")));
+        let (r1, r2, tile, bg, rs) =
+            (s(&work.join("r1.png")), s(&work.join("r2.png")), s(&work.join("tile.png")), s(&work.join("bg.png")), s(&work.join("rs.png")));
         magick(&["-size", "16x16", "xc:white", "-size", "16x16", "xc:#cccccc", "+append", &r1]).await?;
         magick(&[&r1, "-flop", &r2]).await?;
         magick(&[&r1, &r2, "-append", &tile]).await?;
@@ -526,8 +546,20 @@ pub async fn gen_audio_placeholder(cfg: &Config, target: &Path, thumb_size: u32)
     let pt = ((thumb_size as f64) * 0.35).round().to_string();
     let t = s(target);
     let r = magick(&[
-        "-size", &spec, "xc:#1e1e1e",
-        "-font", &font, "-pointsize", &pt, "-gravity", "center", "-fill", "rgba(240,240,240,0.88)", "-annotate", "0", "\u{f001}",
+        "-size",
+        &spec,
+        "xc:#1e1e1e",
+        "-font",
+        &font,
+        "-pointsize",
+        &pt,
+        "-gravity",
+        "center",
+        "-fill",
+        "rgba(240,240,240,0.88)",
+        "-annotate",
+        "0",
+        "\u{f001}",
         &t,
     ])
     .await;
@@ -537,7 +569,8 @@ pub async fn gen_audio_placeholder(cfg: &Config, target: &Path, thumb_size: u32)
     if tokio::fs::copy(cfg.paths.s.join("img").join("audio.webp"), target).await.is_ok() {
         return true;
     }
-    let _ = magick(&["-size", &spec, "xc:#1e1e1e", "-gravity", "center", "-fill", "rgba(240,240,240,0.88)", "-pointsize", "60", "-annotate", "0", "♪", &t]).await;
+    let _ =
+        magick(&["-size", &spec, "xc:#1e1e1e", "-gravity", "center", "-fill", "rgba(240,240,240,0.88)", "-pointsize", "60", "-annotate", "0", "♪", &t]).await;
     false
 }
 
@@ -578,7 +611,13 @@ pub async fn dimensions(path: &Path, mime: &str) -> Option<(i32, i32)> {
         return parse_wxh(out.stdout_str().trim().lines().next().unwrap_or(""), 'x');
     }
     if mime.starts_with("video/") && mime != "video/youtube" {
-        let out = proc::spawn_with("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", &p], quiet_any_exit()).await.ok()?;
+        let out = proc::spawn_with(
+            "ffprobe",
+            &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", &p],
+            quiet_any_exit(),
+        )
+        .await
+        .ok()?;
         return parse_wxh(out.stdout_str().trim().lines().next().unwrap_or(""), ',');
     }
     None

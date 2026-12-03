@@ -227,7 +227,9 @@ async fn load_voters(st: &AppState, poll_ids: &[i32], option: Option<i32>, limit
     for v in rows {
         if let Some(o) = v.i64("option_id") {
             let display = v.str("display_name").filter(|d| !d.trim().is_empty()).map(|d| json!(d)).unwrap_or(Value::Null);
-            m.entry(o).or_default().push(json!({ "username": v.val("username"), "display_name": display, "avatar": v.val("avatar"), "avatar_file": v.val("avatar_file") }));
+            m.entry(o)
+                .or_default()
+                .push(json!({ "username": v.val("username"), "display_name": display, "avatar": v.val("avatar"), "avatar_file": v.val("avatar_file") }));
         }
     }
     Ok(m)

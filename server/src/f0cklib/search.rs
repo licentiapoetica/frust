@@ -95,7 +95,13 @@ mod parity {
     fn matches_js() {
         let r = search(&json!([{"tag":"cat"},{"tag":"concatenate"},{"tag":"Ünïcode cat"},{"tag":"big cat"},{"tag":"c a t"}]), "cat").unwrap();
         let got: Vec<(String, f64)> = r.iter().map(|x| (x["tag"].as_str().unwrap().to_string(), x["score"].as_f64().unwrap())).collect();
-        let want = [("cat", 0.95), ("c a t", 0.8966666666666666), ("big cat", 0.619047619047619), ("concatenate", 0.5318181818181817), ("Ünïcode cat", 0.2545454545454545)];
+        let want = [
+            ("cat", 0.95),
+            ("c a t", 0.8966666666666666),
+            ("big cat", 0.619047619047619),
+            ("concatenate", 0.5318181818181817),
+            ("Ünïcode cat", 0.2545454545454545),
+        ];
         assert_eq!(got.len(), want.len());
         for ((t, s), (wt, ws)) in got.iter().zip(want) {
             assert_eq!(t, wt);

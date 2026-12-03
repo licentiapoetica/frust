@@ -74,7 +74,9 @@ pub(crate) fn declared_len(req: &Req) -> Option<u64> {
 pub(crate) async fn api_key_session(st: &AppState, key: &str) -> anyhow::Result<Option<Session>> {
     let mut q = sql!("SELECT ");
     q.push(crate::session::USER_COLUMNS)
-        .push(r#" FROM user_api_keys k JOIN "user" ON "user".id = k.user_id LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE k.key_hash = "#)
+        .push(
+            r#" FROM user_api_keys k JOIN "user" ON "user".id = k.user_id LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE k.key_hash = "#,
+        )
         .bind(crate::util::sha256(key))
         .push(" LIMIT 1");
     let Some(row) = q.fetch_optional(&st.db).await? else { return Ok(None) };
@@ -113,7 +115,20 @@ pub(crate) async fn log_anon_activity(st: &AppState, req: &Req, action: &str, ta
     let fp = s.fingerprint.clone().or_else(|| s.anon_fingerprint.clone());
     let r = sql!(
         "INSERT INTO anon_activity_log (user_id, fingerprint, hw_fingerprint, ip, action, target_id, details) VALUES (",
-        s.id as i32, ", ", fp, ", ", Option::<String>::None, ", ", ip, ", ", action, ", ", target_id.map(|t| t as i32), ", ", details, ")"
+        s.id as i32,
+        ", ",
+        fp,
+        ", ",
+        Option::<String>::None,
+        ", ",
+        ip,
+        ", ",
+        action,
+        ", ",
+        target_id.map(|t| t as i32),
+        ", ",
+        details,
+        ")"
     )
     .execute(&st.db)
     .await;

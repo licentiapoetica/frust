@@ -155,7 +155,9 @@ pub fn render_denied(st: &AppState, req: &Req, status: u16) -> Response {
     if req.is_xhr() || req.accepts_json() {
         return no_cache(json_raw(&json!({ "success": false, "msg": msg }), status));
     }
-    let body = format!("<html>\r\n<head><title>{msg}</title></head>\r\n<body>\r\n<center><h1>{msg}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n");
+    let body = format!(
+        "<html>\r\n<head><title>{msg}</title></head>\r\n<body>\r\n<center><h1>{msg}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+    );
     let mut r = raw(status, body);
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html"));
     no_cache(r)

@@ -65,11 +65,7 @@ pub async fn spawn(cmd: &str, args: &[&str]) -> Result<Output> {
 
 pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> {
     let mut c = tokio::process::Command::new(cmd);
-    c.args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .stdin(if opts.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .kill_on_drop(true);
+    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if opts.stdin.is_some() { Stdio::piped() } else { Stdio::null() }).kill_on_drop(true);
     if let Some(d) = &opts.cwd {
         c.current_dir(d);
     }

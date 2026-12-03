@@ -12,9 +12,9 @@
 //! * Pending files are served by basename only, after percent-decoding (like the deleted route).
 
 use crate::db::{Row, RowExt};
-use crate::perms::P;
 use crate::http::{Req, Res, Router, files, html, json_raw, raw, reply};
 use crate::media::{self, delete as mdelete, is_plain_name, queue};
+use crate::perms::P;
 use crate::social::helpers::{audit_log, js_number, js_str, notify};
 use crate::sql;
 use crate::state::AppState;
@@ -186,9 +186,8 @@ fn iso_from_secs(stamp: i64) -> String {
 /// Uploader `{ uploader_id, uploader_name }` for the audit log (empty when unknown).
 async fn uploader_info(st: &AppState, username: &str) -> Map<String, Value> {
     let mut m = Map::new();
-    if let Ok(Some(u)) = sql!(r#"select id, "user" as username from "user" where login = "#, username, r#" or "user" = "#, username, " limit 1")
-        .fetch_optional(&st.db)
-        .await
+    if let Ok(Some(u)) =
+        sql!(r#"select id, "user" as username from "user" where login = "#, username, r#" or "user" = "#, username, " limit 1").fetch_optional(&st.db).await
     {
         m.insert("uploader_id".into(), u.val("id").clone());
         m.insert("uploader_name".into(), u.val("username").clone());
@@ -352,7 +351,8 @@ fn new_item_payload(item: &Row, id: i64) -> Value {
 
 async fn dashboard(st: AppState, req: Req) -> Res {
     let pending: i64 = sql!(r#"select count(*) as c from "items" where active = false and is_deleted = false"#).fetch_scalar(&st.db).await?.unwrap_or(0);
-    let trash: i64 = sql!(r#"select count(*) as c from "items" where active = false and is_deleted = true and is_purged = false"#).fetch_scalar(&st.db).await?.unwrap_or(0);
+    let trash: i64 =
+        sql!(r#"select count(*) as c from "items" where active = false and is_deleted = true and is_purged = false"#).fetch_scalar(&st.db).await?.unwrap_or(0);
     let reports: i64 = sql!("select count(*)::int8 as c from reports where status = 'pending'").fetch_scalar(&st.db).await.ok().flatten().unwrap_or(0);
     let data = json!({
         "pendingCount": pending,
@@ -592,7 +592,9 @@ async fn approve(st: AppState, mut req: Req) -> Res {
         audit_log(&st, sid(&req), "approve_item", "item", &id.to_string(), Some(details(json!({ "filename": item.val("dest") }), info.clone()))).await;
 
         if let Some(uid) = info.get("uploader_id").and_then(crate::config::as_int) {
-            let r = sql!("INSERT INTO notifications (user_id, type, reference_id, item_id) VALUES (", uid as i32, ", 'approve', 0, ", id, ")").execute(&st.db).await;
+            let r = sql!("INSERT INTO notifications (user_id, type, reference_id, item_id) VALUES (", uid as i32, ", 'approve', 0, ", id, ")")
+                .execute(&st.db)
+                .await;
             if let Err(e) = r {
                 tracing::error!("[MOD APPROVE] Failed to notify user: {e}");
             }
@@ -632,9 +634,8 @@ async fn deny(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let Some(id) = to_id(body.get("id")) else { return jr(400, json!({ "success": false, "msg": "No ID provided" })) };
     let id64 = id as i64;
-    let item = sql!(r#"select id, dest, mime, is_deleted, active, username, visibility from "items" where id = "#, id, " limit 1")
-        .fetch_optional(&st.db)
-        .await?;
+    let item =
+        sql!(r#"select id, dest, mime, is_deleted, active, username, visibility from "items" where id = "#, id, " limit 1").fetch_optional(&st.db).await?;
     let Some(item) = item else { return jr(200, json!({ "success": false, "msg": "Item not found" })) };
 
     // A pending upload is denied in the approval queue, a live one deleted
@@ -701,9 +702,8 @@ async fn deny_multi(st: AppState, mut req: Req) -> Res {
     for raw_id in &ids {
         let Some(id) = to_id(Some(raw_id)) else { continue };
         let id64 = id as i64;
-        let Some(item) = sql!(r#"select id, dest, mime, is_deleted, active, username, visibility from "items" where id = "#, id, " limit 1")
-            .fetch_optional(&st.db)
-            .await?
+        let Some(item) =
+            sql!(r#"select id, dest, mime, is_deleted, active, username, visibility from "items" where id = "#, id, " limit 1").fetch_optional(&st.db).await?
         else {
             continue;
         };
@@ -799,9 +799,8 @@ async fn album_item_deny(st: AppState, mut req: Req) -> Res {
         .await?;
     let Some(item) = item.filter(|i| i.bool("is_album")) else { return jr(404, json!({ "success": false, "msg": "Not a pending album" })) };
 
-    let subs = sql!("select id, dest, mime, order_index from album_items where item_id = ", item_id, " order by order_index asc, id asc")
-        .fetch_all(&st.db)
-        .await?;
+    let subs =
+        sql!("select id, dest, mime, order_index from album_items where item_id = ", item_id, " order by order_index asc, id asc").fetch_all(&st.db).await?;
     let Some(target) = subs.iter().find(|r| r.i64("id") == Some(sub_id as i64)).cloned() else {
         return jr(404, json!({ "success": false, "msg": "Album item not found" }));
     };

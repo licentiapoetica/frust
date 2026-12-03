@@ -121,8 +121,7 @@ pub async fn ensure_icons(cfg: &Config, favicon: &str) -> Option<IconSet> {
     let dir = icon_dir(cfg);
     let stamp_file = dir.join("source");
     let up_to_date = |dir: &Path| {
-        std::fs::read_to_string(dir.join("source")).is_ok_and(|s| s == stamp)
-            && ICON_SIZES.iter().all(|s| dir.join(format!("icon-{s}.png")).is_file())
+        std::fs::read_to_string(dir.join("source")).is_ok_and(|s| s == stamp) && ICON_SIZES.iter().all(|s| dir.join(format!("icon-{s}.png")).is_file())
     };
     let set = IconSet { version: short_hash(&stamp) };
     if up_to_date(&dir) {
@@ -266,7 +265,11 @@ mod tests {
 
         let a = ensure_icons(&c, "").await.expect("icons from the built-in gif");
         for size in ICON_SIZES {
-            let out = std::process::Command::new("magick").args(["identify", "-format", "%w %h %m"]).arg(s_dir.join(format!("img/manifest/icon-{size}.png"))).output().unwrap();
+            let out = std::process::Command::new("magick")
+                .args(["identify", "-format", "%w %h %m"])
+                .arg(s_dir.join(format!("img/manifest/icon-{size}.png")))
+                .output()
+                .unwrap();
             assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{size} {size} PNG"));
         }
         assert_eq!(ensure_icons(&c, "").await.unwrap().version, a.version);

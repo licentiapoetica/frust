@@ -98,7 +98,8 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
 
     if selection.is_none() && !args.pos.is_empty() {
         let found: Vec<i64> = items.iter().filter_map(|r| r.i64("id")).collect();
-        let missing: Vec<String> = args.pos.iter().filter_map(|a| a.parse::<i64>().ok()).filter(|id| *id > 0 && !found.contains(id)).map(|i| i.to_string()).collect();
+        let missing: Vec<String> =
+            args.pos.iter().filter_map(|a| a.parse::<i64>().ok()).filter(|id| *id > 0 && !found.contains(id)).map(|i| i.to_string()).collect();
         if !missing.is_empty() && from.is_none() {
             eprintln!("Items not found: {}\n", missing.join(", "));
         }

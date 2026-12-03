@@ -1,0 +1,3 @@
+# Long lines, as the code was written before rustfmt ran (2026-12-03): the fewest changes.
+max_width = 160
+use_small_heuristics = "Max"

@@ -125,7 +125,11 @@ async fn apply(st: &AppState, s: &crate::session::Session, form: &crate::media::
     m.glitch = mt::ELEMENTS
         .iter()
         .map(|(key, _)| {
-            let g = Glitch { on: form.has(&format!("glitch_{key}")), strength: field(form, &format!("strength_{key}"), 16), mode: field(form, &format!("mode_{key}"), 16) };
+            let g = Glitch {
+                on: form.has(&format!("glitch_{key}")),
+                strength: field(form, &format!("strength_{key}"), 16),
+                mode: field(form, &format!("mode_{key}"), 16),
+            };
             (key.to_string(), g.clean())
         })
         .collect();
@@ -181,7 +185,13 @@ async fn apply(st: &AppState, s: &crate::session::Session, form: &crate::media::
     crate::social::helpers::audit_log(
         st,
         s.id,
-        if !changed { "update_maintenance" } else if enabled { "maintenance_on" } else { "maintenance_off" },
+        if !changed {
+            "update_maintenance"
+        } else if enabled {
+            "maintenance_on"
+        } else {
+            "maintenance_off"
+        },
         "system",
         "0",
         Some(json!({ "enabled": enabled, "title": m.title, "video": m.video_from })),

@@ -97,10 +97,7 @@ fn deep_get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 impl Translator {
     /// Raw lookup (may be a non-string value such as an object or array).
     pub fn lookup(&self, key: &str) -> Value {
-        deep_get(&self.primary, key)
-            .or_else(|| deep_get(&self.fallback, key))
-            .cloned()
-            .unwrap_or_else(|| Value::String(key.to_string()))
+        deep_get(&self.primary, key).or_else(|| deep_get(&self.fallback, key)).cloned().unwrap_or_else(|| Value::String(key.to_string()))
     }
 
     pub fn t(&self, key: &str) -> String {

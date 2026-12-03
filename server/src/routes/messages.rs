@@ -132,7 +132,12 @@ async fn pubkey_upload(st: AppState, mut req: Req) -> Res {
         Ok(_) => return jfail(400, "Invalid key type — expected EC P-256"),
     }
     let r = sql!(
-        "INSERT INTO user_pubkeys (user_id, pubkey, fingerprint, updated_at) VALUES (", me(&s), ", ", pubkey, ", ", fingerprint,
+        "INSERT INTO user_pubkeys (user_id, pubkey, fingerprint, updated_at) VALUES (",
+        me(&s),
+        ", ",
+        pubkey,
+        ", ",
+        fingerprint,
         ", NOW()) ON CONFLICT (user_id) DO UPDATE SET pubkey = EXCLUDED.pubkey, fingerprint = EXCLUDED.fingerprint, updated_at = NOW()"
     )
     .execute(&st.db)
@@ -169,7 +174,14 @@ async fn keyvault_upload(st: AppState, mut req: Req) -> Res {
         return jfail(400, "Payload out of bounds");
     }
     let r = sql!(
-        "INSERT INTO user_dm_keyvault (user_id, salt, iv, ciphertext, updated_at) VALUES (", me(&s), ", ", salt, ", ", iv, ", ", ct,
+        "INSERT INTO user_dm_keyvault (user_id, salt, iv, ciphertext, updated_at) VALUES (",
+        me(&s),
+        ", ",
+        salt,
+        ", ",
+        iv,
+        ", ",
+        ct,
         ", NOW()) ON CONFLICT (user_id) DO UPDATE SET salt = EXCLUDED.salt, iv = EXCLUDED.iv, ciphertext = EXCLUDED.ciphertext, updated_at = NOW()"
     )
     .execute(&st.db)
@@ -204,12 +216,20 @@ async fn conversations(st: AppState, req: Req) -> Res {
     let id = me(&s);
     let q = sql!(
         "WITH convos AS (
-            SELECT CASE WHEN sender_id = ", id, " THEN recipient_id ELSE sender_id END AS other_id, MAX(id) AS last_msg_id
-            FROM private_messages WHERE sender_id = ", id, " OR recipient_id = ", id, " GROUP BY other_id
+            SELECT CASE WHEN sender_id = ",
+        id,
+        " THEN recipient_id ELSE sender_id END AS other_id, MAX(id) AS last_msg_id
+            FROM private_messages WHERE sender_id = ",
+        id,
+        " OR recipient_id = ",
+        id,
+        " GROUP BY other_id
         ),
         unread_counts AS (
             SELECT sender_id AS other_id, COUNT(*) AS unread FROM private_messages
-            WHERE recipient_id = ", id, " AND is_read = false GROUP BY sender_id
+            WHERE recipient_id = ",
+        id,
+        " AND is_read = false GROUP BY sender_id
         )
         SELECT u.id AS user_id, u.user AS username, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name,
                pm.created_at AS last_message_at, COALESCE(uc.unread, 0) AS unread_count
@@ -218,7 +238,9 @@ async fn conversations(st: AppState, req: Req) -> Res {
         LEFT JOIN user_options uo ON uo.user_id = u.id
         JOIN private_messages pm ON pm.id = c.last_msg_id
         LEFT JOIN unread_counts uc ON uc.other_id = c.other_id
-        LEFT JOIN user_conversation_states ucs ON ucs.user_id = ", id, " AND ucs.other_id = c.other_id
+        LEFT JOIN user_conversation_states ucs ON ucs.user_id = ",
+        id,
+        " AND ucs.other_id = c.other_id
         WHERE (ucs.is_hidden IS NULL OR ucs.is_hidden = false)
         ORDER BY pm.created_at DESC"
     );
@@ -245,7 +267,10 @@ async fn thread(st: AppState, req: Req) -> Res {
     };
     let r: anyhow::Result<Vec<Row>> = async {
         sql!(
-            "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (", me(&s), ", ", other_id,
+            "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (",
+            me(&s),
+            ", ",
+            other_id,
             ", false) ON CONFLICT (user_id, other_id) DO UPDATE SET is_hidden = false"
         )
         .execute(&st.db)
@@ -253,7 +278,15 @@ async fn thread(st: AppState, req: Req) -> Res {
         let mut q = sql!(
             "SELECT pm.id, pm.sender_id, pm.recipient_id, pm.ciphertext, pm.iv, pm.is_read, pm.created_at, pm.edited_at
              FROM private_messages pm
-             WHERE ((pm.sender_id = ", me(&s), " AND pm.recipient_id = ", other_id, ") OR (pm.sender_id = ", other_id, " AND pm.recipient_id = ", me(&s), "))"
+             WHERE ((pm.sender_id = ",
+            me(&s),
+            " AND pm.recipient_id = ",
+            other_id,
+            ") OR (pm.sender_id = ",
+            other_id,
+            " AND pm.recipient_id = ",
+            me(&s),
+            "))"
         );
         if let Some(a) = after {
             q.push(" AND pm.id > ").bind(a);
@@ -317,15 +350,29 @@ async fn send(st: AppState, mut req: Req) -> Res {
     let r: anyhow::Result<Row> = async {
         let mut tx = st.db.begin().await?;
         let m = sql!(
-            "INSERT INTO private_messages (sender_id, recipient_id, ciphertext, iv) VALUES (", me(&s), ", ", recipient, ", ", ct, ", ", iv,
+            "INSERT INTO private_messages (sender_id, recipient_id, ciphertext, iv) VALUES (",
+            me(&s),
+            ", ",
+            recipient,
+            ", ",
+            ct,
+            ", ",
+            iv,
             ") RETURNING id, created_at"
         )
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| anyhow::anyhow!("insert returned nothing"))?;
         sql!(
-            "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (", me(&s), ", ", recipient, ", false), (",
-            recipient, ", ", me(&s), ", false) ON CONFLICT (user_id, other_id) DO UPDATE SET is_hidden = false"
+            "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (",
+            me(&s),
+            ", ",
+            recipient,
+            ", false), (",
+            recipient,
+            ", ",
+            me(&s),
+            ", false) ON CONFLICT (user_id, other_id) DO UPDATE SET is_hidden = false"
         )
         .execute(&mut *tx)
         .await?;
@@ -364,7 +411,14 @@ async fn edit_message(st: AppState, mut req: Req) -> Res {
         Err(r) => return r,
     };
     let r = sql!(
-        "UPDATE private_messages SET ciphertext = ", ct, ", iv = ", iv, ", edited_at = NOW() WHERE id = ", msg_id, " AND sender_id = ", me(&s),
+        "UPDATE private_messages SET ciphertext = ",
+        ct,
+        ", iv = ",
+        iv,
+        ", edited_at = NOW() WHERE id = ",
+        msg_id,
+        " AND sender_id = ",
+        me(&s),
         " RETURNING id, edited_at"
     )
     .fetch_optional(&st.db)
@@ -402,9 +456,7 @@ async fn delete_message(st: AppState, mut req: Req) -> Res {
     }
     let r: anyhow::Result<()> = async {
         if !ids.is_empty() {
-            let own: Vec<i64> = sql!("SELECT id FROM dm_attachments WHERE id = ANY(", ids, ") AND sender_id = ", me(&s))
-                .fetch_scalar_list(&st.db)
-                .await?;
+            let own: Vec<i64> = sql!("SELECT id FROM dm_attachments WHERE id = ANY(", ids, ") AND sender_id = ", me(&s)).fetch_scalar_list(&st.db).await?;
             for id in &own {
                 let _ = tokio::fs::remove_file(attachment_path(&st, *id)).await;
             }
@@ -426,7 +478,10 @@ async fn hide_conversation(st: AppState, req: Req) -> Res {
     let s = gate!(st, req);
     let Some(other_id) = param_i32(&req, "userId") else { return jfail(500, "DB error") };
     let r = sql!(
-        "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (", me(&s), ", ", other_id,
+        "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (",
+        me(&s),
+        ", ",
+        other_id,
         ", true) ON CONFLICT (user_id, other_id) DO UPDATE SET is_hidden = true"
     )
     .execute(&st.db)
@@ -615,8 +670,20 @@ async fn attachment_upload(st: AppState, mut req: Req) -> Res {
         tokio::fs::create_dir_all(&dir).await?;
         let row = sql!(
             "INSERT INTO dm_attachments (sender_id, recipient_id, iv, file_path, original_name, mime_hint, size_bytes, expires_at) VALUES (",
-            me(&s), ", ", rid, ", ", iv.as_str(), ", '', ", original_name.as_str(), ", ", mime_hint.as_str(), ", ", size_bytes,
-            ", now() + make_interval(days => ", days, ")) RETURNING id"
+            me(&s),
+            ", ",
+            rid,
+            ", ",
+            iv.as_str(),
+            ", '', ",
+            original_name.as_str(),
+            ", ",
+            mime_hint.as_str(),
+            ", ",
+            size_bytes,
+            ", now() + make_interval(days => ",
+            days,
+            ")) RETURNING id"
         )
         .fetch_optional(&st.db)
         .await?
@@ -647,9 +714,8 @@ async fn attachment_download(st: AppState, req: Req) -> Res {
     if id == 0 {
         return afail(400, "Invalid id");
     }
-    let Some(att) = sql!("SELECT id, sender_id, recipient_id, iv, original_name, mime_hint FROM dm_attachments WHERE id = ", id, " LIMIT 1")
-        .fetch_optional(&st.db)
-        .await?
+    let Some(att) =
+        sql!("SELECT id, sender_id, recipient_id, iv, original_name, mime_hint FROM dm_attachments WHERE id = ", id, " LIMIT 1").fetch_optional(&st.db).await?
     else {
         return afail(404, "Not found");
     };

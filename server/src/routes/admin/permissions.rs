@@ -107,7 +107,8 @@ async fn save_roles(st: AppState, mut req: Req) -> Res {
         }
         store(&st, pc.clone()).await?;
         let uid = req.session().map(|s| s.id).unwrap_or(0);
-        crate::audit::log(&st, uid, "admin_set_role_permissions", "settings", "permissions".to_string(), json!({ "roles": pc.roles, "changed": changed })).await;
+        crate::audit::log(&st, uid, "admin_set_role_permissions", "settings", "permissions".to_string(), json!({ "roles": pc.roles, "changed": changed }))
+            .await;
         Ok(json!({ "success": true, "msg": "Role defaults saved", "role_values": perms::roles_json(&st.cfg(), &pc) }))
     }
     .await;

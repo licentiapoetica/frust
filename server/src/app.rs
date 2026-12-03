@@ -5,9 +5,7 @@
 //! completion before the next one starts.
 
 use crate::db::{Row, RowExt};
-use crate::http::{
-    CookieExpiry, EXPIRED, Req, Res, check_guard, cookie_options, fail, json_raw, not_found_route, raw, reply,
-};
+use crate::http::{CookieExpiry, EXPIRED, Req, Res, check_guard, cookie_options, fail, json_raw, not_found_route, raw, reply};
 use crate::session::{SESSION_COLUMNS, Session, USER_COLUMNS};
 use crate::settings as s;
 use crate::sql;
@@ -42,13 +40,7 @@ pub async fn handle(State(st): State<AppState>, ConnectInfo(addr): ConnectInfo<S
         Some((id, file)) => crate::burn::track(&st, id, file, resp),
         None => resp,
     };
-    tracing::info!(
-        "{:<15}{:<15}{:<15}{}",
-        format!("{:.2}ms", start.elapsed().as_secs_f64() * 1000.0),
-        method.as_str(),
-        resp.status().as_u16(),
-        path
-    );
+    tracing::info!("{:<15}{:<15}{:<15}{}", format!("{:.2}ms", start.elapsed().as_secs_f64() * 1000.0), method.as_str(), resp.status().as_u16(), path);
     resp
 }
 
@@ -210,10 +202,7 @@ fn cors(st: &AppState, req: &Req) -> Option<Response> {
         req.set_header("access-control-allow-origin", &origin);
         req.set_header("access-control-allow-credentials", "true");
         req.set_header("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
-        req.set_header(
-            "access-control-allow-headers",
-            "Content-Type, X-Requested-With, X-CSRF-Token, Authorization, X-API-Key, X-Upload-Expiry",
-        );
+        req.set_header("access-control-allow-headers", "Content-Type, X-Requested-With, X-CSRF-Token, Authorization, X-API-Key, X-Upload-Expiry");
         req.set_header("vary", "Origin");
     }
     (req.method == Method::OPTIONS).then(|| raw(204, ""))
@@ -426,9 +415,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         return Ok(None);
     }
 
-    let themes: Vec<String> = cfg
-        .str_list("websrv.themes")
-        .unwrap_or_else(|| ["amoled", "atmos", "f0ck", "f0ck95d", "iced", "orange", "p1nk", "4d"].map(String::from).to_vec());
+    let themes: Vec<String> =
+        cfg.str_list("websrv.themes").unwrap_or_else(|| ["amoled", "atmos", "f0ck", "f0ck95d", "iced", "orange", "p1nk", "4d"].map(String::from).to_vec());
     let default_theme = cfg.str_or("websrv.theme", "amoled").to_string();
     req.theme = match req.cookie("theme") {
         Some(t) if themes.iter().any(|x| x == t) => t.to_string(),
@@ -490,16 +478,11 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         }
 
         if has_session {
-
             // Ban check (account)
             static BAN_EXEMPT: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(banned|logout)(/)?$").unwrap());
             if session.banned && !BAN_EXEMPT.is_match(&path) {
-                let expired = session
-                    .ban_expires
-                    .as_deref()
-                    .and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok())
-                    .map(|e| e < chrono::Utc::now())
-                    .unwrap_or(false);
+                let expired =
+                    session.ban_expires.as_deref().and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok()).map(|e| e < chrono::Utc::now()).unwrap_or(false);
                 if expired {
                     sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null where id = "#, session.id as i32).execute(&st.db).await?;
                     session.banned = false;
@@ -526,8 +509,9 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
 
             // Forced password change (an admin set the password): API/XHR calls are refused, every
             // page goes to the change form (routes/password_change.rs), in every frontend
-            static PW_EXEMPT: once_cell::sync::Lazy<regex::Regex> =
-                once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(api/v2/settings/password|password-change|logout|banned|favicon\.ico|robots\.txt)(/)?$").unwrap());
+            static PW_EXEMPT: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+                regex::Regex::new(r"^/(api/v2/settings/password|password-change|logout|banned|favicon\.ico|robots\.txt)(/)?$").unwrap()
+            });
             if session.force_password_change && !session.is_anon && !PW_EXEMPT.is_match(&path) {
                 if req.is_xhr() || req.accepts_json() || path.starts_with("/api/") {
                     return Ok(Some(json_raw(
@@ -582,7 +566,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 let user_id = real_row.i64("id").unwrap_or(0);
                 tokio::spawn(async move {
                     let cfg = st2.cfg();
-                    let mut q = sql!("update \"user_sessions\" set last_used = ", crate::util::now_secs() as i32, ", last_action = ", last_action, ", browser = ", ua);
+                    let mut q =
+                        sql!("update \"user_sessions\" set last_used = ", crate::util::now_secs() as i32, ", last_action = ", last_action, ", browser = ", ua);
                     if s::log_user_ips(&cfg) {
                         let ip_val = if s::hash_user_ips(&cfg) { crate::security::hash_ip(&cfg, &ip) } else { ip.clone() };
                         q.push(", ip = ").bind(ip_val);
@@ -591,7 +576,9 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                     if let Err(e) = q.execute(&st2.db).await {
                         tracing::error!("[MIDDLEWARE] Session update failed: {e}");
                     }
-                    if let Err(e) = sql!(r#"update "user" set last_seen = "#, crate::util::now_secs() as i32, " where id = ", user_id as i32).execute(&st2.db).await {
+                    if let Err(e) =
+                        sql!(r#"update "user" set last_seen = "#, crate::util::now_secs() as i32, " where id = ", user_id as i32).execute(&st2.db).await
+                    {
                         tracing::error!("[MIDDLEWARE] last_seen update failed: {e}");
                     }
                     crate::security::log_user_ip(&st2, user_id, &ip).await;
@@ -608,12 +595,16 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 session.own_pending_count = Some(match st.caches.pending_count.get(&key) {
                     Some(c) => c,
                     None => {
-                        let c = sql!("select count(*)::int as c from items where lower(username) = ", key.clone(), " and active = false and is_deleted = false and is_purged = false")
-                            .fetch_scalar::<i32, _>(&st.db)
-                            .await
-                            .ok()
-                            .flatten()
-                            .unwrap_or(0) as i64;
+                        let c = sql!(
+                            "select count(*)::int as c from items where lower(username) = ",
+                            key.clone(),
+                            " and active = false and is_deleted = false and is_purged = false"
+                        )
+                        .fetch_scalar::<i32, _>(&st.db)
+                        .await
+                        .ok()
+                        .flatten()
+                        .unwrap_or(0) as i64;
                         st.caches.pending_count.set(&key, c);
                         c
                     }
@@ -625,10 +616,16 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                     Some(c) => c,
                     None => {
                         let since = crate::util::now_secs() - 12 * 3600;
-                        let c = sql!("SELECT count(*) as count FROM items WHERE username = ", session.user.clone(), " AND stamp > ", since, " AND is_deleted = false")
-                            .fetch_scalar::<i64, _>(&st.db)
-                            .await?
-                            .unwrap_or(0);
+                        let c = sql!(
+                            "SELECT count(*) as count FROM items WHERE username = ",
+                            session.user.clone(),
+                            " AND stamp > ",
+                            since,
+                            " AND is_deleted = false"
+                        )
+                        .fetch_scalar::<i64, _>(&st.db)
+                        .await?
+                        .unwrap_or(0);
                         st.caches.upload_count.set(&session.user, c);
                         c
                     }
@@ -706,11 +703,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
             }
         }
         if let Some(r) = req.cookie("ratings").map(str::to_string) {
-            let raw_r: Vec<String> = crate::util::decode_lossy(&r)
-                .split(['|', ','])
-                .filter(|x| ["sfw", "nsfw", "nsfl", "untagged"].contains(x))
-                .map(str::to_string)
-                .collect();
+            let raw_r: Vec<String> =
+                crate::util::decode_lossy(&r).split(['|', ',']).filter(|x| ["sfw", "nsfw", "nsfl", "untagged"].contains(x)).map(str::to_string).collect();
             let mut valid: Vec<String> = if can_filter { raw_r.iter().filter(|x| modes.contains(x)).cloned().collect() } else { vec![] };
             if valid.len() != raw_r.len() {
                 if valid.is_empty() && modes.len() == 1 && !modes.iter().any(|m| m == "all") {
@@ -799,7 +793,10 @@ async fn impersonation_target(st: &AppState, cookie: &str, session_cookie: &str)
 /// permissions of an account acting through the bot.
 pub async fn user_session(st: &AppState, uid: i64) -> Option<Session> {
     let mut q = sql!("SELECT ");
-    q.push(USER_COLUMNS).push(r#" FROM "user" LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE "user".id = "#).bind(uid as i32).push(" LIMIT 1");
+    q.push(USER_COLUMNS)
+        .push(r#" FROM "user" LEFT JOIN "user_options" ON "user_options".user_id = "user".id WHERE "user".id = "#)
+        .bind(uid as i32)
+        .push(" LIMIT 1");
     match q.fetch_optional(&st.db).await {
         Ok(Some(r)) => Session::from_row(r).ok(),
         Ok(None) => None,
@@ -825,19 +822,45 @@ fn sync_user_options(st: &AppState, row: &Row, session: &Session, theme: &str) {
     let cdm = session.comment_display_mode.unwrap_or_else(|| cfg.int("websrv.default_comment_display_mode").unwrap_or(0)) as i32;
     let q = sql!(
         r#"insert into "user_options" (user_id, mode, theme, fullscreen, excluded_tags, font, disable_autoplay, disable_swiping, show_background, ruffle_volume, ruffle_background, quote_emojis, embed_youtube_in_comments, hide_koepfe, language, use_alternative_infobox, use_alternative_steuerung, comment_display_mode, force_comment_display_mode) values ("#,
-        user_id, ", ", mode, ", ", theme.to_string(), ", ", fullscreen, ", ", excluded, ", ", session.font.clone(), ", ",
-        session.disable_autoplay.unwrap_or(cfg.is_false("websrv.enable_autoplay")), ", ",
-        session.disable_swiping.unwrap_or(cfg.is_false("websrv.enable_swiping")), ", ",
-        session.show_background.unwrap_or(cfg.enabled("websrv.background")), ", ",
-        match ruffle_volume { Some(v) => crate::db::Bind::F64(v), None => crate::db::Bind::NullText }, "::numeric, ",
-        session.ruffle_background.unwrap_or(true), ", ",
-        session.quote_emojis.unwrap_or(true), ", ",
-        session.embed_youtube_in_comments.unwrap_or(cfg.enabled("websrv.embed_youtube_in_comments")), ", ",
-        session.hide_koepfe.unwrap_or(false), ", ",
-        lang, ", ",
-        session.use_alternative_infobox.unwrap_or(cfg.enabled("websrv.user_alternative_infobox")), ", ",
-        session.use_alternative_steuerung.unwrap_or(cfg.enabled("websrv.user_alternative_steuerung")), ", ",
-        cdm, ", ",
+        user_id,
+        ", ",
+        mode,
+        ", ",
+        theme.to_string(),
+        ", ",
+        fullscreen,
+        ", ",
+        excluded,
+        ", ",
+        session.font.clone(),
+        ", ",
+        session.disable_autoplay.unwrap_or(cfg.is_false("websrv.enable_autoplay")),
+        ", ",
+        session.disable_swiping.unwrap_or(cfg.is_false("websrv.enable_swiping")),
+        ", ",
+        session.show_background.unwrap_or(cfg.enabled("websrv.background")),
+        ", ",
+        match ruffle_volume {
+            Some(v) => crate::db::Bind::F64(v),
+            None => crate::db::Bind::NullText,
+        },
+        "::numeric, ",
+        session.ruffle_background.unwrap_or(true),
+        ", ",
+        session.quote_emojis.unwrap_or(true),
+        ", ",
+        session.embed_youtube_in_comments.unwrap_or(cfg.enabled("websrv.embed_youtube_in_comments")),
+        ", ",
+        session.hide_koepfe.unwrap_or(false),
+        ", ",
+        lang,
+        ", ",
+        session.use_alternative_infobox.unwrap_or(cfg.enabled("websrv.user_alternative_infobox")),
+        ", ",
+        session.use_alternative_steuerung.unwrap_or(cfg.enabled("websrv.user_alternative_steuerung")),
+        ", ",
+        cdm,
+        ", ",
         session.force_comment_display_mode.unwrap_or(0) as i32,
         r#") on conflict ("user_id") do update set
           theme = excluded.theme, fullscreen = excluded.fullscreen, excluded_tags = excluded.excluded_tags,
@@ -939,9 +962,7 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
         }
         return Ok(None);
     }
-    static SKIP: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
-        regex::Regex::new(r"^/api/dm/attachment/upload/").unwrap()
-    });
+    static SKIP: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/api/dm/attachment/upload/").unwrap());
     if SKIP.is_match(p) {
         return Ok(None);
     }
@@ -952,7 +973,8 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
     }
     static USER_HALL_IMG: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/api/v2/me/lists/[^/]+/image$").unwrap());
     // The upload checks its token itself; DELETE of the image doesn't, so it stays checked here
-    if req.method == Method::POST && cfg.enabled("websrv.userhalls_enabled") && cfg.enabled("websrv.enable_userhall_image_upload") && USER_HALL_IMG.is_match(p) {
+    if req.method == Method::POST && cfg.enabled("websrv.userhalls_enabled") && cfg.enabled("websrv.enable_userhall_image_upload") && USER_HALL_IMG.is_match(p)
+    {
         return Ok(None);
     }
     if !validate_csrf(req).await {

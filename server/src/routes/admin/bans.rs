@@ -218,9 +218,9 @@ async fn anon_ban_target_error(st: &AppState, req: &Req, user_id: i64) -> anyhow
 
 async fn anon_ban(st: &AppState, req: &Req, body: &Value, hardware: bool) -> anyhow::Result<Value> {
     let field = if hardware { "hw_fingerprint" } else { "fingerprint" };
-    let fp = body_str(body, field).filter(|s| !s.is_empty()).ok_or_else(|| {
-        anyhow::anyhow!(if hardware { "Missing hardware fingerprint" } else { "Missing fingerprint" })
-    })?;
+    let fp = body_str(body, field)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow::anyhow!(if hardware { "Missing hardware fingerprint" } else { "Missing fingerprint" }))?;
     let duration = requested_duration(body);
     let expires = ban_expiry(duration.as_deref())?;
     let reason = body_str(body, "reason").filter(|r| !r.is_empty());
@@ -239,7 +239,15 @@ async fn anon_ban(st: &AppState, req: &Req, body: &Value, hardware: bool) -> any
     )
     .await?;
     let details = json!({ field: fp, "reason": body.get("reason"), "duration": duration });
-    crate::audit::log(st, sid(req), if hardware { "ban_hardware" } else { "ban_fingerprint" }, if hardware { "hardware" } else { "fingerprint" }, None, details).await;
+    crate::audit::log(
+        st,
+        sid(req),
+        if hardware { "ban_hardware" } else { "ban_fingerprint" },
+        if hardware { "hardware" } else { "fingerprint" },
+        None,
+        details,
+    )
+    .await;
     Ok(json!({ "success": true, "result": result }))
 }
 
@@ -401,7 +409,10 @@ async fn user_ban(st: AppState, mut req: Req) -> Res {
             .await?;
 
         // Anonymous identities: cascade the ban to fingerprint and IPs
-        let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("fingerprint"));
+        let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1")
+            .fetch_optional(&st.db)
+            .await?
+            .map(|r| r.string("fingerprint"));
         if fp.is_some() || target.str("login").map(|l| l.starts_with("anon_")).unwrap_or(false) {
             ban_anonymous_user(
                 &st,
@@ -454,9 +465,14 @@ async fn user_unban(st: AppState, mut req: Req) -> Res {
         if target.as_ref().and_then(|t| t.str("login")) == Some("deleted_user") {
             anyhow::bail!("The deleted_user account is a protected system ghost and cannot be unbanned.");
         }
-        sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null, last_seen = "#, crate::util::now_secs() as i32, " where id = ", user_id)
-            .execute(&st.db)
-            .await?;
+        sql!(
+            r#"update "user" set banned = false, ban_reason = null, ban_expires = null, last_seen = "#,
+            crate::util::now_secs() as i32,
+            " where id = ",
+            user_id
+        )
+        .execute(&st.db)
+        .await?;
         // Clean up any banned fingerprint of this identity
         let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1").fetch_optional(&st.db).await?;
         if let Some(fp) = fp {

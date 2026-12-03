@@ -45,14 +45,30 @@ pub async fn check_repost_phash(st: &AppState, phash: &str) -> Result<Option<i64
          WHERE is_deleted = false
            AND phash IS NOT NULL AND phash != '' AND phash != 'ERROR' AND phash != 'MISSING' AND phash NOT LIKE '00000000%'
            AND (
-             (CASE WHEN split_part(phash, '_', 1) != '' AND ", h1.clone(), "::text != '' THEN
-                bit_count(('x' || split_part(phash, '_', 1))::bit(1024) # ('x' || ", h1, "::text)::bit(1024)) <= 15 ELSE false END::int
-              + CASE WHEN split_part(phash, '_', 2) != '' AND ", h2.clone(), "::text != '' THEN
-                bit_count(('x' || split_part(phash, '_', 2))::bit(1024) # ('x' || ", h2.clone(), "::text)::bit(1024)) <= 15 ELSE false END::int
-              + CASE WHEN split_part(phash, '_', 3) != '' AND ", h3.clone(), "::text != '' THEN
-                bit_count(('x' || split_part(phash, '_', 3))::bit(1024) # ('x' || ", h3.clone(), "::text)::bit(1024)) <= 15 ELSE false END::int
-             ) >= (CASE WHEN split_part(phash, '_', 3) != '' AND ", h3, "::text != '' THEN 2
-                        WHEN split_part(phash, '_', 2) != '' AND ", h2, "::text != '' THEN 2
+             (CASE WHEN split_part(phash, '_', 1) != '' AND ",
+        h1.clone(),
+        "::text != '' THEN
+                bit_count(('x' || split_part(phash, '_', 1))::bit(1024) # ('x' || ",
+        h1,
+        "::text)::bit(1024)) <= 15 ELSE false END::int
+              + CASE WHEN split_part(phash, '_', 2) != '' AND ",
+        h2.clone(),
+        "::text != '' THEN
+                bit_count(('x' || split_part(phash, '_', 2))::bit(1024) # ('x' || ",
+        h2.clone(),
+        "::text)::bit(1024)) <= 15 ELSE false END::int
+              + CASE WHEN split_part(phash, '_', 3) != '' AND ",
+        h3.clone(),
+        "::text != '' THEN
+                bit_count(('x' || split_part(phash, '_', 3))::bit(1024) # ('x' || ",
+        h3.clone(),
+        "::text)::bit(1024)) <= 15 ELSE false END::int
+             ) >= (CASE WHEN split_part(phash, '_', 3) != '' AND ",
+        h3,
+        "::text != '' THEN 2
+                        WHEN split_part(phash, '_', 2) != '' AND ",
+        h2,
+        "::text != '' THEN 2
                         ELSE 1 END)
            )
          LIMIT 1"
@@ -124,9 +140,33 @@ pub async fn transcode_to_mp4(src: &Path, dest: &Path) -> Result<()> {
     crate::proc::spawn(
         "ffmpeg",
         &[
-            "-y", "-hide_banner", "-loglevel", "error", "-i", &s, "-map", "0:v:0", "-map", "0:a?", "-vf",
-            "yadif=deint=interlaced,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", &d,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            &s,
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a?",
+            "-vf",
+            "yadif=deint=interlaced,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "22",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            &d,
         ],
     )
     .await?;
@@ -167,7 +207,8 @@ pub async fn move_to_deleted(st: &AppState, dest: &str, deleted_id: i64) -> Resu
         return Ok(());
     }
     let survivors = sql!(
-        "SELECT id, dest FROM items WHERE id != ", deleted_id as i32,
+        "SELECT id, dest FROM items WHERE id != ",
+        deleted_id as i32,
         " AND is_deleted = false AND is_purged = false AND active = true AND dest IS NOT NULL"
     )
     .fetch_all(&st.db)
@@ -243,7 +284,9 @@ pub async fn count_f0cks(st: &AppState) -> Result<Counts> {
     let row = sql!(
         "SELECT
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id)) AS tagged,
-           count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ", nsfl, "))) AS untagged,
+           count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ",
+        nsfl,
+        "))) AS untagged,
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = 1)) AS sfw,
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = 2)) AS nsfw
          FROM items i WHERE i.active = true AND i.is_deleted = false"

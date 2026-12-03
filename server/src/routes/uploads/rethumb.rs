@@ -73,7 +73,11 @@ pub async fn handle_rethumb_upload(st: AppState, mut req: Req) -> Res {
     let (_, t_dir, _) = queue::dirs(&cfg, !active).await;
     let final_path = t_dir.join(format!("{id}.webp"));
     let src = file.path.to_string_lossy().into_owned();
-    let r = crate::proc::spawn("magick", &[&src, "-coalesce", "-resize", "512x512^", "-gravity", "center", "-crop", "512x512+0+0", "+repage", &final_path.to_string_lossy()]).await;
+    let r = crate::proc::spawn(
+        "magick",
+        &[&src, "-coalesce", "-resize", "512x512^", "-gravity", "center", "-crop", "512x512+0+0", "+repage", &final_path.to_string_lossy()],
+    )
+    .await;
     if let Err(e) = r {
         tracing::error!("[RETHUMB HANDLER] Magick error: {e}");
         return fail(500, "Failed to process image");
