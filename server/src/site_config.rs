@@ -55,6 +55,20 @@ pub enum Kind {
     /// `options` lists (value, label), for lists the site only knows at run time: installed
     /// frontends, the themes in f0ckm.css, uploaded fonts
     Pick { options: fn(&AppState) -> Vec<(String, String)>, many: bool },
+    /// media type → file extension (`video/mp4 mp4`), one pair per line on the page; the value is
+    /// an object
+    TypeMap { max_items: usize },
+}
+
+/// A media type (`video/mp4`, `application/vnd.rar`): two lower-case words joined by `/`.
+fn is_media_type(t: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.len() <= 100 && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-.+".contains(c));
+    t.split_once('/').is_some_and(|(a, b)| word(a) && word(b))
+}
+
+/// A file extension: 1 to 10 lower-case letters and digits.
+fn is_extension(t: &str) -> bool {
+    !t.is_empty() && t.len() <= 10 && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
 /// A name a [`Kind::Pick`] value may be: letters, digits, `-`, `_`, `.`, a space; at most 100.
@@ -120,6 +134,11 @@ pub const SECTIONS: &[Section] = &[
         id: "appearance",
         title: "Appearance",
         intro: "How the site looks until a visitor picks their own. Favicon, brand image and text are on the dashboard (Branding); fonts are uploaded under Tools → Fonts.",
+    },
+    Section {
+        id: "media",
+        title: "Media types",
+        intro: "Which files the site takes and how it stores them. PDF, archive and Flash uploads have their own switches under Uploads and bring their types along.",
     },
 ];
 
@@ -767,6 +786,29 @@ pub const SETTINGS: &[Setting] = &[
     toggle("websrv.bad_apple.enabled", "appearance", "Extras", "Bad Apple", "The Konami code (and links to #bad-apple) plays Bad Apple.", true),
     pick("websrv.bad_apple.theme", "Extras", "Bad Apple window", "The window it plays in.", pick_bad_apple, false, r#""classic""#),
     toggle("websrv.bad_apple.sound", "appearance", "Extras", "Bad Apple sound", "Off: it plays silently.", true),
+    // Media types
+    Setting {
+        key: "allowedMimes",
+        section: "media",
+        group: "",
+        label: "Uploads take",
+        description: "Kinds (image, video, audio: every type of that kind below) or single media types (video/mp4), one per line.",
+        kind: Kind::Lines { max_items: 200, max_len: 100, item: Item::MediaType },
+        default: r#"["audio", "image", "video"]"#,
+        restart: false,
+    },
+    Setting {
+        key: "mimes",
+        section: "media",
+        group: "",
+        label: "Known media types",
+        description: "Every media type the site knows and the file extension it is stored with, one \"media/type extension\" per line. A file has to be one of these and taken by the line above.",
+        kind: Kind::TypeMap { max_items: 500 },
+        default: r#"{"image/png": "png", "video/webm": "webm", "image/gif": "gif", "image/jpg": "jpg", "image/jpeg": "jpeg", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mp4", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/ogg": "ogg", "audio/opus": "opus", "audio/flac": "flac", "audio/x-flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "m4a", "video/x-m4v": "mp4", "video/x-matroska": "mkv", "video/mpeg": "mp4", "application/x-shockwave-flash": "swf", "application/vnd.adobe.flash.movie": "swf", "application/pdf": "pdf", "application/zip": "zip", "application/x-zip-compressed": "zip", "application/x-rar-compressed": "rar", "application/vnd.rar": "rar", "application/x-rar": "rar", "application/rar": "rar", "application/x-rar-archive": "rar", "application/x-7z-compressed": "7z", "application/x-tar": "tar", "application/gzip": "gz", "application/x-bzip2": "bz2", "application/x-xz": "xz"}"#,
+        restart: false,
+    },
+    toggle("enable_nsfl", "media", "Ratings", "NSFL", "The NSFL rating and mode. Off: NSFL uploads are refused and the mode is hidden.", false),
+    toggle("enable_item_slugs", "media", "Addresses", "Item slugs", "Items are addressed by a random 11-character slug instead of their number.", true),
 ];
 
 /// The `site_settings` key of a setting.
@@ -852,6 +894,34 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(_) => Err(format!("at most {max} characters")),
             None => Err("a text".into()),
         },
+        Kind::TypeMap { max_items } => {
+            let pairs: Vec<(String, String)> = match v {
+                Value::Object(m) => m.iter().map(|(k, v)| (k.clone(), text(v).unwrap_or_default())).collect(),
+                Value::String(t) => t
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(|l| {
+                        let (a, b) = l.split_once(|c: char| c.is_whitespace() || c == ':' || c == '=').unwrap_or((l, ""));
+                        (a.trim().to_string(), b.trim_matches(|c: char| c.is_whitespace() || c == ':' || c == '=' || c == '.').to_string())
+                    })
+                    .collect(),
+                Value::Null => Vec::new(),
+                _ => return Err("one \"media/type extension\" per line".into()),
+            };
+            if pairs.len() > max_items {
+                return Err(format!("at most {max_items} lines"));
+            }
+            let mut out = serde_json::Map::new();
+            for (t, e) in pairs {
+                let (t, e) = (t.to_ascii_lowercase(), e.to_ascii_lowercase());
+                if !is_media_type(&t) || !is_extension(&e) {
+                    return Err(format!("one \"media/type extension\" per line (like video/mp4 mp4), not \"{t} {e}\""));
+                }
+                out.insert(t, json!(e));
+            }
+            Ok(Value::Object(out))
+        }
         Kind::Pick { many: false, .. } => match text(v) {
             Some(t) if is_name(t.trim()) => Ok(json!(t.trim())),
             _ => Err("one of the listed ones".into()),
@@ -947,6 +1017,7 @@ pub const ALIASES: &[(&str, &[&str])] = &[
     ("enable_anonymous_access", &["anonymous_access", "websrv.enable_anonymous_access", "websrv.anonymous_access"]),
     ("main.guest_anonymize", &["guest_anonymize"]),
     ("onara", &["websrv.onara"]),
+    ("enable_item_slugs", &["websrv.enable_item_slugs"]),
     ("anonymous_permissions.filter", &["websrv.anonymous_permissions.filter"]),
     (
         "anonymous_permissions.exclude_tags",
@@ -1276,6 +1347,7 @@ fn field_value(kind: Kind, v: &Value) -> Value {
         (Kind::Lines { .. }, Value::Array(a)) => json!(a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")),
         (Kind::Text { .. } | Kind::Image, Value::String(s)) => json!(s),
         (Kind::Megabytes { .. }, Value::Number(n)) => json!(mb_text(n.as_u64().unwrap_or(0))),
+        (Kind::TypeMap { .. }, Value::Object(m)) => json!(m.iter().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n")),
         _ => v.clone(),
     }
 }
@@ -1305,6 +1377,7 @@ fn shown(kind: Kind, v: &Value) -> String {
     match (kind, v) {
         (Kind::Bool, Value::Bool(b)) => (if *b { "on" } else { "off" }).into(),
         (Kind::Megabytes { .. }, Value::Number(n)) => format!("{} MB", mb_text(n.as_u64().unwrap_or(0))),
+        (Kind::TypeMap { .. }, Value::Object(m)) => format!("{} media types", m.len()),
         (Kind::Choice(o), Value::Number(n)) => o.iter().find(|(x, _)| Some(*x) == n.as_i64()).map(|(_, l)| l.to_string()).unwrap_or_default(),
         (Kind::Lines { .. } | Kind::Flags(_), Value::Array(a)) if a.is_empty() => "none".into(),
         (Kind::Flags(o), Value::Array(a)) => o.iter().filter(|(x, _)| a.iter().any(|v| v == x)).map(|(_, l)| *l).collect::<Vec<_>>().join(", "),
@@ -1336,6 +1409,7 @@ pub fn page(st: &AppState) -> Value {
                         Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
                         Kind::Megabytes { max_mb } => ("megabytes", Value::Null, json!(max_mb), json!([])),
+                        Kind::TypeMap { max_items } => ("lines", Value::Null, json!(max_items), json!([])),
                         Kind::Image => ("image", Value::Null, Value::Null, json!([])),
                         Kind::Flags(o) => {
                             ("flags", Value::Null, Value::Null, json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>()))
@@ -1362,6 +1436,8 @@ pub fn page(st: &AppState) -> Value {
                         "min": min, "max": max, "options": options, "restart": s.restart,
                         "value": field_value(s.kind, &v), "default": shown_in(st, s.kind, &def), "changed": v != def,
                         "id": format!("set-{}", s.key.replace(['.', '_'], "-")),
+                        // a list field as tall as its lines (4 to 16)
+                        "rows": field_value(s.kind, &v).as_str().map(|t| t.lines().count() + 1).unwrap_or(4).clamp(4, 16),
                     })
                 })
                 .collect();
