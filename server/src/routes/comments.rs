@@ -8,15 +8,15 @@
 
 use crate::db::{Row, RowExt, Sql};
 use crate::http::{Req, Res, Router, html, html_code, json_resp, redirect, reply};
-use crate::session::Session;
 use crate::perms::{self, P};
+use crate::session::Session;
 use crate::settings::{enable_item_slugs, is_anon_session, is_anonymize_session};
 use crate::social::comments as sc;
-use crate::social::polls;
 use crate::social::helpers::{
     self as h, comment_globalfilter_tags, compute_base_mode, js_parse_float, js_parse_int, js_str, log_anon_activity, mode_override, notify,
     ratings_from_cookie, resolve_audit_ip, resolve_mime_sql,
 };
+use crate::social::polls;
 use crate::sql;
 use crate::state::AppState;
 use axum::http::{HeaderValue, Method, header};
@@ -276,7 +276,12 @@ async fn user_comments_inner(st: &AppState, req: &Req, user: &str) -> anyhow::Re
                 .map(|c| {
                     let content = c["content"].as_str().unwrap_or("");
                     let files = c["files"].as_array().cloned().unwrap_or_default();
-                    let item_key = c["item_slug"].as_str().filter(|s| !s.is_empty()).map(str::to_string).or_else(|| c["item_id"].as_i64().map(|i| i.to_string())).unwrap_or_default();
+                    let item_key = c["item_slug"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .or_else(|| c["item_id"].as_i64().map(|i| i.to_string()))
+                        .unwrap_or_default();
                     let created = c["created_at"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
                     json!({
                         "id": c["id"],
@@ -347,8 +352,7 @@ fn parse_file_ids(raw: &str) -> Vec<i32> {
     raw.split(',').filter_map(js_parse_int).filter(|n| *n > 0).filter_map(|n| i32::try_from(n).ok()).collect()
 }
 
-static MENTION_ANY_RE: Lazy<fancy_regex::Regex> =
-    Lazy::new(|| fancy_regex::Regex::new(r"(?<!\[)@([a-zA-Z0-9_\-\.]+)|\[@([^\]]+)\]").expect("mention regex"));
+static MENTION_ANY_RE: Lazy<fancy_regex::Regex> = Lazy::new(|| fancy_regex::Regex::new(r"(?<!\[)@([a-zA-Z0-9_\-\.]+)|\[@([^\]]+)\]").expect("mention regex"));
 static SPOILER_RE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"(?i)\[/?spoiler\]").expect("spoiler regex"));
 static LONG_RE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"(?i)\[(video|audio|youtube|img)\]|!\[|https?://").expect("long regex"));
 
@@ -407,7 +411,8 @@ async fn post_comment(st: AppState, mut req: Req) -> Res {
 
     let body = req.post_value().await;
     let item_id = js_str(body.get("item_id")).as_deref().and_then(js_parse_int);
-    let parent_id = if h::js_truthy(body.get("parent_id")) { js_str(body.get("parent_id")).as_deref().and_then(js_parse_int).filter(|p| *p != 0) } else { None };
+    let parent_id =
+        if h::js_truthy(body.get("parent_id")) { js_str(body.get("parent_id")).as_deref().and_then(js_parse_int).filter(|p| *p != 0) } else { None };
     let raw_content = if h::js_truthy(body.get("content")) { js_str(body.get("content")).unwrap_or_default() } else { String::new() };
     let content = crate::wordfilter::apply_word_filter(&st, &raw_content).await;
     let video_time = js_str(body.get("video_time")).filter(|v| !v.is_empty()).as_deref().and_then(js_parse_float);
@@ -513,12 +518,16 @@ async fn post_comment_inner(
             )
             .execute(&st.db)
             .await?;
-            activity_files = sql!("SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ", comment_id as i32, " ORDER BY id ASC")
-                .fetch_all(&st.db)
-                .await?
-                .into_iter()
-                .map(Value::Object)
-                .collect();
+            activity_files = sql!(
+                "SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ",
+                comment_id as i32,
+                " ORDER BY id ASC"
+            )
+            .fetch_all(&st.db)
+            .await?
+            .into_iter()
+            .map(Value::Object)
+            .collect();
             Ok(())
         }
         .await;
@@ -538,11 +547,7 @@ async fn post_comment_inner(
         }
     }
     let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
-    let mentioned = if lower.is_empty() {
-        vec![]
-    } else {
-        sql!(r#"SELECT id, "user" FROM "user" WHERE login = ANY("#, lower, ")").fetch_all(&st.db).await?
-    };
+    let mentioned = if lower.is_empty() { vec![] } else { sql!(r#"SELECT id, "user" FROM "user" WHERE login = ANY("#, lower, ")").fetch_all(&st.db).await? };
     let parent_author = match parent_id {
         Some(p) => sql!("SELECT user_id FROM comments WHERE id = ", p).fetch_optional(&st.db).await?,
         None => None,
@@ -655,7 +660,8 @@ async fn post_comment_inner(
     let banner_repeat = pick("banner_repeat", &session.banner_repeat);
     let slugs = enable_item_slugs(&cfg);
     let item_slug = if slugs && crate::config::truthy(&iv("slug")) { iv("slug") } else { Value::Null };
-    let display_name = if session.is_anon { json!("Anonymous") } else { session.display_name.clone().filter(|d| !d.is_empty()).map(Value::String).unwrap_or(Value::Null) };
+    let display_name =
+        if session.is_anon { json!("Anonymous") } else { session.display_name.clone().filter(|d| !d.is_empty()).map(Value::String).unwrap_or(Value::Null) };
     let fp = session.fingerprint.clone().filter(|f| !f.is_empty());
     let short_fp = fp.as_deref().map(|f| f.chars().skip(7).take(8).collect::<String>());
 
@@ -718,9 +724,10 @@ async fn post_comment_inner(
     });
     notify(st, "activity", &activity).await;
 
-    let sub = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", me, ", ", item_id, ") ON CONFLICT (user_id, item_id) DO NOTHING RETURNING 1")
-        .fetch_all(&st.db)
-        .await?;
+    let sub =
+        sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", me, ", ", item_id, ") ON CONFLICT (user_id, item_id) DO NOTHING RETURNING 1")
+            .fetch_all(&st.db)
+            .await?;
 
     let mut comment: Map<String, Value> = new_comment;
     comment.insert("user_id".into(), json!(session.id));
@@ -773,12 +780,16 @@ async fn subscribe_toggle(st: AppState, mut req: Req) -> Res {
             None if !may_subscribe => false,
             Some(e) => {
                 let subscribed = wanted.unwrap_or(!e.bool("is_subscribed"));
-                sql!("UPDATE comment_subscriptions SET is_subscribed = ", subscribed, " WHERE user_id = ", me, " AND item_id = ", item_id).execute(&st.db).await?;
+                sql!("UPDATE comment_subscriptions SET is_subscribed = ", subscribed, " WHERE user_id = ", me, " AND item_id = ", item_id)
+                    .execute(&st.db)
+                    .await?;
                 subscribed
             }
             None => {
                 let subscribed = wanted.unwrap_or(true);
-                sql!("INSERT INTO comment_subscriptions (user_id, item_id, is_subscribed) VALUES (", me, ", ", item_id, ", ", subscribed, ")").execute(&st.db).await?;
+                sql!("INSERT INTO comment_subscriptions (user_id, item_id, is_subscribed) VALUES (", me, ", ", item_id, ", ", subscribed, ")")
+                    .execute(&st.db)
+                    .await?;
                 subscribed
             }
         })
@@ -811,7 +822,14 @@ async fn delete_comment(st: AppState, mut req: Req) -> Res {
         } else {
             req.query("reason").filter(|r| !r.is_empty()).unwrap_or("No reason provided").to_string()
         };
-        crate::audit::log(&st, session.id, "delete_comment", "comment", comment_id.to_string(), json!({ "item_id": comment.val("item_id"), "reason": reason, "old_content": comment.val("content") }))
+        crate::audit::log(
+            &st,
+            session.id,
+            "delete_comment",
+            "comment",
+            comment_id.to_string(),
+            json!({ "item_id": comment.val("item_id"), "reason": reason, "old_content": comment.val("content") }),
+        )
         .await;
         if session.is_anon {
             log_anon_activity(&st, &req, "comment_delete", Some(comment_id as i64), Some(json!({ "item_id": comment.val("item_id") }))).await;
@@ -931,7 +949,14 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
         if let Some(p) = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", filename.split('.').next().unwrap_or(""))) {
             let _ = tokio::fs::remove_file(p).await;
         }
-        crate::audit::log(&st, session.id, "delete_attachment", "comment", comment_id.to_string(), json!({ "filename": filename, "old_content": comment.val("content"), "new_content": final_content }))
+        crate::audit::log(
+            &st,
+            session.id,
+            "delete_attachment",
+            "comment",
+            comment_id.to_string(),
+            json!({ "filename": filename, "old_content": comment.val("content"), "new_content": final_content }),
+        )
         .await;
         notify(&st, "comments", &json!({ "type": "edit", "item_id": comment.val("item_id"), "comment_id": comment_id, "content": final_content })).await;
         Ok(json_resp(&json!({ "success": true }), 200))
@@ -967,7 +992,14 @@ async fn edit_comment(st: AppState, mut req: Req) -> Res {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
         let old = comment.string("content");
-        crate::audit::log(&st, session.id, "edit_comment", "comment", comment_id.to_string(), json!({ "item_id": comment.val("item_id"), "old_content": utf16_prefix(&old, 2000), "new_content": utf16_prefix(&content, 2000) }))
+        crate::audit::log(
+            &st,
+            session.id,
+            "edit_comment",
+            "comment",
+            comment_id.to_string(),
+            json!({ "item_id": comment.val("item_id"), "old_content": utf16_prefix(&old, 2000), "new_content": utf16_prefix(&content, 2000) }),
+        )
         .await;
         sql!("UPDATE comments SET content = ", &content, ", updated_at = NOW() WHERE id = ", comment_id).execute(&st.db).await?;
         notify(&st, "comments", &json!({ "type": "edit", "item_id": comment.val("item_id"), "comment_id": comment_id.to_string(), "content": content })).await;
@@ -992,7 +1024,8 @@ async fn pin_comment(st: AppState, req: Req) -> Res {
     }
     let Some(comment_id) = param_i32(&req, "id") else { return j(json!({ "success": false }), 500) };
     let r: anyhow::Result<axum::response::Response> = async {
-        let Some(c) = sql!("SELECT id, COALESCE(is_pinned, false) as is_pinned, item_id FROM comments WHERE id = ", comment_id).fetch_optional(&st.db).await? else {
+        let Some(c) = sql!("SELECT id, COALESCE(is_pinned, false) as is_pinned, item_id FROM comments WHERE id = ", comment_id).fetch_optional(&st.db).await?
+        else {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
         let pinned = !c.bool("is_pinned");
@@ -1019,7 +1052,8 @@ async fn lock_thread(st: AppState, req: Req) -> Res {
     }
     let Some(item_id) = param_i32(&req, "itemid") else { return j(json!({ "success": false }), 500) };
     let r: anyhow::Result<axum::response::Response> = async {
-        let Some(item) = sql!("SELECT id, COALESCE(is_comments_locked, false) as is_locked FROM items WHERE id = ", item_id).fetch_optional(&st.db).await? else {
+        let Some(item) = sql!("SELECT id, COALESCE(is_comments_locked, false) as is_locked FROM items WHERE id = ", item_id).fetch_optional(&st.db).await?
+        else {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
         let locked = !item.bool("is_locked");
@@ -1259,7 +1293,8 @@ fn frame_comment_html(content: &str, link_base: &str, hosts: &[String]) -> Strin
 /// apple (comment-fx.css). Runs on the escaped text, so the label is escaped already; one that
 /// holds a tag built here (a mention, a link) stays text.
 fn bad_apple_links(html: &str) -> String {
-    static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"\[([^\]\n<]*)\]\(#bad-apple\)").expect("bad apple regex"));
+    static RE: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"\[([^\]\n<]*)\]\(#bad-apple\)").expect("bad apple regex"));
     RE.replace_all(html, "<a href=\"#bad-apple\">$1</a>").into_owned()
 }
 
@@ -1367,7 +1402,14 @@ fn frame_word_html(word: &str, link_base: &str, hosts: &[String], out: &mut Stri
 /// in a <noscript> inside #comments-container; comments.js replaces that box when it runs). Same
 /// order and threading as comments.js render(): newest first (oldest first in the legacy layout or
 /// linear mode), pinned on top, replies one level deep under their root, oldest first.
-pub(crate) async fn static_item_comments(st: &AppState, page_session: Option<&Session>, real_session: Option<&Session>, item_id: i64, lang: &str, req_host: &str) -> Value {
+pub(crate) async fn static_item_comments(
+    st: &AppState,
+    page_session: Option<&Session>,
+    real_session: Option<&Session>,
+    item_id: i64,
+    lang: &str,
+    req_host: &str,
+) -> Value {
     let cfg = st.cfg();
     let hosts = site_hosts(&cfg, req_host);
     let legacy = match page_session {
@@ -1415,13 +1457,15 @@ pub(crate) async fn static_item_comments(st: &AppState, page_session: Option<&Se
     let view = |c: &Row| -> Value {
         let content = c.str("content").unwrap_or("").to_string();
         let files = c.get("files").and_then(Value::as_array).cloned().unwrap_or_default();
-        let anon = anonymized || c.get("is_anon").map(crate::config::truthy).unwrap_or(false) || c.str("username").is_some_and(|u| u == "anonymous" || u.starts_with("anon_"));
+        let anon = anonymized
+            || c.get("is_anon").map(crate::config::truthy).unwrap_or(false)
+            || c.str("username").is_some_and(|u| u == "anonymous" || u.starts_with("anon_"));
         let created = c.str("created_at").and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         let avatar = if anonymized {
             "/a/default.png".to_string()
         } else if let Some(f) = c.str("avatar_file").filter(|f| !f.is_empty()) {
             format!("/a/{f}")
-        } else if let Some(a) = c.get("avatar").and_then(|a| crate::config::as_int(a)) {
+        } else if let Some(a) = c.get("avatar").and_then(crate::config::as_int) {
             format!("/t/{a}.webp")
         } else {
             "/a/default.png".to_string()
@@ -1598,7 +1642,8 @@ async fn poll_attach(st: AppState, mut req: Req) -> Res {
     let Some(comment_id) = param_i32(&req, "commentId") else { return poll_error(404, "Comment not found") };
     let body = req.post_value().await;
     let r: anyhow::Result<axum::response::Response> = async {
-        let Some(comment) = sql!("SELECT id, item_id, user_id FROM comments WHERE id = ", comment_id, " AND is_deleted = false").fetch_optional(&st.db).await? else {
+        let Some(comment) = sql!("SELECT id, item_id, user_id FROM comments WHERE id = ", comment_id, " AND is_deleted = false").fetch_optional(&st.db).await?
+        else {
             return Ok(json_resp(&json!({ "success": false, "message": "Comment not found" }), 404));
         };
         if comment.i64("user_id") != Some(session.id) && !mod_comments(&st, &session) {
@@ -1780,7 +1825,15 @@ async fn poll_delete(st: AppState, req: Req) -> Res {
         .is_some();
         tx.commit().await?;
         if !own {
-            crate::audit::log(&st, session.id, "delete_poll", "comment", comment_id.to_string(), json!({ "item_id": ctx.val("item_id"), "question": ctx.val("question"), "comment_deleted": emptied })).await;
+            crate::audit::log(
+                &st,
+                session.id,
+                "delete_poll",
+                "comment",
+                comment_id.to_string(),
+                json!({ "item_id": ctx.val("item_id"), "question": ctx.val("question"), "comment_deleted": emptied }),
+            )
+            .await;
         }
         notify_poll(&st, "poll_deleted", &ctx).await;
         if emptied {
@@ -1802,7 +1855,10 @@ mod frame_tests {
     #[test]
     fn greentext_quotes_and_context_links() {
         let h = frame_comment_html(">>7 \n>x\n>foobar", "/10", &[]);
-        assert_eq!(h, "<a href=\"/10#c7\" class=\"comment-context-link\">&gt;&gt;7</a> \n<span class=\"greentext\">&gt;x</span>\n<span class=\"greentext\">&gt;foobar</span>");
+        assert_eq!(
+            h,
+            "<a href=\"/10#c7\" class=\"comment-context-link\">&gt;&gt;7</a> \n<span class=\"greentext\">&gt;x</span>\n<span class=\"greentext\">&gt;foobar</span>"
+        );
     }
 
     #[test]

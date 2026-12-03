@@ -45,7 +45,8 @@ async fn count_view_nojs(st: AppState, req: Req) -> Res {
         count(&st, &req, id).await;
     }
     // the smallest transparent GIF
-    const PIXEL: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+    const PIXEL: &[u8] =
+        b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
     let res = with_header(raw(200, PIXEL), "content-type", "image/gif");
     Ok(with_header(res, "cache-control", "no-store, private"))
 }
@@ -56,10 +57,7 @@ async fn count(st: &AppState, req: &Req, item_id: i32) -> bool {
     if is_bot(ua) || !same_site(req.header("sec-fetch-site"), req.header("origin"), req.header("referer"), &req.host_without_port()) {
         return false;
     }
-    let item = match sql!("SELECT username FROM items WHERE id = ", item_id, " AND active = true AND is_deleted = false")
-        .fetch_optional(&st.db)
-        .await
-    {
+    let item = match sql!("SELECT username FROM items WHERE id = ", item_id, " AND active = true AND is_deleted = false").fetch_optional(&st.db).await {
         Ok(Some(row)) => row,
         _ => return false,
     };
@@ -90,14 +88,14 @@ async fn count(st: &AppState, req: &Req, item_id: i32) -> bool {
         WINDOW_MINUTES,
         ") RETURNING item_id) UPDATE items SET views = views + 1 WHERE id IN (SELECT item_id FROM mark) RETURNING views"
     );
-    let counted = match q.fetch_optional(&st.db).await {
+
+    match q.fetch_optional(&st.db).await {
         Ok(r) => r.is_some(),
         Err(e) => {
             tracing::error!("[VIEWS] item {item_id}: {e}");
             false
         }
-    };
-    counted
+    }
 }
 
 /// A guest's viewer key for a day: no IP in it, a new one every day.
@@ -125,14 +123,24 @@ mod tests {
 
     #[test]
     fn bots_are_not_viewers() {
-        for ua in ["", "Googlebot/2.1 (+http://www.google.com/bot.html)", "Mozilla/5.0 (compatible; bingbot/2.0)", "facebookexternalhit/1.1",
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36", "curl/8.5.0", "python-requests/2.31",
-            "Discordbot/2.0", "TelegramBot (like TwitterBot)"] {
+        for ua in [
+            "",
+            "Googlebot/2.1 (+http://www.google.com/bot.html)",
+            "Mozilla/5.0 (compatible; bingbot/2.0)",
+            "facebookexternalhit/1.1",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36",
+            "curl/8.5.0",
+            "python-requests/2.31",
+            "Discordbot/2.0",
+            "TelegramBot (like TwitterBot)",
+        ] {
             assert!(is_bot(ua), "{ua}");
         }
-        for ua in ["Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+        for ua in [
+            "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
             "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"] {
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        ] {
             assert!(!is_bot(ua), "{ua}");
         }
     }

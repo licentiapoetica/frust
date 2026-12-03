@@ -94,7 +94,9 @@ fn load(rows: &[crate::db::Row], files: &[crate::db::Row], ix: &mut Index) {
 
 async fn query(st: &AppState, only: Option<i64>) -> anyhow::Result<(Vec<crate::db::Row>, Vec<crate::db::Row>)> {
     let mut q = sql!("SELECT id, dest, username, burn_claim FROM items WHERE burn_after_read AND is_purged = false AND is_deleted = false");
-    let mut f = sql!("SELECT a.item_id, a.dest FROM album_items a JOIN items i ON i.id = a.item_id WHERE i.burn_after_read AND i.is_purged = false AND i.is_deleted = false");
+    let mut f = sql!(
+        "SELECT a.item_id, a.dest FROM album_items a JOIN items i ON i.id = a.item_id WHERE i.burn_after_read AND i.is_purged = false AND i.is_deleted = false"
+    );
     if let Some(id) = only {
         q.push(" AND id = ").bind(id as i32);
         f.push(" AND i.id = ").bind(id as i32);
@@ -220,8 +222,15 @@ pub async fn may_view(st: &AppState, req: &Req, id: i64, privileged: bool, claim
     let now = crate::util::now_secs();
     let until = now + IDLE_SECS;
     let won = sql!(
-        "UPDATE items SET burn_claim = ", hash.clone(), ", expires_at = LEAST(COALESCE(expires_at, ", until, "), ", until,
-        ") WHERE id = ", id as i32, " AND burn_after_read AND burn_claim IS NULL AND is_purged = false RETURNING id"
+        "UPDATE items SET burn_claim = ",
+        hash.clone(),
+        ", expires_at = LEAST(COALESCE(expires_at, ",
+        until,
+        "), ",
+        until,
+        ") WHERE id = ",
+        id as i32,
+        " AND burn_after_read AND burn_claim IS NULL AND is_purged = false RETURNING id"
     )
     .fetch_optional(&st.db)
     .await;
@@ -263,8 +272,18 @@ fn bump(st: &AppState, id: i64) {
     let st = st.clone();
     tokio::spawn(async move {
         let until = now + IDLE_SECS;
-        let r = sql!("UPDATE items SET expires_at = ", until, " WHERE id = ", id as i32,
-            " AND burn_claim IS NOT NULL AND is_purged = false AND expires_at < ", until, " AND expires_at >= ", now).execute(&st.db).await;
+        let r = sql!(
+            "UPDATE items SET expires_at = ",
+            until,
+            " WHERE id = ",
+            id as i32,
+            " AND burn_claim IS NOT NULL AND is_purged = false AND expires_at < ",
+            until,
+            " AND expires_at >= ",
+            now
+        )
+        .execute(&st.db)
+        .await;
         if let Err(e) = r {
             tracing::warn!("[BURN] Keeping item #{id} alive failed: {e}");
         }
@@ -374,7 +393,11 @@ pub async fn file_allowed(st: &AppState, session: Option<&crate::session::Sessio
         None => Viewer::Guest,
         Some(s) if s.user.is_empty() => Viewer::Guest,
         Some(s) if s.is_anonymous_user() => {
-            if crate::settings::enable_anonymous_access(&st.cfg()) { Viewer::Anon } else { Viewer::Guest }
+            if crate::settings::enable_anonymous_access(&st.cfg()) {
+                Viewer::Anon
+            } else {
+                Viewer::Guest
+            }
         }
         Some(_) => Viewer::Member,
     };

@@ -259,11 +259,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         tag_filter = tag_filter_sql(t, is_strict, None, false);
     }
     let hall_filter = match hall_slug.as_deref().filter(|h| !h.is_empty()) {
-        Some(h) => sql!(
-            "and items.id in (select item_id from halls_assign join halls on halls.id = halls_assign.hall_id where halls.slug = ",
-            h,
-            ")"
-        ),
+        Some(h) => sql!("and items.id in (select item_id from halls_assign join halls on halls.id = halls_assign.hall_id where halls.slug = ", h, ")"),
         None => Sql::empty(),
     };
     let user_hall_filter = match &user_hall_obj {
@@ -367,9 +363,8 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             blocked = q.fetch_optional(&st.db).await?.is_some();
         }
         if !blocked && session.is_none() && !cfg.truthy("websrv.public_untagged") {
-            let rating = sql!("select 1 from tags_assign where item_id = ", itemid as i32, " and tag_id in (1, 2, ", nsfl, ") limit 1")
-                .fetch_optional(&st.db)
-                .await?;
+            let rating =
+                sql!("select 1 from tags_assign where item_id = ", itemid as i32, " and tag_id in (1, 2, ", nsfl, ") limit 1").fetch_optional(&st.db).await?;
             blocked = rating.is_none();
         }
         if blocked {
@@ -408,7 +403,13 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let neighbour = |where_clause: Sql, order_by: Sql, limit: i64| -> Sql {
         if use_tags_driver {
             let modequery = get_mode(&cfg, eff_mode);
-            let tag_id = if eff_mode == 4 { nsfl_cfg } else if eff_mode == 1 { 2 } else { 1 };
+            let tag_id = if eff_mode == 4 {
+                nsfl_cfg
+            } else if eff_mode == 1 {
+                2
+            } else {
+                1
+            };
             let use_tag_id = !mime_parts.iter().any(|m| m == "audio");
             let nsfp = st.settings.nsfp_ids();
             let check_filter = is_anon_session(session) && !nsfp.is_empty();
@@ -498,8 +499,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             neighbour(Sql::new("and items.id > 0"), Sql::new("order by items.id asc"), 1),
             neighbour(Sql::empty(), Sql::new("order by items.id desc"), 1),
         ];
-        let (above, below, start, end) =
-            tokio::try_join!(qs[0].fetch_all(&st.db), qs[1].fetch_all(&st.db), qs[2].fetch_all(&st.db), qs[3].fetch_all(&st.db))?;
+        let (above, below, start, end) = tokio::try_join!(qs[0].fetch_all(&st.db), qs[1].fetch_all(&st.db), qs[2].fetch_all(&st.db), qs[3].fetch_all(&st.db))?;
         let mut near: Vec<i64> = above.iter().chain(below.iter()).filter_map(|r| r.i64("id")).collect();
         near.sort_by_key(|id| (id - itemid).abs());
         near.truncate(NEAR as usize);
@@ -547,8 +547,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         left join "anon_identities" on "anon_identities".user_id = "favorites".user_id
         where "favorites".item_id = "#,
         id32
-    )
-;
+    );
     let favs_fut = favs_q.fetch_all(&st.db);
     let reposts_fut = async {
         match &repost_base {
@@ -691,10 +690,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     } else if is_anon_session(session) && !is_owner_or_admin {
         let allowed = anon_allowed_modes(&cfg);
         let has = |m: &str| allowed.iter().any(|x| x == m);
-        let blocked = (is_nsfw && !has("nsfw"))
-            || (is_nsfl && !has("nsfl"))
-            || (is_untagged && !has("untagged") && eff_mode != 2)
-            || (is_sfw && !has("sfw"));
+        let blocked = (is_nsfw && !has("nsfw")) || (is_nsfl && !has("nsfl")) || (is_untagged && !has("untagged") && eff_mode != 2) || (is_sfw && !has("sfw"));
         if blocked {
             return Ok(not_visible(&cfg, itemid, None, is_nsfw, hall_slug.as_deref(), true));
         }
@@ -750,7 +746,15 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         YT.captures(&src).map(|c| format!("yt:{}", &c[1])).unwrap_or_else(|| dest.clone())
     };
     let og_description = {
-        let label = if is_nsfl { "NSFL" } else if is_nsfw { "NSFW" } else if is_sfw { "SFW" } else { "Unrated" };
+        let label = if is_nsfl {
+            "NSFL"
+        } else if is_nsfw {
+            "NSFW"
+        } else if is_sfw {
+            "SFW"
+        } else {
+            "Unrated"
+        };
         let title = actitem.string("title");
         let title_part = if title.is_empty() { String::new() } else { format!(" · \"{title}\"") };
         format!("{label}{title_part} · uploaded by {username}")
@@ -919,9 +923,10 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
         return Ok(AlbumOutcome::Done { album: vec![], effective_tags: None });
     }
     let ids: Vec<i32> = album_rows.iter().filter_map(|r| r.i64("id")).map(|n| n as i32).collect();
-    let mut q = Sql::new("SELECT aita.album_item_id, t.id, t.tag, t.normalized FROM album_items_tags_assign aita JOIN tags t ON t.id = aita.tag_id WHERE aita.album_item_id IN ");
-    q.bind_list(&ids)
-        .push(" ORDER BY (case when t.id = 1 then 0 when t.id = 2 then 1 when t.normalized = 'nsfl' then 2 else 3 end) asc, t.id asc");
+    let mut q = Sql::new(
+        "SELECT aita.album_item_id, t.id, t.tag, t.normalized FROM album_items_tags_assign aita JOIN tags t ON t.id = aita.tag_id WHERE aita.album_item_id IN ",
+    );
+    q.bind_list(&ids).push(" ORDER BY (case when t.id = 1 then 0 when t.id = 2 then 1 when t.normalized = 'nsfl' then 2 else 3 end) asc, t.id asc");
     let sub_tag_rows = q.fetch_all(&st.db).await.unwrap_or_default();
     let mut tags_by_sub: std::collections::HashMap<i64, Vec<Value>> = std::collections::HashMap::new();
     for mut t in sub_tag_rows {
@@ -944,11 +949,7 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
 
     let parent_rating: Vec<Value> = c.tags.iter().filter(|t| is_rating_tag(cfg, t)).cloned().collect();
     let with_parent = |sub: &[Value]| -> Vec<Value> {
-        if sub.iter().any(|t| is_rating_tag(cfg, t)) {
-            sub.to_vec()
-        } else {
-            parent_rating.iter().chain(sub.iter()).cloned().collect()
-        }
+        if sub.iter().any(|t| is_rating_tag(cfg, t)) { sub.to_vec() } else { parent_rating.iter().chain(sub.iter()).cloned().collect() }
     };
     let vis = SubVisibility { cfg, session: c.o.session, eff_mode: c.eff_mode, safe_ratings: c.safe.clone(), excluded_tags: c.excluded_tags };
     // Visitor permissions first: nothing left there is locked, `bypass` can't help.
@@ -1069,9 +1070,11 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
         } else {
             None
         };
-        let filename = target["filename"].as_str().filter(|f| !f.is_empty()).map(str::to_string).unwrap_or_else(|| {
-            target["dest"].as_str().unwrap_or("").trim_start_matches("/b/").to_string()
-        });
+        let filename = target["filename"]
+            .as_str()
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| target["dest"].as_str().unwrap_or("").trim_start_matches("/b/").to_string());
         actitem.insert("dest".into(), json!(filename));
         actitem.insert("mime".into(), target["mime"].clone());
         actitem.insert("width".into(), target["width"].clone());

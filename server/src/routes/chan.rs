@@ -332,9 +332,8 @@ static ATTR_RE: once_cell::sync::Lazy<regex::Regex> =
     once_cell::sync::Lazy::new(|| regex::Regex::new(r#"([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#).unwrap());
 static ENTITY_RE: once_cell::sync::Lazy<regex::Regex> =
     once_cell::sync::Lazy::new(|| regex::Regex::new(r"^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});").unwrap());
-static SAFE_HREF_RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
-    regex::Regex::new(r"^(?:#p[0-9]+|/[A-Za-z0-9_.#/-]*|https://boards\.4chan(?:nel)?\.org/[A-Za-z0-9_.#/-]*)$").unwrap()
-});
+static SAFE_HREF_RE: once_cell::sync::Lazy<regex::Regex> =
+    once_cell::sync::Lazy::new(|| regex::Regex::new(r"^(?:#p[0-9]+|/[A-Za-z0-9_.#/-]*|https://boards\.4chan(?:nel)?\.org/[A-Za-z0-9_.#/-]*)$").unwrap());
 
 /// Text outside tags: keep valid entities, escape everything else that is special in HTML.
 fn escape_text(out: &mut String, text: &str) {
@@ -589,7 +588,8 @@ async fn catalogue(st: AppState, req: Req) -> Res {
         .iter()
         .map(|t| {
             let tim = tim_key(t);
-            let com = t["com"].as_str().filter(|c| !c.is_empty()).map(|c| slice_chars(&decode_entities(&strip_tags(&replace_br(c, " "))), 180)).unwrap_or_default();
+            let com =
+                t["com"].as_str().filter(|c| !c.is_empty()).map(|c| slice_chars(&decode_entities(&strip_tags(&replace_br(c, " "))), 180)).unwrap_or_default();
             let url = (tim.is_some() && truthy(&t["ext"])).then(|| format!("https://i.4cdn.org/{board}/{}{}", tim.as_deref().unwrap_or(""), ext_raw(t)));
             let info = rehosts.for_post(tim.as_deref(), url.as_deref());
             json!({
@@ -724,7 +724,17 @@ fn op_description(op: &Value, fallback: String) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn thread_view_data(st: &AppState, req: &Req, board: &str, tid: i64, posts: &[Value], rehosts: &Rehosts, favs: &HashSet<i64>, target: Option<i64>, lang: &str) -> Value {
+fn thread_view_data(
+    st: &AppState,
+    req: &Req,
+    board: &str,
+    tid: i64,
+    posts: &[Value],
+    rehosts: &Rehosts,
+    favs: &HashSet<i64>,
+    target: Option<i64>,
+    lang: &str,
+) -> Value {
     let op = &posts[0];
     let formatted = format_posts(st, posts, board, rehosts, favs, target, lang);
     let first_media = formatted.iter().find(|p| p["has_media"] == json!(true)).map(|p| p["no"].clone()).unwrap_or(Value::Null);
@@ -1220,7 +1230,8 @@ mod tests {
         assert_eq!(c[1], "https://i.4cdn.org/wsg/1761825600123456.webm");
         assert_eq!(c[4], "/api/v2/scroller/external/4chan/wsg/media/1761825600123456.webm");
         let rows: Vec<crate::db::Row> = vec![
-            serde_json::from_value(json!({"id": 77, "src": "https://i.4cdn.org/wsg/1761825600123456.webm", "stamp": 1761900000, "slug": "abcdefghijk"})).unwrap(),
+            serde_json::from_value(json!({"id": 77, "src": "https://i.4cdn.org/wsg/1761825600123456.webm", "stamp": 1761900000, "slug": "abcdefghijk"}))
+                .unwrap(),
         ];
         let r = Rehosts::from_rows(&rows, true);
         assert_eq!(r.order, ["https://i.4cdn.org/wsg/1761825600123456.webm", "1761825600123456"]);

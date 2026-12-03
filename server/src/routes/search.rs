@@ -339,6 +339,7 @@ pub fn item_url(item_ref: &Value, input: &str, strict: bool) -> String {
 /// - guests see SFW only, plus whatever `websrv.public_nsfw` / `public_untagged` open up;
 /// - anonymous accounts see the ratings of `anonymous_permissions.allowed_modes`;
 /// - both see only the media types of `allowed_mimes`.
+///
 /// Members see everything and narrow it down with `rating:` / `type:`.
 fn visitor_filter(cfg: &crate::config::Config, session: Option<&crate::session::Session>) -> Sql {
     let mut vis = crate::f0cklib::visibility_filter(session);
@@ -406,7 +407,8 @@ pub async fn preview(st: &AppState, req: &Req, input: &str, strict: bool) -> any
     let Ok(related_id) = related_id(st, &mut q).await? else { return Ok((q, Some(0))) };
     let owner = crate::settings::session_owner_name(session);
     let admin = session.map(|s| s.admin).unwrap_or(false);
-    let viewer = query::Viewer { user_id: session.map(|s| s.id).unwrap_or(0), owner: owner.as_deref(), admin, src_col: crate::remote::src_sql(&st.cfg(), admin) };
+    let viewer =
+        query::Viewer { user_id: session.map(|s| s.id).unwrap_or(0), owner: owner.as_deref(), admin, src_col: crate::remote::src_sql(&st.cfg(), admin) };
     let vis = visitor_filter(&st.cfg(), session);
     let (count, _) = search_sql(&q, &viewer, &vis, related_id, "", 3, 0, EPS);
     let n = count.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0);
@@ -455,7 +457,9 @@ fn search_sql(q: &query::Query, viewer: &query::Viewer, vis: &Sql, related_id: O
     // the rating, as the feeds have it (`tag_id`: the lowest of sfw / nsfw / nsfl)
     sel.push("(SELECT min(ra.tag_id) FROM tags_assign ra WHERE ra.item_id = items.id AND ra.tag_id IN (1, 2, ").bind(nsfl).push(")) AS tag_id, COALESCE(");
     if let Some(m) = q.first_tag().and_then(query::tag_match) {
-        sel.push("(SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = items.id AND ").append(&m).push(" ORDER BY length(t.tag), t.tag LIMIT 1), ");
+        sel.push("(SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = items.id AND ")
+            .append(&m)
+            .push(" ORDER BY length(t.tag), t.tag LIMIT 1), ");
     }
     sel.push(&format!(
         "(SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = items.id AND t.normalized NOT IN {rating} ORDER BY t.tag LIMIT 1)) AS tag, \

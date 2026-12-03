@@ -186,10 +186,7 @@ pub async fn purge_expired_uploads(st: &AppState) {
     if !crate::settings::enable_expiring_uploads(&cfg) {
         q.push(" AND burn_after_read");
     }
-    let items = match q
-        .fetch_all(&st.db)
-        .await
-    {
+    let items = match q.fetch_all(&st.db).await {
         Ok(r) => r,
         Err(e) => return tracing::error!("[EXPIRING UPLOADS] Failed running purgeExpiredUploads check: {e}"),
     };

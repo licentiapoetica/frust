@@ -81,10 +81,7 @@ fn target_link(target_type: &str, target_id: &str, d: &Map<String, Value>) -> Op
         "item" if is_num(target_id) => Some(format!("/{target_id}")),
         "comment" if is_num(target_id) => nonempty(d.get("item_id")).filter(|i| is_num(i)).map(|i| format!("/{i}#c{target_id}")),
         "album_item" => nonempty(d.get("postid")).filter(|i| is_num(i)).map(|i| format!("/{i}")),
-        "user" => ["target_user", "new_user", "username", "user"]
-            .iter()
-            .find_map(|k| nonempty(d.get(*k)))
-            .map(|u| format!("/user/{}", enc(&u))),
+        "user" => ["target_user", "new_user", "username", "user"].iter().find_map(|k| nonempty(d.get(*k))).map(|u| format!("/user/{}", enc(&u))),
         "hall" if !target_id.is_empty() && target_id != "0" && !is_num(target_id) => Some(format!("/list/{}", enc(target_id))),
         _ => None,
     }
@@ -292,7 +289,7 @@ fn page_data(f: &Filter, page: i64, rows: Vec<Row>, matched: &[Row], all: &[Row]
         .collect();
 
     let pages = ((total + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
-    let entries: Vec<Value> = rows.into_iter().map(|r| entry(r, &f, &names)).collect();
+    let entries: Vec<Value> = rows.into_iter().map(|r| entry(r, f, names)).collect();
     let page_href = |p: i64| f.href(&if p > 1 { vec![("page", p.to_string())] } else { vec![] });
 
     json!({
@@ -413,7 +410,15 @@ async fn set_retention(st: AppState, mut req: Req) -> Res {
     st.settings.update(|s| s.audit_retention_days = days);
     let uid = req.session().map(|s| s.id).unwrap_or(0);
     if old != days {
-        audit::log(&st, uid, "audit_set_retention", "settings", "audit_retention_days".to_string(), json!({ "old_content": old.to_string(), "new_content": days.to_string() })).await;
+        audit::log(
+            &st,
+            uid,
+            "audit_set_retention",
+            "settings",
+            "audit_retention_days".to_string(),
+            json!({ "old_content": old.to_string(), "new_content": days.to_string() }),
+        )
+        .await;
     }
     let deleted = audit::prune_older_than(&st, days).await.unwrap_or(0);
     let msg = match (days, deleted) {
@@ -524,7 +529,10 @@ mod tests {
         assert!(page.contains(r#"<input type="hidden" name="category" value="items"><input type="hidden" name="q" value="cat">"#));
         assert!(page.contains(r#"href="/mod/audit?category=items&amp;q=cat&amp;page=2" class="adm-btn" rel="next""#));
         assert!(page.contains("data-audit-more"));
-        assert!(page.contains(r#"action="/mod/audit/retention""#) && page.contains(r#"name="days" class="adm-text audit-days" min="0" max="36500" step="1" value="90""#));
+        assert!(
+            page.contains(r#"action="/mod/audit/retention""#)
+                && page.contains(r#"name="days" class="adm-text audit-days" min="0" max="36500" step="1" value="90""#)
+        );
         assert!(page.contains(r#"<input type="checkbox" name="confirm" value="1" required>"#));
         assert!(page.contains(r#"<option value="other">Other (1)</option>"#));
         assert!(page.contains(r#"action="/mod/audit/export""#));

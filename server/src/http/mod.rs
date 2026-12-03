@@ -32,11 +32,7 @@ impl<E: Into<anyhow::Error>> From<E> for AppError {
 impl AppError {
     pub fn into_response_for(self, wants_json: bool) -> Response {
         let msg = crate::util::log_error(&format!("{:#}", self.0), "Unhandled route error");
-        if wants_json {
-            json_resp(&json!({ "success": false, "msg": msg }), 500)
-        } else {
-            reply(500, "text/html", "500 - internal server error")
-        }
+        if wants_json { json_resp(&json!({ "success": false, "msg": msg }), 500) } else { reply(500, "text/html", "500 - internal server error") }
     }
 }
 
@@ -132,11 +128,7 @@ pub fn decode_uri(s: &str) -> String {
 /// Strip trailing slashes but keep a lone `/` (flummpress: `/(?!^.)(\/+)?$/`).
 fn normalize_path(p: &str) -> String {
     let trimmed = p.trim_end_matches('/');
-    if trimmed.is_empty() {
-        if p.is_empty() { "/".into() } else { p[..1].to_string() }
-    } else {
-        trimmed.to_string()
-    }
+    if trimmed.is_empty() { if p.is_empty() { "/".into() } else { p[..1].to_string() } } else { trimmed.to_string() }
 }
 
 /// Resolve `.` / `..` segments like the WHATWG URL parser.
@@ -371,7 +363,7 @@ impl Req {
         // X-Forwarded-Host only from a proxy: a direct client could claim `.onion` and skip the captcha
         let raw = self
             .header("x-forwarded-host")
-            .filter(|_| self.from_proxy())
+            .filter(|_| self.via_proxy())
             .or_else(|| self.header("host"))
             .or_else(|| self.header("x-forwarded-server"))
             .unwrap_or("");
@@ -390,7 +382,7 @@ impl Req {
     /// The connection comes from a proxy on this host or the private network (nginx, Docker, Tor).
     /// Only then are forwarding headers believed: a client that connects directly can send any
     /// `X-Forwarded-For` / `CF-Connecting-IP` it likes. A request built in code (no socket) counts as one.
-    pub fn from_proxy(&self) -> bool {
+    pub fn via_proxy(&self) -> bool {
         // Tor listener: the address is Tor's per-circuit one, the headers are the visitor's own
         if self.tor_circuit.is_some() {
             return false;
@@ -408,7 +400,7 @@ impl Req {
     /// Otherwise the socket address.
     pub fn real_ip(&self) -> String {
         let header = |h: &str| self.header(h).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
-        let forwarded = if self.from_proxy() {
+        let forwarded = if self.via_proxy() {
             let cdn = if self.trust_cdn_headers { header("cf-connecting-ip").or_else(|| header("true-client-ip")) } else { None };
             cdn.or_else(|| header("x-real-ip"))
                 .or_else(|| header("x-forwarded-for").and_then(|v| v.rsplit(',').map(str::trim).find(|s| !s.is_empty()).map(str::to_string)))
@@ -650,11 +642,7 @@ pub async fn check_guard(st: &AppState, req: &mut Req, guard: Guard) -> Option<R
                 return Some(if is_api { fail(401, "Unauthorized") } else { redirect("/login") });
             };
             if !crate::settings::can_use_chan(st, Some(s)) {
-                return Some(if is_api {
-                    crate::perms::denied(crate::perms::P::Chan)
-                } else {
-                    reply(403, "text/html", CHAN_DENIED_HTML)
-                });
+                return Some(if is_api { crate::perms::denied(crate::perms::P::Chan) } else { reply(403, "text/html", CHAN_DENIED_HTML) });
             }
             None
         }

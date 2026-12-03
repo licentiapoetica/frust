@@ -15,10 +15,7 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/user\/(?<user>[^/]+)\/?$", user_profile);
     r.get(r"^\/favs(?:\/p\/(?<page>\d+))?\/?(?:\?.*)?$", favs_redirect);
     r.get(r"^\/favs\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+)$", favs_item);
-    r.get(
-        r"^\/user\/(?<user>[^/]+)\/(?<itemid>(?!(?:f0cks|uploads|favs|comments|tags|halls|lists)$)[a-zA-Z0-9_-]+)$",
-        generic,
-    );
+    r.get(r"^\/user\/(?<user>[^/]+)\/(?<itemid>(?!(?:f0cks|uploads|favs|comments|tags|halls|lists)$)[a-zA-Z0-9_-]+)$", generic);
     r.get(
         r"^(?!\/(s|b|t|ca|a|4|login|register|settings|about|terms|rules|api|logout|auth|admin|comments|notifications|feed)\/)\/?(?:\/tag\/(?<tag>.+?))?(?:\/list\/(?<hall>.+?))?(?:\/user\/(?<user>.+?)\/(?<mode>f0cks|uploads|favs))?(?:\/(?<mime>(?:video|audio|image)(?:,(?:video|audio|image))*))?(?:\/p\/(?<page>\d+))?(?:\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+))?\/?(?:\?.*)?$",
         generic,
@@ -61,13 +58,7 @@ fn err_lang(req: &Req) -> String {
 /// `ratings` cookie → list of valid ratings (`None` when absent/empty).
 fn ratings_cookie(req: &Req) -> Option<Vec<String>> {
     let r = req.cookie("ratings").filter(|r| !r.is_empty())?;
-    Some(
-        crate::util::decode_lossy(r)
-            .split(['|', ','])
-            .filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged"))
-            .map(str::to_string)
-            .collect(),
-    )
+    Some(crate::util::decode_lossy(r).split(['|', ',']).filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged")).map(str::to_string).collect())
 }
 
 fn session_value(session: Option<&Session>) -> Value {
@@ -86,7 +77,6 @@ fn feed_mime(req: &Req) -> Option<String> {
     }
     req.query("mime").filter(|m| !m.is_empty()).or_else(|| req.param("mime").filter(|m| !m.is_empty())).map(str::to_string)
 }
-
 
 fn error_page(st: &AppState, req: &Req, code: u16, data: Value) -> Response {
     html_code(crate::tpl::render(st, Some(req), "error", data), code)
@@ -207,11 +197,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
         );
         let q_tags = sql!("select count(*) from tags_assign where user_id = ", uid, " and tag_id > 2");
         let q_halls = sql!("select count(*) from user_halls where user_id = ", uid);
-        let res = tokio::try_join!(
-            q_comments.fetch_scalar::<i64, _>(&st.db),
-            q_tags.fetch_scalar::<i64, _>(&st.db),
-            q_halls.fetch_scalar::<i64, _>(&st.db)
-        );
+        let res = tokio::try_join!(q_comments.fetch_scalar::<i64, _>(&st.db), q_tags.fetch_scalar::<i64, _>(&st.db), q_halls.fetch_scalar::<i64, _>(&st.db));
         match res {
             Ok((c, t, h)) => {
                 count.insert("comments".into(), json!(c.unwrap_or(0)));
@@ -226,10 +212,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
         }
     }
 
-    let created = user_data
-        .str("created_at")
-        .and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok())
-        .map(|d| d.with_timezone(&chrono::Utc));
+    let created = user_data.str("created_at").and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok()).map(|d| d.with_timezone(&chrono::Utc));
     let lang = req_lang(&st, &req);
     let now = chrono::Utc::now();
     match created {
@@ -526,12 +509,13 @@ async fn generic(st: AppState, req: Req) -> Res {
         }
         let item_id = data["item"]["id"].as_i64().unwrap_or(0);
         if sref.is_some() || !cfg.truthy("main.hide_comments_from_public") {
-            let prefetch = [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].iter().any(|h| *h == Some("prefetch"));
+            let prefetch = [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].contains(&Some("prefetch"));
             if let Some(s) = sref.filter(|s| s.id != 0) {
                 if !prefetch {
                     let (db, uid) = (st.db.clone(), s.id);
                     tokio::spawn(async move {
-                        let q = sql!("UPDATE notifications SET is_read = true WHERE user_id = ", uid, " AND item_id = ", item_id as i32, " AND is_read = false");
+                        let q =
+                            sql!("UPDATE notifications SET is_read = true WHERE user_id = ", uid, " AND item_id = ", item_id as i32, " AND is_read = false");
                         if let Err(e) = q.execute(&db).await {
                             tracing::error!("[F0CKLIB] Error marking notifications as read: {e}");
                         }
@@ -576,7 +560,9 @@ async fn generic(st: AppState, req: Req) -> Res {
         // Comments for visitors without JavaScript (full page loads only; the SPA uses /api/comments)
         if !req.is_xhr() && cfg.enabled("enable_comments") && (sref.is_some() || !cfg.truthy("main.hide_comments_from_public")) {
             if let Some(item_id) = data["item"]["id"].as_i64() {
-                data["static_comments"] = crate::routes::comments::static_item_comments(&st, page_session, req.session(), item_id, &req_lang(&st, &req), &req.host_without_port()).await;
+                data["static_comments"] =
+                    crate::routes::comments::static_item_comments(&st, page_session, req.session(), item_id, &req_lang(&st, &req), &req.host_without_port())
+                        .await;
             }
         }
     }
@@ -611,7 +597,9 @@ pub(crate) async fn apply_search_nav(st: &AppState, req: &Req, data: &mut Value,
     let Some(id) = data["item"]["id"].as_i64() else { return Ok(()) };
     let page_id = data["pagination"]["page"].clone();
     if let Some(Value::Object(nav)) = super::search::nav(st, req, q, strict, id, &page_id).await? {
-        data.as_object_mut().map(|m| m.extend(nav));
+        if let Some(m) = data.as_object_mut() {
+            m.extend(nav)
+        }
     }
     Ok(())
 }
@@ -706,7 +694,9 @@ pub(crate) fn item_template_flags(st: &AppState, data: &mut Value, session: Opti
     data["can_extract_meta"] = json!(!mime.is_empty() && !mime.contains("flash") && !is_archive);
     let favs = data["item"]["favorites"].as_array().cloned().unwrap_or_default();
     data["user_has_favorited"] = json!(crate::util::user_has_favorited(session, &favs));
-    let slugs = |k: &str| data["item"][k].as_array().map(|a| a.iter().map(|h| crate::tpl::js_to_string(&crate::tpl::to_jvalue(&h["slug"]))).collect::<Vec<_>>().join(","));
+    let slugs = |k: &str| {
+        data["item"][k].as_array().map(|a| a.iter().map(|h| crate::tpl::js_to_string(&crate::tpl::to_jvalue(&h["slug"]))).collect::<Vec<_>>().join(","))
+    };
     let (hs, uhs) = (slugs("halls").unwrap_or_default(), slugs("user_halls").unwrap_or_default());
     data["halls_slugs"] = json!(hs);
     data["user_halls_slugs"] = json!(uhs);
@@ -732,10 +722,7 @@ pub(crate) fn item_template_flags(st: &AppState, data: &mut Value, session: Opti
         }
         if let Some(favs) = item["favorites"].as_array_mut() {
             for f in favs.iter_mut() {
-                let is_self = session
-                    .filter(|s| s.id != 0)
-                    .map(|s| crate::config::as_int(&f["user_id"]).filter(|&u| u != 0) == Some(s.id))
-                    .unwrap_or(false);
+                let is_self = session.filter(|s| s.id != 0).map(|s| crate::config::as_int(&f["user_id"]).filter(|&u| u != 0) == Some(s.id)).unwrap_or(false);
                 if !is_self {
                     *f = json!({
                         "user_id": null, "user": "anonymous", "login": "anonymous", "display_name": "Anonymous",
@@ -846,7 +833,9 @@ async fn onara_page(st: &AppState, req: &Req, tpl_req: &Req, opts: &FeedOpts<'_>
             };
             let first = |keys: &[&str]| keys.iter().map(|k| &item[*k]).find(|v| crate::config::truthy(v)).cloned();
             let thumb = first(&["thumb", "thumbnail"])
-                .or_else(|| crate::config::truthy(&item["id"]).then(|| json!(format!("/t/{}.webp", crate::tpl::js_to_string(&crate::tpl::to_jvalue(&item["id"]))))))
+                .or_else(|| {
+                    crate::config::truthy(&item["id"]).then(|| json!(format!("/t/{}.webp", crate::tpl::js_to_string(&crate::tpl::to_jvalue(&item["id"])))))
+                })
                 .unwrap_or(Value::Null);
             let dest = item["dest"].as_str().map(|d| d.strip_prefix("/b/").unwrap_or(d).to_string()).unwrap_or_default();
             let mut g = item.clone();
@@ -934,17 +923,11 @@ async fn subscription_status(st: &AppState, user_id: i64, item_id: i64) -> bool 
     if st.cfg().is_false("enable_comments") || user_id == 0 || item_id == 0 {
         return false;
     }
-    sql!(
-        "SELECT 1 FROM comment_subscriptions WHERE user_id = ",
-        user_id as i32,
-        " AND item_id = ",
-        item_id as i32,
-        " AND is_subscribed = true"
-    )
-    .fetch_optional(&st.db)
-    .await
-    .map(|r| r.is_some())
-    .unwrap_or(false)
+    sql!("SELECT 1 FROM comment_subscriptions WHERE user_id = ", user_id as i32, " AND item_id = ", item_id as i32, " AND is_subscribed = true")
+        .fetch_optional(&st.db)
+        .await
+        .map(|r| r.is_some())
+        .unwrap_or(false)
 }
 
 // ── static pages ────────────────────────────────────────────────────────────
@@ -1092,11 +1075,7 @@ async fn mode(st: AppState, req: Req) -> Res {
     // plain links (w0bm, no JavaScript) come back to the page they were clicked on
     let back = req.query("back").and_then(crate::nojs::safe_back).unwrap_or_else(|| "/".to_string());
     let forbidden = |msg: &str| -> Response {
-        if req.is_xhr() {
-            reply(403, "application/json", json!({ "success": false, "msg": msg }).to_string())
-        } else {
-            redirect(&back)
-        }
+        if req.is_xhr() { reply(403, "application/json", json!({ "success": false, "msg": msg }).to_string()) } else { redirect(&back) }
     };
     if session.map(|s| s.user.is_empty()).unwrap_or(true) {
         if mode != 0 {
@@ -1195,4 +1174,3 @@ async fn mime_pick(st: AppState, req: Req) -> Res {
     }
     Ok(r)
 }
-

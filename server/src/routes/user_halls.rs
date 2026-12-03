@@ -136,9 +136,8 @@ async fn list_halls(st: AppState, req: Req) -> Res {
     }
     let owner_name = decode(req.param("owner"));
     let excluded: Vec<i64> = req.session().map(|s| s.excluded_tags.clone()).unwrap_or_default();
-    let owner = sql!(r#"SELECT id, "user", admin FROM "user" WHERE "user" ILIKE "#, crate::util::escape_like(&owner_name), " LIMIT 1")
-        .fetch_optional(&st.db)
-        .await?;
+    let owner =
+        sql!(r#"SELECT id, "user", admin FROM "user" WHERE "user" ILIKE "#, crate::util::escape_like(&owner_name), " LIMIT 1").fetch_optional(&st.db).await?;
     let Some(owner) = owner else { return Ok(error_page(&st, &req, "User not found", 404)) };
     let owner_id = owner.i64("id").unwrap_or(0);
     let viewer = req.session().map(|s| s.id);
@@ -261,7 +260,8 @@ fn user_has_favorited(session: Option<&Session>, favorites: &Value) -> bool {
     let sess_login = s.login.to_lowercase();
     let sess_anon = s.anon_login.clone().unwrap_or_default().to_lowercase();
     favs.iter().any(|f| {
-        let fid = f.get("user_id").filter(|v| crate::config::truthy(v)).or_else(|| f.get("id").filter(|v| crate::config::truthy(v))).and_then(crate::config::as_int);
+        let fid =
+            f.get("user_id").filter(|v| crate::config::truthy(v)).or_else(|| f.get("id").filter(|v| crate::config::truthy(v))).and_then(crate::config::as_int);
         if s.id != 0 && fid == Some(s.id) {
             return true;
         }
@@ -594,10 +594,7 @@ async fn api_update(st: AppState, mut req: Req) -> Res {
     } else {
         None
     };
-    let description = match body.get("description") {
-        None => None,
-        Some(v) => Some(if crate::config::truthy(v) { js_str(Some(v)) } else { None }),
-    };
+    let description = body.get("description").map(|v| if crate::config::truthy(v) { js_str(Some(v)) } else { None });
     let is_private = body.get("is_private").map(truthy_flag);
     let update = halls::UserHallUpdate { name, new_slug, description: description.map(|d| d.map(|d| d.trim().to_string())), is_private };
     let result = halls::update_user_hall(&st, uid, &slug, update).await;
@@ -695,11 +692,8 @@ async fn api_item_form(st: AppState, mut req: Req) -> Res {
         return jr(json!({ "success": false, "msg": "List not found" }), 404);
     };
     let hall_id = hall.i64("id").unwrap_or(0);
-    let mut result = if remove {
-        halls::remove_item_from_user_hall(&st, hall_id, item_id).await
-    } else {
-        halls::add_item_to_user_hall(&st, hall_id, item_id, uid).await
-    };
+    let mut result =
+        if remove { halls::remove_item_from_user_hall(&st, hall_id, item_id).await } else { halls::add_item_to_user_hall(&st, hall_id, item_id, uid).await };
     if crate::config::truthy(&result["success"]) {
         // the list's picture shows its f0cks: build it again
         crate::routes::halls::clear_user_list(&st, uid, &slug).await;

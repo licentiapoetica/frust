@@ -69,7 +69,9 @@ pub async fn rehash(st: &AppState, args: &Args) -> Result<i32> {
                 println!("  - Size: {old_size} -> {size}");
             }
             if !dry {
-                sql!("UPDATE items SET checksum = ", new_checksum, ", size = ", size.min(i32::MAX as i64) as i32, " WHERE id = ", id as i32).execute(&st.db).await?;
+                sql!("UPDATE items SET checksum = ", new_checksum, ", size = ", size.min(i32::MAX as i64) as i32, " WHERE id = ", id as i32)
+                    .execute(&st.db)
+                    .await?;
             }
             updated += 1;
         } else {
@@ -199,8 +201,13 @@ pub async fn autotag(st: &AppState, args: &Args) -> Result<i32> {
     let to: i32 = args.pos.get(1).and_then(|a| a.parse().ok()).unwrap_or(from.saturating_add(500));
     let dry = args.flag(&["--dry-run"]);
     let items = sql!(
-        "SELECT id, dest, size FROM items WHERE active = true AND is_deleted = false AND mime LIKE 'image/%' AND id BETWEEN ", from, " AND ", to,
-        " AND NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = items.id AND ta.tag_id IN (1, 2, ", st.cfg().nsfl_tag_id() as i32, ")) ORDER BY id"
+        "SELECT id, dest, size FROM items WHERE active = true AND is_deleted = false AND mime LIKE 'image/%' AND id BETWEEN ",
+        from,
+        " AND ",
+        to,
+        " AND NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = items.id AND ta.tag_id IN (1, 2, ",
+        st.cfg().nsfl_tag_id() as i32,
+        ")) ORDER BY id"
     )
     .fetch_all(&st.db)
     .await?;
@@ -214,7 +221,11 @@ pub async fn autotag(st: &AppState, args: &Args) -> Result<i32> {
             Ok(nsfw) => {
                 println!("{base}/{id} {}", if nsfw { "nsfw" } else { "sfw" });
                 if !dry {
-                    if nsfw { queue::tag_nsfw(st, id).await? } else { queue::tag_sfw(st, id).await? };
+                    if nsfw {
+                        queue::tag_nsfw(st, id).await?
+                    } else {
+                        queue::tag_sfw(st, id).await?
+                    };
                 }
             }
             Err(e) => {

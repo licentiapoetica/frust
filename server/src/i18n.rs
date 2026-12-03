@@ -34,9 +34,12 @@ pub fn is_selectable(cfg: &crate::config::Config, lang: &str) -> bool {
     selectable_langs(cfg).contains(&lang)
 }
 
+/// A locale file as last read: its modification time and its contents.
+type Cached = (Option<SystemTime>, Arc<Value>);
+
 pub struct I18n {
     dir: PathBuf,
-    cache: RwLock<HashMap<String, (Option<SystemTime>, Arc<Value>)>>,
+    cache: RwLock<HashMap<String, Cached>>,
 }
 
 impl I18n {
@@ -97,10 +100,7 @@ fn deep_get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 impl Translator {
     /// Raw lookup (may be a non-string value such as an object or array).
     pub fn lookup(&self, key: &str) -> Value {
-        deep_get(&self.primary, key)
-            .or_else(|| deep_get(&self.fallback, key))
-            .cloned()
-            .unwrap_or_else(|| Value::String(key.to_string()))
+        deep_get(&self.primary, key).or_else(|| deep_get(&self.fallback, key)).cloned().unwrap_or_else(|| Value::String(key.to_string()))
     }
 
     pub fn t(&self, key: &str) -> String {

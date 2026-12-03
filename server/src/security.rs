@@ -117,9 +117,10 @@ pub async fn record_attempt(st: &AppState, ip: &str, username: Option<&str>, kin
     let cfg = st.cfg();
     let ip_hash = hash_ip(&cfg, ip);
     let uname = username.map(str::to_lowercase).filter(|u| !u.is_empty());
-    if let Err(e) = sql!("insert into login_attempts (ip_hash, username, type, success) values (", ip_hash.clone(), ", ", uname.clone(), ", ", kind, ", ", success, ")")
-        .execute(&st.db)
-        .await
+    if let Err(e) =
+        sql!("insert into login_attempts (ip_hash, username, type, success) values (", ip_hash.clone(), ", ", uname.clone(), ", ", kind, ", ", success, ")")
+            .execute(&st.db)
+            .await
     {
         tracing::error!("[SECURITY] Failed to record {kind} attempt: {e}");
     }
@@ -133,11 +134,7 @@ pub async fn log_failed_attempt(st: &AppState, ip: &str, username: Option<&str>,
     let ip_hash = hash_ip(&st.cfg(), ip);
     let (_, max, _) = window(kind);
     let count = count_attempts(st, "ip_hash", &ip_hash, kind).await;
-    tracing::warn!(
-        "[SECURITY] Failed {kind} attempt: user={}, ip_hash={ip_hash}, ip_banned={} ({count}/{max})",
-        username.unwrap_or(""),
-        count >= max
-    );
+    tracing::warn!("[SECURITY] Failed {kind} attempt: user={}, ip_hash={ip_hash}, ip_banned={} ({count}/{max})", username.unwrap_or(""), count >= max);
 }
 
 /// Forget failed attempts at `username`. With `ip`, only the ones from that IP: a successful login
@@ -255,12 +252,9 @@ pub async fn log_user_ip(st: &AppState, user_id: i64, ip: &str) {
     if user_id == 0 {
         return;
     }
-    if let Err(e) = sql!(
-        "insert into user_ips (user_id, ip) values (", user_id as i32, ", ", ip,
-        ") on conflict (user_id, ip) do update set last_seen = now()"
-    )
-    .execute(&st.db)
-    .await
+    if let Err(e) = sql!("insert into user_ips (user_id, ip) values (", user_id as i32, ", ", ip, ") on conflict (user_id, ip) do update set last_seen = now()")
+        .execute(&st.db)
+        .await
     {
         tracing::error!("[SECURITY] Failed to log user IP: {e}");
     }
@@ -276,8 +270,14 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
     }
     let hashes = hash_ip_candidates(&cfg, ip);
     sql!(
-        "select id, ip, ip_hash, reason, expires_at as expires from banned_ips where (ip = ", ip,
-        " or ip = any(", hashes.clone(), ") or ip_hash = any(", hashes, ") or ip_hash = ", ip,
+        "select id, ip, ip_hash, reason, expires_at as expires from banned_ips where (ip = ",
+        ip,
+        " or ip = any(",
+        hashes.clone(),
+        ") or ip_hash = any(",
+        hashes,
+        ") or ip_hash = ",
+        ip,
         ") and (expires_at is null or expires_at > now()) limit 1"
     )
     .fetch_optional(&st.db)
@@ -293,7 +293,8 @@ pub async fn is_fingerprint_banned(st: &AppState, fp: &str) -> Option<Row> {
         return None;
     }
     sql!(
-        "select id, fingerprint, reason, expires_at as expires, banned_by from banned_fingerprints where fingerprint = ", fp,
+        "select id, fingerprint, reason, expires_at as expires, banned_by from banned_fingerprints where fingerprint = ",
+        fp,
         " and (expires_at is null or expires_at > now()) limit 1"
     )
     .fetch_optional(&st.db)
@@ -309,7 +310,8 @@ pub async fn is_hardware_banned(st: &AppState, hw: &str) -> Option<Row> {
         return None;
     }
     sql!(
-        "select id, hw_fingerprint, reason, expires_at as expires, banned_by from banned_hardware_fingerprints where hw_fingerprint = ", hw,
+        "select id, hw_fingerprint, reason, expires_at as expires, banned_by from banned_hardware_fingerprints where hw_fingerprint = ",
+        hw,
         " and (expires_at is null or expires_at > now()) limit 1"
     )
     .fetch_optional(&st.db)
@@ -349,13 +351,26 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
         fp = first_str(st, sql!("select fingerprint from anon_identities where user_id = ", uid as i32, " limit 1"), "fingerprint").await;
     }
     if let (Some(uid), None) = (user_id, &hw) {
-        hw = first_str(st, sql!("select hw_fingerprint from anon_identities where user_id = ", uid as i32, " and hw_fingerprint is not null limit 1"), "hw_fingerprint").await;
+        hw = first_str(
+            st,
+            sql!("select hw_fingerprint from anon_identities where user_id = ", uid as i32, " and hw_fingerprint is not null limit 1"),
+            "hw_fingerprint",
+        )
+        .await;
     }
     if let (Some(f), None) = (&fp, user_id) {
-        user_id = sql!("select user_id from anon_identities where fingerprint = ", f.clone(), " limit 1").fetch_optional(&st.db).await?.and_then(|r| r.i64("user_id"));
+        user_id = sql!("select user_id from anon_identities where fingerprint = ", f.clone(), " limit 1")
+            .fetch_optional(&st.db)
+            .await?
+            .and_then(|r| r.i64("user_id"));
     }
     if let (Some(f), None) = (&fp, &hw) {
-        hw = first_str(st, sql!("select hw_fingerprint from anon_identities where fingerprint = ", f.clone(), " and hw_fingerprint is not null limit 1"), "hw_fingerprint").await;
+        hw = first_str(
+            st,
+            sql!("select hw_fingerprint from anon_identities where fingerprint = ", f.clone(), " and hw_fingerprint is not null limit 1"),
+            "hw_fingerprint",
+        )
+        .await;
     }
 
     if let Some(uid) = user_id {
@@ -366,8 +381,17 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
     }
 
     if let Some(f) = &fp {
-        let mut q = sql!("insert into banned_fingerprints (fingerprint, banned_by, reason, expires_at) values (", f.clone(), ", ", banned_by, ", ", b.reason.clone(), ", ");
-        q.bind(expires.clone()).push(") on conflict (fingerprint) do update set reason = excluded.reason, expires_at = excluded.expires_at, banned_by = excluded.banned_by");
+        let mut q = sql!(
+            "insert into banned_fingerprints (fingerprint, banned_by, reason, expires_at) values (",
+            f.clone(),
+            ", ",
+            banned_by,
+            ", ",
+            b.reason.clone(),
+            ", "
+        );
+        q.bind(expires.clone())
+            .push(") on conflict (fingerprint) do update set reason = excluded.reason, expires_at = excluded.expires_at, banned_by = excluded.banned_by");
         q.execute(&st.db).await?;
     }
 
@@ -387,15 +411,41 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
             hws.push(h.clone());
         }
         if let Some(uid) = user_id {
-            collect(sql!("select distinct hw_fingerprint from anon_activity_log where user_id = ", uid as i32, " and hw_fingerprint is not null").fetch_all(&st.db).await?, "hw_fingerprint", &mut hws);
-            collect(sql!("select hw_fingerprint from anon_identities where user_id = ", uid as i32, " and hw_fingerprint is not null").fetch_all(&st.db).await?, "hw_fingerprint", &mut hws);
+            collect(
+                sql!("select distinct hw_fingerprint from anon_activity_log where user_id = ", uid as i32, " and hw_fingerprint is not null")
+                    .fetch_all(&st.db)
+                    .await?,
+                "hw_fingerprint",
+                &mut hws,
+            );
+            collect(
+                sql!("select hw_fingerprint from anon_identities where user_id = ", uid as i32, " and hw_fingerprint is not null").fetch_all(&st.db).await?,
+                "hw_fingerprint",
+                &mut hws,
+            );
         }
         if let Some(f) = &fp {
-            collect(sql!("select distinct hw_fingerprint from anon_activity_log where fingerprint = ", f.clone(), " and hw_fingerprint is not null").fetch_all(&st.db).await?, "hw_fingerprint", &mut hws);
+            collect(
+                sql!("select distinct hw_fingerprint from anon_activity_log where fingerprint = ", f.clone(), " and hw_fingerprint is not null")
+                    .fetch_all(&st.db)
+                    .await?,
+                "hw_fingerprint",
+                &mut hws,
+            );
         }
         for h in &hws {
-            let mut q = sql!("insert into banned_hardware_fingerprints (hw_fingerprint, banned_by, reason, expires_at) values (", h.clone(), ", ", banned_by, ", ", b.reason.clone(), ", ");
-            q.bind(expires.clone()).push(") on conflict (hw_fingerprint) do update set reason = excluded.reason, expires_at = excluded.expires_at, banned_by = excluded.banned_by");
+            let mut q = sql!(
+                "insert into banned_hardware_fingerprints (hw_fingerprint, banned_by, reason, expires_at) values (",
+                h.clone(),
+                ", ",
+                banned_by,
+                ", ",
+                b.reason.clone(),
+                ", "
+            );
+            q.bind(expires.clone()).push(
+                ") on conflict (hw_fingerprint) do update set reason = excluded.reason, expires_at = excluded.expires_at, banned_by = excluded.banned_by",
+            );
             if let Err(e) = q.execute(&st.db).await {
                 tracing::error!("[SECURITY] Error inserting banned hardware fingerprint: {e}");
             }
@@ -425,7 +475,17 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
                 continue;
             }
             let ip_hash = if HASH.is_match(ip) { ip.clone() } else { hash_ip(&cfg, ip) };
-            let mut q = sql!("insert into banned_ips (ip, ip_hash, banned_by, reason, expires_at) values (", ip.clone(), ", ", ip_hash, ", ", banned_by, ", ", b.reason.clone(), ", ");
+            let mut q = sql!(
+                "insert into banned_ips (ip, ip_hash, banned_by, reason, expires_at) values (",
+                ip.clone(),
+                ", ",
+                ip_hash,
+                ", ",
+                banned_by,
+                ", ",
+                b.reason.clone(),
+                ", "
+            );
             q.bind(expires.clone()).push(") on conflict (ip) do update set reason = excluded.reason, expires_at = excluded.expires_at, banned_by = excluded.banned_by, ip_hash = excluded.ip_hash");
             if let Err(e) = q.execute(&st.db).await {
                 tracing::error!("[SECURITY] Error inserting banned IP: {e}");

@@ -39,9 +39,17 @@ pub async fn seed(st: &AppState) -> Result<i32> {
     }
     println!("Seeding tags...");
     for (id, tag) in TAGS {
-        sql!("INSERT INTO tags (id, tag, normalized) VALUES (", id, ", ", tag, ", ", tag, ") ON CONFLICT (id) DO UPDATE SET tag = EXCLUDED.tag, normalized = EXCLUDED.normalized")
-            .execute(&st.db)
-            .await?;
+        sql!(
+            "INSERT INTO tags (id, tag, normalized) VALUES (",
+            id,
+            ", ",
+            tag,
+            ", ",
+            tag,
+            ") ON CONFLICT (id) DO UPDATE SET tag = EXCLUDED.tag, normalized = EXCLUDED.normalized"
+        )
+        .execute(&st.db)
+        .await?;
         println!("  Tag: {tag}");
     }
     // Explicit ids don't advance the sequence
@@ -78,7 +86,9 @@ async fn insert_user_options(st: &AppState, user_id: i32, tx: &mut sqlx::PgConne
 pub async fn create_admin(st: &AppState, args: &Args) -> Result<i32> {
     let Some(username) = args.pos.first().cloned() else {
         eprintln!("Usage: f0ckm create-admin <username> ['<password>']");
-        eprintln!("Without a password argument it is read from stdin. Wrap it in single quotes on the command line so the shell leaves characters like ! alone.");
+        eprintln!(
+            "Without a password argument it is read from stdin. Wrap it in single quotes on the command line so the shell leaves characters like ! alone."
+        );
         return Ok(1);
     };
     let password = password_arg(args, 1)?;
@@ -113,14 +123,28 @@ pub async fn create_admin(st: &AppState, args: &Args) -> Result<i32> {
     let id = if id_one.is_some() {
         sql!(
             r#"insert into "user" ("login", "password", "user", "created_at", "admin", "is_moderator", "activated") values ("#,
-            login, ", ", hash, ", ", username.clone(), ", to_timestamp(", now, "), true, true, true) returning id"
+            login,
+            ", ",
+            hash,
+            ", ",
+            username.clone(),
+            ", to_timestamp(",
+            now,
+            "), true, true, true) returning id"
         )
         .fetch_scalar::<i32, _>(&mut *tx)
         .await?
     } else {
         let id = sql!(
             r#"insert into "user" ("id", "login", "password", "user", "created_at", "admin", "is_moderator", "activated") values (1, "#,
-            login, ", ", hash, ", ", username.clone(), ", to_timestamp(", now, "), true, true, true) returning id"
+            login,
+            ", ",
+            hash,
+            ", ",
+            username.clone(),
+            ", to_timestamp(",
+            now,
+            "), true, true, true) returning id"
         )
         .fetch_scalar::<i32, _>(&mut *tx)
         .await?;
@@ -162,7 +186,8 @@ pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
     match sub.as_str() {
         "list" => {
             Args::parse(&raw[1..], &[], &[])?;
-            let rows = sql!(r#"select id, login, "user", admin, is_moderator, activated, banned, created_at from "user" order by id asc"#).fetch_all(&st.db).await?;
+            let rows =
+                sql!(r#"select id, login, "user", admin, is_moderator, activated, banned, created_at from "user" order by id asc"#).fetch_all(&st.db).await?;
             println!("{:>6}  {:<24} {:<24} {:<5} {:<5} {:<9} {:<6} created", "id", "login", "user", "admin", "mod", "activated", "banned");
             for r in rows {
                 println!(
@@ -198,8 +223,18 @@ pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
             let mut tx = st.db.begin().await?;
             let id = sql!(
                 r#"insert into "user" ("login", "user", "password", "admin", "is_moderator", "activated", "created_at") values ("#,
-                login, ", ", username.clone(), ", ", hash, ", ", args.flag(&["--admin"]), ", ", args.flag(&["--mod"]), ", true, to_timestamp(",
-                crate::util::now_secs() as f64, ")) returning id"
+                login,
+                ", ",
+                username.clone(),
+                ", ",
+                hash,
+                ", ",
+                args.flag(&["--admin"]),
+                ", ",
+                args.flag(&["--mod"]),
+                ", true, to_timestamp(",
+                crate::util::now_secs() as f64,
+                ")) returning id"
             )
             .fetch_scalar::<i32, _>(&mut *tx)
             .await?
@@ -226,9 +261,7 @@ pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
                 return Ok(0);
             }
             let ids: Vec<i32> = rows.iter().filter_map(|r| r.i64("id")).map(|i| i as i32).collect();
-            sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null where id = ANY("#, ids, ")")
-                .execute(&st.db)
-                .await?;
+            sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null where id = ANY("#, ids, ")").execute(&st.db).await?;
             println!("Unbanned {} account(s): {}", rows.len(), names.join(", "));
             if st.cfg().int("websrv.inactivity_ban_days").unwrap_or(0) > 0 {
                 println!("Note: websrv.inactivity_ban_days is still on; accounts still inactive that long are banned again within 6 hours.");

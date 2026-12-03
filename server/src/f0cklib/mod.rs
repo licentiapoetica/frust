@@ -11,9 +11,9 @@
 
 mod feed;
 mod item;
+pub mod query;
 mod random;
 pub mod recommend;
-pub mod query;
 pub mod search;
 
 pub use feed::{get_item_page, getf0cks};
@@ -266,12 +266,16 @@ pub(crate) fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option
         if (eff_mode == 0 || eff_mode == 3 || mode.is_none()) && few {
             base = if public_nsfw {
                 if public_untagged {
-                    format!("(items.id in (select item_id from tags_assign where tag_id in (1, 2)) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))")
+                    format!(
+                        "(items.id in (select item_id from tags_assign where tag_id in (1, 2)) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"
+                    )
                 } else {
                     "items.id in (select item_id from tags_assign where tag_id in (1, 2))".into()
                 }
             } else if public_untagged {
-                format!("(items.id in (select item_id from tags_assign where tag_id = 1) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))")
+                format!(
+                    "(items.id in (select item_id from tags_assign where tag_id = 1) or not exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, {nsfl})))"
+                )
             } else {
                 "items.id in (select item_id from tags_assign where tag_id = 1)".into()
             };
@@ -650,11 +654,7 @@ pub(crate) fn visibility_filter(session: Option<&Session>) -> Sql {
         return Sql::empty();
     }
     match session_owner_name(session) {
-        Some(owner) => sql!(
-            "and (coalesce(items.visibility, 0) = 0 or (lower(items.username) = ",
-            owner.to_lowercase(),
-            " and items.visibility != 3))"
-        ),
+        Some(owner) => sql!("and (coalesce(items.visibility, 0) = 0 or (lower(items.username) = ", owner.to_lowercase(), " and items.visibility != 3))"),
         None => Sql::new("and coalesce(items.visibility, 0) = 0"),
     }
 }
@@ -717,7 +717,6 @@ pub(crate) async fn build_feed_filters(st: &AppState, cfg: &Config, o: &FeedOpts
     let excluded_tags = if o.session.is_some() { o.exclude.clone() } else { vec![] };
     let newer_than = o.newer.as_deref().filter(|n| !n.is_empty()).and_then(parse_int).filter(|&n| n != 0);
 
-
     let strict_params = strict_params(o.strict, tag.as_deref());
     let is_strict = !strict_params.is_empty();
     let tagger = o.tagger.as_deref().filter(|t| !t.is_empty()).map(escape_like);
@@ -732,19 +731,11 @@ pub(crate) async fn build_feed_filters(st: &AppState, cfg: &Config, o: &FeedOpts
     }
 
     let hall_filter = match hall.as_deref().filter(|h| !h.is_empty()) {
-        Some(h) => sql!(
-            "and items.id in (select item_id from halls_assign join halls on halls.id = halls_assign.hall_id where halls.slug = ",
-            h,
-            ")"
-        ),
+        Some(h) => sql!("and items.id in (select item_id from halls_assign join halls on halls.id = halls_assign.hall_id where halls.slug = ", h, ")"),
         None => Sql::empty(),
     };
     let user_hall_filter = match &user_hall_obj {
-        Some(u) => sql!(
-            "and items.id in (select uha.item_id from user_halls_assign uha where uha.hall_id = ",
-            u.i64("id").unwrap_or(0) as i32,
-            ")"
-        ),
+        Some(u) => sql!("and items.id in (select uha.item_id from user_halls_assign uha where uha.hall_id = ", u.i64("id").unwrap_or(0) as i32, ")"),
         None => Sql::empty(),
     };
 
@@ -854,9 +845,7 @@ impl SubVisibility<'_> {
         let untagged = r.untagged();
         // The old code compared the excluded tag *ids* against tag names, so this never matched;
         // compare ids as intended.
-        if !self.excluded_tags.is_empty()
-            && tags.iter().any(|t| crate::config::as_int(&t["id"]).map(|id| self.excluded_tags.contains(&id)).unwrap_or(false))
-        {
+        if !self.excluded_tags.is_empty() && tags.iter().any(|t| crate::config::as_int(&t["id"]).map(|id| self.excluded_tags.contains(&id)).unwrap_or(false)) {
             return false;
         }
         let m = self.eff_mode;
@@ -957,4 +946,3 @@ mod mime_filter_tests {
         assert_eq!(crate::settings::filter_mimes(&cfg, None), ["image", "video"]);
     }
 }
-

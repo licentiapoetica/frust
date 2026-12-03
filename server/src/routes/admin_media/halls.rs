@@ -119,7 +119,12 @@ async fn image_upload(st: AppState, mut req: Req) -> Res {
     let final_name = format!("{fslug}.webp");
     let (src, out) = (file.path.display().to_string(), dir.join(&final_name).display().to_string());
     // -coalesce composites animated GIF frames before resizing
-    if let Err(e) = super::magick(&cfg, &[&src, "-coalesce", "-resize", "600x300^", "-gravity", "center", "-background", "none", "-extent", "600x300", "-quality", "85", &out]).await {
+    if let Err(e) = super::magick(
+        &cfg,
+        &[&src, "-coalesce", "-resize", "600x300^", "-gravity", "center", "-background", "none", "-extent", "600x300", "-quality", "85", &out],
+    )
+    .await
+    {
         tracing::error!("[HALL IMG] Magick error: {e}");
         return msg(500, "Failed to process image");
     }
@@ -227,8 +232,12 @@ async fn update(st: AppState, mut req: Req) -> Res {
                 }
             }
             sql!(
-                "UPDATE halls SET slug = ", &new_slug, ", custom_image = CASE WHEN custom_image IS NOT NULL THEN ", format!("{new_slug}.webp"),
-                " ELSE NULL END WHERE slug = ", &slug
+                "UPDATE halls SET slug = ",
+                &new_slug,
+                ", custom_image = CASE WHEN custom_image IS NOT NULL THEN ",
+                format!("{new_slug}.webp"),
+                " ELSE NULL END WHERE slug = ",
+                &slug
             )
             .execute(&st.db)
             .await?;

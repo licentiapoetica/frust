@@ -31,7 +31,19 @@ pub async fn log_anon_activity_for(st: &AppState, req: &Req, user_id: Option<i64
     let details = a.details.map(|d| d.to_string());
     let q = sql!(
         "INSERT INTO anon_activity_log (user_id, fingerprint, hw_fingerprint, ip, action, target_id, details) VALUES (",
-        user_id as i32, ", ", fingerprint, ", ", hw, ", ", ip, ", ", a.action, ", ", a.target_id.map(|t| t as i32), ", ", details,
+        user_id as i32,
+        ", ",
+        fingerprint,
+        ", ",
+        hw,
+        ", ",
+        ip,
+        ", ",
+        a.action,
+        ", ",
+        a.target_id.map(|t| t as i32),
+        ", ",
+        details,
         "::jsonb)"
     );
     if let Err(e) = q.execute(&st.db).await {
@@ -87,21 +99,36 @@ pub async fn get_or_create_anon_user_by_credential(st: &AppState, credential_id:
     let mut tx = st.db.begin().await?;
     let user_id: i32 = sql!(
         r#"INSERT INTO "user" (login, "user", password, admin, is_moderator, activated) VALUES ("#,
-        login.clone(), ", ", login.clone(), ", '!', false, false, true) RETURNING id"
+        login.clone(),
+        ", ",
+        login.clone(),
+        ", '!', false, false, true) RETURNING id"
     )
     .fetch_scalar::<i32, _>(&mut *tx)
     .await?
     .ok_or_else(|| anyhow::anyhow!("user insert returned no id"))?;
     sql!(
         "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, display_name, use_alternative_infobox) VALUES (",
-        user_id, ", 0, 'amoled', 0, null, 'Anonymous', ", cfg.enabled("websrv.user_alternative_infobox"),
+        user_id,
+        ", 0, 'amoled', 0, null, 'Anonymous', ",
+        cfg.enabled("websrv.user_alternative_infobox"),
         ") ON CONFLICT (user_id) DO NOTHING"
     )
     .execute(&mut *tx)
     .await?;
     let mut q = sql!(
         "INSERT INTO anon_identities (user_id, credential_id, fingerprint, created_ip, last_ip, hw_fingerprint) VALUES (",
-        user_id, ", ", credential_id, ", ", fingerprint.clone(), ", ", audit_ip.clone(), ", ", audit_ip.clone(), ", ", hw,
+        user_id,
+        ", ",
+        credential_id,
+        ", ",
+        fingerprint.clone(),
+        ", ",
+        audit_ip.clone(),
+        ", ",
+        audit_ip.clone(),
+        ", ",
+        hw,
         ") ON CONFLICT (credential_id) DO UPDATE SET last_seen = NOW()"
     );
     if let Some(ip) = &audit_ip {

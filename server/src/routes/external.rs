@@ -351,7 +351,10 @@ async fn auto_subscribe(st: &AppState, user_id: i64, item_id: i64, what: &str) {
         return;
     }
     let r = sql!(
-        "INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", user_id as i32, ", ", item_id as i32,
+        "INSERT INTO comment_subscriptions (user_id, item_id) VALUES (",
+        user_id as i32,
+        ", ",
+        item_id as i32,
         ") ON CONFLICT (user_id, item_id) DO UPDATE SET is_subscribed = true"
     )
     .execute(&st.db)
@@ -386,7 +389,7 @@ fn dim(v: &Value) -> Option<i32> {
         Value::String(s) => s.trim().parse::<f64>().ok()?,
         _ => return None,
     };
-    (f.is_finite() && f >= 1.0 && f <= 100_000.0).then_some(f as i32)
+    (f.is_finite() && (1.0..=100_000.0).contains(&f)).then_some(f as i32)
 }
 
 /// The item a 4chan file was already rehosted as (by any `src` form the views look up).
@@ -410,7 +413,8 @@ async fn repost(st: &AppState, session: &crate::session::Session, id: i64, msg: 
 /// False when there is none or linking failed (the caller then stores the file itself).
 async fn link_existing_copy(st: &AppState, checksum: &str, link: &Path) -> bool {
     let like = format!("{}_bypass_%", crate::util::escape_like(checksum));
-    let existing = sql!("SELECT dest FROM items WHERE checksum = ", checksum, " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1").fetch_optional(&st.db).await;
+    let existing =
+        sql!("SELECT dest FROM items WHERE checksum = ", checksum, " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1").fetch_optional(&st.db).await;
     let dest = match existing {
         Ok(Some(r)) => r.string("dest"),
         Ok(None) => return false,
@@ -485,7 +489,8 @@ async fn with_favourite(st: &AppState, session: &crate::session::Session, resp: 
         Ok(_) => {
             crate::f0cklib::recommend::spawn_update_user_affinity(st, session.id, id, 5.0);
             v["favorited"] = json!(true);
-            v["msg"] = json!(if v["repost"] == json!(true) { "Already on the site: added to your favourites" } else { "Rehosted and added to your favourites" });
+            v["msg"] =
+                json!(if v["repost"] == json!(true) { "Already on the site: added to your favourites" } else { "Rehosted and added to your favourites" });
         }
         Err(e) => {
             tracing::error!("[REHOST] favourite failed: {e}");
@@ -578,7 +583,7 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
         }
         Err(e) => {
             let _ = tokio::fs::remove_file(&dest_path).await;
-            return Err(e.into());
+            return Err(e);
         }
     };
     st.invalidate_upload_count_cache(&owner);
@@ -600,7 +605,9 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
     }
     if let Some(c) = body["comment"].as_str().map(str::trim).filter(|c| !c.is_empty()) {
         let content = crate::wordfilter::apply_word_filter(st, c).await;
-        if let Err(e) = sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", session.id as i32, ", ", content, ")").execute(&st.db).await {
+        if let Err(e) =
+            sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", session.id as i32, ", ", content, ")").execute(&st.db).await
+        {
             tracing::error!("[REHOST] Comment insert error: {e}");
         }
     }
@@ -675,7 +682,9 @@ async fn rehost_details_post(st: AppState, mut req: Req) -> Res {
 async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session::Session, body: &Value, item_id: i64) -> anyhow::Result<Response> {
     let cfg = st.cfg();
     let id32 = item_id as i32;
-    let Some(row) = sql!("SELECT id, username, src FROM items WHERE id = ", id32, " AND active = true AND is_deleted = false LIMIT 1").fetch_optional(&st.db).await? else {
+    let Some(row) =
+        sql!("SELECT id, username, src FROM items WHERE id = ", id32, " AND active = true AND is_deleted = false LIMIT 1").fetch_optional(&st.db).await?
+    else {
         return Ok(fail(404, "Item not found"));
     };
     let owner = s::session_owner_name(Some(session)).map(|o| o.to_lowercase());
@@ -702,7 +711,11 @@ async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session
         return Ok(fail(403, "Unauthorized"));
     }
 
-    let nsfl_id: i64 = sql!("SELECT id FROM tags WHERE normalized = 'nsfl' LIMIT 1").fetch_optional(&st.db).await?.and_then(|r| r.i64("id")).unwrap_or_else(|| cfg.nsfl_tag_id());
+    let nsfl_id: i64 = sql!("SELECT id FROM tags WHERE normalized = 'nsfl' LIMIT 1")
+        .fetch_optional(&st.db)
+        .await?
+        .and_then(|r| r.i64("id"))
+        .unwrap_or_else(|| cfg.nsfl_tag_id());
     let uid = session.id as i32;
 
     // 1. Rating
@@ -724,13 +737,18 @@ async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session
         // One transaction, so a failing insert doesn't leave the item without its old rating
         let mut tx = st.db.begin().await?;
         sql!(
-            "DELETE FROM tags_assign WHERE item_id = ", id32,
-            " AND (tag_id IN (1, 2, ", nsfl_id as i32, ") OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl')))"
+            "DELETE FROM tags_assign WHERE item_id = ",
+            id32,
+            " AND (tag_id IN (1, 2, ",
+            nsfl_id as i32,
+            ") OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl')))"
         )
         .execute(&mut *tx)
         .await?;
         if let Some(t) = tag {
-            sql!("INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (", id32, ", ", t as i32, ", ", uid, ") ON CONFLICT DO NOTHING").execute(&mut *tx).await?;
+            sql!("INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (", id32, ", ", t as i32, ", ", uid, ") ON CONFLICT DO NOTHING")
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
     }
@@ -739,8 +757,11 @@ async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session
     if !tags.is_null() {
         let clean = tag_list(tags);
         let mut q = sql!(
-            "DELETE FROM tags_assign WHERE item_id = ", id32,
-            " AND tag_id NOT IN (1, 2, ", nsfl_id as i32, ") AND tag_id NOT IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl'))"
+            "DELETE FROM tags_assign WHERE item_id = ",
+            id32,
+            " AND tag_id NOT IN (1, 2, ",
+            nsfl_id as i32,
+            ") AND tag_id NOT IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl'))"
         );
         if !is_owner {
             q.push(" AND user_id = ").bind(uid);
@@ -764,11 +785,8 @@ async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session
     let _ = sql!("SELECT pg_notify('tags', ", payload.to_string(), ")").execute(&st.db).await;
 
     let rating = fresh.iter().find(|t| is_rating(t)).and_then(|t| t["normalized"].as_str()).unwrap_or("untagged").to_string();
-    let clean: Vec<Value> = fresh
-        .iter()
-        .filter(|t| !is_rating(t))
-        .map(|t| json!({ "id": t["id"], "tag": t["tag"], "normalized": t["normalized"], "badge": t["badge"] }))
-        .collect();
+    let clean: Vec<Value> =
+        fresh.iter().filter(|t| !is_rating(t)).map(|t| json!({ "id": t["id"], "tag": t["tag"], "normalized": t["normalized"], "badge": t["badge"] })).collect();
     let path = item_path(st, item_id).await;
     Ok(json(json!({ "success": true, "item_id": item_id, "item_path": path, "rating": rating, "tags": clean }), 200))
 }
@@ -800,10 +818,8 @@ mod tests {
     #[test]
     fn find_post_in_catalog() {
         // Shape of https://a.4cdn.org/<board>/catalog.json (flattened)
-        let threads: Vec<Value> = serde_json::from_str(
-            r#"[{"no":100,"last_replies":[{"no":101},{"no":102}]},{"no":200},{"no":300,"last_replies":[{"no":305}]}]"#,
-        )
-        .unwrap();
+        let threads: Vec<Value> =
+            serde_json::from_str(r#"[{"no":100,"last_replies":[{"no":101},{"no":102}]},{"no":200},{"no":300,"last_replies":[{"no":305}]}]"#).unwrap();
         assert_eq!(find_in_catalog(&threads, 200), Some(json!(200)));
         assert_eq!(find_in_catalog(&threads, 102), Some(json!(100)));
         assert_eq!(find_in_catalog(&threads, 305), Some(json!(300)));

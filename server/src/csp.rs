@@ -25,11 +25,7 @@ pub fn new_nonce() -> String {
 }
 
 fn extra(cfg: &Config, key: &str) -> Vec<String> {
-    cfg.str_list(&format!("websrv.csp.{key}"))
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|s| is_source(s))
-        .collect()
+    cfg.str_list(&format!("websrv.csp.{key}")).unwrap_or_default().into_iter().filter(|s| is_source(s)).collect()
 }
 
 /// Accept only plain origins/host patterns, so config values can't inject directives.
@@ -89,10 +85,7 @@ pub fn policy(cfg: &Config, nonce: &str, upgrade: bool) -> String {
     // YouTube oEmbed (titles of linked videos) is fetched from the browser, since the server may
     // reach YouTube only through Tor and hit its consent wall.
     let connect = join(&["'self'", "https://www.youtube.com"], &[&media, &extra(cfg, "extra_connect")]);
-    let frame = join(
-        &["'self'", "https://www.youtube.com", "https://www.youtube-nocookie.com", "https://vocaroo.com"],
-        &[&extra(cfg, "extra_frame")],
-    );
+    let frame = join(&["'self'", "https://www.youtube.com", "https://www.youtube-nocookie.com", "https://vocaroo.com"], &[&extra(cfg, "extra_frame")]);
     let mut p = vec![
         "default-src 'self'".to_string(),
         format!("script-src {script}"),
@@ -179,9 +172,8 @@ async fn report(_st: AppState, mut req: Req) -> Res {
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
         // application/csp-report: {"csp-report": {...}}; Reporting API: [{"body": {...}}]
         let r = v.get("csp-report").cloned().or_else(|| v.get(0).and_then(|x| x.get("body")).cloned()).unwrap_or(v);
-        let field = |a: &str, b: &str| {
-            r.get(a).or_else(|| r.get(b)).map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).unwrap_or_default()
-        };
+        let field =
+            |a: &str, b: &str| r.get(a).or_else(|| r.get(b)).map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).unwrap_or_default();
         let clip = |s: String| s.chars().take(200).collect::<String>();
         tracing::warn!(
             "[CSP] {} blocked {} on {} ({}:{}) sample={:?}",
@@ -230,7 +222,8 @@ mod tests {
 
     #[test]
     fn loopback_hosts() {
-        for h in ["localhost", "localhost:1337", "LOCALHOST:80", "f0ck.localhost:1337", "127.0.0.1", "127.0.0.1:1337", "127.1.2.3:8080", "[::1]", "[::1]:1337"] {
+        for h in ["localhost", "localhost:1337", "LOCALHOST:80", "f0ck.localhost:1337", "127.0.0.1", "127.0.0.1:1337", "127.1.2.3:8080", "[::1]", "[::1]:1337"]
+        {
             assert!(is_loopback_host(h), "{h}");
         }
         for h in ["example.com", "example.com:443", "f0ck.example.com", "10.0.0.1:1337", "192.168.1.5", "[2001:db8::1]:443", "localhost.example.com", ""] {

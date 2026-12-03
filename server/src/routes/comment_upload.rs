@@ -19,11 +19,11 @@
 //! * Cancelling an attachment keeps the file when another attachment still uses it (identical
 //!   uploads are stored once and symlinked).
 
-use crate::perms::{self, P};
 use crate::db::RowExt;
 use crate::http::{Req, Res, Router, json_raw};
 use crate::media::multipart::{self, FilePart, MpError, Part};
 use crate::media::{WorkDir, make_public, move_file};
+use crate::perms::{self, P};
 use crate::session::Session;
 use crate::sql;
 use crate::state::AppState;
@@ -108,8 +108,7 @@ async fn probe_duration(p: &Path) -> Option<f64> {
 /// at once, so without a limit the endpoint is free file hosting that can fill the disk.
 const UPLOAD_RATE_LIMIT: usize = 30;
 const UPLOAD_RATE_WINDOW_MS: i64 = 10 * 60_000;
-static UPLOAD_RATE: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<i64, Vec<i64>>>> =
-    once_cell::sync::Lazy::new(Default::default);
+static UPLOAD_RATE: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<i64, Vec<i64>>>> = once_cell::sync::Lazy::new(Default::default);
 
 fn upload_rate_limited(user_id: i64) -> bool {
     let now = crate::util::now_ms();
@@ -348,7 +347,8 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
         let ext = file.filename.rsplit('.').next().unwrap_or("").to_lowercase();
         if ext == "m4a" || ext == "aac" {
             mime = "audio/mp4".into();
-        } else if let Ok(o) = tool("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &tmp_s]).await {
+        } else if let Ok(o) = tool("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &tmp_s]).await
+        {
             if o.stdout_str().trim().is_empty() {
                 mime = "audio/mp4".into();
             }
@@ -378,7 +378,8 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
             let out = work.join("conv.webm");
             let vf = format!("scale='min({IMG_MAX_DIM},iw)':min'({IMG_MAX_DIM},ih)':force_original_aspect_ratio=decrease");
             let o = s(&out);
-            let args = ["-y", "-i", &tmp_s, "-an", "-vf", &vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-crf", "30", "-b:v", "0", &o];
+            let args =
+                ["-y", "-i", &tmp_s, "-an", "-vf", &vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-crf", "30", "-b:v", "0", &o];
             match tool("ffmpeg", &args).await {
                 Ok(_) if file_size(&out).await > 0 && file_size(&out).await < gif_size => {
                     tokio::fs::rename(&out, &tmp).await?;
@@ -417,13 +418,17 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
 
     // Repost detection: identical comment file or item → symlink instead of a copy
     let mut linked = false;
-    if let Some(dest) = sql!("SELECT dest FROM comment_files WHERE checksum = ", checksum.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("dest")) {
+    if let Some(dest) =
+        sql!("SELECT dest FROM comment_files WHERE checksum = ", checksum.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("dest"))
+    {
         if let Some(p) = existing_in(&cfg.paths.c, &dest) {
             linked = link_to(&p, &dest_path).await;
         }
     }
     if !linked {
-        if let Some(dest) = sql!("SELECT dest FROM items WHERE checksum = ", checksum.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("dest")) {
+        if let Some(dest) =
+            sql!("SELECT dest FROM items WHERE checksum = ", checksum.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("dest"))
+        {
             if let Some(p) = existing_in(&cfg.paths.b, &dest) {
                 linked = link_to(&p, &dest_path).await;
             }
@@ -443,7 +448,8 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
                     // Only a public, live item: the similar (not identical) upload is served as that
                     // item's original under /c/, which no private/unavailable gate covers
                     let public = sql!(
-                        "SELECT dest FROM items WHERE id = ", item as i32,
+                        "SELECT dest FROM items WHERE id = ",
+                        item as i32,
                         " AND active = true AND is_deleted = false AND COALESCE(visibility, 0) = 0 LIMIT 1"
                     );
                     if let Some(dest) = public.fetch_optional(&st.db).await?.map(|r| r.string("dest")) {
@@ -471,8 +477,20 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     let original = multipart::sanitize_filename(&file.filename);
     let row = sql!(
         "INSERT INTO comment_files (user_id, dest, mime, size, checksum, phash, original_filename) VALUES (",
-        session.id as i32, ", ", filename.as_str(), ", ", mime.as_str(), ", ", file.size.min(i32::MAX as u64) as i32, ", ", checksum.as_str(), ", ", phash,
-        ", ", (!original.is_empty()).then_some(original), ") RETURNING id, dest, mime"
+        session.id as i32,
+        ", ",
+        filename.as_str(),
+        ", ",
+        mime.as_str(),
+        ", ",
+        file.size.min(i32::MAX as u64) as i32,
+        ", ",
+        checksum.as_str(),
+        ", ",
+        phash,
+        ", ",
+        (!original.is_empty()).then_some(original),
+        ") RETURNING id, dest, mime"
     )
     .fetch_optional(&st.db)
     .await?
@@ -525,7 +543,8 @@ async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Pa
     } else if mime.starts_with("audio/") {
         let cover = tool("ffmpeg", &["-y", "-i", &src, "-an", "-frames:v", "1", "-update", "1", &tf]).await.is_ok() && file_size(&tmp_png).await > 0;
         if !cover {
-            magick(&["-size", &spec, "xc:#1a1a1a", "-gravity", "center", "-fill", "#ffffff", "-pointsize", "48", "-annotate", "0", "♪", &format!("png:{tf}")]).await?;
+            magick(&["-size", &spec, "xc:#1a1a1a", "-gravity", "center", "-fill", "#ffffff", "-pointsize", "48", "-annotate", "0", "♪", &format!("png:{tf}")])
+                .await?;
         }
     }
 

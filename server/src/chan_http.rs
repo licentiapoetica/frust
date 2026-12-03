@@ -178,13 +178,8 @@ pub fn random_user_agent() -> String {
     templates.choose(&mut rng).cloned().unwrap_or_default()
 }
 
-const ACCEPT_LANGUAGES: [&str; 5] = [
-    "en-US,en;q=0.9",
-    "en-US,en;q=0.8",
-    "en-GB,en;q=0.9,en-US;q=0.8",
-    "en-US,en;q=0.9,de;q=0.8",
-    "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-];
+const ACCEPT_LANGUAGES: [&str; 5] =
+    ["en-US,en;q=0.9", "en-US,en;q=0.8", "en-GB,en;q=0.9,en-US;q=0.8", "en-US,en;q=0.9,de;q=0.8", "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"];
 
 // ── curl-impersonate detection (cached after the first lookup) ──────────────
 

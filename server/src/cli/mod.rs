@@ -107,10 +107,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     }
 
     // Everything else needs the config and the database.
-    let known = [
-        "seed", "create-admin", "users", "import", "regen", "rehash", "find-duplicates", "autotag", "clean",
-        "remote-sync",
-    ];
+    let known = ["seed", "create-admin", "users", "import", "regen", "rehash", "find-duplicates", "autotag", "clean", "remote-sync"];
     if !known.contains(&cmd) {
         eprintln!("Unknown command: {cmd}\n\n{HELP}");
         return Ok(2);
@@ -136,7 +133,9 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "find-duplicates" => maintenance::find_duplicates(&st).await,
         "autotag" => maintenance::autotag(&st, &Args::parse(args, &["--dry-run"], &[])?).await,
         "clean" => maintenance::clean(&st, &Args::parse(args, &["--dry-run", "--yes", "-y"], &[])?).await,
-        "remote-sync" => remote_sync(&st, &Args::parse(args, &["--full", "--thumbs", "--purge", "--prune", "--yes", "-y", "--watch"], &["--limit", "--every"])?).await,
+        "remote-sync" => {
+            remote_sync(&st, &Args::parse(args, &["--full", "--thumbs", "--purge", "--prune", "--yes", "-y", "--watch"], &["--limit", "--every"])?).await
+        }
         _ => unreachable!(),
     }
 }
@@ -219,7 +218,11 @@ async fn remote_sync(st: &crate::state::AppState, a: &Args) -> Result<i32> {
     };
     let (user, total) = crate::remote::whoami(&rc).await?;
     println!("Logged in to {} as {user}: {total} item(s) visible (mode {}).", rc.base, rc.mode);
-    println!("Syncing: {}{}", if rc.types.is_empty() { "every kind".to_string() } else { rc.types.join(", ") }, if rc.redact_src { ", without source URLs" } else { "" });
+    println!(
+        "Syncing: {}{}",
+        if rc.types.is_empty() { "every kind".to_string() } else { rc.types.join(", ") },
+        if rc.redact_src { ", without source URLs" } else { "" }
+    );
     let opts = crate::remote::SyncOpts { full: a.flag(&["--full"]), limit, thumbs: a.flag(&["--thumbs"]), announce: false, verbose: true };
     let r = crate::remote::sync(st, &rc, &opts).await?;
     println!("Done: {} new, {} updated, {} failed (remote total {}).", r.added, r.updated, r.failed, r.remote_total);

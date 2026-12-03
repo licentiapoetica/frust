@@ -102,7 +102,15 @@ fn signed_challenge(client_data_json: &str) -> Option<String> {
     let v: Value = serde_json::from_slice(&raw).ok()?;
     let c = v.get("challenge")?.as_str()?.trim_end_matches('=');
     // the spec says base64url; normalise a plain-base64 one
-    Some(c.chars().map(|ch| match ch { '+' => '-', '/' => '_', ch => ch }).collect())
+    Some(
+        c.chars()
+            .map(|ch| match ch {
+                '+' => '-',
+                '/' => '_',
+                ch => ch,
+            })
+            .collect(),
+    )
 }
 
 /// The ceremony a finish body answers, found by the challenge inside its signed `clientDataJSON`
@@ -236,13 +244,8 @@ pub fn finish_registration(cfg: &Config, req: &Req, p: Pending, body: &Value) ->
         return Err("Passkey request was started for a different site".into());
     }
     let handle = p.user_handle.ok_or("not a registration")?;
-    let (cred_id, passkey, aaguid) = backend::finish_registration(
-        &rp,
-        p.state,
-        field(body, "credentialId")?,
-        field(body, "clientDataJSON")?,
-        field(body, "attestationObject")?,
-    )?;
+    let (cred_id, passkey, aaguid) =
+        backend::finish_registration(&rp, p.state, field(body, "credentialId")?, field(body, "clientDataJSON")?, field(body, "attestationObject")?)?;
     Ok(NewPasskey { cred_id, user_handle: handle, passkey, aaguid })
 }
 
@@ -286,12 +289,7 @@ pub async fn user_handle_for(st: &AppState, user_id: i64) -> anyhow::Result<Uuid
 }
 
 pub async fn credential_ids(st: &AppState, user_id: i64) -> anyhow::Result<Vec<String>> {
-    Ok(sql!("SELECT cred_id FROM webauthn_credentials WHERE user_id = ", user_id as i32)
-        .fetch_all(&st.db)
-        .await?
-        .iter()
-        .map(|r| r.string("cred_id"))
-        .collect())
+    Ok(sql!("SELECT cred_id FROM webauthn_credentials WHERE user_id = ", user_id as i32).fetch_all(&st.db).await?.iter().map(|r| r.string("cred_id")).collect())
 }
 
 pub async fn count(st: &AppState, user_id: i64) -> anyhow::Result<i64> {
@@ -308,8 +306,11 @@ pub async fn find(st: &AppState, cred_id: &str) -> anyhow::Result<Option<Row>> {
 /// Whether a credential id is known (also as an anonymous identity key).
 pub async fn known(st: &AppState, cred_id: &str) -> anyhow::Result<bool> {
     let n = sql!(
-        "SELECT (SELECT count(*) FROM webauthn_credentials WHERE cred_id = ", cred_id,
-        ") + (SELECT count(*) FROM anon_identities WHERE credential_id = ", cred_id, ")"
+        "SELECT (SELECT count(*) FROM webauthn_credentials WHERE cred_id = ",
+        cred_id,
+        ") + (SELECT count(*) FROM anon_identities WHERE credential_id = ",
+        cred_id,
+        ")"
     )
     .fetch_scalar::<i64, _>(&st.db)
     .await?
@@ -321,7 +322,17 @@ pub async fn known(st: &AppState, cred_id: &str) -> anyhow::Result<bool> {
 pub async fn store<'e, E: sqlx::PgExecutor<'e>>(db: E, user_id: i64, p: &NewPasskey, name: &str) -> anyhow::Result<bool> {
     let n = sql!(
         "INSERT INTO webauthn_credentials (user_id, cred_id, user_handle, passkey, name, aaguid) VALUES (",
-        user_id as i32, ", ", p.cred_id.clone(), ", ", p.user_handle.to_string(), "::uuid, ", p.passkey.clone(), ", ", name, ", ", p.aaguid.clone(),
+        user_id as i32,
+        ", ",
+        p.cred_id.clone(),
+        ", ",
+        p.user_handle.to_string(),
+        "::uuid, ",
+        p.passkey.clone(),
+        ", ",
+        name,
+        ", ",
+        p.aaguid.clone(),
         ") ON CONFLICT (cred_id) DO NOTHING"
     )
     .execute(db)
@@ -440,17 +451,22 @@ mod backend {
 
     fn from_b64url(s: &str) -> Option<Vec<u8>> {
         use base64::Engine;
-        let norm: String = s.trim().trim_end_matches('=').chars().map(|c| match c {
-            '+' => '-',
-            '/' => '_',
-            c => c,
-        }).collect();
+        let norm: String = s
+            .trim()
+            .trim_end_matches('=')
+            .chars()
+            .map(|c| match c {
+                '+' => '-',
+                '/' => '_',
+                c => c,
+            })
+            .collect();
         base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(norm).ok()
     }
 
     pub fn start_registration(rp: &Rp, handle: Uuid, name: &str, display: &str, exclude: &[String]) -> anyhow::Result<(Value, State)> {
         let wa = webauthn(rp)?;
-        let exclude: Vec<CredentialID> = exclude.iter().filter_map(|c| from_b64url(c)).map(CredentialID::from).collect();
+        let exclude: Vec<CredentialID> = exclude.iter().filter_map(|c| from_b64url(c)).collect();
         let (ccr, state) = wa.start_passkey_registration(handle, name, display, (!exclude.is_empty()).then_some(exclude))?;
         let mut options = serde_json::to_value(&ccr)?["publicKey"].take();
         // Logins are username-less (discoverable), so the credential must be a resident key.
@@ -520,9 +536,7 @@ mod backend {
             "response": response
         }))
         .map_err(|_| "Malformed credential".to_string())?;
-        let res = wa
-            .finish_discoverable_authentication_v2(&pkc, *state, &passkey)
-            .map_err(|e| e.to_string())?;
+        let res = wa.finish_discoverable_authentication_v2(&pkc, *state, &passkey).map_err(|e| e.to_string())?;
         Ok(match passkey.update_credential(&res) {
             Some(true) => serde_json::to_value(&passkey).ok(),
             _ => None,
@@ -667,7 +681,8 @@ mod tests {
         let mut body = a.get(&opts, origin, flags, handle);
         tamper(&mut body);
         let s = |k: &str| body[k].as_str().map(str::to_string);
-        let (id, cdj, ad, sig, uh) = (s("credentialId").unwrap(), s("clientDataJSON").unwrap(), s("authenticatorData").unwrap(), s("signature").unwrap(), s("userHandle"));
+        let (id, cdj, ad, sig, uh) =
+            (s("credentialId").unwrap(), s("clientDataJSON").unwrap(), s("authenticatorData").unwrap(), s("signature").unwrap(), s("userHandle"));
         let stored_handle = handle.to_string();
         backend::finish_authentication(
             &rp(),
@@ -785,7 +800,10 @@ mod tests {
         let (_, state) = backend::start_authentication(&rp()).unwrap();
         super::PENDING.insert(
             "old".into(),
-            (std::time::Instant::now() - std::time::Duration::from_secs(1), super::Pending { kind: "x".into(), user_id: None, user_handle: None, extra: None, rp_id: RP.into(), state }),
+            (
+                std::time::Instant::now() - std::time::Duration::from_secs(1),
+                super::Pending { kind: "x".into(), user_id: None, user_handle: None, extra: None, rp_id: RP.into(), state },
+            ),
         );
         assert!(super::take("old").is_err(), "expired");
     }

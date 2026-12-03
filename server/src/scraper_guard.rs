@@ -11,6 +11,7 @@
 //!   * .onion visitors by Tor circuit (`tor:<id>`, crate::tor_listener),
 //!   * other guests by IP, the /64 for IPv6, as a keyed hash (`ip:<16 hex>`): no raw IP is kept,
 //!     not even in memory.
+//!
 //! Admins and moderators are never counted.
 //!
 //! Every client's requests are also summed per hour (items, files, thumbnails, assets, pages, API
@@ -215,7 +216,18 @@ impl Guard {
     /// Records one request; returns the client's estimated distinct things in the window when the
     /// request fetched one.
     #[allow(clippy::too_many_arguments)]
-    fn record(&self, key: &str, kind: Kind, thing: Option<u64>, user_id: Option<i64>, onion: bool, referer: bool, ua: &str, now: u64, window: u64) -> Option<u64> {
+    fn record(
+        &self,
+        key: &str,
+        kind: Kind,
+        thing: Option<u64>,
+        user_id: Option<i64>,
+        onion: bool,
+        referer: bool,
+        ua: &str,
+        now: u64,
+        window: u64,
+    ) -> Option<u64> {
         if self.hits.fetch_add(1, Ordering::Relaxed) % 4096 == 4095 {
             self.sweep(now, window);
         }
@@ -454,8 +466,22 @@ pub async fn check(st: &AppState, req: &Req, params: &HashMap<String, String>) -
     tokio::spawn(async move {
         let r = sql!(
             "INSERT INTO scraper_blocks (client, user_id, onion, user_agent, estimate, limit_at, enforced, expires_at) VALUES (",
-            key2, ", ", user_id, ", ", onion, ", ", ua, ", ", estimate.min(i32::MAX as u64) as i32, ", ", limit as i32, ", ", enforcing,
-            ", now() + make_interval(secs => ", block_secs as f64, ")) ON CONFLICT DO NOTHING"
+            key2,
+            ", ",
+            user_id,
+            ", ",
+            onion,
+            ", ",
+            ua,
+            ", ",
+            estimate.min(i32::MAX as u64) as i32,
+            ", ",
+            limit as i32,
+            ", ",
+            enforcing,
+            ", now() + make_interval(secs => ",
+            block_secs as f64,
+            ")) ON CONFLICT DO NOTHING"
         )
         .execute(&st2.db)
         .await;
@@ -525,7 +551,7 @@ pub fn live(g: &GuardConfig, n: usize) -> Vec<Live> {
             blocked: GUARD.block_of(c.key(), now).map(|b| (b.until, b.enforced)),
         })
         .collect();
-    out.sort_by(|a, b| (b.estimate, b.act.items + b.act.files, b.act.requests).cmp(&(a.estimate, a.act.items + a.act.files, a.act.requests)));
+    out.sort_by_key(|a| std::cmp::Reverse((a.estimate, a.act.items + a.act.files, a.act.requests)));
     out.truncate(n);
     out
 }
@@ -543,9 +569,10 @@ pub async fn lift(st: &AppState, key: &str, by: i64) -> anyhow::Result<bool> {
     if let Some(mut c) = GUARD.clients.get_mut(key) {
         c.counter = Counter::default();
     }
-    let n = sql!("UPDATE scraper_blocks SET lifted_at = now(), lifted_by = ", by as i32, " WHERE client = ", key, " AND lifted_at IS NULL AND expires_at > now()")
-        .execute(&st.db)
-        .await?;
+    let n =
+        sql!("UPDATE scraper_blocks SET lifted_at = now(), lifted_by = ", by as i32, " WHERE client = ", key, " AND lifted_at IS NULL AND expires_at > now()")
+            .execute(&st.db)
+            .await?;
     Ok(in_memory || n > 0)
 }
 
@@ -599,9 +626,11 @@ pub async fn flush(st: &AppState) {
 pub fn start(st: &AppState) {
     let st = st.clone();
     tokio::spawn(async move {
-        match sql!("SELECT client, enforced, extract(epoch from expires_at)::bigint AS until FROM scraper_blocks WHERE lifted_at IS NULL AND expires_at > now()")
-            .fetch_all(&st.db)
-            .await
+        match sql!(
+            "SELECT client, enforced, extract(epoch from expires_at)::bigint AS until FROM scraper_blocks WHERE lifted_at IS NULL AND expires_at > now()"
+        )
+        .fetch_all(&st.db)
+        .await
         {
             Ok(rows) => {
                 for r in &rows {
@@ -632,8 +661,25 @@ pub fn ua_class(ua: &str) -> &'static str {
     } else if ["headless", "phantom", "puppeteer", "playwright", "selenium"].iter().any(|w| l.contains(w)) {
         "headless"
     } else if [
-        "python", "curl", "wget", "go-http", "java/", "okhttp", "axios", "node-fetch", "scrapy", "httpx", "aiohttp", "libwww", "perl", "ruby", "php", "reqwest",
-        "gallery-dl", "yt-dlp", "jdownloader",
+        "python",
+        "curl",
+        "wget",
+        "go-http",
+        "java/",
+        "okhttp",
+        "axios",
+        "node-fetch",
+        "scrapy",
+        "httpx",
+        "aiohttp",
+        "libwww",
+        "perl",
+        "ruby",
+        "php",
+        "reqwest",
+        "gallery-dl",
+        "yt-dlp",
+        "jdownloader",
     ]
     .iter()
     .any(|w| l.contains(w))

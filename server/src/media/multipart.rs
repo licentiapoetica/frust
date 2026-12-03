@@ -212,8 +212,7 @@ pub fn disposition_name(h: &str) -> Option<String> {
 /// File name from a Content-Disposition value, like the old parser: RFC 5987 `filename*`
 /// first, then quoted `filename="…"` (backslash escapes removed), then unquoted.
 pub fn disposition_filename(h: &str) -> Option<String> {
-    static STAR: once_cell::sync::Lazy<regex::Regex> =
-        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)filename\*\s*=\s*utf-8''([^\r\n;]+)").unwrap());
+    static STAR: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)filename\*\s*=\s*utf-8''([^\r\n;]+)").unwrap());
     static QUOTED: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r#"filename="((?:[^"\\]|\\.)*)""#).unwrap());
     static UNESCAPE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"\\(.)").unwrap());
     static PLAIN: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"filename=([^\r\n;]+)").unwrap());
@@ -254,7 +253,8 @@ pub async fn parse(body: Body, boundary: &str, declared_len: Option<u64>, tmp_di
         if form.entries.len() >= limits.max_parts {
             return Err(MpError::Invalid("too many parts".into()));
         }
-        let disposition = field.headers().get(axum::http::header::CONTENT_DISPOSITION).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
+        let disposition =
+            field.headers().get(axum::http::header::CONTENT_DISPOSITION).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
         let content_type = field
             .headers()
             .get(axum::http::header::CONTENT_TYPE)
@@ -345,10 +345,7 @@ mod tests {
     fn filenames() {
         assert_eq!(disposition_filename(r#"form-data; name="file"; filename="a.png""#).as_deref(), Some("a.png"));
         assert_eq!(disposition_filename(r#"form-data; name="file"; filename="a\"b.png""#).as_deref(), Some("a\"b.png"));
-        assert_eq!(
-            disposition_filename(r#"form-data; name="file"; filename="x.png"; filename*=UTF-8''%C3%A4%20b.png"#).as_deref(),
-            Some("ä b.png")
-        );
+        assert_eq!(disposition_filename(r#"form-data; name="file"; filename="x.png"; filename*=UTF-8''%C3%A4%20b.png"#).as_deref(), Some("ä b.png"));
         assert_eq!(disposition_filename("form-data; name=file; filename=plain.gif").as_deref(), Some("plain.gif"));
         assert_eq!(disposition_filename(r#"form-data; name="file"; filename="""#).as_deref(), Some(""));
         assert_eq!(disposition_filename(r#"form-data; name="tags""#), None);

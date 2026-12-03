@@ -22,17 +22,8 @@ pub type Row = Map<String, Value>;
 pub async fn connect(cfg: &crate::config::Config) -> Result<PgPool> {
     let (host, port, user, password, database) = cfg.database_url_parts();
     let max = cfg.int("sql.max").and_then(|m| u32::try_from(m).ok()).unwrap_or(50);
-    let opts = sqlx::postgres::PgConnectOptions::new()
-        .host(&host)
-        .port(port)
-        .username(&user)
-        .password(&password)
-        .database(&database)
-        .application_name("f0ckm");
-    let pool = PgPoolOptions::new()
-        .max_connections(max)
-        .acquire_timeout(std::time::Duration::from_secs(30))
-        .connect_lazy_with(opts);
+    let opts = sqlx::postgres::PgConnectOptions::new().host(&host).port(port).username(&user).password(&password).database(&database).application_name("f0ckm");
+    let pool = PgPoolOptions::new().max_connections(max).acquire_timeout(std::time::Duration::from_secs(30)).connect_lazy_with(opts);
     Ok(pool)
 }
 
@@ -249,19 +240,13 @@ impl Sql {
     /// Run and return rows as JSON objects.
     pub async fn fetch_all<'e, E: sqlx::PgExecutor<'e>>(&self, db: E) -> Result<Vec<Row>> {
         let sql = self.sql();
-        let rows = sqlx::query_with(safe(&sql), self.args()?)
-            .fetch_all(db)
-            .await
-            .map_err(|e| query_error(e, &sql))?;
+        let rows = sqlx::query_with(safe(&sql), self.args()?).fetch_all(db).await.map_err(|e| query_error(e, &sql))?;
         Ok(rows.iter().map(row_to_json).collect())
     }
 
     pub async fn fetch_optional<'e, E: sqlx::PgExecutor<'e>>(&self, db: E) -> Result<Option<Row>> {
         let sql = self.sql();
-        let row = sqlx::query_with(safe(&sql), self.args()?)
-            .fetch_optional(db)
-            .await
-            .map_err(|e| query_error(e, &sql))?;
+        let row = sqlx::query_with(safe(&sql), self.args()?).fetch_optional(db).await.map_err(|e| query_error(e, &sql))?;
         Ok(row.as_ref().map(row_to_json))
     }
 
@@ -272,10 +257,7 @@ impl Sql {
         E: sqlx::PgExecutor<'e>,
     {
         let sql = self.sql();
-        sqlx::query_as_with::<_, T, _>(safe(&sql), self.args()?)
-            .fetch_all(db)
-            .await
-            .map_err(|e| query_error(e, &sql))
+        sqlx::query_as_with::<_, T, _>(safe(&sql), self.args()?).fetch_all(db).await.map_err(|e| query_error(e, &sql))
     }
 
     pub async fn fetch_one_as<'e, T, E>(&self, db: E) -> Result<Option<T>>
@@ -284,10 +266,7 @@ impl Sql {
         E: sqlx::PgExecutor<'e>,
     {
         let sql = self.sql();
-        sqlx::query_as_with::<_, T, _>(safe(&sql), self.args()?)
-            .fetch_optional(db)
-            .await
-            .map_err(|e| query_error(e, &sql))
+        sqlx::query_as_with::<_, T, _>(safe(&sql), self.args()?).fetch_optional(db).await.map_err(|e| query_error(e, &sql))
     }
 
     /// Single scalar (first column of the first row).
@@ -297,10 +276,7 @@ impl Sql {
         E: sqlx::PgExecutor<'e>,
     {
         let sql = self.sql();
-        let row = sqlx::query_with(safe(&sql), self.args()?)
-            .fetch_optional(db)
-            .await
-            .map_err(|e| query_error(e, &sql))?;
+        let row = sqlx::query_with(safe(&sql), self.args()?).fetch_optional(db).await.map_err(|e| query_error(e, &sql))?;
         match row {
             Some(r) => Ok(r.try_get::<Option<T>, _>(0)?),
             None => Ok(None),
@@ -314,20 +290,14 @@ impl Sql {
         E: sqlx::PgExecutor<'e>,
     {
         let sql = self.sql();
-        let rows = sqlx::query_with(safe(&sql), self.args()?)
-            .fetch_all(db)
-            .await
-            .map_err(|e| query_error(e, &sql))?;
+        let rows = sqlx::query_with(safe(&sql), self.args()?).fetch_all(db).await.map_err(|e| query_error(e, &sql))?;
         rows.iter().map(|r| r.try_get::<T, _>(0).map_err(Into::into)).collect()
     }
 
     /// Execute; returns affected row count.
     pub async fn execute<'e, E: sqlx::PgExecutor<'e>>(&self, db: E) -> Result<u64> {
         let sql = self.sql();
-        let r = sqlx::query_with(safe(&sql), self.args()?)
-            .execute(db)
-            .await
-            .map_err(|e| query_error(e, &sql))?;
+        let r = sqlx::query_with(safe(&sql), self.args()?).execute(db).await.map_err(|e| query_error(e, &sql))?;
         Ok(r.rows_affected())
     }
 }
@@ -370,10 +340,7 @@ fn query_error(e: sqlx::Error, sql: &str) -> anyhow::Error {
 
 /// Postgres error code (e.g. `23505` unique violation) of an error from this module.
 pub fn pg_code(e: &anyhow::Error) -> Option<String> {
-    e.chain()
-        .find_map(|c| c.downcast_ref::<sqlx::Error>())
-        .and_then(|e| e.as_database_error())
-        .and_then(|d| d.code().map(|c| c.into_owned()))
+    e.chain().find_map(|c| c.downcast_ref::<sqlx::Error>()).and_then(|e| e.as_database_error()).and_then(|d| d.code().map(|c| c.into_owned()))
 }
 
 fn compact(sql: &str) -> String {
@@ -495,6 +462,42 @@ fn decode_numeric(b: &[u8]) -> Option<String> {
     Some(out)
 }
 
+/// Accessors for JSON rows with JavaScript-style coercion.
+pub trait RowExt {
+    fn val(&self, key: &str) -> &Value;
+    fn str(&self, key: &str) -> Option<&str>;
+    fn string(&self, key: &str) -> String;
+    fn i64(&self, key: &str) -> Option<i64>;
+    fn f64(&self, key: &str) -> Option<f64>;
+    fn bool(&self, key: &str) -> bool;
+}
+
+impl RowExt for Row {
+    fn val(&self, key: &str) -> &Value {
+        static NULL: Value = Value::Null;
+        self.get(key).unwrap_or(&NULL)
+    }
+    fn str(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(Value::as_str)
+    }
+    fn string(&self, key: &str) -> String {
+        match self.get(key) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(v) => v.to_string(),
+        }
+    }
+    fn i64(&self, key: &str) -> Option<i64> {
+        self.get(key).and_then(crate::config::as_int)
+    }
+    fn f64(&self, key: &str) -> Option<f64> {
+        self.get(key).and_then(crate::config::as_f64)
+    }
+    fn bool(&self, key: &str) -> bool {
+        self.get(key).map(crate::config::truthy).unwrap_or(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -530,41 +533,5 @@ mod tests {
         assert_eq!(a, "SELECT 1 FROM t WHERE a = $1 AND b = $2\n/* int4,int8 */");
         assert_ne!(a, b);
         assert_eq!(crate::sql!("SELECT 1").sql(), "SELECT 1");
-    }
-}
-
-/// Accessors for JSON rows with JavaScript-style coercion.
-pub trait RowExt {
-    fn val(&self, key: &str) -> &Value;
-    fn str(&self, key: &str) -> Option<&str>;
-    fn string(&self, key: &str) -> String;
-    fn i64(&self, key: &str) -> Option<i64>;
-    fn f64(&self, key: &str) -> Option<f64>;
-    fn bool(&self, key: &str) -> bool;
-}
-
-impl RowExt for Row {
-    fn val(&self, key: &str) -> &Value {
-        static NULL: Value = Value::Null;
-        self.get(key).unwrap_or(&NULL)
-    }
-    fn str(&self, key: &str) -> Option<&str> {
-        self.get(key).and_then(Value::as_str)
-    }
-    fn string(&self, key: &str) -> String {
-        match self.get(key) {
-            Some(Value::String(s)) => s.clone(),
-            Some(Value::Null) | None => String::new(),
-            Some(v) => v.to_string(),
-        }
-    }
-    fn i64(&self, key: &str) -> Option<i64> {
-        self.get(key).and_then(crate::config::as_int)
-    }
-    fn f64(&self, key: &str) -> Option<f64> {
-        self.get(key).and_then(crate::config::as_f64)
-    }
-    fn bool(&self, key: &str) -> bool {
-        self.get(key).map(crate::config::truthy).unwrap_or(false)
     }
 }

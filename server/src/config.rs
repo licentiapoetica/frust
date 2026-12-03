@@ -54,11 +54,7 @@ pub fn as_int(v: &Value) -> Option<i64> {
         Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f.trunc() as i64)),
         Value::String(s) => {
             let s = s.trim();
-            let end = s
-                .char_indices()
-                .find(|&(i, c)| !(c.is_ascii_digit() || (i == 0 && (c == '-' || c == '+'))))
-                .map(|(i, _)| i)
-                .unwrap_or(s.len());
+            let end = s.char_indices().find(|&(i, c)| !(c.is_ascii_digit() || (i == 0 && (c == '-' || c == '+')))).map(|(i, _)| i).unwrap_or(s.len());
             s[..end].parse().ok()
         }
         Value::Bool(_) | Value::Null | Value::Array(_) | Value::Object(_) => None,
@@ -156,9 +152,7 @@ impl Config {
     }
 
     pub fn str_list(&self, path: &str) -> Option<Vec<String>> {
-        self.get(path)
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        self.get(path).as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
     }
 
     // ── Frequently used values ───────────────────────────────────────────────
@@ -283,9 +277,8 @@ fn apply_overrides(cfg: &mut Value) {
     }
 
     let host = cfg["sql"]["host"].as_str().unwrap_or("").to_string();
-    let is_docker = std::env::var("DB_HOST").ok().as_deref() == Some("f0ckm-db")
-        || host == "f0ckm-db"
-        || std::env::var("CONTAINER").ok().as_deref() == Some("true");
+    let is_docker =
+        std::env::var("DB_HOST").ok().as_deref() == Some("f0ckm-db") || host == "f0ckm-db" || std::env::var("CONTAINER").ok().as_deref() == Some("true");
     if std::env::var("NODE_ENV").ok().as_deref() == Some("production") || is_docker {
         cfg["main"]["development"] = Value::Bool(false);
     }

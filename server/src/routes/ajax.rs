@@ -36,13 +36,7 @@ fn is_guest(req: &Req) -> bool {
 /// `ratings` cookie → valid ratings (`None` when the cookie is absent or empty).
 fn ratings_cookie(req: &Req) -> Option<Vec<String>> {
     let r = req.cookie("ratings").filter(|r| !r.is_empty())?;
-    Some(
-        crate::util::decode_lossy(r)
-            .split(['|', ','])
-            .filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged"))
-            .map(str::to_string)
-            .collect(),
-    )
+    Some(crate::util::decode_lossy(r).split(['|', ',']).filter(|x| matches!(*x, "sfw" | "nsfw" | "nsfl" | "untagged")).map(str::to_string).collect())
 }
 
 /// `isGuest ? 0 : (query.mode !== undefined ? +query.mode : req.mode)`
@@ -57,7 +51,7 @@ fn req_mode(req: &Req) -> i64 {
 }
 
 fn is_prefetch(req: &Req) -> bool {
-    req.query("prefetch") == Some("1") || [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].iter().any(|h| *h == Some("prefetch"))
+    req.query("prefetch") == Some("1") || [req.header("x-purpose"), req.header("purpose"), req.header("sec-purpose")].contains(&Some("prefetch"))
 }
 
 fn session_value(session: Option<&Session>) -> Value {
@@ -109,11 +103,7 @@ fn context_url(itemid: &str, c: &Context) -> String {
 
 /// The not-visible error snippet.
 fn error_json(st: &AppState, req: &Req, data: &Value, itemid: &str, mode: i64, slug_fallback: bool) -> Response {
-    let lang = req
-        .session()
-        .and_then(|s| s.language.clone())
-        .filter(|l| !l.is_empty())
-        .unwrap_or_else(|| super::index::req_lang(st, req));
+    let lang = req.session().and_then(|s| s.language.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| super::index::req_lang(st, req));
     let tr = st.i18n.translator(&lang);
     let label = match mode {
         3 => None,
@@ -208,7 +198,16 @@ async fn prepare_item(st: &AppState, req: &Req, data: &mut Value, itemid: &str, 
 }
 
 /// The JSON envelope of an item load.
-fn item_envelope(st: &AppState, req: &Req, data: &Value, itemid: &str, numeric_fallback: Option<String>, item_html: String, pagination: String, page: Value) -> Value {
+fn item_envelope(
+    st: &AppState,
+    req: &Req,
+    data: &Value,
+    itemid: &str,
+    numeric_fallback: Option<String>,
+    item_html: String,
+    pagination: String,
+    page: Value,
+) -> Value {
     let cfg = st.cfg();
     let item = &data["item"];
     let t = |k: &str| crate::config::truthy(&item[k]);
@@ -351,7 +350,11 @@ async fn item_random(st: AppState, req: Req) -> Res {
     let mut page = Value::Null;
     if s::is_onara_enabled_for(&cfg, &req.cookies, session, q(&req, "onara") == Some("1")) {
         let o = FeedOpts {
-            target_item_id: Some(if crate::config::truthy(&data["item"]["id"]) { crate::tpl::js_to_string(&crate::tpl::to_jvalue(&data["item"]["id"])) } else { itemid.clone() }),
+            target_item_id: Some(if crate::config::truthy(&data["item"]["id"]) {
+                crate::tpl::js_to_string(&crate::tpl::to_jvalue(&data["item"]["id"]))
+            } else {
+                itemid.clone()
+            }),
             target_item_pinned: Some(crate::config::truthy(&data["item"]["is_pinned"])),
             tagger: q_nonempty(&req, "tagger"),
             ..base.clone()
@@ -460,7 +463,11 @@ async fn item(st: AppState, req: Req) -> Res {
     let mut page = if search.is_some() { data["search_ctx"]["page"].clone() } else { Value::Null };
     if search.is_none() && (s::is_onara_enabled_for(&cfg, &req.cookies, session, q(&req, "onara") == Some("1")) || q(&req, "get_page") == Some("1")) {
         let o = FeedOpts {
-            target_item_id: Some(if crate::config::truthy(&data["item"]["id"]) { crate::tpl::js_to_string(&crate::tpl::to_jvalue(&data["item"]["id"])) } else { itemid.clone() }),
+            target_item_id: Some(if crate::config::truthy(&data["item"]["id"]) {
+                crate::tpl::js_to_string(&crate::tpl::to_jvalue(&data["item"]["id"]))
+            } else {
+                itemid.clone()
+            }),
             target_item_pinned: Some(crate::config::truthy(&data["item"]["is_pinned"])),
             tagger: q_nonempty(&req, "tagger"),
             ..base.clone()

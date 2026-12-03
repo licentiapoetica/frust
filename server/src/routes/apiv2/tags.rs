@@ -1,7 +1,7 @@
 //! Tag assignment, removal and rating (port of src/inc/routes/apiv2/tags.mjs).
 
 use crate::db::RowExt;
-use crate::http::{Guard, Group, Req, Res, Router, json_resp};
+use crate::http::{Group, Guard, Req, Res, Router, json_resp};
 use crate::perms::{self, P};
 use crate::session::Session;
 use crate::settings as s;
@@ -56,11 +56,9 @@ async fn resolve_album_item(st: &AppState, postid: i32, subf0ck: Option<&str>) -
     let Some(sub) = subf0ck.filter(|s| !s.is_empty()) else { return Ok(None) };
     let mut id: Option<i32> = None;
     if let Some(n) = js_int(sub).filter(|&n| n > 0).and_then(|n| i32::try_from(n).ok()) {
-        id = sql!(
-            "SELECT id FROM album_items WHERE (id = ", n, " OR (item_id = ", postid, " AND order_index = ", n, ")) AND item_id = ", postid, " LIMIT 1"
-        )
-        .fetch_scalar(&st.db)
-        .await?;
+        id = sql!("SELECT id FROM album_items WHERE (id = ", n, " OR (item_id = ", postid, " AND order_index = ", n, ")) AND item_id = ", postid, " LIMIT 1")
+            .fetch_scalar(&st.db)
+            .await?;
     }
     if id.is_none() {
         id = sql!("SELECT id FROM album_items WHERE slug = ", sub, " AND item_id = ", postid, " LIMIT 1").fetch_scalar(&st.db).await?;
@@ -190,9 +188,10 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
                 }
                 for &item in &item_ids {
                     for &tag in &tag_ids {
-                        let r = sql!(r#"INSERT INTO "tags_assign" (tag_id, item_id, user_id) VALUES ("#, tag, ", ", item, ", ", uid, ") ON CONFLICT DO NOTHING")
-                            .execute(&st.db)
-                            .await;
+                        let r =
+                            sql!(r#"INSERT INTO "tags_assign" (tag_id, item_id, user_id) VALUES ("#, tag, ", ", item, ", ", uid, ") ON CONFLICT DO NOTHING")
+                                .execute(&st.db)
+                                .await;
                         if let Err(e) = r {
                             tracing::warn!("[BULK_TAG_ASSIGN_WARN] Item {item}, tag {tag}: {e}");
                         }
@@ -276,7 +275,10 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
                 let eligible = item_ids.clone();
                 let mut tx = st.db.begin().await?;
                 sql!(
-                    "DELETE FROM tags_assign WHERE item_id = ANY(", eligible.clone(), ") AND (tag_id IN (1, 2, ", nsfl,
+                    "DELETE FROM tags_assign WHERE item_id = ANY(",
+                    eligible.clone(),
+                    ") AND (tag_id IN (1, 2, ",
+                    nsfl,
                     ") OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl')))"
                 )
                 .execute(&mut *tx)
@@ -402,7 +404,13 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
                     .await?;
                 if let Some(p) = parent {
                     let _ = sql!(
-                        "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", aid, ", ", p, ", ", uid, ") ON CONFLICT DO NOTHING"
+                        "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
+                        aid,
+                        ", ",
+                        p,
+                        ", ",
+                        uid,
+                        ") ON CONFLICT DO NOTHING"
                     )
                     .execute(&st.db)
                     .await;
@@ -501,11 +509,16 @@ async fn cycle_rating(st: AppState, mut req: Req) -> Res {
             next = next_for(from);
             sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id IN (1, 2, ", nsfl, ")").execute(&mut *tx).await?;
             if next > 0 {
-                sql!("INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", aid, ", ", next, ", ", uid, ")").execute(&mut *tx).await?;
+                sql!("INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", aid, ", ", next, ", ", uid, ")")
+                    .execute(&mut *tx)
+                    .await?;
             }
         } else {
             from = sql!(
-                "SELECT tag_id FROM tags_assign WHERE item_id = ", postid, " AND (tag_id IN (1, 2, ", nsfl,
+                "SELECT tag_id FROM tags_assign WHERE item_id = ",
+                postid,
+                " AND (tag_id IN (1, 2, ",
+                nsfl,
                 ") OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl'))) ORDER BY tag_id DESC LIMIT 1"
             )
             .fetch_scalar::<i32, _>(&mut *tx)
@@ -513,7 +526,10 @@ async fn cycle_rating(st: AppState, mut req: Req) -> Res {
             .unwrap_or(0);
             next = next_for(from);
             sql!(
-                "DELETE FROM tags_assign WHERE item_id = ", postid, " AND (tag_id IN (1, 2, ", nsfl,
+                "DELETE FROM tags_assign WHERE item_id = ",
+                postid,
+                " AND (tag_id IN (1, 2, ",
+                nsfl,
                 ") OR tag_id IN (SELECT id FROM tags WHERE normalized IN ('sfw', 'nsfw', 'nsfl')))"
             )
             .execute(&mut *tx)
@@ -529,7 +545,13 @@ async fn cycle_rating(st: AppState, mut req: Req) -> Res {
                     sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", sid, " AND tag_id IN (1, 2, ", nsfl, ")").execute(&mut *tx).await?;
                     if next > 0 {
                         sql!(
-                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (", sid, ", ", next, ", ", uid, ") ON CONFLICT DO NOTHING"
+                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
+                            sid,
+                            ", ",
+                            next,
+                            ", ",
+                            uid,
+                            ") ON CONFLICT DO NOTHING"
                         )
                         .execute(&mut *tx)
                         .await?;
@@ -584,11 +606,7 @@ async fn toggle(st: AppState, req: Req) -> Res {
         json!({ "tag": "sfw", "action": "added" })
     } else {
         sql!(r#"update "tags_assign" set tag_id = (array[2,1])[tag_id] where tag_id = any(array[1,2]) and item_id = "#, postid).execute(&st.db).await?;
-        if has_nsfw {
-            json!({ "tag": "sfw", "from": "nsfw" })
-        } else {
-            json!({ "tag": "nsfw", "from": "sfw" })
-        }
+        if has_nsfw { json!({ "tag": "sfw", "from": "nsfw" }) } else { json!({ "tag": "nsfw", "from": "sfw" }) }
     };
     audit_log(&st, uid as i64, "toggle_tag", "item", &postid.to_string(), Some(details)).await;
     ensure_blur(&st, &cfg, postid).await;
@@ -633,8 +651,11 @@ async fn delete_tag(st: AppState, mut req: Req) -> Res {
     if let Some(aid) = album_item {
         sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", aid, " AND tag_id = ", tagid).execute(&st.db).await?;
         let other = sql!(
-            "SELECT 1 FROM album_items_tags_assign aita JOIN album_items ai ON ai.id = aita.album_item_id WHERE ai.item_id = ", postid,
-            " AND aita.tag_id = ", tagid, " LIMIT 1"
+            "SELECT 1 FROM album_items_tags_assign aita JOIN album_items ai ON ai.id = aita.album_item_id WHERE ai.item_id = ",
+            postid,
+            " AND aita.tag_id = ",
+            tagid,
+            " LIMIT 1"
         )
         .fetch_optional(&st.db)
         .await?;

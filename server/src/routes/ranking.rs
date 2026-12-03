@@ -52,23 +52,15 @@ async fn update_disk_size(st: &AppState) {
             return;
         }
     };
-    let total: i64 = out
-        .stdout_str()
-        .lines()
-        .filter_map(|l| l.split_whitespace().next().and_then(|n| n.parse::<i64>().ok()))
-        .sum();
+    let total: i64 = out.stdout_str().lines().filter_map(|l| l.split_whitespace().next().and_then(|n| n.parse::<i64>().ok())).sum();
     *disk_size().write() = crate::util::format_size_f(total as f64);
     let stored = sql!("select value from site_settings where key = 'disk_size'").fetch_scalar::<String, _>(&st.db).await.ok().flatten();
     if stored.as_deref() == Some(total.to_string().as_str()) {
         return;
     }
-    let r = sql!(
-        "insert into site_settings (key, value) values ('disk_size', ",
-        total.to_string(),
-        ") on conflict (key) do update set value = excluded.value"
-    )
-    .execute(&st.db)
-    .await;
+    let r = sql!("insert into site_settings (key, value) values ('disk_size', ", total.to_string(), ") on conflict (key) do update set value = excluded.value")
+        .execute(&st.db)
+        .await;
     if let Err(e) = r {
         tracing::error!("Error saving disk size to DB: {e}");
     }
@@ -81,10 +73,14 @@ pub async fn count_f0cks(st: &AppState) -> anyhow::Result<Value> {
     let row = sql!(
         "SELECT
            count(*) FILTER (WHERE active AND NOT is_deleted AND EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id)) AS tagged,
-           count(*) FILTER (WHERE active AND NOT is_deleted AND NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ", nsfl, "))) AS untagged,
+           count(*) FILTER (WHERE active AND NOT is_deleted AND NOT EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id IN (1, 2, ",
+        nsfl,
+        "))) AS untagged,
            count(*) FILTER (WHERE active AND NOT is_deleted AND EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = 1)) AS sfw,
            count(*) FILTER (WHERE active AND NOT is_deleted AND EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = 2)) AS nsfw,
-           count(*) FILTER (WHERE active AND NOT is_deleted AND EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = ", nsfl, ")) AS nsfl,
+           count(*) FILTER (WHERE active AND NOT is_deleted AND EXISTS (SELECT 1 FROM tags_assign ta WHERE ta.item_id = i.id AND ta.tag_id = ",
+        nsfl,
+        ")) AS nsfl,
            count(*) FILTER (WHERE NOT active AND is_deleted) AS deleted,
            count(*) FILTER (WHERE NOT active AND NOT is_deleted) AS pending,
            max(id) AS lastf0ck
@@ -110,13 +106,12 @@ pub async fn count_f0cks(st: &AppState) -> anyhow::Result<Value> {
 
 /// `lib.getDefaultAvatar()` — the column default of `user_options.avatar` (an integer or NULL).
 async fn default_avatar(st: &AppState) -> Option<i32> {
-    let d: Option<String> = sql!(
-        "select column_default from information_schema.columns where table_schema = 'public' and table_name = 'user_options' and column_name = 'avatar'"
-    )
-    .fetch_scalar(&st.db)
-    .await
-    .ok()
-    .flatten();
+    let d: Option<String> =
+        sql!("select column_default from information_schema.columns where table_schema = 'public' and table_name = 'user_options' and column_name = 'avatar'")
+            .fetch_scalar(&st.db)
+            .await
+            .ok()
+            .flatten();
     d.and_then(|v| v.trim_matches(|c: char| c == '\'' || c == '(' || c == ')').split("::").next().and_then(|n| n.trim_matches('\'').parse().ok()))
 }
 
@@ -145,16 +140,13 @@ async fn ranking(st: AppState, req: Req) -> Res {
     .fetch_all(&st.db)
     .await?;
     let stats = count_f0cks(&st).await?;
-    let total_comments: i64 = sql!(
-        "select count(*) from comments join items on comments.item_id = items.id where comments.is_deleted = false and items.active = true"
-    )
-    .fetch_scalar(&st.db)
-    .await?
-    .unwrap_or(0);
-    let total_favs: i64 = sql!("select count(*) from favorites join items on favorites.item_id = items.id where items.active = true")
-        .fetch_scalar(&st.db)
-        .await?
-        .unwrap_or(0);
+    let total_comments: i64 =
+        sql!("select count(*) from comments join items on comments.item_id = items.id where comments.is_deleted = false and items.active = true")
+            .fetch_scalar(&st.db)
+            .await?
+            .unwrap_or(0);
+    let total_favs: i64 =
+        sql!("select count(*) from favorites join items on favorites.item_id = items.id where items.active = true").fetch_scalar(&st.db).await?.unwrap_or(0);
     let total_users: i64 = sql!(
         r#"select count(*) from "user" left join "anon_identities" on "anon_identities".user_id = "user".id
         where "anon_identities".id is null and "user".login not like 'anon_%' and "user".user != 'anonymous'"#

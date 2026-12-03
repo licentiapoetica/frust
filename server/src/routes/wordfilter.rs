@@ -51,7 +51,10 @@ async fn create(st: AppState, mut req: Req) -> Res {
         return Ok(json_resp(&json!({ "success": false, "msg": "Word and replacement cannot be identical" }), 400));
     }
     let r = sql!(
-        "INSERT INTO wordfilter (word, replacement) VALUES (", word, ", ", replacement,
+        "INSERT INTO wordfilter (word, replacement) VALUES (",
+        word,
+        ", ",
+        replacement,
         ") ON CONFLICT (word) DO UPDATE SET replacement = EXCLUDED.replacement"
     )
     .execute(&st.db)

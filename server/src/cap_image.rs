@@ -202,7 +202,7 @@ fn draw(text: &str, seed: u64) -> Vec<u8> {
 
     let wave_amp = rng.range(3.0, 6.0);
     let wave_freq = rng.range(0.03, 0.06);
-    let wave_phase = rng.range(0.0, 6.28);
+    let wave_phase = rng.range(0.0, std::f32::consts::TAU);
     let n = text.len().max(1);
     let step = (W as f32 - 40.0) / n as f32;
     for (i, c) in text.bytes().enumerate() {
@@ -232,7 +232,7 @@ fn draw(text: &str, seed: u64) -> Vec<u8> {
 
     // Curves through the text, about as bright as it
     for _ in 0..3 {
-        let (amp, freq, phase) = (rng.range(8.0, 25.0), rng.range(0.01, 0.04), rng.range(0.0, 6.28));
+        let (amp, freq, phase) = (rng.range(8.0, 25.0), rng.range(0.01, 0.04), rng.range(0.0, std::f32::consts::TAU));
         let base = rng.range(25.0, H as f32 - 25.0);
         let tilt = rng.range(-0.15, 0.15);
         let shade = 150 + (rng.next() % 80) as u8;
@@ -245,7 +245,7 @@ fn draw(text: &str, seed: u64) -> Vec<u8> {
     // Specks
     for _ in 0..W * H / 25 {
         let (x, y) = ((rng.next() % W as u64) as i32, (rng.next() % H as u64) as i32);
-        let v = if rng.next() % 2 == 0 { 30 + (rng.next() % 40) as u8 } else { 120 + (rng.next() % 100) as u8 };
+        let v = if rng.next().is_multiple_of(2) { 30 + (rng.next() % 40) as u8 } else { 120 + (rng.next() % 100) as u8 };
         plot(&mut px, x, y, v);
     }
     px

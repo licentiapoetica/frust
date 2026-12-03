@@ -92,7 +92,8 @@ pub fn settings(cfg: &Config) -> Option<RemoteCfg> {
         return None;
     }
     let username = cfg.str("remote.username").unwrap_or("").trim().to_string();
-    let password = std::env::var("F0CKM_REMOTE_PASSWORD").ok().filter(|p| !p.is_empty()).or_else(|| cfg.str("remote.password").map(str::to_string)).unwrap_or_default();
+    let password =
+        std::env::var("F0CKM_REMOTE_PASSWORD").ok().filter(|p| !p.is_empty()).or_else(|| cfg.str("remote.password").map(str::to_string)).unwrap_or_default();
     let token = std::env::var("F0CKM_REMOTE_TOKEN")
         .ok()
         .or_else(|| cfg.str("remote.token").map(str::to_string))
@@ -210,7 +211,10 @@ async fn login(rc: &RemoteCfg) -> Result<(String, i64)> {
     if status == reqwest::StatusCode::UNAUTHORIZED {
         bail!("login to {} as {} refused (wrong username or password)", rc.base, rc.username);
     }
-    let token = body["access_token"].as_str().filter(|_| status.is_success()).ok_or_else(|| anyhow::anyhow!("login to {} failed: HTTP {status} {}", rc.base, api_msg(&body)))?;
+    let token = body["access_token"]
+        .as_str()
+        .filter(|_| status.is_success())
+        .ok_or_else(|| anyhow::anyhow!("login to {} failed: HTTP {status} {}", rc.base, api_msg(&body)))?;
     let exp = body["expires_at"].as_i64().unwrap_or_else(|| crate::util::now_secs() + 3600);
     Ok((token.to_string(), exp))
 }
@@ -319,7 +323,17 @@ impl Users {
         if let Some(u) = self.by_key.get(&login) {
             return Ok(u.clone());
         }
-        let find = || sql!(r#"SELECT id, "user" FROM "user" WHERE LOWER(login) = "#, login.clone(), r#" OR LOWER("user") = "#, login.clone(), " ORDER BY (LOWER(login) = ", login.clone(), ") DESC, id LIMIT 1");
+        let find = || {
+            sql!(
+                r#"SELECT id, "user" FROM "user" WHERE LOWER(login) = "#,
+                login.clone(),
+                r#" OR LOWER("user") = "#,
+                login.clone(),
+                " ORDER BY (LOWER(login) = ",
+                login.clone(),
+                ") DESC, id LIMIT 1"
+            )
+        };
         let u = match find().fetch_optional(&st.db).await? {
             Some(r) => (r.i64("id").unwrap_or(0), r.string("user")),
             None => create_user(st, &self.source, &login, if name.is_empty() { &login } else { name }).await?,
@@ -337,7 +351,10 @@ impl Users {
         }
         let Some(a) = remote_avatar.filter(|a| *a > 0) else { return Ok(()) };
         sql!(
-            "UPDATE user_options SET avatar_file = ", avatar_file_name(a), " WHERE user_id = ", uid as i32,
+            "UPDATE user_options SET avatar_file = ",
+            avatar_file_name(a),
+            " WHERE user_id = ",
+            uid as i32,
             r" AND avatar IS NULL AND (avatar_file IS NULL OR avatar_file IN ('', 'default.png') OR avatar_file LIKE 'remote\_%')"
         )
         .execute(&st.db)
@@ -385,14 +402,20 @@ async fn create_user(st: &AppState, source: &str, login: &str, display: &str) ->
     let mut tx = st.db.begin().await?;
     let id = sql!(
         r#"INSERT INTO "user" (login, "user", password, admin, is_moderator, activated) VALUES ("#,
-        clip(login, 255), ", ", name.clone(), ", '!', false, false, true) RETURNING id"
+        clip(login, 255),
+        ", ",
+        name.clone(),
+        ", '!', false, false, true) RETURNING id"
     )
     .fetch_scalar::<i32, _>(&mut *tx)
     .await?
     .ok_or_else(|| anyhow::anyhow!("user insert returned no id"))?;
     sql!(
         "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, display_name) VALUES (",
-        id, ", 0, 'amoled', 0, null, ", clip(display, 60), ") ON CONFLICT (user_id) DO NOTHING"
+        id,
+        ", 0, 'amoled', 0, null, ",
+        clip(display, 60),
+        ") ON CONFLICT (user_id) DO NOTHING"
     )
     .execute(&mut *tx)
     .await?;
@@ -522,7 +545,9 @@ async fn mirror_item(st: &AppState, rc: &RemoteCfg, entry: &Value, users: &mut U
     let mime = it["mime"].as_str().unwrap_or("application/octet-stream").to_string();
     let login = it["login"].as_str();
     let display = it["username"].as_str().or(login).unwrap_or("remote");
-    let (uploader_id, uploader) = if is_chat_id_uploader(it["usernetwork"].as_str().unwrap_or(""), display) || login.is_some_and(|l| is_chat_id_uploader(it["usernetwork"].as_str().unwrap_or(""), l)) {
+    let (uploader_id, uploader) = if is_chat_id_uploader(it["usernetwork"].as_str().unwrap_or(""), display)
+        || login.is_some_and(|l| is_chat_id_uploader(it["usernetwork"].as_str().unwrap_or(""), l))
+    {
         users.get(st, Some(REDACTED), REDACTED).await?
     } else {
         let u = users.get(st, login, display).await?;
@@ -530,7 +555,8 @@ async fn mirror_item(st: &AppState, rc: &RemoteCfg, entry: &Value, users: &mut U
         u
     };
 
-    let existing = sql!("SELECT item_id FROM remote_items WHERE source = ", rc.base.clone(), " AND remote_id = ", rid as i32).fetch_scalar::<i32, _>(&st.db).await?;
+    let existing =
+        sql!("SELECT item_id FROM remote_items WHERE source = ", rc.base.clone(), " AND remote_id = ", rid as i32).fetch_scalar::<i32, _>(&st.db).await?;
     let (item_id, added) = match existing {
         Some(id) => (id as i64, false),
         None => (insert_item(st, rc, it, rid, &remote_dest, &mime, &uploader).await?, true),
@@ -601,30 +627,39 @@ fn is_chat_id_uploader(network: &str, name: &str) -> bool {
 /// to the `redacted` account, channel / network / `tg://` sources are blanked, and the accounts
 /// the mirror created for Telegram ids (password `!`, numeric login, no items left) are deleted.
 async fn redact_existing(st: &AppState, rc: &RemoteCfg) -> Result<()> {
-    let leftover = sql!(
-        "SELECT COUNT(*)::bigint FROM items WHERE id IN (SELECT item_id FROM remote_items) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'"
-    )
-    .fetch_scalar::<i64, _>(&st.db)
-    .await?
-    .unwrap_or(0);
+    let leftover =
+        sql!("SELECT COUNT(*)::bigint FROM items WHERE id IN (SELECT item_id FROM remote_items) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'")
+            .fetch_scalar::<i64, _>(&st.db)
+            .await?
+            .unwrap_or(0);
     if leftover > 0 {
         let (_, name) = Users::new(rc).get(st, Some(REDACTED), REDACTED).await?;
         sql!(
-            "UPDATE items SET username = ", name,
+            "UPDATE items SET username = ",
+            name,
             " WHERE id IN (SELECT item_id FROM remote_items) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'"
         )
         .execute(&st.db)
         .await?;
     }
     let mut n = sql!(
-        "UPDATE items SET userchannel = ", REDACTED, ", usernetwork = ", REDACTED,
+        "UPDATE items SET userchannel = ",
+        REDACTED,
+        ", usernetwork = ",
+        REDACTED,
         ", src = CASE WHEN src ILIKE 'tg://%' THEN '' ELSE src END",
-        " WHERE id IN (SELECT item_id FROM remote_items) AND (userchannel <> ", REDACTED, " OR usernetwork <> ", REDACTED, " OR src ILIKE 'tg://%')"
+        " WHERE id IN (SELECT item_id FROM remote_items) AND (userchannel <> ",
+        REDACTED,
+        " OR usernetwork <> ",
+        REDACTED,
+        " OR src ILIKE 'tg://%')"
     )
     .execute(&st.db)
     .await?;
     if rc.redact_src {
-        n += sql!("UPDATE items SET src = '' WHERE id IN (SELECT item_id FROM remote_items WHERE source = ", rc.base.clone(), ") AND src <> ''").execute(&st.db).await?;
+        n += sql!("UPDATE items SET src = '' WHERE id IN (SELECT item_id FROM remote_items WHERE source = ", rc.base.clone(), ") AND src <> ''")
+            .execute(&st.db)
+            .await?;
     }
     let gone = sql!(
         r#"DELETE FROM "user" u WHERE u.id IN (SELECT user_id FROM remote_users) AND u.password = '!' AND u.login ~ '^-?[0-9]+$'
@@ -665,8 +700,25 @@ async fn insert_item(st: &AppState, rc: &RemoteCfg, it: &Value, rid: i64, remote
     let mut tx = st.db.begin().await?;
     let columns = "src, dest, mime, size, checksum, username, userchannel, usernetwork, stamp, active, has_coverart, visibility, slug";
     let values = sql!(
-        src, ", ", dest.clone(), ", ", clip(mime, 100), ", ", size, ", ", checksum, ", ", uploader.to_string(), ", ", channel, ", ", network, ", ",
-        stamp, ", true, false, 0, ", crate::util::generate_slug(11)
+        src,
+        ", ",
+        dest.clone(),
+        ", ",
+        clip(mime, 100),
+        ", ",
+        size,
+        ", ",
+        checksum,
+        ", ",
+        uploader.to_string(),
+        ", ",
+        channel,
+        ", ",
+        network,
+        ", ",
+        stamp,
+        ", true, false, 0, ",
+        crate::util::generate_slug(11)
     );
     let mut id = None;
     if rc.keep_ids {
@@ -684,7 +736,16 @@ async fn insert_item(st: &AppState, rc: &RemoteCfg, it: &Value, rid: i64, remote
     let id = id.ok_or_else(|| anyhow::anyhow!("insert returned no id"))?;
     sql!(
         "INSERT INTO remote_items (item_id, source, remote_id, remote_dest, synced_at) VALUES (",
-        id, ", ", rc.base.clone(), ", ", rid as i32, ", ", clip(remote_dest, 255), ", ", crate::util::now_secs(), ")"
+        id,
+        ", ",
+        rc.base.clone(),
+        ", ",
+        rid as i32,
+        ", ",
+        clip(remote_dest, 255),
+        ", ",
+        crate::util::now_secs(),
+        ")"
     )
     .execute(&mut *tx)
     .await?;
@@ -779,8 +840,11 @@ async fn off_type_items(st: &AppState, rc: &RemoteCfg) -> Result<Vec<crate::db::
         return Ok(vec![]);
     }
     sql!(
-        "SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE r.source = ", rc.base.clone(),
-        " AND NOT (split_part(i.mime, '/', 1) = ANY(", rc.types.clone(), "))"
+        "SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE r.source = ",
+        rc.base.clone(),
+        " AND NOT (split_part(i.mime, '/', 1) = ANY(",
+        rc.types.clone(),
+        "))"
     )
     .fetch_all(&st.db)
     .await
@@ -800,7 +864,8 @@ pub async fn prune(st: &AppState, rc: &RemoteCfg) -> Result<(usize, usize)> {
     }
     delete_items(st, &rows).await?;
     let orphans = sql!(
-        r#"SELECT u.id FROM "user" u WHERE u.id IN (SELECT user_id FROM remote_users WHERE source = "#, rc.base.clone(),
+        r#"SELECT u.id FROM "user" u WHERE u.id IN (SELECT user_id FROM remote_users WHERE source = "#,
+        rc.base.clone(),
         r#") AND NOT EXISTS (SELECT 1 FROM items i WHERE i.username = u."user")
             AND NOT EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = u.id)
             AND NOT EXISTS (SELECT 1 FROM tags_assign t WHERE t.user_id = u.id)
@@ -820,9 +885,17 @@ async fn delete_accounts(st: &AppState, ids: &[i32]) -> Result<()> {
     }
     let cfg = st.cfg();
     let ids = ids.to_vec();
-    for f in sql!("SELECT avatar_file FROM user_options WHERE user_id = ANY(", ids.clone(), r") AND avatar_file LIKE 'remote\_%'").fetch_scalar_list::<String, _>(&st.db).await? {
+    for f in sql!("SELECT avatar_file FROM user_options WHERE user_id = ANY(", ids.clone(), r") AND avatar_file LIKE 'remote\_%'")
+        .fetch_scalar_list::<String, _>(&st.db)
+        .await?
+    {
         // Shared by every account with that remote avatar; kept while another one still uses it
-        if crate::media::is_plain_name(&f) && sql!("SELECT 1 AS x FROM user_options WHERE avatar_file = ", f.clone(), " AND NOT (user_id = ANY(", ids.clone(), ")) LIMIT 1").fetch_optional(&st.db).await?.is_none() {
+        if crate::media::is_plain_name(&f)
+            && sql!("SELECT 1 AS x FROM user_options WHERE avatar_file = ", f.clone(), " AND NOT (user_id = ANY(", ids.clone(), ")) LIMIT 1")
+                .fetch_optional(&st.db)
+                .await?
+                .is_none()
+        {
             let _ = tokio::fs::remove_file(cfg.paths.a.join(&f)).await;
         }
     }
@@ -883,7 +956,8 @@ impl Watcher {
                 .filter(|i| *i > seen)
                 .collect();
             for chunk in ids.chunks(BULK_MAX) {
-                let bulk = call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": chunk, "include_tags": true, "include_favorites": true, "mode": rc.mode }))).await?;
+                let bulk =
+                    call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": chunk, "include_tags": true, "include_favorites": true, "mode": rc.mode }))).await?;
                 for entry in bulk["items"].as_array().cloned().unwrap_or_default() {
                     let rid = entry["item"]["id"].as_i64().unwrap_or(0);
                     match mirror_item(st, rc, &entry, &mut users).await {
@@ -972,14 +1046,15 @@ async fn download(st: &AppState, url: &str, target: &Path, max_bytes: u64, image
     }
     let lock = INFLIGHT.lock().unwrap_or_else(|e| e.into_inner()).entry(target.to_path_buf()).or_default().clone();
     let _guard = lock.lock().await;
-    let ok = target.is_file() || match fetch_to(st, url, target, max_bytes, image_only).await {
-        Ok(()) => true,
-        Err(e) => {
-            tracing::debug!("[REMOTE] {url}: {e:#}");
-            FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(target.to_path_buf(), Instant::now());
-            false
-        }
-    };
+    let ok = target.is_file()
+        || match fetch_to(st, url, target, max_bytes, image_only).await {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::debug!("[REMOTE] {url}: {e:#}");
+                FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(target.to_path_buf(), Instant::now());
+                false
+            }
+        };
     INFLIGHT.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
     ok
 }
@@ -1041,7 +1116,10 @@ pub async fn fetch_file(st: &AppState, name: &str) -> bool {
     if settings(&st.cfg()).is_none() {
         return false;
     }
-    let Ok(Some(id)) = sql!("SELECT r.item_id FROM remote_items r JOIN items i ON i.id = r.item_id WHERE i.dest = ", name.to_string(), " LIMIT 1").fetch_scalar::<i32, _>(&st.db).await else {
+    let Ok(Some(id)) = sql!("SELECT r.item_id FROM remote_items r JOIN items i ON i.id = r.item_id WHERE i.dest = ", name.to_string(), " LIMIT 1")
+        .fetch_scalar::<i32, _>(&st.db)
+        .await
+    else {
         return false;
     };
     let Some((rc, _, remote_dest)) = remote_of(st, id as i64).await else { return false };
@@ -1209,7 +1287,10 @@ pub async fn serve_file(st: &AppState, req: &Req, name: &str) -> Option<Response
         fetch_file(st, name).await;
         return None;
     }
-    let id = sql!("SELECT r.item_id FROM remote_items r JOIN items i ON i.id = r.item_id WHERE i.dest = ", name.to_string(), " LIMIT 1").fetch_scalar::<i32, _>(&st.db).await.ok()??;
+    let id = sql!("SELECT r.item_id FROM remote_items r JOIN items i ON i.id = r.item_id WHERE i.dest = ", name.to_string(), " LIMIT 1")
+        .fetch_scalar::<i32, _>(&st.db)
+        .await
+        .ok()??;
     let (rc, _, remote_dest) = remote_of(st, id as i64).await?;
     proxy(req, &format!("{}/b/{}", rc.base, crate::util::encode_uri_component(&remote_dest)), false).await
 }
@@ -1380,7 +1461,9 @@ mod tests {
     async fn live() {
         let spec = std::env::var("F0CKM_REMOTE_TEST").expect("F0CKM_REMOTE_TEST=url,login,password[,token]");
         let mut p = spec.splitn(4, ',');
-        let cfg = crate::bot::tests::test_cfg(json!({ "remote": { "enabled": true, "url": p.next(), "username": p.next(), "password": p.next(), "token": p.next() } }));
+        let cfg = crate::bot::tests::test_cfg(
+            json!({ "remote": { "enabled": true, "url": p.next(), "username": p.next(), "password": p.next(), "token": p.next() } }),
+        );
         let rc = settings(&cfg).expect("remote settings");
         let (user, total) = whoami(&rc).await.expect("whoami");
         println!("logged in as {user}, {total} items");
@@ -1388,9 +1471,17 @@ mod tests {
         let page = call(&rc, &format!("/api/v3/feed?mode={}&eps={FEED_EPS}", rc.mode), None).await.expect("feed");
         let ids: Vec<i64> = page["items"].as_array().unwrap().iter().filter_map(|i| i["id"].as_i64()).collect();
         assert_eq!(ids.len() as i64, total.min(FEED_EPS as i64));
-        let bulk = call(&rc, "/api/v3/items/bulk", Some(&json!({ "ids": ids, "include_tags": true, "include_favorites": true, "mode": rc.mode }))).await.expect("bulk");
+        let bulk = call(&rc, "/api/v3/items/bulk", Some(&json!({ "ids": ids, "include_tags": true, "include_favorites": true, "mode": rc.mode })))
+            .await
+            .expect("bulk");
         for e in bulk["items"].as_array().unwrap() {
-            println!("#{} {} by {} tags {:?}", e["item"]["id"], e["item"]["dest"], e["item"]["username"], e["tags"].as_array().unwrap().iter().map(|t| t["tag"].as_str().unwrap_or("")).collect::<Vec<_>>());
+            println!(
+                "#{} {} by {} tags {:?}",
+                e["item"]["id"],
+                e["item"]["dest"],
+                e["item"]["username"],
+                e["tags"].as_array().unwrap().iter().map(|t| t["tag"].as_str().unwrap_or("")).collect::<Vec<_>>()
+            );
             assert!(e["item"]["login"].is_string(), "uploader login needs the login token");
         }
         // Streaming: whole file, a Range request, a missing thumbnail

@@ -56,9 +56,7 @@ pub async fn get_item_page(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<i6
     let join = if o.fav { Sql::new(FAV_JOIN) } else { Sql::empty() };
     let cond = feed_conditions(st, &cfg, &f, o, o.fav, &Sql::empty());
 
-    let item_match = sql!("select 1 from items ", @join, " where items.id = ", num_id, " and ", @cond, " limit 1")
-        .fetch_optional(&st.db)
-        .await?;
+    let item_match = sql!("select 1 from items ", @join, " where items.id = ", num_id, " and ", @cond, " limit 1").fetch_optional(&st.db).await?;
     if item_match.is_none() {
         return Ok(1);
     }
@@ -138,10 +136,7 @@ pub async fn getf0cks(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> 
     let cache_key = count_cache_key(&f, o.fav, o.session);
     let mut total = o.total.or_else(|| st.caches.feed_count.get(&cache_key));
     if total.is_none() {
-        let t: i64 = sql!("select count(distinct items.id) as total from items ", @join, " where ", @cond)
-            .fetch_scalar(&st.db)
-            .await?
-            .unwrap_or(0);
+        let t: i64 = sql!("select count(distinct items.id) as total from items ", @join, " where ", @cond).fetch_scalar(&st.db).await?.unwrap_or(0);
         if t > 0 && clean_ids.is_none() {
             st.caches.feed_count.set(&cache_key, t);
         }
@@ -361,10 +356,8 @@ async fn album_visibility(
         }
         let Some(list) = subs_by_item.get(&row.i64("id").unwrap_or(0)) else { continue };
         let username = row.string("username").to_lowercase();
-        let owner_or_admin = o
-            .session
-            .map(|s| (!s.user.is_empty() && !username.is_empty() && s.user.to_lowercase() == username) || s.admin || s.is_moderator)
-            .unwrap_or(false);
+        let owner_or_admin =
+            o.session.map(|s| (!s.user.is_empty() && !username.is_empty() && s.user.to_lowercase() == username) || s.admin || s.is_moderator).unwrap_or(false);
         let tags_of = |s: &Row| tags_by_sub.get(&s.i64("subf0ck_id").unwrap_or(0)).unwrap_or(&no_tags);
         let mut visible: Vec<&Row> = list.iter().filter(|s| owner_or_admin || vis.visible(tags_of(s))).collect();
 

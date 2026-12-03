@@ -290,12 +290,13 @@ pub async fn resolve_for_deleted_items(st: &AppState, ids: Vec<i32>, by: Option<
     }
     let by = by.filter(|b| *b > 0); // no session → no resolver (0 would break the foreign key)
     let r = async {
-        let resolved: Vec<i32> = sql!("UPDATE reports SET status = 'resolved', resolved_by = ", by, " WHERE status = 'pending' AND item_id = ANY(", ids, ") RETURNING id")
-            .fetch_all(&st.db)
-            .await?
-            .iter()
-            .filter_map(|r| r.i64("id").map(|i| i as i32))
-            .collect();
+        let resolved: Vec<i32> =
+            sql!("UPDATE reports SET status = 'resolved', resolved_by = ", by, " WHERE status = 'pending' AND item_id = ANY(", ids, ") RETURNING id")
+                .fetch_all(&st.db)
+                .await?
+                .iter()
+                .filter_map(|r| r.i64("id").map(|i| i as i32))
+                .collect();
         if !resolved.is_empty() {
             sql!("UPDATE notifications SET is_read = true WHERE type = 'report' AND reference_id = ANY(", resolved, ")").execute(&st.db).await?;
         }
@@ -317,7 +318,8 @@ async fn resolve(st: AppState, mut req: Req) -> Res {
     }
     let uid = req.session().map(|s| s.id as i32);
     let r: anyhow::Result<Option<i32>> = async {
-        let updated = sql!("UPDATE reports SET status = ", &action, ", resolved_by = ", uid, " WHERE id = ", id, " RETURNING id").fetch_scalar::<i32, _>(&st.db).await?;
+        let updated =
+            sql!("UPDATE reports SET status = ", &action, ", resolved_by = ", uid, " WHERE id = ", id, " RETURNING id").fetch_scalar::<i32, _>(&st.db).await?;
         if updated.is_some() {
             // Mark the report's notifications read for every moderator
             sql!("UPDATE notifications SET is_read = true WHERE type = 'report' AND reference_id = ", id).execute(&st.db).await?;
@@ -375,6 +377,17 @@ async fn apply_rating(st: AppState, req: Req) -> Res {
     .filter_map(|r| r.i64("id").map(|i| i as i32))
     .collect();
     sql!("UPDATE notifications SET is_read = true WHERE type = 'report' AND reference_id = ANY(", resolved.clone(), ")").execute(&st.db).await?;
-    audit_log(&st, uid as i64, "resolve_report", "report", &id.to_string(), Some(json!({ "status": "resolved", "applied_rating": set.rating, "item_id": item_id }))).await;
-    j(json!({ "success": true, "rating": set.rating, "resolved": resolved, "msg": format!("Post rated {} and report resolved.", set.rating.to_uppercase()) }), 200)
+    audit_log(
+        &st,
+        uid as i64,
+        "resolve_report",
+        "report",
+        &id.to_string(),
+        Some(json!({ "status": "resolved", "applied_rating": set.rating, "item_id": item_id })),
+    )
+    .await;
+    j(
+        json!({ "success": true, "rating": set.rating, "resolved": resolved, "msg": format!("Post rated {} and report resolved.", set.rating.to_uppercase()) }),
+        200,
+    )
 }

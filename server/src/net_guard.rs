@@ -201,9 +201,7 @@ async fn handle(mut sock: TcpStream, expected_auth: &str) -> anyhow::Result<()> 
     let headers: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
 
     let authorized = headers.iter().any(|h| {
-        h.split_once(':')
-            .map(|(k, v)| k.trim().eq_ignore_ascii_case("proxy-authorization") && crate::util::ct_eq(v.trim(), expected_auth))
-            .unwrap_or(false)
+        h.split_once(':').map(|(k, v)| k.trim().eq_ignore_ascii_case("proxy-authorization") && crate::util::ct_eq(v.trim(), expected_auth)).unwrap_or(false)
     });
     if !authorized {
         reply(&mut sock, "407 Proxy Authentication Required").await;
@@ -274,7 +272,20 @@ mod tests {
 
     #[test]
     fn private_ranges() {
-        for ip in ["127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1"] {
+        for ip in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::7f00:1",
+        ] {
             assert!(is_private_address(ip.parse().unwrap()), "{ip}");
         }
         for ip in ["1.1.1.1", "192.0.78.9", "2606:4700::1111"] {
@@ -285,7 +296,17 @@ mod tests {
     #[test]
     fn url_validation() {
         assert!(validate_remote_url("https://example.com/a.png").is_some());
-        for bad in ["--exec=id", "file:///etc/passwd", "http://localhost:5454/", "http://127.0.0.1/", "http://10.1.2.3/", "http://[::1]/", "http://user:pw@example.com/", "http://intranet/", "gopher://example.com/"] {
+        for bad in [
+            "--exec=id",
+            "file:///etc/passwd",
+            "http://localhost:5454/",
+            "http://127.0.0.1/",
+            "http://10.1.2.3/",
+            "http://[::1]/",
+            "http://user:pw@example.com/",
+            "http://intranet/",
+            "gopher://example.com/",
+        ] {
             assert!(validate_remote_url(bad).is_none(), "{bad}");
         }
     }

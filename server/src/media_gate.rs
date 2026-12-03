@@ -161,9 +161,7 @@ fn allowed(cfg: &Config, viewer: Viewer, f: &Flags) -> bool {
 fn rating_allowed(cfg: &Config, viewer: Viewer, f: &Flags) -> bool {
     match viewer {
         Viewer::Member => true,
-        Viewer::Guest => {
-            !(f.nsfl || (f.nsfw && !cfg.truthy("websrv.public_nsfw")) || (f.untagged() && !cfg.truthy("websrv.public_untagged")))
-        }
+        Viewer::Guest => !(f.nsfl || (f.nsfw && !cfg.truthy("websrv.public_nsfw")) || (f.untagged() && !cfg.truthy("websrv.public_untagged"))),
         Viewer::Anon => {
             let modes = crate::settings::anon_allowed_modes(cfg);
             let has = |m: &str| modes.iter().any(|x| x == m);

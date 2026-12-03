@@ -145,7 +145,10 @@ async fn unread_by_tab(st: &AppState, s: &Session) -> anyhow::Result<Value> {
         }
     }
     let dm = if st.settings.private_messages() {
-        sql!("SELECT COUNT(*) FROM private_messages WHERE recipient_id = ", s.id as i32, " AND is_read = false").fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0)
+        sql!("SELECT COUNT(*) FROM private_messages WHERE recipient_id = ", s.id as i32, " AND is_read = false")
+            .fetch_scalar::<i64, _>(&st.db)
+            .await?
+            .unwrap_or(0)
     } else {
         0
     };
@@ -155,7 +158,7 @@ async fn unread_by_tab(st: &AppState, s: &Session) -> anyhow::Result<Value> {
 async fn unread(st: AppState, req: Req) -> Res {
     let Some(s) = req.session() else { return j(json!({ "success": false }), 401) };
     let nsfl = st.cfg().nsfl_tag_id() as i32;
-    let q = sql!(@select_head(nsfl), @unread_filter(&s), " ORDER BY n.created_at DESC LIMIT 1000");
+    let q = sql!(@select_head(nsfl), @unread_filter(s), " ORDER BY n.created_at DESC LIMIT 1000");
     match q.fetch_all(&st.db).await {
         Ok(rows) => {
             let list: Vec<Value> = rows.into_iter().map(|n| process(&st, n)).collect();
@@ -245,7 +248,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "pagination": { "page": 1, "next": if has_more { json!(2) } else { Value::Null } },
         "link": { "main": "/notifications", "path": "/" },
         "activeTab": tab,
-        "tabUnread": unread_by_tab(&st, &s).await?,
+        "tabUnread": unread_by_tab(&st, s).await?,
         "domain": cfg.str_or("main.url.domain", ""),
         "active_mode": s.mode.unwrap_or(0),
     });
@@ -461,7 +464,7 @@ fn fmt_expires(v: Option<&Value>) -> Value {
             Ok(d) => json!(crate::tpl::locale_string_str(&d.with_timezone(&chrono::Local), None)),
             Err(_) => json!(s),
         },
-        Some(Value::Number(n)) => match n.as_i64().and_then(|ms| chrono::DateTime::from_timestamp_millis(ms)) {
+        Some(Value::Number(n)) => match n.as_i64().and_then(chrono::DateTime::from_timestamp_millis) {
             Some(d) => json!(crate::tpl::locale_string_str(&d.with_timezone(&chrono::Local), None)),
             None => json!(n),
         },
@@ -633,7 +636,9 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
         tokio::spawn(async move {
             let mut ban: Option<(Value, Value)> = None;
             if let Some(uid) = c.user_id {
-                if let Ok(Some(u)) = sql!(r#"SELECT banned, ban_reason, ban_expires FROM "user" WHERE id = "#, uid as i32, " LIMIT 1").fetch_optional(&st.db).await {
+                if let Ok(Some(u)) =
+                    sql!(r#"SELECT banned, ban_reason, ban_expires FROM "user" WHERE id = "#, uid as i32, " LIMIT 1").fetch_optional(&st.db).await
+                {
                     if u.bool("banned") {
                         ban = Some((u.val("ban_reason").clone(), u.val("ban_expires").clone()));
                     }
@@ -671,7 +676,10 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
     if let Some(uid) = client.user_id.filter(|_| !client.is_guest) {
         let (st, c) = (st.clone(), client.clone());
         tokio::spawn(async move {
-            match sql!("SELECT id, reason FROM user_warnings WHERE user_id = ", uid as i32, " AND acknowledged = FALSE ORDER BY created_at ASC").fetch_all(&st.db).await {
+            match sql!("SELECT id, reason FROM user_warnings WHERE user_id = ", uid as i32, " AND acknowledged = FALSE ORDER BY created_at ASC")
+                .fetch_all(&st.db)
+                .await
+            {
                 Ok(rows) => {
                     for w in rows {
                         c.send(&json!({ "type": "warning", "data": { "warning_id": w.val("id"), "reason": w.val("reason") } }));

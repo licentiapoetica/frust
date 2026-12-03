@@ -92,9 +92,13 @@ async fn prepare(st: &AppState, cfg: &Config, o: &FeedOpts<'_>, pick: Pick) -> a
             if crate::config::truthy(v) { crate::config::as_int(v).unwrap_or(3) } else { 3 }
         };
         let tag_id = match o.mode {
-            Some(m @ (0 | 1 | 4)) if session.is_some() && !is_anon_session(session) && multi.is_none() => {
-                Some(if m == 4 { nsfl_cfg } else if m == 1 { 2 } else { 1 })
-            }
+            Some(m @ (0 | 1 | 4)) if session.is_some() && !is_anon_session(session) && multi.is_none() => Some(if m == 4 {
+                nsfl_cfg
+            } else if m == 1 {
+                2
+            } else {
+                1
+            }),
             _ => None,
         };
         let use_tag_id = tag_id.filter(|_| !mime_parts.iter().any(|m| m == "audio"));

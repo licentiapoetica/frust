@@ -34,8 +34,26 @@ pub async fn insert_session(st: &AppState, req: &Req, spec: SessionSpec<'_>) -> 
     let ip = crate::security::storable_ip(&cfg, &req.real_ip());
     sql!(
         r#"insert into "user_sessions" (user_id, session, csrf_token, browser, created_at, last_used, last_action, kmsi, ip, passkey_credential_id) values ("#,
-        spec.user_id as i32, ", ", crate::util::sha256(&session), ", ", csrf_token.clone(), ", ", browser, ", ", stamp, ", ", stamp, ", ",
-        last_action, ", ", if spec.kmsi { 1i16 } else { 0i16 }, ", ", ip, ", ", spec.passkey_credential_id, ")"
+        spec.user_id as i32,
+        ", ",
+        crate::util::sha256(&session),
+        ", ",
+        csrf_token.clone(),
+        ", ",
+        browser,
+        ", ",
+        stamp,
+        ", ",
+        stamp,
+        ", ",
+        last_action,
+        ", ",
+        if spec.kmsi { 1i16 } else { 0i16 },
+        ", ",
+        ip,
+        ", ",
+        spec.passkey_credential_id,
+        ")"
     )
     .execute(&st.db)
     .await?;

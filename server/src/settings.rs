@@ -429,13 +429,11 @@ fn lower_list(v: Option<&Value>) -> Option<Vec<String>> {
 }
 
 pub fn anon_allowed_modes(cfg: &Config) -> Vec<String> {
-    lower_list(anon_permissions(cfg).get("allowed_modes"))
-        .unwrap_or_else(|| ["sfw", "nsfw", "untagged", "all", "nsfl"].map(String::from).to_vec())
+    lower_list(anon_permissions(cfg).get("allowed_modes")).unwrap_or_else(|| ["sfw", "nsfw", "untagged", "all", "nsfl"].map(String::from).to_vec())
 }
 
 pub fn anon_allowed_mimes(cfg: &Config) -> Vec<String> {
-    lower_list(anon_permissions(cfg).get("allowed_mimes"))
-        .unwrap_or_else(|| ["image", "video", "audio", "flash", "pdf"].map(String::from).to_vec())
+    lower_list(anon_permissions(cfg).get("allowed_mimes")).unwrap_or_else(|| ["image", "video", "audio", "flash", "pdf"].map(String::from).to_vec())
 }
 
 pub const MODE_NAMES: [&str; 5] = ["sfw", "nsfw", "untagged", "all", "nsfl"];
@@ -487,11 +485,7 @@ pub fn filter_mimes(cfg: &Config, session: Option<&Session>) -> Vec<String> {
     if !can_filter_mime(cfg, session) {
         return vec![];
     }
-    if is_anon_session(session) {
-        anon_allowed_mimes(cfg)
-    } else {
-        ["image", "video", "audio", "flash", "pdf"].map(String::from).to_vec()
-    }
+    if is_anon_session(session) { anon_allowed_mimes(cfg) } else { ["image", "video", "audio", "flash", "pdf"].map(String::from).to_vec() }
 }
 
 /// No session, or an anonymous one.
@@ -667,11 +661,8 @@ pub async fn remove(st: &crate::state::AppState, key: &str) -> anyhow::Result<()
 
 /// Persist one site setting.
 pub async fn save(st: &crate::state::AppState, key: &str, value: &str) -> anyhow::Result<()> {
-    crate::sql!(
-        "INSERT INTO site_settings (key, value) VALUES (", key, ", ", value,
-        ") ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
-    )
-    .execute(&st.db)
-    .await?;
+    crate::sql!("INSERT INTO site_settings (key, value) VALUES (", key, ", ", value, ") ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+        .execute(&st.db)
+        .await?;
     Ok(())
 }

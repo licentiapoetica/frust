@@ -124,19 +124,9 @@ impl Router {
     fn make_route(key: &str, is_regex: bool) -> Route {
         if is_regex {
             let (re, names) = compile(key);
-            Route {
-                sort_key: format!("/{}/,[object Object]", escape_js_source(key)),
-                matcher: Matcher::Regex(re),
-                names,
-                methods: HashMap::new(),
-            }
+            Route { sort_key: format!("/{}/,[object Object]", escape_js_source(key)), matcher: Matcher::Regex(re), names, methods: HashMap::new() }
         } else {
-            Route {
-                sort_key: format!("{key},[object Object]"),
-                matcher: Matcher::Exact(key.to_string()),
-                names: Vec::new(),
-                methods: HashMap::new(),
-            }
+            Route { sort_key: format!("{key},[object Object]"), matcher: Matcher::Exact(key.to_string()), names: Vec::new(), methods: HashMap::new() }
         }
     }
 

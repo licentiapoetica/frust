@@ -241,7 +241,14 @@ async fn upload_meme(st: AppState, mut req: Req) -> Res {
             return Ok(msg(400, "Either image URL or File is required"));
         }
         let row = sql!(
-            "INSERT INTO meme_templates (template_id, name, url, category) VALUES (", &f.template_id, ", ", &f.name, ", ", &f.url, ", ", &f.category,
+            "INSERT INTO meme_templates (template_id, name, url, category) VALUES (",
+            &f.template_id,
+            ", ",
+            &f.name,
+            ", ",
+            &f.url,
+            ", ",
+            &f.category,
             ") RETURNING id, template_id, name, url, category"
         )
         .fetch_optional(&st.db)
@@ -298,7 +305,16 @@ async fn edit_meme(st: AppState, mut req: Req) -> Res {
             f.url = current.string("url");
         }
         sql!(
-            "UPDATE meme_templates SET template_id = ", &f.template_id, ", name = ", &f.name, ", category = ", &f.category, ", url = ", &f.url, " WHERE id = ", id
+            "UPDATE meme_templates SET template_id = ",
+            &f.template_id,
+            ", name = ",
+            &f.name,
+            ", category = ",
+            &f.category,
+            ", url = ",
+            &f.url,
+            " WHERE id = ",
+            id
         )
         .execute(&st.db)
         .await?;

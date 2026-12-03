@@ -36,7 +36,7 @@ pub fn no_store(mut r: Response) -> Response {
 pub fn page_param(req: &Req) -> i64 {
     match req.query("page") {
         None => 1,
-        Some(p) => crate::social::helpers::js_number(p).filter(|f| f.is_finite()).map(|f| f.trunc().max(1.0).min(1.0e9) as i64).unwrap_or(1),
+        Some(p) => crate::social::helpers::js_number(p).filter(|f| f.is_finite()).map(|f| f.trunc().clamp(1.0, 1.0e9) as i64).unwrap_or(1),
     }
 }
 
@@ -97,12 +97,20 @@ pub async fn tags_query(
         }
         if !eff.is_empty() {
             let eff: Vec<i32> = eff.into_iter().map(|i| i as i32).collect();
-            restricted.push(" AND t.id <> ALL(").bind(eff.clone()).push(") AND NOT EXISTS (SELECT 1 FROM tags_assign ta_res WHERE ta_res.item_id = items.id AND ta_res.tag_id = ANY(").bind(eff).push(")) ");
+            restricted
+                .push(" AND t.id <> ALL(")
+                .bind(eff.clone())
+                .push(") AND NOT EXISTS (SELECT 1 FROM tags_assign ta_res WHERE ta_res.item_id = items.id AND ta_res.tag_id = ANY(")
+                .bind(eff)
+                .push(")) ");
         }
     }
     let mut user_exclude = Sql::empty();
     if !excluded.is_empty() {
-        user_exclude.push(" AND NOT EXISTS (SELECT 1 FROM tags_assign ta_ex WHERE ta_ex.item_id = items.id AND ta_ex.tag_id = ANY(").bind(excluded).push("::int[])) ");
+        user_exclude
+            .push(" AND NOT EXISTS (SELECT 1 FROM tags_assign ta_ex WHERE ta_ex.item_id = items.id AND ta_ex.tag_id = ANY(")
+            .bind(excluded)
+            .push("::int[])) ");
     }
     let user_filter = |q: &mut Sql| {
         if let Some(uid) = user_id {

@@ -56,10 +56,7 @@ fn set_ban_cookie(req: &Req, reason: Option<&str>, expires: Option<&str>) {
         "reason": reason.filter(|r| !r.is_empty()).unwrap_or("Banned"),
         "expires": expires.and_then(iso_millis),
     });
-    req.set_cookie(format!(
-        "f0ck_banned={}; Path=/; Max-Age=31536000; SameSite=Lax",
-        crate::util::encode_uri_component(&payload.to_string())
-    ));
+    req.set_cookie(format!("f0ck_banned={}; Path=/; Max-Age=31536000; SameSite=Lax", crate::util::encode_uri_component(&payload.to_string())));
 }
 
 /// IP ban check shared by the unauthenticated endpoints.
@@ -196,7 +193,9 @@ fn banned_response(req: &Req, ban: &Row, fp: &str, hw: Option<&str>) -> Res {
 
 /// Account-level checks after the passkey was verified (activation, user ban).
 async fn user_state(st: &AppState, req: &Req, user_id: i64) -> anyhow::Result<Option<Res>> {
-    let Some(u) = sql!(r#"SELECT banned, ban_reason, ban_expires, activated FROM "user" WHERE id = "#, user_id as i32, " LIMIT 1").fetch_optional(&st.db).await? else {
+    let Some(u) =
+        sql!(r#"SELECT banned, ban_reason, ban_expires, activated FROM "user" WHERE id = "#, user_id as i32, " LIMIT 1").fetch_optional(&st.db).await?
+    else {
         return Ok(None);
     };
     if u.val("activated") == &Value::Bool(false) {
@@ -486,7 +485,18 @@ async fn add_finish(st: AppState, mut req: Req) -> Res {
     }
     sql!(
         "INSERT INTO anon_identities (user_id, credential_id, fingerprint, created_ip, last_ip, hw_fingerprint) VALUES (",
-        user_id as i32, ", ", reg.cred_id.clone(), ", ", fp, ", ", audit_ip.clone(), ", ", audit_ip, ", ", hw, ") ON CONFLICT (credential_id) DO NOTHING"
+        user_id as i32,
+        ", ",
+        reg.cred_id.clone(),
+        ", ",
+        fp,
+        ", ",
+        audit_ip.clone(),
+        ", ",
+        audit_ip,
+        ", ",
+        hw,
+        ") ON CONFLICT (credential_id) DO NOTHING"
     )
     .execute(&mut *tx)
     .await?;
@@ -502,7 +512,9 @@ async fn passkeys(st: AppState, req: Req) -> Res {
         "SELECT wc.id, wc.cred_id AS credential_id, wc.name, wc.aaguid, wc.created_at, wc.last_used, (ai.credential_id IS NOT NULL) AS primary
          FROM webauthn_credentials wc
          LEFT JOIN anon_identities ai ON ai.user_id = wc.user_id AND ai.credential_id = wc.cred_id
-         WHERE wc.user_id = ", user_id as i32, " ORDER BY wc.created_at ASC"
+         WHERE wc.user_id = ",
+        user_id as i32,
+        " ORDER BY wc.created_at ASC"
     )
     .fetch_all(&st.db)
     .await?;
@@ -520,7 +532,9 @@ async fn identity(st: AppState, req: Req) -> Res {
     let row = sql!(
         "SELECT ai.credential_id, ai.fingerprint, ai.hw_fingerprint, ai.created_at, ai.last_seen, wc.name AS passkey_name, wc.aaguid
          FROM anon_identities ai LEFT JOIN webauthn_credentials wc ON wc.cred_id = ai.credential_id
-         WHERE ai.user_id = ", s.id as i32, " ORDER BY ai.created_at ASC LIMIT 1"
+         WHERE ai.user_id = ",
+        s.id as i32,
+        " ORDER BY ai.created_at ASC LIMIT 1"
     )
     .fetch_optional(&st.db)
     .await?;

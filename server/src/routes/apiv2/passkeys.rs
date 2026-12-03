@@ -64,7 +64,8 @@ async fn csrf_ok(req: &mut Req) -> bool {
 /// True when removing a passkey would leave a passkey-only account without a way to log in.
 async fn is_last_passkey_of_passkey_only(st: &AppState, user_id: i64) -> anyhow::Result<bool> {
     let row = sql!(
-        r#"select (u.password = "#, PASSWORD_DISABLED,
+        r#"select (u.password = "#,
+        PASSWORD_DISABLED,
         r#") as disabled, (select count(*)::int from webauthn_credentials wc where wc.user_id = u.id) as n from "user" u where u.id = "#,
         user_id as i32
     )
@@ -76,7 +77,8 @@ async fn is_last_passkey_of_passkey_only(st: &AppState, user_id: i64) -> anyhow:
 async fn list(st: AppState, req: Req) -> Res {
     let rows = sql!(
         "SELECT id, cred_id AS credential_id, name, aaguid, created_at, last_used FROM webauthn_credentials WHERE user_id = ",
-        session_id(&req) as i32, " ORDER BY created_at DESC"
+        session_id(&req) as i32,
+        " ORDER BY created_at DESC"
     )
     .fetch_all(&st.db)
     .await?;
@@ -155,9 +157,7 @@ async fn delete_credential(st: &AppState, req: &Req, cred_id: &str) -> Res {
     if is_last_passkey_of_passkey_only(st, uid).await? {
         return fail(LAST_PASSKEY_MSG, 400);
     }
-    let rows = sql!("DELETE FROM webauthn_credentials WHERE cred_id = ", cred_id, " AND user_id = ", uid as i32, " RETURNING id")
-        .fetch_all(&st.db)
-        .await?;
+    let rows = sql!("DELETE FROM webauthn_credentials WHERE cred_id = ", cred_id, " AND user_id = ", uid as i32, " RETURNING id").fetch_all(&st.db).await?;
     if rows.is_empty() {
         return fail("Passkey not found", 404);
     }
@@ -255,8 +255,8 @@ async fn login_finish(st: AppState, mut req: Req) -> Res {
     };
     let user_id = row.i64("user_id").unwrap_or(0);
 
-    let ban_active = row.bool("banned")
-        && !row.str("ban_expires").and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok()).is_some_and(|e| e < chrono::Utc::now());
+    let ban_active =
+        row.bool("banned") && !row.str("ban_expires").and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok()).is_some_and(|e| e < chrono::Utc::now());
     if ban_active {
         return fail(&format!("Account is banned: {}", row.str("ban_reason").unwrap_or("")), 403);
     }
@@ -292,7 +292,8 @@ async fn login_finish(st: AppState, mut req: Req) -> Res {
 /// verified; the password login answers the same for applications with a password.
 async fn application_state(st: &AppState, req: &Req, pending: wa::Pending, body: &Value, cred_id: &str) -> anyhow::Result<Option<&'static str>> {
     let app = sql!(
-        "SELECT status, passkey FROM account_applications WHERE passkey->>'cred_id' = ", cred_id,
+        "SELECT status, passkey FROM account_applications WHERE passkey->>'cred_id' = ",
+        cred_id,
         " AND status IN ('pending', 'denied') ORDER BY id DESC LIMIT 1"
     )
     .fetch_optional(&st.db)

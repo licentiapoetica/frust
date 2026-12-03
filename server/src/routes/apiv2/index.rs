@@ -283,14 +283,7 @@ async fn recommendations(st: AppState, req: Req) -> Res {
         limit: qs_num(&req, "limit", 20.0),
         videos: req.param("type") == Some("videos"),
         exclude_ids: qs(&req, "exclude_ids")
-            .map(|v| {
-                v.split(',')
-                    .filter_map(js_number)
-                    .filter(|n| n.fract() == 0.0 && *n > 0.0 && *n < i32::MAX as f64)
-                    .map(|n| n as i64)
-                    .take(150)
-                    .collect()
-            })
+            .map(|v| v.split(',').filter_map(js_number).filter(|n| n.fract() == 0.0 && *n > 0.0 && *n < i32::MAX as f64).map(|n| n as i64).take(150).collect())
             .unwrap_or_default(),
         session_tags: req.query("session_tags").unwrap_or("").to_string(),
         session_creators: req.query("session_creators").unwrap_or("").to_string(),
@@ -397,10 +390,7 @@ async fn track_interaction(st: AppState, mut req: Req) -> Res {
 async fn track_search(st: AppState, mut req: Req) -> Res {
     let p = req.post_value().await;
     let pick = |v: Option<&Value>| v.filter(|v| crate::config::truthy(v)).cloned();
-    let tag = pick(p.get("tag"))
-        .or_else(|| pick(p.get("q")))
-        .or_else(|| qs(&req, "tag").map(|t| json!(t)))
-        .or_else(|| qs(&req, "q").map(|t| json!(t)));
+    let tag = pick(p.get("tag")).or_else(|| pick(p.get("q"))).or_else(|| qs(&req, "tag").map(|t| json!(t))).or_else(|| qs(&req, "q").map(|t| json!(t)));
     let Some(tag) = tag.as_ref().and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) else {
         return j(json!({ "success": false, "error": "Invalid tag parameter" }), 400);
     };
@@ -585,7 +575,10 @@ async fn orakel_user(st: AppState, req: Req) -> Res {
         Ok(row) => {
             let row = row.unwrap_or_default();
             let or = |k: &str, d: Value| if crate::config::truthy(row.val(k)) { row.val(k).clone() } else { d };
-            j(json!({ "success": true, "username": or("user", json!("Anonymous")), "display_name": or("display_name", Value::Null), "id": or("id", json!(0)) }), 200)
+            j(
+                json!({ "success": true, "username": or("user", json!("Anonymous")), "display_name": or("display_name", Value::Null), "id": or("id", json!(0)) }),
+                200,
+            )
         }
         Err(e) => {
             tracing::error!("[API ORAKEL USER ERROR] {e}");
@@ -851,10 +844,7 @@ async fn search_preview(st: AppState, req: Req) -> Res {
         return j(json!({ "success": true, "explain": [], "notes": [], "count": null }), 200);
     }
     match crate::routes::search::preview(&st, &req, &q, strict).await {
-        Ok((parsed, count)) => j(
-            json!({ "success": true, "explain": parsed.explain, "notes": parsed.notes, "count": count }),
-            200,
-        ),
+        Ok((parsed, count)) => j(json!({ "success": true, "explain": parsed.explain, "notes": parsed.notes, "count": count }), 200),
         Err(e) => {
             tracing::warn!("[SEARCH] preview of {q:?}: {e}");
             j(json!({ "success": false, "error": "Search preview failed" }), 500)

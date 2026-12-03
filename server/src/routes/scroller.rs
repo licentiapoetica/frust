@@ -51,7 +51,9 @@ fn scroller_flags(cfg: &crate::config::Config, session: Option<&Session>) -> Map
     let perms = s::anon_permissions(cfg);
     let list = |k: &str, dflt: &[&str]| -> Vec<String> {
         match perms.get(k) {
-            Some(v) if crate::config::truthy(v) => v.as_array().map(|a| a.iter().map(|x| crate::tpl::js_to_string(&crate::tpl::to_jvalue(x))).collect()).unwrap_or_default(),
+            Some(v) if crate::config::truthy(v) => {
+                v.as_array().map(|a| a.iter().map(|x| crate::tpl::js_to_string(&crate::tpl::to_jvalue(x))).collect()).unwrap_or_default()
+            }
             _ => dflt.iter().map(|s| s.to_string()).collect(),
         }
     };
@@ -160,12 +162,7 @@ fn chan_ref(id: &str) -> Option<(&str, &str)> {
 
 /// `?ids=1,2,3` / `?exclude=…` → positive integers (parseInt semantics), capped.
 fn id_list(raw: &str, cap: usize) -> Vec<i32> {
-    raw.split(',')
-        .filter_map(|n| crate::social::helpers::js_parse_int(n))
-        .filter(|&n| n > 0 && n <= i32::MAX as i64)
-        .map(|n| n as i32)
-        .take(cap)
-        .collect()
+    raw.split(',').filter_map(crate::social::helpers::js_parse_int).filter(|&n| n > 0 && n <= i32::MAX as i64).map(|n| n as i32).take(cap).collect()
 }
 
 /// Rows hidden from this viewer: private uploads of others (moderators see everything).
@@ -259,10 +256,7 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    let out: Vec<Value> = rows
-        .iter()
-        .map(|r| json!({ "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) }))
-        .collect();
+    let out: Vec<Value> = rows.iter().map(|r| json!({ "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) })).collect();
     Ok(json_resp(&Value::Array(out), 200))
 }
 
@@ -334,11 +328,8 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
     let anchor = req.query("anchor").and_then(js_parse_int).filter(|&a| a != 0).and_then(|a| i32::try_from(a).ok());
 
     let mimes = cfg.mimes();
-    let archive_mimes: Vec<String> = mimes
-        .iter()
-        .filter(|(m, ext)| m.starts_with("application/") && !matches!(ext.as_str(), Some("swf" | "pdf")))
-        .map(|(m, _)| m.clone())
-        .collect();
+    let archive_mimes: Vec<String> =
+        mimes.iter().filter(|(m, ext)| m.starts_with("application/") && !matches!(ext.as_str(), Some("swf" | "pdf"))).map(|(m, _)| m.clone()).collect();
     let mut common = Sql::empty();
     if !cfg.truthy("websrv.enable_swf") {
         common.push(" AND items.mime != ALL(").bind(SWF_MIMES.iter().map(|s| s.to_string()).collect::<Vec<_>>()).push(") ");

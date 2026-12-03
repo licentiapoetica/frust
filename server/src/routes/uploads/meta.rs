@@ -49,14 +49,60 @@ impl Results {
 }
 
 const TEXT_FIELDS: &[&str] = &[
-    "Title", "Description", "Comment", "Artist", "Author", "Creator", "Copyright", "CopyrightNotice", "Rights", "Make", "Model", "LensModel", "Software",
-    "ObjectName", "Headline", "Caption", "CaptionAbstract", "Subject", "Keywords", "By-line", "ByLine", "Credit", "Source",
+    "Title",
+    "Description",
+    "Comment",
+    "Artist",
+    "Author",
+    "Creator",
+    "Copyright",
+    "CopyrightNotice",
+    "Rights",
+    "Make",
+    "Model",
+    "LensModel",
+    "Software",
+    "ObjectName",
+    "Headline",
+    "Caption",
+    "CaptionAbstract",
+    "Subject",
+    "Keywords",
+    "By-line",
+    "ByLine",
+    "Credit",
+    "Source",
 ];
 const LOCATION_FIELDS: &[&str] = &[
-    "City", "Sub-location", "Province-State", "Country-PrimaryLocationName", "Country", "State", "Location", "Sublocation", "CountryCode",
-    "XMP-iptcExt:LocationName", "XMP-photoshop:City", "XMP-photoshop:Country",
+    "City",
+    "Sub-location",
+    "Province-State",
+    "Country-PrimaryLocationName",
+    "Country",
+    "State",
+    "Location",
+    "Sublocation",
+    "CountryCode",
+    "XMP-iptcExt:LocationName",
+    "XMP-photoshop:City",
+    "XMP-photoshop:Country",
 ];
-const AV_KEYS: &[&str] = &["title", "TITLE", "comment", "COMMENT", "artist", "ARTIST", "album_artist", "ALBUM_ARTIST", "author", "AUTHOR", "genre", "GENRE", "description", "DESCRIPTION"];
+const AV_KEYS: &[&str] = &[
+    "title",
+    "TITLE",
+    "comment",
+    "COMMENT",
+    "artist",
+    "ARTIST",
+    "album_artist",
+    "ALBUM_ARTIST",
+    "author",
+    "AUTHOR",
+    "genre",
+    "GENRE",
+    "description",
+    "DESCRIPTION",
+];
 
 fn coord(v: &Value) -> Option<f64> {
     match v {
@@ -64,7 +110,8 @@ fn coord(v: &Value) -> Option<f64> {
         // parseFloat: leading number of the string
         Value::String(s) => {
             let t = s.trim();
-            let end = t.char_indices().find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (i == 0 && (c == '-' || c == '+')))).map(|(i, _)| i).unwrap_or(t.len());
+            let end =
+                t.char_indices().find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (i == 0 && (c == '-' || c == '+')))).map(|(i, _)| i).unwrap_or(t.len());
             t[..end].parse().ok()
         }
         _ => None,
@@ -136,7 +183,13 @@ pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
     let mut results = Results::default();
 
     if is_image {
-        match crate::proc::spawn_with("exiftool", &["-json", "-charset", "utf8", "-c", "%+.6f", "--", &path], crate::proc::Opts { quiet: true, ..Default::default() }).await {
+        match crate::proc::spawn_with(
+            "exiftool",
+            &["-json", "-charset", "utf8", "-c", "%+.6f", "--", &path],
+            crate::proc::Opts { quiet: true, ..Default::default() },
+        )
+        .await
+        {
             Ok(o) => {
                 let parsed: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
                 if let Some(tags) = parsed.get(0).and_then(Value::as_object) {
@@ -171,7 +224,16 @@ async fn reverse_geocode(socks: &str, lat: f64, lon: f64, results: &mut Results)
     let url = format!("https://nominatim.openstreetmap.org/reverse?lat={}&lon={}&format=json", crate::util::js_num(lat), crate::util::js_num(lon));
     let out = crate::proc::spawn_with(
         "curl",
-        &["--proxy", &proxy, "-s", "--max-time", "10", "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36", &url],
+        &[
+            "--proxy",
+            &proxy,
+            "-s",
+            "--max-time",
+            "10",
+            "--user-agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            &url,
+        ],
         crate::proc::Opts { quiet: true, ..Default::default() },
     )
     .await;
@@ -227,7 +289,17 @@ pub async fn handle_meta_strip(st: AppState, mut req: Req) -> Res {
     let p = work.path.to_string_lossy().into_owned();
     let _ = crate::proc::spawn_with(
         "exiftool",
-        &["-gps:all=", "-xmp:gps:all=", "-iptc:city=", "-iptc:province-state=", "-iptc:country-primary-location-name=", "-iptc:sub-location=", "-overwrite_original", "--", &p],
+        &[
+            "-gps:all=",
+            "-xmp:gps:all=",
+            "-iptc:city=",
+            "-iptc:province-state=",
+            "-iptc:country-primary-location-name=",
+            "-iptc:sub-location=",
+            "-overwrite_original",
+            "--",
+            &p,
+        ],
         crate::proc::Opts { quiet: true, ignore_exit_code: true, ..Default::default() },
     )
     .await;

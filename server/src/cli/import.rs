@@ -160,7 +160,10 @@ pub async fn run(st: &AppState, raw: &[String]) -> Result<i32> {
     let user = match &opts.user {
         Some(u) => {
             let lu = u.to_lowercase();
-            match sql!(r#"SELECT id, "user", login FROM "user" WHERE LOWER(login) = "#, lu.clone(), r#" OR LOWER("user") = "#, lu, " LIMIT 1").fetch_optional(&st.db).await? {
+            match sql!(r#"SELECT id, "user", login FROM "user" WHERE LOWER(login) = "#, lu.clone(), r#" OR LOWER("user") = "#, lu, " LIMIT 1")
+                .fetch_optional(&st.db)
+                .await?
+            {
                 Some(r) => r,
                 None => {
                     eprintln!("[IMPORT ERROR] Specified user '{u}' not found in database.");
@@ -292,25 +295,21 @@ async fn import_one(st: &AppState, opts: &Opts, path: &Path, allowed: &[String],
     // Checksum, perceptual hash, dimensions, audio-only MP4
     let archive = mime::is_archive_mime(&cfg, &actual);
     let tp = tmp.path.clone();
-    let (checksum, phash, dims) = tokio::join!(
-        queue::sha256_file(&tp),
-        async {
-            if archive { None } else { queue::generate_phash(&tp).await }
-        },
-        async {
-            if archive { None } else { queue::dimensions(&tp, &actual).await }
-        },
-    );
+    let (checksum, phash, dims) = tokio::join!(queue::sha256_file(&tp), async { if archive { None } else { queue::generate_phash(&tp).await } }, async {
+        if archive { None } else { queue::dimensions(&tp, &actual).await }
+    },);
     let checksum = checksum?;
     if actual == "video/mp4" || actual == "video/quicktime" {
         let ext = base_name.rsplit('.').next().unwrap_or("").to_lowercase();
-        let audio_only = ext == "m4a" || ext == "aac" || {
-            let p = tp.to_string_lossy().into_owned();
-            matches!(
-                crate::proc::spawn_with("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p], crate::proc::Opts { quiet: true, ..Default::default() }).await,
-                Ok(o) if o.stdout_str().trim().is_empty()
-            )
-        };
+        let audio_only = ext == "m4a"
+            || ext == "aac"
+            || {
+                let p = tp.to_string_lossy().into_owned();
+                matches!(
+                    crate::proc::spawn_with("ffprobe", &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", &p], crate::proc::Opts { quiet: true, ..Default::default() }).await,
+                    Ok(o) if o.stdout_str().trim().is_empty()
+                )
+            };
         if audio_only {
             actual = "audio/mp4".into();
         }
@@ -356,7 +355,9 @@ async fn import_one(st: &AppState, opts: &Opts, path: &Path, allowed: &[String],
         crate::private_items::add_private(st, item_id, &filename, username);
     }
 
-    let _ = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", user_id as i32, ", ", item_id as i32, ") ON CONFLICT DO NOTHING").execute(&st.db).await;
+    let _ = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", user_id as i32, ", ", item_id as i32, ") ON CONFLICT DO NOTHING")
+        .execute(&st.db)
+        .await;
 
     let r = queue::gen_thumbnail(&cfg, &filename, &actual, item_id, "", false, queue::thumb_size(0)).await;
     if actual.starts_with("audio/") && r.cover_extracted {
@@ -383,7 +384,12 @@ async fn import_one(st: &AppState, opts: &Opts, path: &Path, allowed: &[String],
         sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", user_id as i32, ", ", c, ")").execute(&st.db).await?;
     }
 
-    let display_name = sql!("SELECT display_name FROM user_options WHERE user_id = ", user_id as i32).fetch_optional(&st.db).await.ok().flatten().and_then(|r| r.str("display_name").map(str::to_string));
+    let display_name = sql!("SELECT display_name FROM user_options WHERE user_id = ", user_id as i32)
+        .fetch_optional(&st.db)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|r| r.str("display_name").map(str::to_string));
     let payload = json!({
         "id": item_id,
         "dest": filename,

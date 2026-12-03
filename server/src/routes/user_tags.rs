@@ -61,9 +61,7 @@ async fn api_user_tags(st: AppState, req: Req) -> Res {
         return Ok(reply(403, "text/html", json!({ "success": false, "msg": "Access denied" }).to_string()));
     }
     let name = user_param(&req);
-    let row = sql!(r#"SELECT "user".id, "user".user FROM "user" WHERE "user".user ILIKE "#, user_like(&name), " LIMIT 1")
-        .fetch_optional(&st.db)
-        .await?;
+    let row = sql!(r#"SELECT "user".id, "user".user FROM "user" WHERE "user".user ILIKE "#, user_like(&name), " LIMIT 1").fetch_optional(&st.db).await?;
     let Some(u) = row else {
         return Ok(reply(404, "text/html", json!({ "success": false, "msg": "User not found" }).to_string()));
     };
@@ -83,10 +81,7 @@ async fn api_user_tags(st: AppState, req: Req) -> Res {
             "tag-cards",
             json!({ "toptags": tags, "tagger": user_name, "user": { "user": user_name }, "session": member_session(&req) }),
         );
-        return Ok(crate::http::json_resp(
-            &json!({ "success": true, "html": html, "currentPage": page, "pagination": pagination, "hasMore": has_more }),
-            200,
-        ));
+        return Ok(crate::http::json_resp(&json!({ "success": true, "html": html, "currentPage": page, "pagination": pagination, "hasMore": has_more }), 200));
     }
     Ok(crate::http::json_resp(&json!({ "success": true, "tags": tags, "currentPage": page, "hasMore": has_more }), 200))
 }
@@ -152,7 +147,7 @@ mod tests {
         let env = crate::tpl::build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         for (page, has_more) in [(1, false), (1, true), (2, true), (5, false)] {
             let (pagination, link) = tags_pagination("w0bm", page, has_more);
-            let ctx = crate::tpl::to_jvalue(&serde_json::json!({ "pagination": pagination, "link": link }));
+            let ctx = crate::tpl::to_jvalue(serde_json::json!({ "pagination": pagination, "link": link }));
             for tpl in ["snippets/pagination.html", "frontends/w0bm/partials/pagination.html", "frontends/f0ckv2/snippets/pagination.html"] {
                 let html = env.get_template(tpl).unwrap().render(&ctx).unwrap_or_else(|e| panic!("{tpl} page {page}: {e:#}"));
                 if has_more {

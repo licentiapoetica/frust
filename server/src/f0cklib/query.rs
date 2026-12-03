@@ -25,7 +25,10 @@ const RATINGS: [&str; 3] = ["sfw", "nsfw", "nsfl"];
 #[derive(Debug, Clone, PartialEq)]
 pub enum Term {
     /// a tag containing the text (exact = the whole tag)
-    Tag { text: String, exact: bool },
+    Tag {
+        text: String,
+        exact: bool,
+    },
     /// a tag matching the pattern (`*` any text, `?` one character)
     Wild(String),
     Title(String),
@@ -41,9 +44,18 @@ pub enum Term {
     Rating(String),
     Hall(String),
     Is(Flag),
-    Num { field: NumField, lo: Option<f64>, lo_incl: bool, hi: Option<f64>, hi_incl: bool },
+    Num {
+        field: NumField,
+        lo: Option<f64>,
+        lo_incl: bool,
+        hi: Option<f64>,
+        hi_incl: bool,
+    },
     /// upload time in [from, to) (unix seconds)
-    Time { from: Option<i64>, to: Option<i64> },
+    Time {
+        from: Option<i64>,
+        to: Option<i64>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,9 +162,17 @@ impl Query {
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     /// a plain word, or a "quoted phrase" (quoted)
-    Word { text: String, quoted: bool, neg: bool },
+    Word {
+        text: String,
+        quoted: bool,
+        neg: bool,
+    },
     /// key:value
-    Op { key: String, value: String, neg: bool },
+    Op {
+        key: String,
+        value: String,
+        neg: bool,
+    },
     Or,
     /// a comma: ends a run of words (one tag in strict mode)
     Sep,
@@ -258,11 +278,8 @@ pub fn parse(input: &str, strict: bool, who_ok: bool) -> Query {
             }
             Tok::Word { text, quoted, neg } => {
                 flush(&mut run, &mut items, &mut q);
-                let term = if text.contains(['*', '?']) && !quoted {
-                    Term::Wild(text.clone())
-                } else {
-                    Term::Tag { text: text.clone(), exact: quoted || strict }
-                };
+                let term =
+                    if text.contains(['*', '?']) && !quoted { Term::Wild(text.clone()) } else { Term::Tag { text: text.clone(), exact: quoted || strict } };
                 q.explain.push(describe(neg, &term));
                 items.push(Some(Atom { neg, term }));
             }
@@ -603,26 +620,42 @@ const fn op_doc(key: &'static str, arg: &'static str, about: &'static str, examp
 }
 
 const TYPES: &[&str] = &["video", "image", "gif", "audio", "flash", "youtube", "mp4", "webm", "jpg", "png", "webp", "mp3"];
-const IS_VALUES: &[&str] = &["oc", "fav", "mine", "pinned", "expiring", "public", "unlisted", "private", "video", "image", "gif", "audio", "flash", "sfw", "nsfw", "nsfl", "untagged"];
+const IS_VALUES: &[&str] =
+    &["oc", "fav", "mine", "pinned", "expiring", "public", "unlisted", "private", "video", "image", "gif", "audio", "flash", "sfw", "nsfw", "nsfl", "untagged"];
 const HAS_VALUES: &[&str] = &["title", "src", "comments", "favs", "tags", "cover"];
 const SORTS: &[&str] = &["new", "old", "views", "favs", "comments", "long", "short", "big", "small", "random", "related"];
 
 /// The groups of the catalog, in order: (id, title).
-pub const GROUPS: &[(&str, &str)] = &[("tags", "Tags"), ("people", "People"), ("file", "The f0ck"), ("numbers", "Numbers"), ("time", "Time"), ("order", "Order")];
+pub const GROUPS: &[(&str, &str)] =
+    &[("tags", "Tags"), ("people", "People"), ("file", "The f0ck"), ("numbers", "Numbers"), ("time", "Time"), ("order", "Order")];
 
 pub const OPERATORS: &[OpDoc] = &[
     OpDoc { tag: true, ..op_doc("tag", "name", "a whole tag, like \"quotes\"", "tag:cat", "tags") },
     OpDoc { featured: true, people: true, aliases: &["from", "by", "uploader"], ..op_doc("user", "name", "uploaded by them", "user:name", "people") },
-    OpDoc { featured: true, people: true, aliases: &["favby", "faved", "likedby"], ..op_doc("fav", "name", "in their favs (unless private)", "fav:name", "people") },
+    OpDoc {
+        featured: true,
+        people: true,
+        aliases: &["favby", "faved", "likedby"],
+        ..op_doc("fav", "name", "in their favs (unless private)", "fav:name", "people")
+    },
     OpDoc { people: true, aliases: &["commentedby"], ..op_doc("commenter", "name", "they commented on it", "commenter:name", "people") },
     OpDoc { people: true, aliases: &["taggedby"], ..op_doc("tagger", "name", "they gave it a tag", "tagger:name", "people") },
-    OpDoc { featured: true, values: TYPES, aliases: &["mime", "filetype"], ..op_doc("type", "kind", "video, image, gif, audio, flash, youtube, or a file ending (mp4, png, ...)", "type:video", "file") },
+    OpDoc {
+        featured: true,
+        values: TYPES,
+        aliases: &["mime", "filetype"],
+        ..op_doc("type", "kind", "video, image, gif, audio, flash, youtube, or a file ending (mp4, png, ...)", "type:video", "file")
+    },
     OpDoc { values: &["webm", "mp4", "gif", "jpg", "png", "webp", "mp3", "swf"], ..op_doc("ext", "end", "the file ending", "ext:webm", "file") },
     OpDoc { values: &["sfw", "nsfw", "nsfl", "untagged"], ..op_doc("rating", "r", "sfw, nsfw, nsfl, or untagged", "rating:sfw", "file") },
     OpDoc { aliases: &["intitle"], ..op_doc("title", "text", "the title contains the text", "title:fail", "file") },
     OpDoc { aliases: &["source", "url", "site"], ..op_doc("src", "text", "the source address contains the text", "src:youtube", "file") },
     OpDoc { aliases: &["in", "hall"], ..op_doc("list", "name", "in that list", "list:best", "file") },
-    OpDoc { featured: true, values: IS_VALUES, ..op_doc("is", "what", "oc, fav (yours), mine, pinned, expiring, private, a type or a rating", "is:oc", "file") },
+    OpDoc {
+        featured: true,
+        values: IS_VALUES,
+        ..op_doc("is", "what", "oc, fav (yours), mine, pinned, expiring, private, a type or a rating", "is:oc", "file")
+    },
     OpDoc { featured: true, values: HAS_VALUES, ..op_doc("has", "what", "title, src, comments, favs, tags or cover", "has:comments", "file") },
     OpDoc { aliases: &["like", "similar"], ..op_doc("related", "f0ck", "shares tags with that f0ck (number or link name)", "related:1", "file") },
     OpDoc { featured: true, ..op_doc("views", "n", "how often it was watched: >100, 10..50, 2k", "views:>100", "numbers") },
@@ -638,7 +671,12 @@ pub const OPERATORS: &[OpDoc] = &[
     OpDoc { aliases: &["since"], ..op_doc("after", "date", "uploaded on that date or later", "after:2025-01", "time") },
     op_doc("before", "date", "uploaded before that date", "before:2025", "time"),
     OpDoc { featured: true, values: &["<1d", "<7d", "<30d", "<1y", ">1y"], ..op_doc("age", "time", "how old: <7d, >1y (h, d, w, mo, y)", "age:<7d", "time") },
-    OpDoc { featured: true, values: SORTS, aliases: &["order"], ..op_doc("sort", "how", "new, old, views, favs, comments, long, short, big, small, random, related", "sort:views", "order") },
+    OpDoc {
+        featured: true,
+        values: SORTS,
+        aliases: &["order"],
+        ..op_doc("sort", "how", "new, old, views, favs, comments, long, short, big, small, random, related", "sort:views", "order")
+    },
 ];
 
 /// The syntax beyond operators, for the help: (what you type, what it does, example).
@@ -821,7 +859,15 @@ pub fn tag_match(term: &Term) -> Option<Sql> {
             text.as_str(),
             ") || '%')))"
         ),
-        Term::Tag { text, exact: true } => sql!("(lower(t.tag) = lower(", text.as_str(), ") OR ((select slugify(", text.as_str(), ")) <> '' AND t.normalized = (select slugify(", text.as_str(), "))))"),
+        Term::Tag { text, exact: true } => sql!(
+            "(lower(t.tag) = lower(",
+            text.as_str(),
+            ") OR ((select slugify(",
+            text.as_str(),
+            ")) <> '' AND t.normalized = (select slugify(",
+            text.as_str(),
+            "))))"
+        ),
         Term::Wild(p) => sql!("t.tag ILIKE ", wild_pattern(p)),
         _ => return None,
     })
@@ -875,7 +921,9 @@ fn term_sql(term: &Term, v: &Viewer) -> Sql {
             sql!(r#"(items.username ILIKE "#, p.clone(), r#" OR items.username IN (SELECT "user" FROM "user" WHERE login ILIKE "#, p, "))")
         }
         Term::Fav(n) => {
-            let mut q = Sql::new(r#"items.id IN (SELECT f.item_id FROM favorites f JOIN "user" u ON u.id = f.user_id LEFT JOIN user_options uo ON uo.user_id = u.id WHERE "#);
+            let mut q = Sql::new(
+                r#"items.id IN (SELECT f.item_id FROM favorites f JOIN "user" u ON u.id = f.user_id LEFT JOIN user_options uo ON uo.user_id = u.id WHERE "#,
+            );
             q.append(&people(r#"u."user""#, "u.login", n));
             // private favourites only for their owner and admins
             q.push(" AND (uo.favorites_private IS NOT TRUE OR u.id = ").bind(v.user_id as i32).push(" OR ").bind(v.admin).push("))");
@@ -893,13 +941,20 @@ fn term_sql(term: &Term, v: &Viewer) -> Sql {
         }
         Term::Mime(m) => sql!("items.mime ILIKE ", m.as_str()),
         Term::Ext(e) => sql!("items.dest ILIKE ", format!("%.{}", escape_like(e))),
-        Term::Rating(r) if r == "untagged" => {
-            Sql::new(&format!("items.id NOT IN (SELECT ta.item_id FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE t.normalized IN {})", rating_tags_sql()))
-        }
+        Term::Rating(r) if r == "untagged" => Sql::new(&format!(
+            "items.id NOT IN (SELECT ta.item_id FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE t.normalized IN {})",
+            rating_tags_sql()
+        )),
         Term::Rating(r) => in_tags(sql!("t.normalized = ", r.as_str())),
         Term::Hall(h) => {
             let p = name_pattern(h);
-            sql!("items.id IN (SELECT ha.item_id FROM halls_assign ha JOIN halls hh ON hh.id = ha.hall_id WHERE hh.slug ILIKE ", p.clone(), " OR hh.name ILIKE ", p, ")")
+            sql!(
+                "items.id IN (SELECT ha.item_id FROM halls_assign ha JOIN halls hh ON hh.id = ha.hall_id WHERE hh.slug ILIKE ",
+                p.clone(),
+                " OR hh.name ILIKE ",
+                p,
+                ")"
+            )
         }
         Term::Is(f) => match f {
             Flag::Oc => Sql::new("items.is_oc IS TRUE"),
@@ -970,7 +1025,13 @@ pub fn conditions(q: &Query, v: &Viewer, related_id: Option<i64>) -> Sql {
 
 /// ORDER BY for the sort (the newest first without one).
 pub fn order_by(sort: Option<Sort>, related_id: Option<i64>, seed: &str) -> Sql {
-    let shared = |id: i64| sql!("(SELECT count(*) FROM tags_assign sa WHERE sa.item_id = items.id AND sa.tag_id IN (SELECT tag_id FROM tags_assign WHERE item_id = ", id as i32, ")) DESC, ");
+    let shared = |id: i64| {
+        sql!(
+            "(SELECT count(*) FROM tags_assign sa WHERE sa.item_id = items.id AND sa.tag_id IN (SELECT tag_id FROM tags_assign WHERE item_id = ",
+            id as i32,
+            ")) DESC, "
+        )
+    };
     let mut q = Sql::new(" ORDER BY ");
     match sort {
         Some(Sort::Related) | None if related_id.is_some() => {
@@ -1034,7 +1095,10 @@ mod tests {
         assert_eq!(terms(&q), vec![vec![(false, tag("black cat", true))], vec![(true, tag("dog", false))], vec![(false, Term::Wild("cat*".into()))]]);
         // OR / | join a group
         let q = parse("cat OR dog | bird fish", false, true);
-        assert_eq!(terms(&q), vec![vec![(false, tag("cat", false)), (false, tag("dog", false)), (false, tag("bird", false))], vec![(false, tag("fish", false))]]);
+        assert_eq!(
+            terms(&q),
+            vec![vec![(false, tag("cat", false)), (false, tag("dog", false)), (false, tag("bird", false))], vec![(false, tag("fish", false))]]
+        );
         // a leading OR has nothing to join
         assert_eq!(terms(&parse("OR cat", false, true)), vec![vec![(false, tag("cat", false))]]);
         // a lone dash is a word
