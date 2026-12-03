@@ -1,5 +1,6 @@
 # Checks every pull request into main has to pass (wiki: Decisions).
-# "check": formatting, clippy (warnings are errors), the tests incl. `f0ckm check-frontends`.
+# "check": formatting, clippy (warnings are errors), the tests incl. `f0ckm check-frontends` and the
+# database tests against a Postgres container.
 # "docker": the image install.sh builds, as its own job so "check" reports first.
 name: CI
 
@@ -21,6 +22,17 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # The database tests (server/src/testdb.rs) create their own throwaway databases here
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      F0CKM_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     defaults:
       run:
         working-directory: server
