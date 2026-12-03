@@ -114,6 +114,19 @@ pub(super) fn pick_random(list: &[(i64, Value)], except: i64) -> Option<&(i64, V
     })
 }
 
+/// The logged-in item page's neighbours can come from the mode's one rating tag (the "tags driver",
+/// NSFW / NSFL mode): only when the rating boxes (`ratings` cookie) pick no more than that. Otherwise
+/// ← first / last → and prev / next skipped items the page and the grid show (NSFW mode with SFW
+/// ticked too: "← first" was the oldest NSFW item instead of the oldest one).
+pub(super) fn ratings_are_only_mode(mode: i64, ratings: Option<&Vec<String>>) -> bool {
+    let name = match mode {
+        1 => "nsfw",
+        4 => "nsfl",
+        _ => return false,
+    };
+    ratings.map(|r| r.iter().all(|x| x == name)).unwrap_or(true)
+}
+
 /// A context's items (id, slug) in id order, from `st.caches.item_context` or `q` (then cached).
 /// None without a query, or when the context is too big to hold.
 pub(super) async fn context_list(st: &AppState, q: Option<Sql>) -> anyhow::Result<Option<std::sync::Arc<Vec<(i64, Value)>>>> {
@@ -368,7 +381,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     };
     let use_tags_driver = session.is_some()
         && !is_anon_session(session)
-        && (eff_mode == 1 || eff_mode == 4)
+        && ratings_are_only_mode(eff_mode, o.ratings.as_ref())
         && !o.fav
         && tag.as_deref().map(str::is_empty).unwrap_or(true)
         && user.is_none()
@@ -1072,6 +1085,19 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
 #[cfg(test)]
 mod tests {
     use serde_json::Value;
+
+    #[test]
+    fn tags_driver_only_for_the_modes_own_rating() {
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(super::ratings_are_only_mode(1, None));
+        assert!(super::ratings_are_only_mode(1, Some(&r(&["nsfw"]))));
+        assert!(super::ratings_are_only_mode(4, Some(&r(&["nsfl"]))));
+        assert!(super::ratings_are_only_mode(1, Some(&r(&[]))));
+        assert!(!super::ratings_are_only_mode(1, Some(&r(&["sfw", "nsfw"]))));
+        assert!(!super::ratings_are_only_mode(4, Some(&r(&["nsfw", "nsfl"]))));
+        assert!(!super::ratings_are_only_mode(0, None));
+        assert!(!super::ratings_are_only_mode(3, None));
+    }
 
     #[test]
     fn pick_random_skips_the_current_item() {
