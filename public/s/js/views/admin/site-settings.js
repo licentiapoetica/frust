@@ -1,0 +1,118 @@
+// Site settings (views/admin/site-settings.html). Without JavaScript each section is a plain form
+// with a Save button (crate::nojs). Here:
+// - a change is saved the moment it is made (switches, choices at once; numbers, texts and lists
+//   when the field is left), the section's form sent with fetch; a value that doesn't fit is
+//   named and its field marked;
+// - the "changed from the default" marks and the section counts follow (from the page as the
+//   server has it now);
+// - the search box shows only the settings whose name, description or key match.
+(function () {
+  'use strict';
+  var root = document.getElementById('adm-site');
+  if (!root) return;
+
+  function flash(msg, type) {
+    if (typeof window.flashMessage === 'function') window.flashMessage(msg, 3000, type || 'info');
+  }
+
+  function csrf(form) {
+    return (typeof window.getCsrfToken === 'function' && window.getCsrfToken()) ||
+      (form.querySelector('input[name="csrf_token"]') || {}).value || '';
+  }
+
+  // The marks and counts as the server has them now (the fields stay as they are)
+  function refreshMarks() {
+    return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        root.querySelectorAll('.adm-site-row[data-key]').forEach(function (row) {
+          var fresh = doc.querySelector('.adm-site-row[data-key="' + row.dataset.key + '"]');
+          if (fresh) row.classList.toggle('adm-feature-changed', fresh.classList.contains('adm-feature-changed'));
+        });
+        var nav = root.querySelector('[data-site-live="nav"]');
+        var freshNav = doc.querySelector('[data-site-live="nav"]');
+        if (nav && freshNav) nav.innerHTML = freshNav.innerHTML;
+      })
+      .catch(function () { /* the marks catch up on the next load */ });
+  }
+
+  function save(form, field) {
+    var row = field && field.closest('.adm-site-row');
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-Token': csrf(form),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams(new FormData(form))
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (data) {
+        root.querySelectorAll('.adm-site-row-error').forEach(function (el) { el.classList.remove('adm-site-row-error'); });
+        if (!data.success) {
+          flash(data.msg || 'Saving failed', 'error');
+          var bad = data.field && root.querySelector('.adm-site-row[data-key="' + data.field + '"]');
+          if (bad) {
+            bad.classList.add('adm-site-row-error');
+            var input = bad.querySelector('input:not([type="hidden"]), select, textarea');
+            if (input) input.focus();
+          }
+          return;
+        }
+        if (data.msg !== 'Nothing changed.') flash(data.msg || 'Saved', 'success');
+        return refreshMarks();
+      })
+      .catch(function () {
+        flash('Network error: not saved', 'error');
+        if (row) row.classList.add('adm-site-row-error');
+      });
+  }
+
+  root.addEventListener('change', function (e) {
+    var form = e.target.closest('form.adm-site-form');
+    if (!form || e.target.type === 'hidden') return;
+    // a number that the browser itself finds out of range: say so, don't send it
+    if (e.target.validity && !e.target.validity.valid) {
+      e.target.reportValidity();
+      return;
+    }
+    save(form, e.target);
+  });
+  // Enter in a field saves like leaving it (no page load)
+  root.addEventListener('submit', function (e) {
+    var form = e.target.closest('form.adm-site-form');
+    if (!form) return;
+    e.preventDefault();
+    save(form, document.activeElement);
+  });
+
+  // Find a setting: only matching rows (and their section and group headings) stay
+  var search = document.getElementById('adm-site-search');
+  var none = document.getElementById('adm-site-none');
+  if (search) {
+    search.addEventListener('input', function () {
+      var q = search.value.trim().toLowerCase();
+      var any = false;
+      root.querySelectorAll('.adm-site-section').forEach(function (sec) {
+        var shown = 0;
+        sec.querySelectorAll('.adm-site-row').forEach(function (row) {
+          var hit = !q || row.dataset.search.indexOf(q) !== -1;
+          row.hidden = !hit;
+          if (hit) shown++;
+        });
+        sec.querySelectorAll('.adm-site-group').forEach(function (h) {
+          var group = h.textContent.trim();
+          var rows = sec.querySelectorAll('.adm-site-row[data-group="' + CSS.escape(group) + '"]');
+          h.hidden = !Array.prototype.some.call(rows, function (r) { return !r.hidden; });
+        });
+        sec.hidden = shown === 0;
+        if (shown) any = true;
+      });
+      if (none) none.hidden = any;
+    });
+  }
+})();

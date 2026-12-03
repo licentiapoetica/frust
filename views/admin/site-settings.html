@@ -1,0 +1,74 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    {#- One plain form per section (Save button without JavaScript); site-settings.js saves a change
+        the moment it is made and finds settings as you type -#}
+    <div class="container adm adm-site" id="adm-site">
+        <h2>Site settings</h2>
+        <p class="adm-page-intro">How the site behaves. config.yaml keeps how the server runs: database, domain, paths, secrets, Tor and the bots. A change applies at once, on every server.</p>
+
+        {% if ignored %}
+        {% set n = ignored|length %}
+        <details class="adm-features-ignored">
+          <summary><i class="fa-solid fa-circle-info"></i> {{ n }} {{ ("line" if n == 1 else "lines") }} in config.yaml no longer {{ ("does" if n == 1 else "do") }} anything: {{ ("its value was" if n == 1 else "their values were") }} taken over into the settings below when the server first started. Change them here; you can delete {{ ("that line" if n == 1 else "those lines") }} from config.yaml.</summary>
+          <p>{% for k in ignored %}<code>{{ k }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        </details>
+        {% endif %}
+
+        <div class="adm-site-bar">
+            <nav class="adm-site-nav" aria-label="Sections" data-site-live="nav">
+                {% for sec in sections %}
+                <a href="#{{ sec.id }}">{{ sec.title }}{% if sec.changed %} <span class="adm-site-nav-n" title="changed from the defaults">{{ sec.changed }}</span>{% endif %}</a>
+                {% endfor %}
+            </nav>
+            <input type="search" class="adm-text adm-site-search" id="adm-site-search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off">
+        </div>
+        <p class="adm-site-none adm-muted" id="adm-site-none" hidden>No setting matches.</p>
+
+        {% for sec in sections %}
+        <section class="adm-section adm-site-section" id="{{ sec.id }}">
+            <h3 class="adm-section-title">{{ sec.title }}</h3>
+            <p class="adm-site-intro">{{ sec.intro }}</p>
+            <form method="post" action="/api/v2/admin/settings" class="adm-site-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
+                <input type="hidden" name="section" value="{{ sec.id }}">
+                <div class="adm-panel">
+                    {% for s in sec.settings %}
+                    {% if s.group and loop.changed(s.group) %}<h4 class="adm-features-group adm-site-group">{{ s.group }}</h4>{% endif %}
+                    <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
+                        <div class="adm-row-text">
+                            <label for="{{ s.id }}">{{ s.label }}</label>
+                            <p>{{ s.description }} <span class="adm-feature-default">Default: {{ s.default }}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
+                        </div>
+                        {% if s.kind == "bool" %}
+                        <label class="adm-switch">
+                            <input type="hidden" name="set:{{ s.key }}" value="off"><input type="checkbox" id="{{ s.id }}" name="set:{{ s.key }}" value="on"{% if s.value %} checked{% endif %}>
+                            <span class="adm-slider"></span>
+                        </label>
+                        {% elif s.kind == "int" %}
+                        <input type="number" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-number adm-number-wide" value="{{ s.value }}" min="{{ s.min }}" max="{{ s.max }}" step="1" required>
+                        {% elif s.kind == "choice" %}
+                        <select id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-select">
+                            {% for o in s.options %}<option value="{{ o.value }}"{% if o.value == s.value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                        </select>
+                        {% elif s.kind == "text" %}
+                        <input type="text" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}">
+                        {% elif s.kind == "lines" %}
+                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="4" placeholder="one per line">{{ s.value }}</textarea>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="adm-form-actions adm-nojs-only">
+                    <button type="submit" class="adm-btn adm-btn-primary">Save {{ sec.title|lower }}</button>
+                </div>
+            </form>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+</div>
+<script src="/s/js/views/admin/site-settings.js?v={{ mtime("/public/s/js/views/admin/site-settings.js") }}"></script>
+{% include (shell_footer or "snippets/footer.html") %}

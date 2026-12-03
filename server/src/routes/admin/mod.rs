@@ -6,6 +6,7 @@
 //! * `maintenance` — maintenance mode and its page
 //! * `scrapers` — scraper guard: settings, live clients, blocks, activity statistics
 //! * `errors` — the server errors of the last 30 days (errlog.rs)
+//! * `site_settings` — /admin/settings, the settings config.yaml used to set (crate::site_config)
 //! * `bans` — ban lists and (un)ban APIs, per-user IP history
 //! * `users` — user management and admin impersonation
 //! * `upload_page` — GET /upload
@@ -21,6 +22,7 @@ mod errors;
 mod maintenance;
 pub(crate) mod permissions;
 mod scrapers;
+mod site_settings;
 mod upload_page;
 mod users;
 pub(crate) use users::delete_account;
@@ -38,6 +40,7 @@ pub fn register(r: &mut Router) {
     errors::register(r);
     maintenance::register(r);
     scrapers::register(r);
+    site_settings::register(r);
     permissions::register(r);
     bans::register(r);
     users::register(r);

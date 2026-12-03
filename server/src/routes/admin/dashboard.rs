@@ -98,7 +98,6 @@ async fn dashboard(st: AppState, req: Req) -> Res {
     };
     let s = st.settings.get();
     let data = json!({
-        "features": crate::features::panel(&st),
         "dash": dash,
         "totals": totals(&st).await,
         "session": req.session_value(),
@@ -528,17 +527,6 @@ async fn settings_save(st: AppState, mut req: Req) -> Res {
         Some(0.0) => crate::settings::remove(&st, "upload_multiplier").await?,
         Some(m) => save_setting(&st, "upload_multiplier", &crate::util::js_num(m)).await?,
         None => {}
-    }
-    // Feature switches (crate::features), the ones the form sent that changed
-    let features: Vec<(&'static str, bool)> = crate::features::FEATURES
-        .iter()
-        .filter_map(|f| switch(&body, &crate::features::db_key(f.key)).map(|on| (f.key, on)))
-        .filter(|(key, on)| crate::features::is_on(&st, key) != *on)
-        .collect();
-    if !features.is_empty() {
-        crate::features::save(&st, &features).await?;
-        let details: serde_json::Map<String, Value> = features.iter().map(|(k, on)| (k.to_string(), json!(on))).collect();
-        crate::audit::log(&st, sid(&req), "update_features", "system", None, Value::Object(details)).await;
     }
     st.settings.update(|s| {
         if let Some(b) = max_file_size {

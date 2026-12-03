@@ -29,16 +29,6 @@ function setSettingsStatus(text, state) {
   status.classList.toggle('is-err', state === 'err');
 }
 
-// Feature switches (#features): a switch that differs from its default is marked, and the count
-// in the block's title follows (saving goes with the rest of the settings form)
-document.getElementById('features')?.addEventListener('change', (e) => {
-  const row = e.target.closest('.adm-feature');
-  if (!row || e.target.type !== 'checkbox') return;
-  row.classList.toggle('adm-feature-changed', (e.target.checked ? 'on' : 'off') !== row.dataset.default);
-  const count = document.getElementById('features-changed');
-  if (count) count.textContent = String(document.querySelectorAll('#features .adm-feature-changed').length);
-});
-
 // The settings form (a plain form without JavaScript): every change is saved in place
 async function saveAdminSettings() {
   const form = document.getElementById('admin-settings-form');
