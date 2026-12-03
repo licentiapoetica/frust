@@ -5,6 +5,7 @@
 //!   invite requests, Köpfe list, halls/chat pages
 //! * `maintenance` — maintenance mode and its page
 //! * `scrapers` — scraper guard: settings, live clients, blocks, activity statistics
+//! * `errors` — the server errors of the last 30 days (errlog.rs)
 //! * `bans` — ban lists and (un)ban APIs, per-user IP history
 //! * `users` — user management and admin impersonation
 //! * `upload_page` — GET /upload
@@ -16,6 +17,7 @@
 mod applications;
 mod bans;
 mod dashboard;
+mod errors;
 mod maintenance;
 pub(crate) mod permissions;
 mod scrapers;
@@ -33,6 +35,7 @@ use serde_json::{Value, json};
 pub fn register(r: &mut Router) {
     dashboard::register(r);
     applications::register(r);
+    errors::register(r);
     maintenance::register(r);
     scrapers::register(r);
     permissions::register(r);

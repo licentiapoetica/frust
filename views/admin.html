@@ -29,6 +29,7 @@
         <a href="/mod/reports" class="adm-stat adm-stat-link {% if (dash.open_reports > 0) %} is-hot {% endif %}"><span class="adm-stat-num">{{ dash.open_reports }}</span><span class="adm-stat-label">Open reports</span></a>
         <a href="/admin/tokens#invite-requests" class="adm-stat adm-stat-link {% if (dash.invite_requests > 0) %} is-hot {% endif %}"><span class="adm-stat-num">{{ dash.invite_requests }}</span><span class="adm-stat-label">Token requests</span></a>
         <a href="/admin/applications" class="adm-stat adm-stat-link {% if (dash.applications > 0) %} is-hot {% endif %}"><span class="adm-stat-num">{{ dash.applications }}</span><span class="adm-stat-label">Applications</span></a>
+        <a href="/admin/errors" class="adm-stat adm-stat-link {% if (dash.errors > 0) %} is-hot {% endif %}"><span class="adm-stat-num">{{ dash.errors }}</span><span class="adm-stat-label">Server errors <small>24 h</small></span></a>
         <a href="/admin/users" class="adm-stat adm-stat-link"><span class="adm-stat-num">{{ dash.users }}</span><span class="adm-stat-label">Users <small>+{{ dash.anon_users }} anon</small></span></a>
       </div>
       {% endif %}
@@ -129,6 +130,10 @@
         <a href="/admin/maintenance" class="adm-tool{% if maintenance_on %} adm-tool-alert{% endif %}">
           <i class="fa-solid fa-screwdriver-wrench"></i>
           <span class="adm-tool-text"><strong>Maintenance</strong><span>{% if maintenance_on %}ON: only admins can use the site{% else %}Maintenance page for everyone but admins{% endif %}</span></span>
+        </a>
+        <a href="/admin/errors" class="adm-tool">
+          <i class="fa-solid fa-bug"></i>
+          <span class="adm-tool-text"><strong>Server errors</strong><span>What the server logged as an error, grouped</span></span>
         </a>
         <a href="/admin/scrapers" class="adm-tool">
           <i class="fa-solid fa-robot"></i>

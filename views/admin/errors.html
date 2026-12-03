@@ -1,0 +1,48 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-errs" id="adm-errs">
+        <h2>Server errors</h2>
+        <p class="adm-page-intro">What the server logged as an error in the last 30 days, grouped by kind: the same message (numbers and quoted values left out) from the same place. Admins get a notification when a kind is new or comes back after a quiet day. Clearing removes a kind from this list; it comes back if it happens again.</p>
+
+        <section class="adm-section" data-errs-live="list">
+            <h2 class="adm-section-title"><i class="fa-solid fa-bug"></i> Errors <span class="adm-count" title="seen in the last 24 hours">{{ recent_count }}</span></h2>
+            {% if errors %}
+            <form method="post" action="/api/v2/admin/errors/clear" class="adm-errs-form adm-errs-clear-all">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/errors">
+                <input type="hidden" name="all" value="1">
+                <button type="submit" class="adm-btn adm-btn-danger">Clear all</button>
+            </form>
+            {% endif %}
+            <div class="adm-panel" id="errors">
+                {% for e in errors %}
+                <div class="adm-err{% if e.recent %} adm-err-recent{% endif %}" id="error-{{ e.id }}">
+                    <div class="adm-err-head">
+                        <strong class="adm-err-count" title="times">{{ e.count }}&times;</strong>
+                        <code class="adm-err-place">{{ e.location or e.target }}</code>
+                        <span class="adm-err-meta">last {{ e.last_seen|locale_string(lang) }} · first {{ e.first_seen|locale_string(lang) }}</span>
+                    </div>
+                    <p class="adm-err-sample">{{ e.sample }}</p>
+                    <details class="adm-err-details">
+                        <summary>Latest message</summary>
+                        <pre class="adm-err-message">{{ e.message }}</pre>
+                    </details>
+                    <form method="post" action="/api/v2/admin/errors/clear" class="adm-errs-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="back" value="/admin/errors#errors">
+                        <input type="hidden" name="id" value="{{ e.id }}">
+                        <button type="submit" class="adm-btn">Clear</button>
+                    </form>
+                </div>
+                {% else %}
+                <p class="adm-err-empty adm-muted">No errors in the last 30 days.</p>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>
+</div>
+<script src="/s/js/views/admin/errors.js?v={{ mtime("/public/s/js/views/admin/errors.js") }}"></script>
+{% include (shell_footer or "snippets/footer.html") %}
