@@ -259,7 +259,10 @@
       <details class="adm-features" id="features">
         <summary class="adm-group-title adm-features-summary">Features <span class="adm-features-count"><span id="features-changed">{{ features.changed }}</span> changed from the defaults</span></summary>
         {% if features.ignored %}
-        <p class="adm-features-ignored"><i class="fa-solid fa-circle-info"></i> config.yaml still sets {% for k in features.ignored %}<code>{{ k }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. These switches are set here now, so those lines are ignored and can be deleted from config.yaml.</p>
+        <details class="adm-features-ignored">
+          <summary><i class="fa-solid fa-circle-info"></i> {% set n = features.ignored|length %}{{ n }} {{ ("line" if n == 1 else "lines") }} in config.yaml no longer {{ ("does" if n == 1 else "do") }} anything: {{ ("its value was" if n == 1 else "their values were") }} taken over into the switches below when the server first started. Change them here; you can delete {{ ("that line" if n == 1 else "those lines") }} from config.yaml.</summary>
+          <p>{% for k in features.ignored %}<code>{{ k }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        </details>
         {% endif %}
         {% for g in features.groups %}
         <h4 class="adm-features-group">{{ g.name }}</h4>

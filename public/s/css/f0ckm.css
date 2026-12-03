@@ -25397,6 +25397,15 @@ a.mq-btn.mq-btn-danger:hover {
   font-size: 0.85em;
 }
 
+:where(.adm) .adm-features-ignored summary {
+  cursor: pointer;
+}
+
+:where(.adm) .adm-features-ignored p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
 :where(.adm) .adm-feature-default {
   color: var(--adm-muted);
   font-size: 0.9em;

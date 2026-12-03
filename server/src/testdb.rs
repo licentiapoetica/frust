@@ -424,7 +424,29 @@ mod tests {
         assert_eq!(p.status, 200);
         assert!(p.body.contains("<details class=\"adm-features\" id=\"features\">"), "closed by default");
         assert!(p.body.contains("name=\"feature:websrv.halls_enabled\" value=\"on\" "), "a switch in the settings form");
-        assert!(p.body.contains("config.yaml still sets <code>websrv.halls_enabled</code>."));
+        assert!(p.body.contains("1 line in config.yaml no longer does anything") && p.body.contains("<code>websrv.halls_enabled</code>"));
+        t.finish().await;
+    }
+
+    /// The old comment-deletion switch is gone; once, its "off" (the default) becomes the
+    /// comment_delete permission taken from everyone, so members still can't delete their comments.
+    /// When it was on, the permission (granted by default) is left as it was.
+    #[tokio::test]
+    async fn comment_deletion_is_only_the_permission() {
+        let member = |t: &TestDb| {
+            let s = crate::session::Session { id: 10, user: "alice".into(), ..Default::default() };
+            crate::perms::can(&t.st, Some(&s), crate::perms::P::CommentDelete)
+        };
+        let Some(t) = open(|_| {}).await else { return };
+        assert!(!member(&t), "the switch was off: nobody may");
+        let pc = t.st.settings.permissions();
+        assert!(crate::perms::Role::ALL.iter().all(|r| !pc.roles[r.key()]["comment_delete"]));
+        // once only
+        assert!(!crate::features::retire_comment_deletion(&t.st, &t.st.cfg()).await.unwrap());
+        t.finish().await;
+
+        let Some(t) = open(|c| c["websrv"]["allow_comment_deletion"] = true.into()).await else { return };
+        assert!(member(&t), "the switch was on: the permission decides, granted by default");
         t.finish().await;
     }
 
