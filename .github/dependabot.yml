@@ -1,4 +1,16 @@
 # Dependabot version updates. Security alerts are switched on separately in the GitHub repo settings.
+#
+# What merges by itself (wiki: Decisions, .github/workflows/dependabot.yml): patch updates, and minor
+# updates of packages at 1.0 or above, once CI is green. Everything else is breaking: majors and
+# every minor update of a 0.x package (0.29 -> 0.30 breaks in Rust, Dependabot still calls it
+# "minor"). Those stay open with the `needs-port` label until someone ports them.
+#
+# Patch updates come grouped, one pull request per ecosystem and week; minor and major updates one
+# per package, so a breaking one never holds the others back.
+# A package that should never move gets an `ignore` entry, e.g.
+#   ignore:
+#     - dependency-name: "rand"
+#       update-types: ["version-update:semver-major"]
 version: 2
 updates:
   # Browser libraries (package.json is a manifest only; the files are vendored)
@@ -6,13 +18,30 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      npm-patch:
+        update-types: [patch]
   # Rust server
   - package-ecosystem: cargo
     directory: /server
     schedule:
       interval: weekly
-  # Base images in the Dockerfile
+    groups:
+      cargo-patch:
+        update-types: [patch]
+  # Base images in the Dockerfile (the rust image also sets CI's Rust version)
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    groups:
+      docker-patch:
+        update-types: [patch]
+  # The actions the workflows use
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-patch:
+        update-types: [patch]

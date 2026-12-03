@@ -1,0 +1,46 @@
+# Dependabot's pull requests (wiki: Decisions):
+# - safe updates (patch, or minor at 1.0 and above) get auto-merge (rebase): they merge once the
+#   required checks are green, and an update that needs code changes can't get green;
+# - breaking ones (majors, every minor of a 0.x package) get the `needs-port` label and wait.
+name: Dependabot
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v2
+      - name: Safe or breaking
+        id: kind
+        env:
+          TYPE: ${{ steps.meta.outputs.update-type }}
+          PREV: ${{ steps.meta.outputs.previous-version }}
+        run: |
+          major="${PREV%%.*}"
+          case "$TYPE" in
+            version-update:semver-patch) safe=1 ;;
+            # 0.x: a minor update is a breaking one
+            version-update:semver-minor) [ "${major:-0}" != "0" ] && safe=1 || safe=0 ;;
+            *) safe=0 ;;
+          esac
+          echo "safe=$safe" >> "$GITHUB_OUTPUT"
+          echo "$TYPE from $PREV -> safe=$safe"
+      - name: Auto-merge when green
+        if: steps.kind.outputs.safe == '1'
+        run: gh pr merge --auto --rebase "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Label for porting
+        if: steps.kind.outputs.safe != '1'
+        run: gh pr edit "$PR_URL" --add-label needs-port
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
