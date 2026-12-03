@@ -360,6 +360,33 @@ mod tests {
         t.finish().await;
     }
 
+    /// Only comment notifications carry a comment: a server error or a report whose reference_id
+    /// happens to be a comment's id shows no comment (w0bm opened it as one, with that comment's text).
+    #[tokio::test]
+    async fn notifications_show_comments_only_for_comment_types() {
+        let Some(t) = open(|_| {}).await else { return };
+        let cid: i32 =
+            sqlx::query_scalar("INSERT INTO comments (item_id, user_id, content) VALUES (2, 11, 'foobar-edge') RETURNING id").fetch_one(t.db()).await.unwrap();
+        for (user, ty) in [(12, "server_error"), (12, "report"), (10, "upload_comment")] {
+            sqlx::query(
+                "INSERT INTO notifications (user_id, type, reference_id, item_id) VALUES ($1, $2, $3, CASE WHEN $2 = 'server_error' THEN NULL ELSE 2 END)",
+            )
+            .bind(user)
+            .bind(ty)
+            .bind(cid)
+            .execute(t.db())
+            .await
+            .unwrap();
+        }
+        let path = "/notifications?tab=all";
+        let root = t.get(path, Some(&format!("frontend=w0bm; session={}", t.login(12).await))).await;
+        assert_eq!(root.status, 200);
+        assert!(!root.body.contains("foobar-edge"), "an admin's server error / report shows no comment");
+        let alice = t.get(path, Some(&format!("frontend=w0bm; session={}", t.login(10).await))).await;
+        assert!(alice.body.contains("foobar-edge"), "a comment notification still shows its comment");
+        t.finish().await;
+    }
+
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
 
     /// w0bm's ← first, ← prev, next →, last → of a page ("#": switched off).
