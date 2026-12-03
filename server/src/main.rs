@@ -47,6 +47,7 @@ mod testdb;
 mod tor_listener;
 mod tpl;
 mod util;
+mod watchdog;
 mod webauthn;
 mod wordfilter;
 
@@ -453,6 +454,7 @@ async fn main() -> Result<()> {
     if let Some(q) = error_queue {
         errlog::spawn_writer(&st, q);
     }
+    watchdog::start();
     ensure_nsfl_tag(&st).await;
     settings::load_from_db(&st).await;
     private_items::init(&st).await;
