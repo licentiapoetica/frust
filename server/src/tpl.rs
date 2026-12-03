@@ -825,7 +825,8 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
         g.insert(k.to_string(), v);
     };
     put("lul", w("lul"));
-    put("themes", w("themes"));
+    let site_themes = json!(crate::settings::site_themes(cfg));
+    put("themes", site_themes.clone());
     put("default_theme", json!(cfg.str_or("websrv.theme", "f0ck")));
     put("modes", cfg.get("allowedModes").clone());
     put("api", w("api"));
@@ -938,13 +939,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("allow_user_upload_visibility", json!(cfg.enabled("allow_user_upload_visibility") && cfg.enabled("websrv.allow_user_upload_visibility")));
     put("nsfl_tag_id", json!(cfg.int("nsfl_tag_id").filter(|n| *n != 0).unwrap_or(3)));
     put("scroller_mime_cats", Value::Array(scroller_mime_cats));
-    put(
-        "themes_json",
-        json!(json_script(&match w("themes") {
-            Value::Null => json!([]),
-            v => v,
-        })),
-    );
+    put("themes_json", json!(json_script(&site_themes)));
     put("audio_tuner_json", json!(json_script(&audio_tuner)));
     put("enable_profile_description", json!(cfg.truthy("websrv.enable_profile_description")));
     put("expose_repost_links_to_guests", json!(cfg.truthy("websrv.expose_repost_links_to_guests") || cfg.truthy("websrv.expose_repost_links")));

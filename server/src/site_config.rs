@@ -51,6 +51,15 @@ pub enum Kind {
     /// some of these (value, label), as checkboxes; the value is the list of the ticked ones, in
     /// this order
     Flags(&'static [(&'static str, &'static str)]),
+    /// one (a select) or, with `many`, some (checkboxes) of the names
+    /// `options` lists (value, label), for lists the site only knows at run time: installed
+    /// frontends, the themes in f0ckm.css, uploaded fonts
+    Pick { options: fn(&AppState) -> Vec<(String, String)>, many: bool },
+}
+
+/// A name a [`Kind::Pick`] value may be: letters, digits, `-`, `_`, `.`, a space; at most 100.
+fn is_name(t: &str) -> bool {
+    t.len() <= 100 && t.chars().all(|c| c.is_ascii_alphanumeric() || "-_. ".contains(c))
 }
 
 /// What the lines of a [`Kind::Lines`] setting have to be.
@@ -107,6 +116,11 @@ pub const SECTIONS: &[Section] = &[
         title: "Privacy and retention",
         intro: "What is stored about visitors, and for how long. The privacy page shows these values. Hashing IPs stays in config.yaml, with its secret.",
     },
+    Section {
+        id: "appearance",
+        title: "Appearance",
+        intro: "How the site looks until a visitor picks their own. Favicon, brand image and text are on the dashboard (Branding); fonts are uploaded under Tools → Fonts.",
+    },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -115,6 +129,81 @@ const fn sw(key: &'static str, group: &'static str, label: &'static str, descrip
 
 const fn toggle(key: &'static str, section: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
     Setting { key, section, group, label, description, kind: Kind::Bool, default: if default { "true" } else { "false" }, restart: false }
+}
+
+// ── option lists of the Pick settings ──
+
+fn pick_languages(_: &AppState) -> Vec<(String, String)> {
+    crate::i18n::VALID_LANGS
+        .iter()
+        .map(|l| {
+            let name = match *l {
+                "en" => "English",
+                "de" => "Deutsch",
+                "nl" => "Nederlands",
+                "zange" => "Zange",
+                other => other,
+            };
+            (l.to_string(), name.to_string())
+        })
+        .collect()
+}
+
+fn pick_frontends(st: &AppState) -> Vec<(String, String)> {
+    let mut out = vec![crate::tpl::DEFAULT_FRONTEND.to_string()];
+    out.extend(st.tpl.frontends().into_iter().filter(|n| n != crate::tpl::DEFAULT_FRONTEND));
+    out.into_iter().map(|f| (f.clone(), f)).collect()
+}
+
+/// The themes f0ckm.css defines (`html[theme="name"]`), in the order they first appear.
+fn pick_themes(st: &AppState) -> Vec<(String, String)> {
+    let css = std::fs::read_to_string(st.cfg().base.join("public/s/css/f0ckm.css")).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for part in css.split("html[theme=").skip(1) {
+        let name: String = part.trim_start_matches(['"', '\'']).chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out.into_iter().map(|t| (t.clone(), t)).collect()
+}
+
+/// The theme's own font, then every font file of the font manager (Tools → Fonts).
+fn pick_fonts(st: &AppState) -> Vec<(String, String)> {
+    let mut out = vec![(String::new(), "The theme's font".to_string())];
+    for fam in crate::fonts::families(&st.cfg()) {
+        for (file, weight) in &fam.faces {
+            out.push((file.clone(), format!("{} {weight}", fam.name)));
+        }
+        if let Some((file, lo, hi)) = &fam.variable {
+            out.push((file.clone(), format!("{} {lo}–{hi}", fam.name)));
+        }
+    }
+    out
+}
+
+fn pick_layouts(_: &AppState) -> Vec<(String, String)> {
+    vec![("modern".into(), "Modern".into()), ("legacy".into(), "Legacy".into())]
+}
+
+fn pick_thumb_sizes(_: &AppState) -> Vec<(String, String)> {
+    [("s", "Small"), ("m", "Medium"), ("l", "Large"), ("xl", "Extra large")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_bad_apple(_: &AppState) -> Vec<(String, String)> {
+    [("win10", "Windows 10"), ("classic", "Classic"), ("xp", "XP"), ("breeze", "Breeze")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+const fn pick(
+    key: &'static str,
+    group: &'static str,
+    label: &'static str,
+    description: &'static str,
+    options: fn(&AppState) -> Vec<(String, String)>,
+    many: bool,
+    default: &'static str,
+) -> Setting {
+    Setting { key, section: "appearance", group, label, description, kind: Kind::Pick { options, many }, default, restart: false }
 }
 
 pub const SETTINGS: &[Setting] = &[
@@ -566,6 +655,118 @@ pub const SETTINGS: &[Setting] = &[
         default: "90",
         restart: false,
     },
+    // Appearance
+    pick("websrv.frontend", "Look", "Frontend", "The layout new visitors get.", pick_frontends, false, r#""f0ckm""#),
+    toggle("websrv.frontend_switch", "appearance", "Look", "Visitors pick a frontend", "Visitors can switch to another frontend (/frontend/<name>).", true),
+    pick(
+        "websrv.frontends",
+        "Look",
+        "Frontends to pick from",
+        "None ticked: all installed ones. The site's own frontend always stays.",
+        pick_frontends,
+        true,
+        "[]",
+    ),
+    pick("websrv.theme", "Look", "Theme", "The theme new visitors get.", pick_themes, false, r#""amoled""#),
+    pick(
+        "websrv.themes",
+        "Look",
+        "Themes to pick from",
+        "None ticked: only the default theme, which is always offered.",
+        pick_themes,
+        true,
+        r#"["amoled", "atmos", "f0ck", "f0ck95", "f0ck95d", "95", "iced", "orange", "p1nk", "4d", "light", "paper", "term", "xd"]"#,
+    ),
+    pick("websrv.default_font", "Look", "Font", "The font new visitors get.", pick_fonts, false, r#""Manrope-Regular.woff2""#),
+    pick("websrv.default_layout", "Look", "Item page", "The item page layout new visitors get.", pick_layouts, false, r#""legacy""#),
+    pick("websrv.default_thumb_size", "Look", "Thumbnail size", "The size of the grid's thumbnails new visitors get.", pick_thumb_sizes, false, r#""m""#),
+    Setting {
+        key: "websrv.eps",
+        section: "appearance",
+        group: "Look",
+        label: "Items per page",
+        description: "How many items a page of the grid shows.",
+        kind: Kind::Int { min: 1, max: 1000 },
+        default: "155",
+        restart: false,
+    },
+    pick("websrv.language", "Language", "Language", "The language new visitors get.", pick_languages, false, r#""en""#),
+    pick(
+        "websrv.languages",
+        "Language",
+        "Languages to pick from",
+        "None ticked: all of them; the default language is always offered.",
+        pick_languages,
+        true,
+        r#"["en", "de", "nl", "zange"]"#,
+    ),
+    toggle("websrv.background", "appearance", "Members' defaults", "Animated background", "Until a member changes it in their settings.", true),
+    toggle(
+        "websrv.user_alternative_infobox",
+        "appearance",
+        "Members' defaults",
+        "Alternative infobox",
+        "The item page's other info box, until a member changes it.",
+        true,
+    ),
+    toggle(
+        "websrv.user_alternative_steuerung",
+        "appearance",
+        "Members' defaults",
+        "Alternative controls",
+        "The item page's other controls, until a member changes it.",
+        false,
+    ),
+    toggle(
+        "onara",
+        "appearance",
+        "Members' defaults",
+        "Onara viewer",
+        "Items open in a fullscreen viewer instead of their page, until a member changes it.",
+        false,
+    ),
+    Setting {
+        key: "websrv.description",
+        section: "appearance",
+        group: "Text",
+        label: "Description",
+        description: "What search engines and shared links show about the site, and the app's description.",
+        kind: Kind::Text { max: 300 },
+        default: r#""Example Description""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.phrases",
+        section: "appearance",
+        group: "Text",
+        label: "Phrases",
+        description: "One of them, picked at random, shows on item pages and the tags page. One per line.",
+        kind: Kind::Lines { max_items: 500, max_len: 300, item: Item::Any },
+        default: r#"["Hello World"]"#,
+        restart: false,
+    },
+    toggle("websrv.show_content_warning", "appearance", "Extras", "Content warning", "Visitors see a content warning before the site.", false),
+    toggle(
+        "websrv.show_koepfe",
+        "appearance",
+        "Extras",
+        "Köpfe",
+        "A random picture from the köpfe folder (or the list below) peeks in; visitors can hide it.",
+        false,
+    ),
+    Setting {
+        key: "websrv.koepfe",
+        section: "appearance",
+        group: "Extras",
+        label: "Köpfe pictures",
+        description: "Picture URLs, one per line; only used while the köpfe folder has none.",
+        kind: Kind::Lines { max_items: 500, max_len: 500, item: Item::Any },
+        default: "[]",
+        restart: false,
+    },
+    toggle("websrv.bad_apple.enabled", "appearance", "Extras", "Bad Apple", "The Konami code (and links to #bad-apple) plays Bad Apple.", true),
+    pick("websrv.bad_apple.theme", "Extras", "Bad Apple window", "The window it plays in.", pick_bad_apple, false, r#""classic""#),
+    toggle("websrv.bad_apple.sound", "appearance", "Extras", "Bad Apple sound", "Off: it plays silently.", true),
 ];
 
 /// The `site_settings` key of a setting.
@@ -651,6 +852,28 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(_) => Err(format!("at most {max} characters")),
             None => Err("a text".into()),
         },
+        Kind::Pick { many: false, .. } => match text(v) {
+            Some(t) if is_name(t.trim()) => Ok(json!(t.trim())),
+            _ => Err("one of the listed ones".into()),
+        },
+        Kind::Pick { many: true, .. } => {
+            let picked: Vec<String> = match v {
+                Value::Array(a) => a.iter().filter_map(text).flat_map(|t| t.split(',').map(|x| x.trim().to_string()).collect::<Vec<_>>()).collect(),
+                Value::String(t) => t.split(',').map(|x| x.trim().to_string()).collect(),
+                Value::Null => Vec::new(),
+                _ => return Err("some of the listed ones".into()),
+            };
+            let mut out: Vec<String> = Vec::new();
+            for x in picked.into_iter().filter(|x| !x.is_empty()) {
+                if !is_name(&x) {
+                    return Err(format!("some of the listed ones, not \"{x}\""));
+                }
+                if !out.contains(&x) {
+                    out.push(x);
+                }
+            }
+            Ok(json!(out))
+        }
         Kind::Flags(opts) => {
             let picked: Vec<String> = match v {
                 Value::Array(a) => a.iter().filter_map(text).flat_map(|t| t.split(',').map(|x| x.trim().to_ascii_lowercase()).collect::<Vec<_>>()).collect(),
@@ -723,6 +946,7 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
 pub const ALIASES: &[(&str, &[&str])] = &[
     ("enable_anonymous_access", &["anonymous_access", "websrv.enable_anonymous_access", "websrv.anonymous_access"]),
     ("main.guest_anonymize", &["guest_anonymize"]),
+    ("onara", &["websrv.onara"]),
     ("anonymous_permissions.filter", &["websrv.anonymous_permissions.filter"]),
     (
         "anonymous_permissions.exclude_tags",
@@ -932,6 +1156,7 @@ const RETIRED: &[&str] = &[
     "main.anon_anonymize",
     // never read
     "websrv.cleanup_timeframe_days",
+    "websrv.ban_video",
 ];
 
 /// Whether registration is open was config.yaml's `websrv.open_registration`, unless
@@ -1062,6 +1287,19 @@ fn mb_text(bytes: u64) -> String {
     t.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// [`shown`], with the labels of a [`Kind::Pick`] list.
+fn shown_in(st: &AppState, kind: Kind, v: &Value) -> String {
+    let Kind::Pick { options, many } = kind else { return shown(kind, v) };
+    let o = options(st);
+    let label = |x: &str| o.iter().find(|(v, _)| v == x).map(|(_, l)| l.clone()).unwrap_or_else(|| x.to_string());
+    match v {
+        Value::Array(a) if a.is_empty() && many => "none".into(),
+        Value::Array(a) => a.iter().filter_map(Value::as_str).map(label).collect::<Vec<_>>().join(", "),
+        Value::String(x) => label(x),
+        v => v.to_string(),
+    }
+}
+
 /// A value as words, for "Default: ...".
 fn shown(kind: Kind, v: &Value) -> String {
     match (kind, v) {
@@ -1102,11 +1340,27 @@ pub fn page(st: &AppState) -> Value {
                         Kind::Flags(o) => {
                             ("flags", Value::Null, Value::Null, json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>()))
                         }
+                        Kind::Pick { options, many } => {
+                            let mut o = options(st);
+                            // a value that isn't on the list (a removed font, a frontend gone) stays visible
+                            let cur: Vec<String> = match &v {
+                                Value::String(x) => vec![x.clone()],
+                                Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+                                _ => vec![],
+                            };
+                            for c in cur {
+                                if !o.iter().any(|(x, _)| *x == c) {
+                                    o.push((c.clone(), format!("{c} (not available)")));
+                                }
+                            }
+                            let o = json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>());
+                            (if many { "flags" } else { "choice" }, Value::Null, Value::Null, o)
+                        }
                     };
                     json!({
                         "key": s.key, "group": s.group, "label": s.label, "description": s.description, "kind": kind,
                         "min": min, "max": max, "options": options, "restart": s.restart,
-                        "value": field_value(s.kind, &v), "default": shown(s.kind, &def), "changed": v != def,
+                        "value": field_value(s.kind, &v), "default": shown_in(st, s.kind, &def), "changed": v != def,
                         "id": format!("set-{}", s.key.replace(['.', '_'], "-")),
                     })
                 })
@@ -1128,7 +1382,7 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
         // repeated fields (a switch's "off" then "on") come as an array or joined; checkboxes
         // (Flags) are all of them
         let raw = match (s.kind, raw) {
-            (Kind::Flags(_), v) => v.clone(),
+            (Kind::Flags(_) | Kind::Pick { many: true, .. }, v) => v.clone(),
             (_, Value::Array(a)) => a.last().cloned().unwrap_or(Value::Null),
             (_, v) => v.clone(),
         };
@@ -1141,6 +1395,19 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
             _ => raw,
         };
         let v = normalize(s.kind, &raw).map_err(|e| (s, e))?;
+        // a Pick only takes what its list offers
+        if let Kind::Pick { options, many } = s.kind {
+            let o = options(st);
+            let names: Vec<String> = match &v {
+                Value::String(x) => vec![x.clone()],
+                Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+                _ => vec![],
+            };
+            if let Some(bad) = names.iter().find(|x| !o.iter().any(|(v, _)| v == *x)) {
+                let what = if many { "some of the listed ones" } else { "one of the listed ones" };
+                return Err((s, format!("{what}, not \"{bad}\"")));
+            }
+        }
         if v != value(st, s.key) {
             out.push((s.key, v));
         }

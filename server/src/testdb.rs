@@ -594,6 +594,33 @@ mod tests {
         t.finish().await;
     }
 
+    /// Appearance: a pick takes only what its list offers (the themes in f0ckm.css, the installed
+    /// frontends); themes to pick from always keep the default one.
+    #[tokio::test]
+    async fn site_settings_appearance_picks() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#appearance"), ("section", "appearance")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let p = t
+            .post("/api/v2/admin/settings", &form(&[("set:websrv.theme", "paper"), ("set:websrv.themes", ""), ("set:websrv.themes", "term")]), &ck, true)
+            .await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        let cfg = t.st.cfg();
+        assert_eq!(crate::settings::site_themes(&cfg), vec!["paper", "term"], "the default theme is always offered");
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.theme", "nonexistent")]), &ck, true).await;
+        assert!(p.body.contains("Theme: has to be one of the listed ones, not \\\"nonexistent\\\""), "{}", p.body);
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.frontend", "w0bm")]), &ck, true).await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("<option value=\"w0bm\" selected>w0bm</option>"), "installed frontends listed");
+        assert!(page.contains("value=\"term\" checked>"));
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

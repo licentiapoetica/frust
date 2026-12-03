@@ -26,7 +26,17 @@ pub fn selectable_langs(cfg: &crate::config::Config) -> Vec<&'static str> {
         }
         _ => Vec::new(),
     };
-    if list.is_empty() { VALID_LANGS.to_vec() } else { list }
+    if list.is_empty() {
+        return VALID_LANGS.to_vec();
+    }
+    // the default language is always offered
+    let mut list = list;
+    if let Some(d) = VALID_LANGS.iter().find(|l| cfg.str("websrv.language") == Some(**l)) {
+        if !list.contains(d) {
+            list.insert(0, d);
+        }
+    }
+    list
 }
 
 /// A visitor's own language choice (account or cookie) still applies: known and enabled.

@@ -362,6 +362,17 @@ pub fn anon_permissions(cfg: &Config) -> Map<String, Value> {
     perms
 }
 
+/// The themes visitors may pick (Site settings → Appearance): `websrv.themes`, or only the default
+/// theme when that lists none; the default theme is always among them.
+pub fn site_themes(cfg: &Config) -> Vec<String> {
+    let default = cfg.str_or("websrv.theme", "amoled").to_string();
+    let mut list = cfg.str_list("websrv.themes").unwrap_or_default();
+    if !list.contains(&default) {
+        list.insert(0, default);
+    }
+    list
+}
+
 /// Hide names from anonymous accounts (Site settings → Guests).
 pub fn anon_anonymize(cfg: &Config) -> bool {
     anon_permissions(cfg).get("anonymize_users").map(truthy).unwrap_or(false)
