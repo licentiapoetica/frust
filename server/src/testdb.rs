@@ -413,9 +413,10 @@ mod tests {
         // config.yaml (re)loaded, still saying true: the panel wins
         let mut file = example_config(&root());
         file.raw["websrv"]["halls_enabled"] = true.into();
-        st.cfg.store(Arc::new(crate::features::over(st, file)));
+        st.cfg.store(Arc::new(crate::features::over(st, file.clone())));
         assert!(st.cfg().is_false("websrv.halls_enabled"));
-        // a second start doesn't import again
+        // a second start (from the file again) doesn't import again
+        st.cfg.store(Arc::new(file));
         crate::features::init(st).await;
         assert!(st.cfg().is_false("websrv.halls_enabled"));
 
