@@ -1,7 +1,8 @@
 # Checks every pull request into main has to pass (wiki: Decisions).
 # "check": formatting, clippy (warnings are errors), the tests incl. `f0ckm check-frontends` and the
 # database tests against a Postgres container.
-# "docker": the image install.sh builds, as its own job so "check" reports first.
+# "docker": the image install.sh builds; only after a merge into main (on pushes to main), not for
+# every pull request: it takes 8-10 minutes and compiles the same code "check" already did.
 name: CI
 
 on:
@@ -59,6 +60,7 @@ jobs:
         run: cargo test --locked
 
   docker:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
