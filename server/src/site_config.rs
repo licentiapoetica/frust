@@ -38,12 +38,28 @@ pub enum Kind {
     Choice(&'static [(i64, &'static str)]),
     /// one line of text, at most `max` characters
     Text { max: usize },
-    /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters)
-    Lines { max_items: usize, max_len: usize },
+    /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters, each
+    /// checked as `item` says)
+    Lines { max_items: usize, max_len: usize, item: Item },
+    /// a size in bytes, entered in MB (at most `max_mb`)
+    Megabytes { max_mb: u64 },
     /// an image: the page shows it and takes an upload (routes/profile_media.rs); the value is its
     /// URL (a path under public/ or our upload under /s/img/navbar/)
     Image,
 }
+
+/// What the lines of a [`Kind::Lines`] setting have to be.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Item {
+    /// any text
+    Any,
+    /// a host name (`tenor.com`; a scheme or a trailing slash is taken off)
+    Host,
+    /// a media type or a whole kind (`image`, `video/mp4`)
+    MediaType,
+}
+
+const MB: u64 = 1024 * 1024;
 
 pub struct Setting {
     /// the config path the code reads
@@ -70,6 +86,7 @@ pub struct Section {
 pub const SECTIONS: &[Section] = &[
     Section { id: "features", title: "Features", intro: "Parts of the site that can be switched on and off." },
     Section { id: "uploads", title: "Uploads", intro: "What can be uploaded, how much, and how it is checked." },
+    Section { id: "comments", title: "Comments", intro: "What comments can hold and how they look." },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -223,6 +240,92 @@ pub const SETTINGS: &[Setting] = &[
         default: r#""/s/img/archive.webp""#,
         restart: false,
     },
+    // Comments
+    toggle("enable_comments", "comments", "", "Comments", "Comments on items. Off: no comments anywhere; the comment field and comment pages disappear.", true),
+    toggle(
+        "websrv.embed_youtube_in_comments",
+        "comments",
+        "",
+        "YouTube players in comments",
+        "The default of the member setting that turns YouTube links in comments into players.",
+        true,
+    ),
+    toggle(
+        "websrv.comment_polls_unvote",
+        "comments",
+        "",
+        "Poll votes can be taken back",
+        "Voters can withdraw their vote. Off: a vote can only be moved to another option.",
+        true,
+    ),
+    Setting {
+        key: "websrv.default_comment_display_mode",
+        section: "comments",
+        group: "",
+        label: "Comment layout",
+        description: "How comments are shown until a member picks their own: as a tree of replies, or in order.",
+        kind: Kind::Choice(&[(0, "Tree"), (1, "Linear")]),
+        default: "1",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.allowed_comment_images",
+        section: "comments",
+        group: "",
+        label: "Image hosts",
+        description: "Images from these hosts (and their subdomains) show in comments and as chat backgrounds. One host per line.",
+        kind: Kind::Lines { max_items: 100, max_len: 200, item: Item::Host },
+        default: r#"["i.imgur.com", "tenor.com", "giphy.com"]"#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.comment_banner_max_height",
+        section: "comments",
+        group: "",
+        label: "Banner height on comments",
+        description: "Largest height of a member's banner behind their comments, in pixels.",
+        kind: Kind::Int { min: 0, max: 2000 },
+        default: "300",
+        restart: false,
+    },
+    toggle(
+        "websrv.fileupload_comments_multifile",
+        "comments",
+        "Attachments",
+        "Several files per comment",
+        "A comment can have more than one attachment.",
+        true,
+    ),
+    Setting {
+        key: "websrv.fileupload_comments_max",
+        section: "comments",
+        group: "Attachments",
+        label: "Files per comment",
+        description: "At most this many attachments on one comment.",
+        kind: Kind::Int { min: 1, max: 50 },
+        default: "5",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.fileupload_comments_size",
+        section: "comments",
+        group: "Attachments",
+        label: "File size",
+        description: "Largest attachment, in MB (admins: times the big upload multiplier).",
+        kind: Kind::Megabytes { max_mb: 4096 },
+        default: "104857600",
+        restart: false,
+    },
+    Setting {
+        key: "websrv.fileupload_comments_mimes",
+        section: "comments",
+        group: "Attachments",
+        label: "File types",
+        description: "Kinds (image, video, audio) or single media types (video/mp4), one per line.",
+        kind: Kind::Lines { max_items: 100, max_len: 100, item: Item::MediaType },
+        default: r#"["image", "video", "audio"]"#,
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -308,14 +411,46 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(_) => Err(format!("at most {max} characters")),
             None => Err("a text".into()),
         },
-        Kind::Lines { max_items, max_len } => {
+        Kind::Megabytes { max_mb } => {
+            let n = match v {
+                Value::Number(n) => n.as_u64(),
+                _ => text(v).and_then(|t| t.parse::<u64>().ok()),
+            };
+            match n {
+                Some(n) if n >= 1 && n <= max_mb * MB => Ok(json!(n)),
+                _ => Err(format!("a size from 1 byte to {max_mb} MB")),
+            }
+        }
+        Kind::Lines { max_items, max_len, item } => {
             let items: Vec<String> = match v {
                 Value::Array(a) => a.iter().filter_map(text).collect(),
                 Value::String(s) => s.lines().map(|l| l.trim().to_string()).collect(),
                 Value::Null => Vec::new(),
                 _ => return Err("one entry per line".into()),
             };
-            let items: Vec<String> = items.into_iter().filter(|i| !i.is_empty()).collect();
+            let mut items: Vec<String> = items.into_iter().filter(|i| !i.is_empty()).collect();
+            for i in items.iter_mut() {
+                *i = match item {
+                    Item::Any => i.clone(),
+                    Item::Host => {
+                        let h = i.to_ascii_lowercase();
+                        let h = h.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string();
+                        if h.is_empty() || !h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') || !h.contains('.') {
+                            return Err(format!("host names, one per line (like tenor.com), not \"{i}\""));
+                        }
+                        h
+                    }
+                    Item::MediaType => {
+                        let m = i.to_ascii_lowercase();
+                        let (kind, sub) = m.split_once('/').map(|(k, s)| (k, Some(s))).unwrap_or((m.as_str(), None));
+                        let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-.+".contains(c));
+                        if !word(kind) || sub.is_some_and(|s| !word(s)) {
+                            return Err(format!("media types or kinds, one per line (like image or video/mp4), not \"{i}\""));
+                        }
+                        m
+                    }
+                };
+            }
             if items.len() > max_items {
                 return Err(format!("at most {max_items} lines"));
             }
@@ -530,14 +665,23 @@ fn field_value(kind: Kind, v: &Value) -> Value {
     match (kind, v) {
         (Kind::Lines { .. }, Value::Array(a)) => json!(a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")),
         (Kind::Text { .. } | Kind::Image, Value::String(s)) => json!(s),
+        (Kind::Megabytes { .. }, Value::Number(n)) => json!(mb_text(n.as_u64().unwrap_or(0))),
         _ => v.clone(),
     }
+}
+
+/// Bytes as MB for a field and "Default: ..." (`100`, `2.5`).
+fn mb_text(bytes: u64) -> String {
+    let mb = bytes as f64 / MB as f64;
+    let t = format!("{mb:.2}");
+    t.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// A value as words, for "Default: ...".
 fn shown(kind: Kind, v: &Value) -> String {
     match (kind, v) {
         (Kind::Bool, Value::Bool(b)) => (if *b { "on" } else { "off" }).into(),
+        (Kind::Megabytes { .. }, Value::Number(n)) => format!("{} MB", mb_text(n.as_u64().unwrap_or(0))),
         (Kind::Choice(o), Value::Number(n)) => o.iter().find(|(x, _)| Some(*x) == n.as_i64()).map(|(_, l)| l.to_string()).unwrap_or_default(),
         (Kind::Lines { .. }, Value::Array(a)) if a.is_empty() => "empty".into(),
         (Kind::Lines { .. }, Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
@@ -567,6 +711,7 @@ pub fn page(st: &AppState) -> Value {
                         }
                         Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
+                        Kind::Megabytes { max_mb } => ("megabytes", Value::Null, json!(max_mb), json!([])),
                         Kind::Image => ("image", Value::Null, Value::Null, json!([])),
                     };
                     json!({
@@ -595,6 +740,14 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
         let raw = match raw {
             Value::Array(a) => a.last().cloned().unwrap_or(Value::Null),
             v => v.clone(),
+        };
+        // a size is entered in MB, kept in bytes
+        let raw = match (s.kind, raw.as_str().map(|t| t.trim().replace(',', "."))) {
+            (Kind::Megabytes { .. }, Some(t)) => match t.parse::<f64>() {
+                Ok(mb) if mb.is_finite() && mb > 0.0 => json!((mb * MB as f64).round() as u64),
+                _ => return Err((s, "a size in MB, like 10 or 2.5".into())),
+            },
+            _ => raw,
         };
         let v = normalize(s.kind, &raw).map_err(|e| (s, e))?;
         if v != value(st, s.key) {
@@ -625,6 +778,16 @@ mod tests {
             assert_eq!(normalize(s.kind, &d).as_ref(), Ok(&d), "{}: its default must pass its own check", s.key);
         }
         assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 27);
+        // a section's groups come in one run each (the page puts a heading where one starts)
+        for sec in SECTIONS {
+            let groups: Vec<&str> = SETTINGS.iter().filter(|s| s.section == sec.id).map(|s| s.group).collect();
+            let mut runs: Vec<&str> = groups.clone();
+            runs.dedup();
+            let mut unique = runs.clone();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(runs.len(), unique.len(), "{}: a group split in two: {groups:?}", sec.id);
+        }
     }
 
     #[test]
@@ -644,11 +807,22 @@ mod tests {
         assert_eq!(normalize(Kind::Image, &json!("/s/img/x.png")), Ok(json!("/s/img/x.png")));
         assert!(normalize(Kind::Image, &json!("https://evil.example/x.png")).is_err(), "only our own paths");
         assert!(normalize(Kind::Image, &json!("/s/../../etc/passwd")).is_err());
-        let lines = Kind::Lines { max_items: 2, max_len: 5 };
+        let lines = Kind::Lines { max_items: 2, max_len: 5, item: Item::Any };
         assert_eq!(normalize(lines, &json!("a\n\n b \n")), Ok(json!(["a", "b"])));
         assert_eq!(normalize(lines, &json!(["x", 1])), Ok(json!(["x", "1"])));
         assert!(normalize(lines, &json!("a\nb\nc")).is_err());
         assert!(normalize(lines, &json!("toolong")).is_err());
+        let hosts = Kind::Lines { max_items: 10, max_len: 100, item: Item::Host };
+        assert_eq!(normalize(hosts, &json!("https://Tenor.com/\ni.imgur.com")), Ok(json!(["tenor.com", "i.imgur.com"])));
+        assert!(normalize(hosts, &json!("not a host")).unwrap_err().contains("not \"not a host\""));
+        let types = Kind::Lines { max_items: 10, max_len: 100, item: Item::MediaType };
+        assert_eq!(normalize(types, &json!("Image\nvideo/mp4")), Ok(json!(["image", "video/mp4"])));
+        assert!(normalize(types, &json!("video/")).is_err());
+        let size = Kind::Megabytes { max_mb: 10 };
+        assert_eq!(normalize(size, &json!(1048576)), Ok(json!(1048576)));
+        assert!(normalize(size, &json!(11 * 1048576)).is_err());
+        assert_eq!(mb_text(104857600), "100");
+        assert_eq!(mb_text(2621440), "2.5");
     }
 
     /// The import takes config.yaml's value when it fits the setting, else the default (what the
