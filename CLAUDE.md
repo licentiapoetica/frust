@@ -12,6 +12,27 @@ How:
 - `STARTUP_MIGRATIONS` in `migrations.rs` is the frozen baseline from before numbered migrations: never add to it (`migrations::tests::the_baseline_is_frozen`).
 - `testdb::tests::fresh_and_upgraded_databases_are_the_same` checks that the schema file and the migrations agree (it needs `F0CKM_TEST_DATABASE_URL`, see `server/tests/data/edge/README.md`; CI always runs it).
 
+## How changes land (non-negotiable)
+
+Every change goes through a pull request into `main` of `licentiapoetica/frust`; nobody pushes to `main` (it is protected). Decided in the wiki's [Decisions](https://github.com/licentiapoetica/frust/wiki/Decisions) page.
+
+- Work on a branch per task, made from `main`, and open a pull request (`gh pr create`). The owner reviews and merges it; it merges with **rebase and merge**, so keep commits logical and each one passing.
+- CI (`.github/workflows/ci.yml`) must be green: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (with the database tests against Postgres, `server/src/testdb.rs`) and the Docker build. Run the first three locally before pushing (in `server/`; with `F0CKM_TEST_DATABASE_URL` set, see `server/tests/data/edge/README.md`).
+- A bug that only real data shows (an odd item, a setting) gets a case in the edge-case data set `server/tests/data/edge/` and a test that uses it.
+- Dependabot's safe updates merge by themselves; breaking ones carry the `needs-port` label and are ported in their own pull request, one dependency each, with the code changes.
+
+## Rules for new code (non-negotiable)
+
+So the site can grow from one server to several ([Scaling](https://github.com/licentiapoetica/frust/wiki/Scaling) explains each):
+
+1. **No new state in process memory that other processes need.** If two servers must agree on it (a challenge, a token, a counter that's a security limit), it goes in Postgres. Caches are fine if being a few seconds stale is harmless.
+2. **Every live event goes through `pg_notify`**, never straight to `HUB`, so it reaches the sockets on every server.
+3. **A change that other processes cache sends a `pg_notify`** (settings, halls, emojis, private items, ...), and the LISTEN loop refreshes the cache.
+4. **New background jobs** run only where jobs run (one role or an advisory lock), and must be safe to run twice.
+5. **File access through the path helpers**, never paths built from strings in a route, so a storage backend can replace them in one place. Moves use the copy-fallback helper, not bare `rename`.
+6. **No work longer than a few seconds inside a request.** Anything that runs ffmpeg/ImageMagick on large input, or calls slow outside services, must be able to become a job.
+7. **Schema changes that survive a rolling deploy:** add first, use in the next release, drop in the one after.
+
 ## Design rules (non-negotiable)
 
 - **Never use rounded borders.** No `border-radius` anywhere: not in CSS files, not in JS, not in templates. Corners stay square. (Exception: the ported old frontends below keep their original CSS 1:1, rounded corners included.)
