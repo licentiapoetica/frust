@@ -17,6 +17,7 @@ mod csp;
 mod db;
 mod errlog;
 mod f0cklib;
+mod features;
 mod fonts;
 mod gate;
 mod hidden_items;
@@ -299,7 +300,8 @@ fn watch_config(st: &state::AppState) -> Option<notify::RecommendedWatcher> {
             while rx.try_recv().is_ok() {}
             match s.cfg().reload() {
                 Ok(c) => {
-                    s.cfg.store(Arc::new(c));
+                    // the admin panel's feature switches still win over the file
+                    s.cfg.store(Arc::new(features::over(&s, c)));
                     // Site settings derived from the config (DB values still win)
                     settings::load_from_db(&s).await;
                     tracing::info!("[CONFIG] config.yaml reloaded");
@@ -325,6 +327,7 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
         tpl,
         i18n,
         caches: state::Caches::new(),
+        features: Default::default(),
         git_hash: git_hash(),
         process_secret: util::random_hex(32),
         http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build()?,
@@ -451,6 +454,7 @@ async fn main() -> Result<()> {
 
     net_guard::start().await.context("outgoing request guard")?;
     prepare_db(&st).await?;
+    features::init(&st).await;
     if let Some(q) = error_queue {
         errlog::spawn_writer(&st, q);
     }

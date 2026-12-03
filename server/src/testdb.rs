@@ -66,6 +66,8 @@ pub async fn open(config: impl FnOnce(&mut Value)) -> Option<TestDb> {
         sqlx::raw_sql(sqlx::AssertSqlSafe(text)).execute(&db).await.unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     }
     crate::settings::load_from_db(&st).await;
+    // as at a real start: the feature switches imported and laid over the config
+    crate::features::init(&st).await;
     let _ = st.router.set(Arc::new(crate::routes::build()));
     Some(TestDb { st, admin, name })
 }
@@ -384,6 +386,45 @@ mod tests {
         assert!(!root.body.contains("foobar-edge"), "an admin's server error / report shows no comment");
         let alice = t.get(path, Some(&format!("frontend=w0bm; session={}", t.login(10).await))).await;
         assert!(alice.body.contains("foobar-edge"), "a comment notification still shows its comment");
+        t.finish().await;
+    }
+
+    /// Feature switches (crate::features): config.yaml's value is imported once; then the panel
+    /// wins, also over a reloaded config.yaml and a second start; the dashboard shows them in a
+    /// closed block and names the config.yaml keys that are ignored now.
+    #[tokio::test]
+    async fn feature_switches_import_once_then_the_panel_wins() {
+        let Some(t) = open(|c| c["websrv"]["halls_enabled"] = true.into()).await else { return };
+        let st = &t.st;
+        let row = |key: &'static str| async move {
+            sqlx::query_scalar::<_, String>("SELECT value FROM site_settings WHERE key = $1")
+                .bind(crate::features::db_key(key))
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        assert!(st.cfg().enabled("websrv.halls_enabled"), "imported from config.yaml");
+        assert_eq!(row("websrv.halls_enabled").await, "true");
+        assert!(!st.cfg().truthy("websrv.enable_global_chat") && row("websrv.enable_global_chat").await == "false", "no key: the default");
+
+        crate::features::save(st, &[("websrv.halls_enabled", false)]).await.unwrap();
+        assert!(st.cfg().is_false("websrv.halls_enabled"));
+        assert_eq!(row("websrv.halls_enabled").await, "false");
+        // config.yaml (re)loaded, still saying true: the panel wins
+        let mut file = example_config(&root());
+        file.raw["websrv"]["halls_enabled"] = true.into();
+        st.cfg.store(Arc::new(crate::features::over(st, file)));
+        assert!(st.cfg().is_false("websrv.halls_enabled"));
+        // a second start doesn't import again
+        crate::features::init(st).await;
+        assert!(st.cfg().is_false("websrv.halls_enabled"));
+
+        let root = t.login(12).await;
+        let p = t.get("/admin", Some(&format!("session={root}"))).await;
+        assert_eq!(p.status, 200);
+        assert!(p.body.contains("<details class=\"adm-features\" id=\"features\">"), "closed by default");
+        assert!(p.body.contains("name=\"feature:websrv.halls_enabled\" value=\"on\" "), "a switch in the settings form");
+        assert!(p.body.contains("config.yaml still sets <code>websrv.halls_enabled</code>."));
         t.finish().await;
     }
 

@@ -25364,6 +25364,50 @@ a.mq-btn.mq-btn-danger:hover {
   color: var(--adm-text);
 }
 
+/* Feature switches (admin.html #features, server/src/features.rs): closed by default */
+:where(.adm) .adm-features {
+  margin: 18px 0 0;
+}
+
+:where(.adm) .adm-features-summary {
+  cursor: pointer;
+}
+
+:where(.adm) .adm-features-count {
+  margin-left: 8px;
+  color: var(--adm-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+:where(.adm) .adm-features-group {
+  margin: 14px 0 6px;
+  color: var(--adm-muted);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:where(.adm) .adm-features-ignored {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-border);
+  color: var(--adm-muted);
+  font-size: 0.85em;
+}
+
+:where(.adm) .adm-feature-default {
+  color: var(--adm-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+/* differs from the default */
+:where(.adm) .adm-feature-changed {
+  border-left: 3px solid var(--adm-accent);
+}
+
 /* Overview tiles */
 :where(.adm) .adm-stats {
   display: grid;
