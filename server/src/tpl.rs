@@ -952,7 +952,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("private_messages", json!(s.private_messages));
     put("dm_attachments", json!(s.dm_attachments));
     put("dm_unencrypted", json!(s.dm_unencrypted));
-    put("allow_comment_deletion", json!(crate::settings::allow_comment_deletion(cfg)));
     put("enable_pdf", json!(s.enable_pdf));
     put("enable_cleanup", json!(st.settings.enable_cleanup(cfg)));
     put("cleanup_start_date", json!(s.cleanup_start_date));
@@ -1081,6 +1080,9 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     }
 
     let mut ctx = globals(st, &cfg);
+    // The visitor may delete their own comments: the comment_delete permission (the frontends'
+    // delete buttons, their scripts via the page data)
+    ctx.insert("allow_comment_deletion".into(), json!(session.is_some_and(|s| crate::perms::can(st, Some(s), crate::perms::P::CommentDelete))));
     let item_has_dims = data.get("item").map(|i| crate::config::truthy(&i["width"]) && crate::config::truthy(&i["height"])).unwrap_or(false);
     let can_rate_item = data.get("can_rate_item").filter(|v| !v.is_null()).or_else(|| data.get("can_manage_item")).map(crate::config::truthy).unwrap_or(false);
     let is_mod_area = bool_or(data.get("is_mod_area")).unwrap_or_else(|| req.map(|r| r.path == "/mod" || r.path.starts_with("/mod/")).unwrap_or(false));

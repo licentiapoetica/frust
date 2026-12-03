@@ -148,7 +148,7 @@ pub const PERMS: &[Perm] = &[
     perm(P::CommentFiles, "comment_files", "Comments", "Files in comments", "Attach files to comments (when comment uploads are on).", true, false, true),
     perm(P::CommentPoll, "comment_poll", "Comments", "Start polls", "Add polls to their comments (when comment polls are on).", true, true, true),
     perm(P::PollVote, "poll_vote", "Comments", "Vote in polls", "Vote in comment polls.", true, true, true),
-    perm(P::CommentDelete, "comment_delete", "Comments", "Delete own comments", "Delete their own comments (when comment deletion is on).", true, true, true),
+    perm(P::CommentDelete, "comment_delete", "Comments", "Delete own comments", "Delete their own comments.", true, true, true),
     perm(P::Fav, "fav", "Items", "Favourite", "Add items to their favourites.", true, true, true),
     perm(P::Tag, "tag", "Items", "Add tags", "Add tags to items.", true, true, true),
     perm(P::Rate, "rate", "Items", "Rate own uploads", "Change the rating (sfw / nsfw / nsfl) of their own uploads.", true, false, true),

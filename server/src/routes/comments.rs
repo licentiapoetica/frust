@@ -812,9 +812,8 @@ async fn delete_comment(st: AppState, mut req: Req) -> Res {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
         let cfg = st.cfg();
-        let can_delete_own = crate::settings::allow_comment_deletion(&cfg);
         let is_owner = comment.i64("user_id") == Some(session.id);
-        if !mod_comments(&st, &session) && (!can_delete_own || !is_owner || !perms::can(&st, Some(&session), P::CommentDelete)) {
+        if !mod_comments(&st, &session) && (!is_owner || !perms::can(&st, Some(&session), P::CommentDelete)) {
             return Ok(json_resp(&json!({ "success": false, "message": "Forbidden" }), 403));
         }
         let reason = if h::js_truthy(body.get("reason")) {
