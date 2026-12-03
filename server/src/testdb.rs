@@ -349,6 +349,11 @@ mod tests {
         let root = t.login(12).await;
         let p = t.get("/admin/errors", Some(&format!("session={root}"))).await;
         assert_eq!(p.status, 200);
+        let unread: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE type = 'server_error' AND user_id = 12 AND NOT is_read")
+            .fetch_one(t.db())
+            .await
+            .unwrap();
+        assert_eq!(unread, 0, "opening the list marks the notifications read");
         assert!(p.body.contains("item # failed") && p.body.contains("disk full"));
         let alice = t.login(10).await;
         assert_ne!(t.get("/admin/errors", Some(&format!("session={alice}"))).await.status, 200);
