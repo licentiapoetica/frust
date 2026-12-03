@@ -66,6 +66,15 @@
                             <button type="submit" form="{{ s.id }}-up" class="adm-btn adm-nojs-only">Upload</button>
                             <button type="submit" form="{{ s.id }}-reset" class="adm-btn adm-btn-ghost adm-site-reset" id="{{ s.id }}-reset-btn"{% if not s.changed %} hidden{% endif %}>Use the default</button>
                         </div>
+                        {% elif s.kind == "flags" %}
+                        {#- the empty hidden field sends "none ticked" too -#}
+                        <fieldset class="adm-site-flags" id="{{ s.id }}">
+                            <legend class="adm-site-flags-legend">{{ s.label }}</legend>
+                            <input type="hidden" name="set:{{ s.key }}" value="">
+                            {% for o in s.options %}
+                            <label class="adm-site-flag"><input type="checkbox" name="set:{{ s.key }}" value="{{ o.value }}"{% if o.value in s.value %} checked{% endif %}> {{ o.label }}</label>
+                            {% endfor %}
+                        </fieldset>
                         {% elif s.kind == "lines" %}
                         <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="4" placeholder="one per line">{{ s.value }}</textarea>
                         {% endif %}

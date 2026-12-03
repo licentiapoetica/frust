@@ -48,6 +48,9 @@ pub enum Kind {
     /// an image: the page shows it and takes an upload (routes/profile_media.rs); the value is its
     /// URL (a path under public/ or our upload under /s/img/navbar/)
     Image,
+    /// some of these (value, label), as checkboxes; the value is the list of the ticked ones, in
+    /// this order
+    Flags(&'static [(&'static str, &'static str)]),
 }
 
 /// What the lines of a [`Kind::Lines`] setting have to be.
@@ -93,6 +96,11 @@ pub const SECTIONS: &[Section] = &[
         id: "registration",
         title: "Registration",
         intro: "How accounts come about, and when they end. Opening registration and applications are on the dashboard.",
+    },
+    Section {
+        id: "guests",
+        title: "Guests and anonymous accounts",
+        intro: "Guests are visitors without an account; anonymous accounts are tied to a device instead of a password. What anonymous accounts may do (upload, comment, favourite, ...) is the Anon role on the Permissions page.",
     },
 ];
 
@@ -402,6 +410,78 @@ pub const SETTINGS: &[Setting] = &[
         default: "1000",
         restart: false,
     },
+    // Guests and anonymous accounts
+    toggle("websrv.public_nsfw", "guests", "Guests", "NSFW for guests", "Guests see NSFW items.", false),
+    toggle("websrv.public_untagged", "guests", "Guests", "Untagged items for guests", "Guests see items that have no rating yet.", false),
+    toggle(
+        "main.guest_anonymize",
+        "guests",
+        "Guests",
+        "Hide names from guests",
+        "Guests see uploaders, commenters and favs as \"anonymous\" (no names, avatars or banners); profiles and user pages are closed to them.",
+        false,
+    ),
+    toggle(
+        "websrv.expose_repost_links_to_guests",
+        "guests",
+        "Guests",
+        "Repost links for guests",
+        "Guests see the row that links an item to its reposts.",
+        false,
+    ),
+    toggle(
+        "enable_anonymous_access",
+        "guests",
+        "Anonymous accounts",
+        "Anonymous accounts",
+        "Visitors can use the site with an anonymous account tied to their device, without registering. Off: anonymous sessions end.",
+        false,
+    ),
+    toggle(
+        "anonymous_permissions.anonymize_users",
+        "guests",
+        "Anonymous accounts",
+        "Hide names from anonymous accounts",
+        "Like for guests; they still see their own profile and favs.",
+        true,
+    ),
+    toggle(
+        "websrv.anon_hw_fingerprint",
+        "guests",
+        "Anonymous accounts",
+        "Device fingerprint",
+        "Store a fingerprint of an anonymous account's device, so bans stick. Off: none is taken, and stored ones are deleted at the next cleanup (the privacy page says which).",
+        false,
+    ),
+    toggle(
+        "anonymous_permissions.filter",
+        "guests",
+        "Filters",
+        "Filters",
+        "Guests and anonymous accounts may filter by media type, and anonymous accounts switch content modes. Off: neither, SFW only.",
+        true,
+    ),
+    toggle("anonymous_permissions.exclude_tags", "guests", "Filters", "Excluding tags", "Anonymous accounts may exclude tags from what they see.", true),
+    Setting {
+        key: "anonymous_permissions.allowed_modes",
+        section: "guests",
+        group: "Filters",
+        label: "Content modes",
+        description: "The modes anonymous accounts may switch to; the ratings left out are also left out of what they see.",
+        kind: Kind::Flags(&[("sfw", "SFW"), ("nsfw", "NSFW"), ("untagged", "Untagged"), ("all", "All"), ("nsfl", "NSFL")]),
+        default: r#"["sfw", "nsfw", "untagged", "all", "nsfl"]"#,
+        restart: false,
+    },
+    Setting {
+        key: "anonymous_permissions.allowed_mimes",
+        section: "guests",
+        group: "Filters",
+        label: "Media types",
+        description: "The media types guests and anonymous accounts may filter by.",
+        kind: Kind::Flags(&[("image", "Images"), ("video", "Videos"), ("audio", "Audio"), ("flash", "Flash"), ("pdf", "PDF"), ("archive", "Archives")]),
+        default: r#"["image", "video", "audio", "flash", "pdf"]"#,
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -487,6 +567,20 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(_) => Err(format!("at most {max} characters")),
             None => Err("a text".into()),
         },
+        Kind::Flags(opts) => {
+            let picked: Vec<String> = match v {
+                Value::Array(a) => a.iter().filter_map(text).flat_map(|t| t.split(',').map(|x| x.trim().to_ascii_lowercase()).collect::<Vec<_>>()).collect(),
+                Value::String(t) => t.split(',').map(|x| x.trim().to_ascii_lowercase()).collect(),
+                Value::Null => Vec::new(),
+                _ => return Err("a choice of the listed ones".into()),
+            };
+            let picked: Vec<String> = picked.into_iter().filter(|x| !x.is_empty()).collect();
+            if let Some(bad) = picked.iter().find(|x| !opts.iter().any(|(o, _)| o == x)) {
+                let names: Vec<&str> = opts.iter().map(|(o, _)| *o).collect();
+                return Err(format!("some of {}, not \"{bad}\"", names.join(", ")));
+            }
+            Ok(json!(opts.iter().filter(|(o, _)| picked.iter().any(|x| x == o)).map(|(o, _)| *o).collect::<Vec<_>>()))
+        }
         Kind::Megabytes { max_mb } => {
             let n = match v {
                 Value::Number(n) => n.as_u64(),
@@ -540,8 +634,32 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
 
 /// The value to import for a setting: config.yaml's (checked), or the default when it has none or
 /// an unusable one.
+/// Older or other spellings of a setting's key in config.yaml (the code read them all): the import
+/// takes the first one set, and they show up as ignored like the key itself.
+pub const ALIASES: &[(&str, &[&str])] = &[
+    ("enable_anonymous_access", &["anonymous_access", "websrv.enable_anonymous_access", "websrv.anonymous_access"]),
+    ("main.guest_anonymize", &["guest_anonymize"]),
+    ("anonymous_permissions.filter", &["websrv.anonymous_permissions.filter"]),
+    (
+        "anonymous_permissions.exclude_tags",
+        &["anonymous_permissions.exclude_tag", "anonymous_permissions.tag_exclude", "websrv.anonymous_permissions.exclude_tags"],
+    ),
+    ("anonymous_permissions.anonymize_users", &["anonymous_permissions.anon_anonymize", "websrv.anonymous_permissions.anonymize_users"]),
+    ("anonymous_permissions.allowed_modes", &["websrv.anonymous_permissions.allowed_modes"]),
+    ("anonymous_permissions.allowed_mimes", &["websrv.anonymous_permissions.allowed_mimes"]),
+];
+
+fn aliases(key: &str) -> &'static [&'static str] {
+    ALIASES.iter().find(|(k, _)| *k == key).map(|(_, a)| *a).unwrap_or(&[])
+}
+
+/// config.yaml's value of a setting: its key, else the first alias set.
+fn file_value<'a>(cfg: &'a Config, key: &str) -> &'a Value {
+    std::iter::once(key).chain(aliases(key).iter().copied()).map(|k| cfg.get(k)).find(|v| !v.is_null()).unwrap_or(&Value::Null)
+}
+
 pub fn import_value(cfg: &Config, s: &Setting) -> Value {
-    match cfg.get(s.key) {
+    match file_value(cfg, s.key) {
         Value::Null => default_value(s),
         v => normalize(s.kind, v).unwrap_or_else(|e| {
             tracing::warn!("[SETTINGS] config.yaml's {} isn't {e}: the default is used", s.key);
@@ -582,6 +700,9 @@ pub async fn init(st: &AppState) {
     }
     if let Err(e) = retire_registration_toggle(st, &cfg).await {
         tracing::error!("[SETTINGS] carrying over websrv.open_registration failed: {e:#}");
+    }
+    if let Err(e) = retire_anon_actions(st, &cfg).await {
+        tracing::error!("[SETTINGS] carrying over anonymous_permissions failed: {e:#}");
     }
     for s in SETTINGS {
         let v = import_value(&cfg, s);
@@ -663,9 +784,69 @@ pub async fn retire_comment_deletion(st: &AppState, cfg: &Config) -> anyhow::Res
     Ok(true)
 }
 
+/// What anonymous accounts may do (upload, comment, ...) had its default in config.yaml's
+/// `anonymous_permissions`; the Anon role on the Permissions page decides now. Once: each of those
+/// config.yaml set (top level or under `websrv.`), and the page hasn't, becomes the role's value,
+/// so the site behaves as before. Returns whether it ran.
+pub async fn retire_anon_actions(st: &AppState, cfg: &Config) -> anyhow::Result<bool> {
+    let mut tx = st.db.begin().await?;
+    let first = sqlx::query("INSERT INTO site_settings (key, value) VALUES ('retired:anonymous_permissions', 'true') ON CONFLICT (key) DO NOTHING")
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        == 1;
+    if !first {
+        return Ok(false);
+    }
+    let file = match cfg.get("anonymous_permissions") {
+        Value::Object(m) => Some(m.clone()),
+        _ => cfg.get("websrv.anonymous_permissions").as_object().cloned(),
+    };
+    let text: Option<String> = sqlx::query_scalar("SELECT value FROM site_settings WHERE key = 'permissions'").fetch_optional(&mut *tx).await?;
+    let mut pc = text.map(|t| crate::perms::PermConfig::parse(&t)).unwrap_or_default();
+    let anon = pc.roles.entry(crate::perms::Role::Anon.key().to_string()).or_default();
+    let mut carried = Vec::new();
+    for (p, old) in crate::perms::ANON_CONFIG_KEYS {
+        let Some(v) = file.as_ref().and_then(|m| m.get(*old)) else { continue };
+        let key = crate::perms::info(*p).key;
+        if !anon.contains_key(key) {
+            anon.insert(key.to_string(), crate::config::truthy(v));
+            carried.push(key);
+        }
+    }
+    if !carried.is_empty() {
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ('permissions', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(pc.to_json())
+            .execute(&mut *tx)
+            .await?;
+        st.settings.update(|s| s.permissions = pc);
+        tracing::info!("[SETTINGS] anonymous_permissions → the Anon role on the Permissions page: {}", carried.join(", "));
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// config.yaml keys that are gone without a setting of their own (carried over once, see the
 /// `retire_*` functions): listed as ignored like the moved ones.
-const RETIRED: &[&str] = &["websrv.allow_comment_deletion", "websrv.open_registration", "websrv.open_registration_web_toggle"];
+const RETIRED: &[&str] = &[
+    "websrv.allow_comment_deletion",
+    "websrv.open_registration",
+    "websrv.open_registration_web_toggle",
+    // anonymous accounts' actions: the Anon role on the Permissions page (retire_anon_actions)
+    "anonymous_permissions.upload",
+    "anonymous_permissions.comment",
+    "anonymous_permissions.comment_attachments",
+    "anonymous_permissions.poll_vote",
+    "anonymous_permissions.tag",
+    "anonymous_permissions.rate_item",
+    "anonymous_permissions.favorite",
+    "anonymous_permissions.chan",
+    // never checked anywhere
+    "anonymous_permissions.comment_vote",
+    "anonymous_permissions.tag_vote",
+    // never applied: anonymous_permissions.anonymize_users always won
+    "main.anon_anonymize",
+];
 
 /// Whether registration is open was config.yaml's `websrv.open_registration`, unless
 /// `open_registration_web_toggle` gave it to the dashboard's switch (`registration_open`). The
@@ -737,7 +918,12 @@ pub fn over(st: &AppState, cfg: Config) -> Config {
 
 /// Settings config.yaml still sets (from before they moved to the panel).
 pub fn ignored_keys(file: &Config) -> Vec<&'static str> {
-    SETTINGS.iter().map(|s| s.key).chain(RETIRED.iter().copied()).filter(|k| !file.get(k).is_null()).collect()
+    SETTINGS
+        .iter()
+        .flat_map(|s| std::iter::once(s.key).chain(aliases(s.key).iter().copied()))
+        .chain(RETIRED.iter().copied())
+        .filter(|k| !file.get(k).is_null())
+        .collect()
 }
 
 /// A setting's current value.
@@ -796,7 +982,8 @@ fn shown(kind: Kind, v: &Value) -> String {
         (Kind::Bool, Value::Bool(b)) => (if *b { "on" } else { "off" }).into(),
         (Kind::Megabytes { .. }, Value::Number(n)) => format!("{} MB", mb_text(n.as_u64().unwrap_or(0))),
         (Kind::Choice(o), Value::Number(n)) => o.iter().find(|(x, _)| Some(*x) == n.as_i64()).map(|(_, l)| l.to_string()).unwrap_or_default(),
-        (Kind::Lines { .. }, Value::Array(a)) if a.is_empty() => "empty".into(),
+        (Kind::Lines { .. } | Kind::Flags(_), Value::Array(a)) if a.is_empty() => "none".into(),
+        (Kind::Flags(o), Value::Array(a)) => o.iter().filter(|(x, _)| a.iter().any(|v| v == x)).map(|(_, l)| *l).collect::<Vec<_>>().join(", "),
         (Kind::Lines { .. }, Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
         (_, Value::String(s)) if s.is_empty() => "empty".into(),
         (_, Value::String(s)) => s.clone(),
@@ -826,6 +1013,9 @@ pub fn page(st: &AppState) -> Value {
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
                         Kind::Megabytes { max_mb } => ("megabytes", Value::Null, json!(max_mb), json!([])),
                         Kind::Image => ("image", Value::Null, Value::Null, json!([])),
+                        Kind::Flags(o) => {
+                            ("flags", Value::Null, Value::Null, json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>()))
+                        }
                     };
                     json!({
                         "key": s.key, "group": s.group, "label": s.label, "description": s.description, "kind": kind,
@@ -849,10 +1039,12 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
     let mut out = Vec::new();
     for s in SETTINGS.iter().filter(|s| s.section == section) {
         let Some(raw) = body.get(format!("set:{}", s.key)) else { continue };
-        // repeated fields (a switch's "off" then "on") come as an array or joined
-        let raw = match raw {
-            Value::Array(a) => a.last().cloned().unwrap_or(Value::Null),
-            v => v.clone(),
+        // repeated fields (a switch's "off" then "on") come as an array or joined; checkboxes
+        // (Flags) are all of them
+        let raw = match (s.kind, raw) {
+            (Kind::Flags(_), v) => v.clone(),
+            (_, Value::Array(a)) => a.last().cloned().unwrap_or(Value::Null),
+            (_, v) => v.clone(),
         };
         // a size is entered in MB, kept in bytes
         let raw = match (s.kind, raw.as_str().map(|t| t.trim().replace(',', "."))) {

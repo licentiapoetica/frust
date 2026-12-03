@@ -49,7 +49,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "catalog": perms::catalog_json(),
         "perm_off": perms::features_off_json(&st),
         "roles": Role::ALL.iter().map(|r| json!({ "key": r.key(), "label": r.label() })).collect::<Vec<_>>(),
-        "role_values": perms::roles_json(&cfg, &pc),
+        "role_values": perms::roles_json(&pc),
         "groups": groups,
         "anon_access": crate::settings::enable_anonymous_access(&cfg),
         "tmp": null,
@@ -109,7 +109,7 @@ async fn save_roles(st: AppState, mut req: Req) -> Res {
         let uid = req.session().map(|s| s.id).unwrap_or(0);
         crate::audit::log(&st, uid, "admin_set_role_permissions", "settings", "permissions".to_string(), json!({ "roles": pc.roles, "changed": changed }))
             .await;
-        Ok(json!({ "success": true, "msg": "Role defaults saved", "role_values": perms::roles_json(&st.cfg(), &pc) }))
+        Ok(json!({ "success": true, "msg": "Role defaults saved", "role_values": perms::roles_json(&pc) }))
     }
     .await;
     reply(r)

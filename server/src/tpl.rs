@@ -929,7 +929,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     let mut anon_perms = crate::settings::anon_permissions(cfg);
     let pc = st.settings.permissions();
     for (p, key) in crate::perms::ANON_CONFIG_KEYS {
-        anon_perms.insert(key.to_string(), json!(pc.role_default(cfg, crate::perms::Role::Anon, crate::perms::info(*p))));
+        anon_perms.insert(key.to_string(), json!(pc.role_default(crate::perms::Role::Anon, crate::perms::info(*p))));
     }
     let perms = Value::Object(anon_perms);
     put("anon_permissions_json", json!(json_script(&perms)));
@@ -4295,7 +4295,6 @@ mod tests {
     fn admin_permissions_render() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let cfg = crate::media::test_cfg("{}");
         let mut pc = crate::perms::PermConfig::default();
         pc.roles.insert("user".into(), std::collections::BTreeMap::from([("comment".to_string(), false)]));
         pc.groups.insert("trusted".into(), std::collections::BTreeMap::from([("upload_large".to_string(), true)]));
@@ -4303,7 +4302,7 @@ mod tests {
             "catalog": crate::perms::catalog_json(),
             "perm_off": { "chat": "websrv.enable_global_chat" },
             "roles": crate::perms::Role::ALL.iter().map(|r| serde_json::json!({ "key": r.key(), "label": r.label() })).collect::<Vec<_>>(),
-            "role_values": crate::perms::roles_json(&cfg, &pc),
+            "role_values": crate::perms::roles_json(&pc),
             "groups": [
                 { "name": "4chan", "members": 2, "perms": { "chan": true }, "configured": true },
                 { "name": "trusted", "members": 1, "perms": { "upload_large": true }, "configured": true },
