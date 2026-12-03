@@ -106,7 +106,6 @@ async fn dashboard(st: AppState, req: Req) -> Res {
         "trusted_uploads": s.trusted_uploads,
         "upload_size": upload_size_data(&st, &cfg),
         "registration_open": st.settings.registration_open(&cfg),
-        "registration_web_toggle_enabled": cfg.enabled("websrv.open_registration_web_toggle"),
         "registration_applications": s.registration_applications,
         "applications_require_email": s.applications_require_email,
         "log_user_ips": crate::settings::log_user_ips(&cfg),
@@ -506,10 +505,7 @@ async fn settings_save(st: AppState, mut req: Req) -> Res {
     let trusted_uploads = parse_int(body_str(&body, "trusted_uploads")).unwrap_or(0).max(0);
 
     save_setting(&st, "manual_approval", if manual_approval { "true" } else { "false" }).await?;
-    let web_toggle = cfg.enabled("websrv.open_registration_web_toggle");
-    if web_toggle {
-        save_setting(&st, "registration_open", if registration_open { "true" } else { "false" }).await?;
-    }
+    save_setting(&st, "registration_open", if registration_open { "true" } else { "false" }).await?;
     if let Some(on) = applications {
         save_setting(&st, "registration_applications", if on { "true" } else { "false" }).await?;
     }
@@ -536,9 +532,7 @@ async fn settings_save(st: AppState, mut req: Req) -> Res {
             s.upload_multiplier = m;
         }
         s.manual_approval = manual_approval;
-        if web_toggle {
-            s.registration_open = registration_open;
-        }
+        s.registration_open = registration_open;
         if let Some(on) = applications {
             s.registration_applications = on;
         }

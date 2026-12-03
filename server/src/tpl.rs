@@ -848,7 +848,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("application_mail", json!(cfg.str("smtp.host").is_some_and(|h| !h.is_empty())));
     put("hw_fingerprint_enabled", json!(crate::settings::hw_fingerprint_enabled(cfg)));
     put("privacy_ip_mode", json!(privacy_ip_mode));
-    put("registration_web_toggle_enabled", json!(cfg.enabled("websrv.open_registration_web_toggle")));
     put("registration_require_mail_andor_token", json!(cfg.truthy("websrv.open_registration_require_mail_andor_token")));
     put("trusted_uploads", json!(s.trusted_uploads));
     put("shitpost_mode", json!(crate::settings::shitpost_mode(cfg)));

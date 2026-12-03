@@ -247,10 +247,10 @@ impl Settings {
         self.inner.read().enable_cleanup
     }
 
-    pub fn registration_open(&self, cfg: &Config) -> bool {
-        if cfg.is_false("websrv.open_registration_web_toggle") {
-            return cfg.truthy("websrv.open_registration");
-        }
+    /// The dashboard's Registration switch (`registration_open`). config.yaml's
+    /// `websrv.open_registration` / `open_registration_web_toggle` are gone (site_config::
+    /// retire_registration_toggle carried them over once).
+    pub fn registration_open(&self, _cfg: &Config) -> bool {
         self.inner.read().registration_open
     }
 
