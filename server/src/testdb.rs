@@ -66,8 +66,8 @@ pub async fn open(config: impl FnOnce(&mut Value)) -> Option<TestDb> {
         sqlx::raw_sql(sqlx::AssertSqlSafe(text)).execute(&db).await.unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     }
     crate::settings::load_from_db(&st).await;
-    // as at a real start: the feature switches imported and laid over the config
-    crate::features::init(&st).await;
+    // as at a real start: the admin panel's settings imported and laid over the config
+    crate::site_config::init(&st).await;
     let _ = st.router.set(Arc::new(crate::routes::build()));
     Some(TestDb { st, admin, name })
 }
@@ -197,6 +197,34 @@ impl TestDb {
             b = b.header("cookie", c);
         }
         let req = b.body(axum::body::Body::empty()).unwrap();
+        let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        let status = resp.status().as_u16();
+        let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let body = http_body_util::BodyExt::collect(resp.into_body()).await.unwrap().to_bytes();
+        Page { status, location, body: String::from_utf8_lossy(&body).into_owned() }
+    }
+
+    /// POST a form (`application/x-www-form-urlencoded`) through the whole pipeline. `json`: as the
+    /// page scripts send it (JSON answer); otherwise as a browser without JavaScript (crate::nojs
+    /// answers with a redirect back).
+    pub async fn post(&self, path: &str, fields: &[(&str, &str)], cookies: &str, json: bool) -> Page {
+        let body: String = fields
+            .iter()
+            .map(|(k, v)| format!("{}={}", crate::util::encode_uri_component(k), crate::util::encode_uri_component(v)))
+            .collect::<Vec<_>>()
+            .join("&");
+        let mut b = axum::http::Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("cookie", cookies)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("origin", "http://localhost");
+        if json {
+            b = b.header("accept", "application/json").header("x-requested-with", "XMLHttpRequest");
+        } else {
+            b = b.header("accept", "text/html");
+        }
+        let req = b.body(axum::body::Body::from(body)).unwrap();
         let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -416,7 +444,7 @@ mod tests {
         let st = &t.st;
         let row = |key: &'static str| async move {
             sqlx::query_scalar::<_, String>("SELECT value FROM site_settings WHERE key = $1")
-                .bind(crate::features::db_key(key))
+                .bind(crate::site_config::db_key(key))
                 .fetch_one(&st.db)
                 .await
                 .unwrap()
@@ -425,25 +453,28 @@ mod tests {
         assert_eq!(row("websrv.halls_enabled").await, "true");
         assert!(!st.cfg().truthy("websrv.enable_global_chat") && row("websrv.enable_global_chat").await == "false", "no key: the default");
 
-        crate::features::save(st, &[("websrv.halls_enabled", false)]).await.unwrap();
+        crate::site_config::save(st, &[("websrv.halls_enabled", serde_json::json!(false))]).await.unwrap();
         assert!(st.cfg().is_false("websrv.halls_enabled"));
         assert_eq!(row("websrv.halls_enabled").await, "false");
         // config.yaml (re)loaded, still saying true: the panel wins
         let mut file = example_config(&root());
         file.raw["websrv"]["halls_enabled"] = true.into();
-        st.cfg.store(Arc::new(crate::features::over(st, file.clone())));
+        st.cfg.store(Arc::new(crate::site_config::over(st, file.clone())));
         assert!(st.cfg().is_false("websrv.halls_enabled"));
         // a second start (from the file again) doesn't import again
         st.cfg.store(Arc::new(file));
-        crate::features::init(st).await;
+        crate::site_config::init(st).await;
         assert!(st.cfg().is_false("websrv.halls_enabled"));
 
         let root = t.login(12).await;
-        let p = t.get("/admin", Some(&format!("session={root}"))).await;
+        let p = t.get("/admin/settings", Some(&format!("session={root}"))).await;
         assert_eq!(p.status, 200);
-        assert!(p.body.contains("<details class=\"adm-features\" id=\"features\">"), "closed by default");
-        assert!(p.body.contains("name=\"feature:websrv.halls_enabled\" value=\"on\" "), "a switch in the settings form");
+        assert!(p.body.contains("<section class=\"adm-section adm-site-section\" id=\"features\">"));
+        assert!(p.body.contains("name=\"set:websrv.halls_enabled\" value=\"on\">"), "a switch in its section's form");
         assert!(p.body.contains("1 line in config.yaml no longer does anything") && p.body.contains("<code>websrv.halls_enabled</code>"));
+        // the dashboard only links the page now
+        let dash = t.get("/admin", Some(&format!("session={root}"))).await;
+        assert!(dash.body.contains("href=\"/admin/settings\"") && !dash.body.contains("set:websrv.halls_enabled"));
         t.finish().await;
     }
 
@@ -461,7 +492,7 @@ mod tests {
         let pc = t.st.settings.permissions();
         assert!(crate::perms::Role::ALL.iter().all(|r| !pc.roles[r.key()]["comment_delete"]));
         // once only
-        assert!(!crate::features::retire_comment_deletion(&t.st, &t.st.cfg()).await.unwrap());
+        assert!(!crate::site_config::retire_comment_deletion(&t.st, &t.st.cfg()).await.unwrap());
         t.finish().await;
 
         let Some(t) = open(|c| c["websrv"]["allow_comment_deletion"] = true.into()).await else { return };
@@ -486,6 +517,64 @@ mod tests {
                 .unwrap();
             assert_eq!(unread, 0, "{page} marks {ty} read");
         }
+        t.finish().await;
+    }
+
+    /// The settings page saves a section's form: changed values (checked, audited), with
+    /// JavaScript (JSON) and without (a redirect back); a value that doesn't fit is refused by name.
+    #[tokio::test]
+    async fn site_settings_save_and_check_values() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#uploads"), ("section", "uploads")];
+            f.extend_from_slice(fields);
+            f
+        };
+        // with JavaScript: the whole section is sent, only the changes are saved
+        let p = t
+            .post(
+                "/api/v2/admin/settings",
+                &form(&[
+                    ("set:main.upload_limit", "12"),
+                    ("set:websrv.shitpost_mode", "off"),
+                    ("set:websrv.shitpost_mode", "on"),
+                    ("set:default_upload_visibility", "1"),
+                ]),
+                &ck,
+                true,
+            )
+            .await;
+        assert!(p.body.contains("\"success\":true") && p.body.contains("3 settings saved."), "{}", p.body);
+        assert_eq!(t.st.cfg().int("main.upload_limit"), Some(12));
+        assert!(t.st.cfg().truthy("websrv.shitpost_mode"));
+        assert_eq!(t.st.cfg().int("default_upload_visibility"), Some(1));
+        let audited: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'update_settings'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(audited, 1);
+        // a value that doesn't fit: refused, named, nothing saved
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:main.upload_limit", "-3"), ("set:websrv.swf_thumb", "/new.png")]), &ck, true).await;
+        assert!(
+            p.body.contains("Uploads per 12 hours: has to be a whole number from 0 to 100000") && p.body.contains("\"field\":\"main.upload_limit\""),
+            "{}",
+            p.body
+        );
+        assert_eq!(t.st.cfg().str_or("websrv.swf_thumb", ""), "/s/img/swf.png", "nothing of the refused form is saved");
+        // without JavaScript: a redirect back to the section
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:websrv.swf_thumb", "/new.png")]), &ck, false).await;
+        assert!(p.status == 302 || p.status == 303, "{}", p.status);
+        assert!(p.location.as_deref().is_some_and(|l| l.starts_with("/admin/settings")), "{:?}", p.location);
+        assert_eq!(t.st.cfg().str_or("websrv.swf_thumb", ""), "/new.png");
+        // the page shows the values and marks them changed
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("name=\"set:main.upload_limit\" class=\"adm-number adm-number-wide\" value=\"12\""));
+        assert!(page.contains("<option value=\"1\" selected>Unlisted</option>"));
+        assert!(page.contains("data-key=\"main.upload_limit\"") && page.contains("adm-site-row adm-feature-changed\" data-key=\"main.upload_limit\""));
+        // only admins
+        let alice = format!("session={}", t.login(10).await);
+        assert_ne!(t.get("/admin/settings", Some(&alice)).await.status, 200);
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:main.upload_limit", "1")]), &alice, true).await;
+        assert_ne!(p.status, 200);
+        assert_eq!(t.st.cfg().int("main.upload_limit"), Some(12));
         t.finish().await;
     }
 

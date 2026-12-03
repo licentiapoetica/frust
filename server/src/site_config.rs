@@ -1,0 +1,667 @@
+//! Site settings set in the admin panel (wiki: Decisions, "Configuration").
+//!
+//! The settings of how the site behaves (uploads, comments, registration, guests, privacy,
+//! appearance, ...) used to be config.yaml keys. They are set at /admin/settings now (linked from the
+//! dashboard's Tools) and kept in `site_settings` as `config:<config path>` = the value as JSON.
+//! config.yaml keeps how the server runs: database, domain, port, paths, secrets, Tor, bots.
+//!
+//! - **Types:** every setting has a [`Kind`] (on/off, a number in a range, one of some options, a
+//!   text, a list): the page's field, and the check on save ([`normalize`]) with a clear message.
+//! - **Import, once:** a setting with no row yet gets one on startup, from config.yaml's value when
+//!   it has the key, otherwise from the default (what config_example.yaml had, i.e. what a fresh
+//!   install started with). Nobody's site changes behaviour on the update.
+//! - **Then the panel wins:** the values are laid over the loaded config (also after every
+//!   config.yaml reload), so the code keeps asking `cfg.enabled("websrv.halls_enabled")` and gets the
+//!   panel's value. A key still in config.yaml is ignored: the log says so on startup, the page lists
+//!   it. `f0ckm config-update` leaves it alone (it runs before the server's first start, without the
+//!   database, so it can't know whether the value was imported yet).
+//! - **Several processes:** a change sends `pg_notify('features')`; each process reloads.
+//! - **Restart:** a setting only read at startup is marked so on the page.
+//!
+//! `websrv.allow_comment_deletion` is gone: the `comment_delete` permission alone decides
+//! ([`retire_comment_deletion`] carries the old switch over once).
+
+use crate::config::Config;
+use crate::state::AppState;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+
+/// What a setting holds: its field on the page and the check on save.
+#[derive(Debug, Clone, Copy)]
+pub enum Kind {
+    /// on / off
+    Bool,
+    /// a whole number from `min` to `max`
+    Int { min: i64, max: i64 },
+    /// one of these numbers (value, label)
+    Choice(&'static [(i64, &'static str)]),
+    /// one line of text, at most `max` characters
+    Text { max: usize },
+    /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters)
+    Lines { max_items: usize, max_len: usize },
+}
+
+pub struct Setting {
+    /// the config path the code reads
+    pub key: &'static str,
+    /// the page section ([`SECTIONS`])
+    pub section: &'static str,
+    /// a subheading inside the section ("" for none)
+    pub group: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+    pub kind: Kind,
+    /// what a fresh install starts with, as JSON (config_example.yaml's value before it moved)
+    pub default: &'static str,
+    /// only read at startup: a change applies after a restart
+    pub restart: bool,
+}
+
+pub struct Section {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub intro: &'static str,
+}
+
+pub const SECTIONS: &[Section] = &[
+    Section { id: "features", title: "Features", intro: "Parts of the site that can be switched on and off." },
+    Section { id: "uploads", title: "Uploads", intro: "What can be uploaded, how much, and how it is checked." },
+];
+
+const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
+    toggle(key, "features", group, label, description, default)
+}
+
+const fn toggle(key: &'static str, section: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
+    Setting { key, section, group, label, description, kind: Kind::Bool, default: if default { "true" } else { "false" }, restart: false }
+}
+
+pub const SETTINGS: &[Setting] = &[
+    sw("websrv.halls_enabled", "Content", "Lists", "The site's curated lists (/lists, /list/<slug>).", false),
+    sw("websrv.userhalls_enabled", "Content", "User lists", "Members make their own lists of items.", false),
+    sw("websrv.enable_userhall_image_upload", "Content", "List cover images", "Members upload a cover image for their lists.", false),
+    sw("websrv.albums_enabled", "Content", "Albums", "Several files uploaded as one post (the Album tab of the upload form).", false),
+    sw("websrv.enable_item_title", "Content", "Item titles", "A title field on the upload form, shown on the item.", true),
+    sw("websrv.enable_oc", "Content", "OC marker", "Item managers mark items as original content.", false),
+    sw("websrv.abyss_enabled", "Content", "Abyss", "/abyss, the endless vertical scroller.", true),
+    sw(
+        "websrv.enable_swf",
+        "Content",
+        "Flash",
+        "Flash (SWF) items play through Ruffle and appear in the scroller (uploads also need the Flash types in allowedMimes).",
+        false,
+    ),
+    sw("websrv.enable_archive", "Uploads", "Archive uploads", "Uploads of archives (application/* types in mimes other than swf and pdf).", false),
+    sw("websrv.enable_youtube_upload", "Uploads", "YouTube items", "A YouTube link becomes an embedded YouTube item instead of a download.", true),
+    sw(
+        "websrv.enable_dynamic_thumbs",
+        "Uploads",
+        "Bigger thumbnails for popular items",
+        "Items with 5 or more favs and comments get a larger thumbnail in the main feed.",
+        false,
+    ),
+    sw("main.hide_comments_from_public", "Comments & social", "Hide comments from guests", "Only logged-in visitors see comments.", false),
+    sw("websrv.allow_fileupload_comments", "Comments & social", "Files in comments", "Comments can have file attachments.", false),
+    sw("websrv.enable_comment_polls", "Comments & social", "Polls", "Polls in comments.", false),
+    sw("websrv.enable_danmaku", "Comments & social", "Danmaku", "Comments scrolling over videos.", true),
+    sw("websrv.enable_global_chat", "Comments & social", "Chat", "The site-wide chat.", false),
+    sw("websrv.private_messages", "Comments & social", "Direct messages", "Members message each other, end-to-end encrypted.", false),
+    sw("websrv.enable_user_invites", "Accounts", "Invites", "Eligible members create invite tokens.", true),
+    sw("websrv.enable_user_api_keys", "Accounts", "API keys", "Members create personal API keys (uploads with X-API-Key, ShareX).", false),
+    sw("websrv.enable_data_export", "Accounts", "Data export", "Members download their data from the settings.", true),
+    sw("websrv.enable_profile_description", "Accounts", "Profile descriptions", "Members write a description on their profile.", true),
+    sw("websrv.user_banner_enabled", "Accounts", "Profile banners", "Members upload a banner for their profile.", true),
+    sw("websrv.comment_banner_enabled", "Accounts", "Banners on comments", "Members' banners show behind their comments (needs profile banners).", true),
+    sw("websrv.allow_language_change", "Accounts", "Language choice", "Members and guests pick their own language.", false),
+    sw("websrv.enable_autoplay", "Display", "Autoplay", "Videos start by themselves, for guests and new accounts (members change it in their settings).", true),
+    sw("websrv.enable_swiping", "Display", "Swiping", "Swipe between items on touch screens, for guests and new accounts.", true),
+    sw("websrv.hide_sidebar_default", "Display", "Sidebar closed", "The right sidebar starts closed until a visitor opens it.", true),
+    Setting {
+        key: "main.upload_limit",
+        section: "uploads",
+        group: "",
+        label: "Uploads per 12 hours",
+        description: "Most uploads one account may make in a rolling 12-hour window. Admins and moderators aren't limited.",
+        kind: Kind::Int { min: 0, max: 100_000 },
+        default: r#"300"#,
+        restart: false,
+    },
+    toggle("websrv.web_url_upload", "uploads", "", "Uploads from a URL", "Members upload by pasting a link; the server downloads the file.", true),
+    toggle("websrv.web_meta_extraction", "uploads", "", "Details from links", "Title, place and similar details are fetched from a link when uploading.", true),
+    toggle(
+        "websrv.bypass_duplicate_check",
+        "uploads",
+        "",
+        "Allow duplicates",
+        "Skip the duplicate check (the same file, or a visually similar one) on every upload path; duplicates are stored.",
+        false,
+    ),
+    toggle(
+        "websrv.require_video_sound",
+        "uploads",
+        "",
+        "Videos need sound",
+        "Videos without an audio track, or with a silent one, are rejected on every upload path.",
+        false,
+    ),
+    toggle("enable_pdf", "uploads", "", "PDF uploads", "PDF uploads (application/pdf also has to be an allowed media type).", false),
+    toggle("enable_private_uploads", "uploads", "", "Unlisted and private uploads", "Uploads can be unlisted or private. Off: every upload is public.", false),
+    Setting {
+        key: "default_upload_visibility",
+        section: "uploads",
+        group: "",
+        label: "Default visibility",
+        description: "Visibility of new uploads. A member's own default wins when members may choose.",
+        kind: Kind::Choice(&[(0, "Public"), (1, "Unlisted"), (2, "Private")]),
+        default: r#"0"#,
+        restart: false,
+    },
+    toggle(
+        "allow_user_upload_visibility",
+        "uploads",
+        "",
+        "Members choose visibility",
+        "Members pick the visibility of each upload and set their own default.",
+        false,
+    ),
+    toggle(
+        "enable_expiring_uploads",
+        "uploads",
+        "",
+        "Expiring uploads",
+        "Uploads can delete themselves after a while, or after being viewed once (burn after read).",
+        false,
+    ),
+    toggle("websrv.shitpost_mode", "uploads", "", "Shitpost mode", "Every upload except albums is a shitpost: no rating or tag requirements.", false),
+    toggle("websrv.shitpost_require_rating", "uploads", "", "Shitposts need a rating", "Shitposts still need a rating (admin API uploads excepted).", false),
+    Setting {
+        key: "websrv.shitpost_min_tags",
+        section: "uploads",
+        group: "",
+        label: "Tags on a shitpost",
+        description: "How many tags a shitpost needs at least.",
+        kind: Kind::Int { min: 0, max: 50 },
+        default: r#"0"#,
+        restart: false,
+    },
+    toggle(
+        "websrv.protect_files",
+        "uploads",
+        "",
+        "Files only with a session",
+        "Direct file links need a session cookie; without one they answer 401 (or the gate page of a private society).",
+        false,
+    ),
+    toggle("websrv.show_mime_picker", "uploads", "", "Media type picker", "The media type choice in the filter dialog.", true),
+    Setting {
+        key: "websrv.swf_thumb",
+        section: "uploads",
+        group: "",
+        label: "Flash thumbnail",
+        description: "Image shown for Flash items. A path starting with / is under public/.",
+        kind: Kind::Text { max: 300 },
+        default: r#""/s/img/swf.png""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.archive_thumb",
+        section: "uploads",
+        group: "",
+        label: "Archive thumbnail",
+        description: "Image shown for archive items. A path starting with / is under public/.",
+        kind: Kind::Text { max: 300 },
+        default: r#""/s/img/archive.webp""#,
+        restart: false,
+    },
+];
+
+/// The `site_settings` key of a setting.
+pub fn db_key(key: &str) -> String {
+    format!("config:{key}")
+}
+
+/// The setting with this config path.
+pub fn find(key: &str) -> Option<&'static Setting> {
+    SETTINGS.iter().find(|s| s.key == key)
+}
+
+/// A server's settings (in its AppState).
+#[derive(Default)]
+pub struct State {
+    /// the current values (loaded at startup, changed by the panel or another process)
+    values: RwLock<BTreeMap<&'static str, Value>>,
+    /// settings config.yaml itself still sets (remembered when it is read: the running config has
+    /// the panel's values over it, so it can't tell any more)
+    ignored: RwLock<Vec<&'static str>>,
+}
+
+impl State {
+    fn values(&self) -> BTreeMap<&'static str, Value> {
+        self.values.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// A setting's default as a value.
+pub fn default_value(s: &Setting) -> Value {
+    serde_json::from_str(s.default).unwrap_or(Value::Null)
+}
+
+/// A value for a setting (from config.yaml, a form or JSON), checked and in its stored form; the
+/// error says what it has to be.
+pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.trim().to_string()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    };
+    match kind {
+        Kind::Bool => match v {
+            Value::Bool(b) => Ok(json!(b)),
+            Value::Number(n) => Ok(json!(n.as_f64().unwrap_or(0.0) != 0.0)),
+            Value::String(s) => {
+                // a plain form's switch sends "off" then "on" (joined): the last one counts
+                match s.rsplit(',').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
+                    "on" | "true" | "1" | "yes" => Ok(json!(true)),
+                    "off" | "false" | "0" | "no" | "" => Ok(json!(false)),
+                    _ => Err("on or off".into()),
+                }
+            }
+            _ => Err("on or off".into()),
+        },
+        Kind::Int { min, max } => {
+            let n = match v {
+                Value::Number(n) => n.as_i64(),
+                _ => text(v).and_then(|t| t.parse::<i64>().ok()),
+            };
+            match n {
+                Some(n) if n >= min && n <= max => Ok(json!(n)),
+                _ => Err(format!("a whole number from {min} to {max}")),
+            }
+        }
+        Kind::Choice(options) => {
+            let n = match v {
+                Value::Number(n) => n.as_i64(),
+                _ => text(v).and_then(|t| t.parse::<i64>().ok()),
+            };
+            match n {
+                Some(n) if options.iter().any(|(o, _)| *o == n) => Ok(json!(n)),
+                _ => Err(format!("one of: {}", options.iter().map(|(_, l)| *l).collect::<Vec<_>>().join(", "))),
+            }
+        }
+        Kind::Text { max } => match text(v) {
+            Some(t) if t.chars().count() <= max => Ok(json!(t)),
+            Some(_) => Err(format!("at most {max} characters")),
+            None => Err("a text".into()),
+        },
+        Kind::Lines { max_items, max_len } => {
+            let items: Vec<String> = match v {
+                Value::Array(a) => a.iter().filter_map(text).collect(),
+                Value::String(s) => s.lines().map(|l| l.trim().to_string()).collect(),
+                Value::Null => Vec::new(),
+                _ => return Err("one entry per line".into()),
+            };
+            let items: Vec<String> = items.into_iter().filter(|i| !i.is_empty()).collect();
+            if items.len() > max_items {
+                return Err(format!("at most {max_items} lines"));
+            }
+            if items.iter().any(|i| i.chars().count() > max_len) {
+                return Err(format!("lines of at most {max_len} characters"));
+            }
+            Ok(json!(items))
+        }
+    }
+}
+
+/// The value to import for a setting: config.yaml's (checked), or the default when it has none or
+/// an unusable one.
+pub fn import_value(cfg: &Config, s: &Setting) -> Value {
+    match cfg.get(s.key) {
+        Value::Null => default_value(s),
+        v => normalize(s.kind, v).unwrap_or_else(|e| {
+            tracing::warn!("[SETTINGS] config.yaml's {} isn't {e}: the default is used", s.key);
+            default_value(s)
+        }),
+    }
+}
+
+/// `cfg` with the settings' values laid over it: what the code sees.
+pub fn overlay(mut cfg: Config, vals: &BTreeMap<&'static str, Value>) -> Config {
+    for (key, v) in vals {
+        set_path(&mut cfg.raw, key, v.clone());
+    }
+    cfg
+}
+
+fn set_path(root: &mut Value, path: &str, v: Value) {
+    let mut cur = root;
+    let mut parts = path.split('.').peekable();
+    while let Some(p) = parts.next() {
+        if !cur.is_object() {
+            *cur = json!({});
+        }
+        let map = cur.as_object_mut().expect("an object");
+        if parts.peek().is_none() {
+            map.insert(p.to_string(), v);
+            return;
+        }
+        cur = map.entry(p.to_string()).or_insert_with(|| json!({}));
+    }
+}
+
+/// Startup: import the settings without a row, load all of them and lay them over the config.
+pub async fn init(st: &AppState) {
+    let cfg = st.cfg();
+    if let Err(e) = retire_comment_deletion(st, &cfg).await {
+        tracing::error!("[SETTINGS] carrying over websrv.allow_comment_deletion failed: {e:#}");
+    }
+    for s in SETTINGS {
+        let v = import_value(&cfg, s);
+        // DO NOTHING: another process (or an earlier start) imported it already
+        let r = sqlx::query("INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING")
+            .bind(db_key(s.key))
+            .bind(v.to_string())
+            .execute(&st.db)
+            .await;
+        match r {
+            Ok(done) if done.rows_affected() > 0 => tracing::info!("[SETTINGS] {} imported: {v}", s.key),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("[SETTINGS] importing {} failed: {e}", s.key),
+        }
+    }
+    let ignored = ignored_keys(&cfg);
+    *st.features.ignored.write().unwrap_or_else(|e| e.into_inner()) = ignored.clone();
+    if !ignored.is_empty() {
+        tracing::warn!(
+            "[SETTINGS] config.yaml still sets {} (ignored: they are set in the admin panel under Settings now; delete them from config.yaml)",
+            ignored.join(", ")
+        );
+    }
+    reload(st).await;
+}
+
+/// Deleting one's own comment needed a switch (`websrv.allow_comment_deletion`, off by default)
+/// and the `comment_delete` permission (granted by default). The permission alone decides now.
+/// Once: when the switch was off, nobody keeps the permission (roles: no; grants of groups and
+/// accounts, which never had an effect, removed), so the site behaves as before; admins grant it
+/// per group from then on. Returns whether it ran.
+pub async fn retire_comment_deletion(st: &AppState, cfg: &Config) -> anyhow::Result<bool> {
+    const OLD: &str = "websrv.allow_comment_deletion";
+    let mut tx = st.db.begin().await?;
+    // the marker: one process, one time
+    let first = sqlx::query("INSERT INTO site_settings (key, value) VALUES ('retired:allow_comment_deletion', 'true') ON CONFLICT (key) DO NOTHING")
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        == 1;
+    if !first {
+        return Ok(false);
+    }
+    // the panel's value when this server version had it already, else config.yaml's (default off)
+    let saved: Option<String> =
+        sqlx::query_scalar("DELETE FROM site_settings WHERE key = $1 RETURNING value").bind(db_key(OLD)).fetch_optional(&mut *tx).await?;
+    let was_on = match saved {
+        Some(v) => v == "true",
+        None => match cfg.get(OLD) {
+            Value::Bool(b) => *b,
+            Value::Null => false,
+            v => crate::config::truthy(v),
+        },
+    };
+    if !was_on {
+        let text: Option<String> = sqlx::query_scalar("SELECT value FROM site_settings WHERE key = 'permissions'").fetch_optional(&mut *tx).await?;
+        let mut pc = text.map(|t| crate::perms::PermConfig::parse(&t)).unwrap_or_default();
+        for role in crate::perms::Role::ALL {
+            pc.roles.entry(role.key().to_string()).or_default().insert("comment_delete".into(), false);
+        }
+        for perms in pc.groups.values_mut() {
+            perms.retain(|k, v| !(k == "comment_delete" && *v));
+        }
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ('permissions', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(pc.to_json())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(r#"UPDATE "user" SET permissions = permissions - 'comment_delete' WHERE permissions->>'comment_delete' = 'true'"#)
+            .execute(&mut *tx)
+            .await?;
+        st.settings.update(|s| s.permissions = pc);
+    }
+    tx.commit().await?;
+    tracing::info!(
+        "[FEATURES] websrv.allow_comment_deletion was {}: the comment_delete permission alone decides now{}",
+        if was_on { "on" } else { "off" },
+        if was_on { "" } else { " (taken from every role, group and account, as before)" }
+    );
+    Ok(true)
+}
+
+/// Reads the values again (a change in the panel, here or in another process) and applies them.
+pub async fn reload(st: &AppState) {
+    let rows: Vec<(String, String)> = match sqlx::query_as("SELECT key, value FROM site_settings WHERE key LIKE 'config:%'").fetch_all(&st.db).await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!("[SETTINGS] loading failed, keeping the current values: {e}");
+            return;
+        }
+    };
+    {
+        let mut v = st.features.values.write().unwrap_or_else(|e| e.into_inner());
+        for s in SETTINGS {
+            let Some((_, text)) = rows.iter().find(|(k, _)| *k == db_key(s.key)) else { continue };
+            let parsed = serde_json::from_str::<Value>(text).unwrap_or(Value::String(text.clone()));
+            match normalize(s.kind, &parsed) {
+                Ok(val) => {
+                    v.insert(s.key, val);
+                }
+                Err(e) => tracing::warn!("[SETTINGS] the stored {} isn't {e}: keeping {}", s.key, v.get(s.key).cloned().unwrap_or_else(|| default_value(s))),
+            }
+        }
+    }
+    apply(st).await;
+}
+
+/// Lays the current values over the running config, and derives what depends on it.
+pub async fn apply(st: &AppState) {
+    let cfg = overlay((*st.cfg()).clone(), &st.features.values());
+    st.cfg.store(Arc::new(cfg));
+    crate::settings::load_from_db(st).await;
+}
+
+/// A config.yaml that was just (re)loaded, with the panel's values over it.
+pub fn over(st: &AppState, cfg: Config) -> Config {
+    *st.features.ignored.write().unwrap_or_else(|e| e.into_inner()) = ignored_keys(&cfg);
+    overlay(cfg, &st.features.values())
+}
+
+/// Settings config.yaml still sets (from before they moved to the panel).
+pub fn ignored_keys(file: &Config) -> Vec<&'static str> {
+    SETTINGS.iter().filter(|s| !file.get(s.key).is_null()).map(|s| s.key).collect()
+}
+
+/// A setting's current value.
+pub fn value(st: &AppState, key: &str) -> Value {
+    let v = st.features.values.read().unwrap_or_else(|e| e.into_inner());
+    v.get(key).cloned().or_else(|| find(key).map(default_value)).unwrap_or(Value::Null)
+}
+
+/// Whether an on/off setting is on now.
+pub fn is_on(st: &AppState, key: &str) -> bool {
+    value(st, key) == json!(true)
+}
+
+/// Sets settings (checked values of known keys), tells the other processes, and applies them here.
+pub async fn save(st: &AppState, changes: &[(&'static str, Value)]) -> anyhow::Result<()> {
+    let mut tx = st.db.begin().await?;
+    for (key, v) in changes {
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(db_key(key))
+            .bind(v.to_string())
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("SELECT pg_notify('features', '')").execute(&mut *tx).await?;
+    tx.commit().await?;
+    {
+        let mut vals = st.features.values.write().unwrap_or_else(|e| e.into_inner());
+        for (key, v) in changes {
+            vals.insert(key, v.clone());
+        }
+    }
+    apply(st).await;
+    Ok(())
+}
+
+/// A value as the page shows it in its field (lines one per line).
+fn field_value(kind: Kind, v: &Value) -> Value {
+    match (kind, v) {
+        (Kind::Lines { .. }, Value::Array(a)) => json!(a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")),
+        (Kind::Text { .. }, Value::String(s)) => json!(s),
+        _ => v.clone(),
+    }
+}
+
+/// A value as words, for "Default: ...".
+fn shown(kind: Kind, v: &Value) -> String {
+    match (kind, v) {
+        (Kind::Bool, Value::Bool(b)) => (if *b { "on" } else { "off" }).into(),
+        (Kind::Choice(o), Value::Number(n)) => o.iter().find(|(x, _)| Some(*x) == n.as_i64()).map(|(_, l)| l.to_string()).unwrap_or_default(),
+        (Kind::Lines { .. }, Value::Array(a)) if a.is_empty() => "empty".into(),
+        (Kind::Lines { .. }, Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+        (_, Value::String(s)) if s.is_empty() => "empty".into(),
+        (_, Value::String(s)) => s.clone(),
+        (_, v) => v.to_string(),
+    }
+}
+
+/// The settings page's data: sections, their settings with value, default and kind.
+pub fn page(st: &AppState) -> Value {
+    let vals = st.features.values();
+    let sections: Vec<Value> = SECTIONS
+        .iter()
+        .map(|sec| {
+            let items: Vec<Value> = SETTINGS
+                .iter()
+                .filter(|s| s.section == sec.id)
+                .map(|s| {
+                    let def = default_value(s);
+                    let v = vals.get(s.key).cloned().unwrap_or_else(|| def.clone());
+                    let (kind, min, max, options) = match s.kind {
+                        Kind::Bool => ("bool", Value::Null, Value::Null, json!([])),
+                        Kind::Int { min, max } => ("int", json!(min), json!(max), json!([])),
+                        Kind::Choice(o) => {
+                            ("choice", Value::Null, Value::Null, json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>()))
+                        }
+                        Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
+                        Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
+                    };
+                    json!({
+                        "key": s.key, "group": s.group, "label": s.label, "description": s.description, "kind": kind,
+                        "min": min, "max": max, "options": options, "restart": s.restart,
+                        "value": field_value(s.kind, &v), "default": shown(s.kind, &def), "changed": v != def,
+                        "id": format!("set-{}", s.key.replace(['.', '_'], "-")),
+                    })
+                })
+                .collect();
+            let changed = items.iter().filter(|i| i["changed"] == json!(true)).count();
+            json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed })
+        })
+        .collect();
+    let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
+    json!({ "sections": sections, "ignored": ignored })
+}
+
+/// The changes a section's form sends (`set:<path>` fields), checked: the values that differ from
+/// the current ones, or the first setting whose value doesn't fit, with what it has to be.
+pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<Vec<(&'static str, Value)>, (&'static Setting, String)> {
+    let mut out = Vec::new();
+    for s in SETTINGS.iter().filter(|s| s.section == section) {
+        let Some(raw) = body.get(format!("set:{}", s.key)) else { continue };
+        // repeated fields (a switch's "off" then "on") come as an array or joined
+        let raw = match raw {
+            Value::Array(a) => a.last().cloned().unwrap_or(Value::Null),
+            v => v.clone(),
+        };
+        let v = normalize(s.kind, &raw).map_err(|e| (s, e))?;
+        if v != value(st, s.key) {
+            out.push((s.key, v));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(yaml: &str) -> Config {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let raw: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap();
+        Config { raw: serde_json::to_value(raw).unwrap(), paths: crate::config::resolve_paths(&root), base: root }
+    }
+
+    #[test]
+    fn every_setting_is_well_formed() {
+        let mut seen = std::collections::HashSet::new();
+        for s in SETTINGS {
+            assert!(SECTIONS.iter().any(|sec| sec.id == s.section), "{}", s.key);
+            assert!(seen.insert(s.key), "{} twice", s.key);
+            assert!(!s.description.is_empty() && !s.label.is_empty());
+            let d = default_value(s);
+            assert_eq!(normalize(s.kind, &d).as_ref(), Ok(&d), "{}: its default must pass its own check", s.key);
+        }
+        assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 27);
+    }
+
+    #[test]
+    fn values_are_checked_by_kind() {
+        assert_eq!(normalize(Kind::Bool, &json!("off,on")), Ok(json!(true)), "a plain form's switch: the last value");
+        assert_eq!(normalize(Kind::Bool, &json!("off")), Ok(json!(false)));
+        assert!(normalize(Kind::Bool, &json!("maybe")).is_err());
+        let int = Kind::Int { min: 0, max: 10 };
+        assert_eq!(normalize(int, &json!(" 7 ")), Ok(json!(7)));
+        assert_eq!(normalize(int, &json!(11)).unwrap_err(), "a whole number from 0 to 10");
+        assert!(normalize(int, &json!("x")).is_err());
+        let ch = Kind::Choice(&[(0, "Public"), (2, "Private")]);
+        assert_eq!(normalize(ch, &json!("2")), Ok(json!(2)));
+        assert_eq!(normalize(ch, &json!(1)).unwrap_err(), "one of: Public, Private");
+        assert_eq!(normalize(Kind::Text { max: 3 }, &json!(" ab ")), Ok(json!("ab")));
+        assert!(normalize(Kind::Text { max: 3 }, &json!("abcd")).is_err());
+        let lines = Kind::Lines { max_items: 2, max_len: 5 };
+        assert_eq!(normalize(lines, &json!("a\n\n b \n")), Ok(json!(["a", "b"])));
+        assert_eq!(normalize(lines, &json!(["x", 1])), Ok(json!(["x", "1"])));
+        assert!(normalize(lines, &json!("a\nb\nc")).is_err());
+        assert!(normalize(lines, &json!("toolong")).is_err());
+    }
+
+    /// The import takes config.yaml's value when it fits the setting, else the default (what the
+    /// example had).
+    #[test]
+    fn import_keeps_what_the_site_had() {
+        let c = cfg(
+            "websrv:\n  halls_enabled: false\n  enable_comment_polls: true\n  shitpost_min_tags: \"3\"\nmain:\n  upload_limit: banana\ndefault_upload_visibility: 2\n",
+        );
+        let v = |k: &str| import_value(&c, find(k).unwrap());
+        assert_eq!(v("websrv.halls_enabled"), json!(false));
+        assert_eq!(v("websrv.enable_comment_polls"), json!(true));
+        assert_eq!(v("websrv.shitpost_min_tags"), json!(3));
+        assert_eq!(v("main.upload_limit"), json!(300), "not a number: the default");
+        assert_eq!(v("default_upload_visibility"), json!(2));
+        assert_eq!(v("websrv.userhalls_enabled"), json!(false), "no key: the example's value");
+        assert_eq!(v("websrv.swf_thumb"), json!("/s/img/swf.png"));
+        assert!(ignored_keys(&c).contains(&"main.upload_limit"));
+    }
+
+    /// The panel's values win over config.yaml, also for keys config.yaml doesn't have.
+    #[test]
+    fn overlay_wins() {
+        let c = cfg("websrv:\n  halls_enabled: true\n  port: 1\n");
+        let vals: BTreeMap<&'static str, Value> =
+            [("websrv.halls_enabled", json!(false)), ("main.upload_limit", json!(5)), ("websrv.swf_thumb", json!("/x.png"))].into_iter().collect();
+        let o = overlay(c, &vals);
+        assert!(o.is_false("websrv.halls_enabled"));
+        assert_eq!(o.int("main.upload_limit"), Some(5));
+        assert_eq!(o.str_or("websrv.swf_thumb", ""), "/x.png");
+        assert_eq!(o.get("websrv.port"), &json!(1), "the rest stays");
+    }
+}

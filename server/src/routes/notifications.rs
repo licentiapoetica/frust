@@ -831,8 +831,8 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
             crate::maintenance::reload(st).await;
             HUB.broadcast(&json!({ "type": "maintenance", "data": { "enabled": st.settings.maintenance_on() } }));
         }
-        // feature switches changed in the admin panel (by any process): take them over
-        "features" => crate::features::reload(st).await,
+        // settings changed in the admin panel (by any process): take them over
+        "features" => crate::site_config::reload(st).await,
         "emojis_updated" => HUB.broadcast(&json!({ "type": "emojis_updated" })),
         "global_chat_clear" => HUB.broadcast(&json!({ "type": "global_chat_clear" })),
         _ => {

@@ -17,7 +17,6 @@ mod csp;
 mod db;
 mod errlog;
 mod f0cklib;
-mod features;
 mod fonts;
 mod gate;
 mod hidden_items;
@@ -40,6 +39,7 @@ mod scraper_guard;
 mod security;
 mod session;
 mod settings;
+mod site_config;
 mod smtp;
 mod social;
 mod state;
@@ -301,7 +301,7 @@ fn watch_config(st: &state::AppState) -> Option<notify::RecommendedWatcher> {
             match s.cfg().reload() {
                 Ok(c) => {
                     // the admin panel's feature switches still win over the file
-                    s.cfg.store(Arc::new(features::over(&s, c)));
+                    s.cfg.store(Arc::new(site_config::over(&s, c)));
                     // Site settings derived from the config (DB values still win)
                     settings::load_from_db(&s).await;
                     tracing::info!("[CONFIG] config.yaml reloaded");
@@ -454,7 +454,7 @@ async fn main() -> Result<()> {
 
     net_guard::start().await.context("outgoing request guard")?;
     prepare_db(&st).await?;
-    features::init(&st).await;
+    site_config::init(&st).await;
     if let Some(q) = error_queue {
         errlog::spawn_writer(&st, q);
     }

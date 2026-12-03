@@ -25417,6 +25417,97 @@ a.mq-btn.mq-btn-danger:hover {
   border-left: 3px solid var(--adm-accent);
 }
 
+/* Site settings (admin/site-settings.html, server/src/site_config.rs): sections of plain forms */
+:where(.adm) .adm-site-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 12px 0 4px;
+}
+
+:where(.adm) .adm-site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+:where(.adm) .adm-site-nav a {
+  padding: 6px 10px;
+  border: 1px solid var(--adm-border);
+  color: var(--adm-text);
+  text-decoration: none;
+  font-size: 0.85em;
+}
+
+:where(.adm) .adm-site-nav a:hover {
+  border-color: var(--adm-accent);
+}
+
+:where(.adm) .adm-site-nav-n {
+  margin-left: 4px;
+  color: var(--adm-accent);
+}
+
+:where(.adm) .adm-site-search {
+  width: 240px;
+  max-width: 100%;
+}
+
+/* the search needs JavaScript; the section links above work without */
+html.no-js :where(.adm) .adm-site-search {
+  display: none;
+}
+
+:where(.adm) .adm-site-section {
+  scroll-margin-top: 70px;
+}
+
+:where(.adm) .adm-site-intro {
+  margin: 0 0 8px;
+  color: var(--adm-muted);
+  font-size: 0.9em;
+}
+
+:where(.adm) .adm-site-text {
+  width: 260px;
+  max-width: 100%;
+}
+
+:where(.adm) .adm-site-lines {
+  width: 320px;
+  max-width: 100%;
+  min-height: 90px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+:where(.adm) .adm-site-restart {
+  color: #ffc107;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+/* a group heading inside a section's panel (the feature switches' groups) */
+:where(.adm) .adm-panel > .adm-site-group {
+  margin: 0;
+  padding: 14px 16px 6px;
+}
+
+/* a value that didn't fit (site-settings.js) */
+:where(.adm) .adm-site-row-error {
+  outline: 1px solid #ff6b6b;
+  outline-offset: -1px;
+}
+
+/* filtered out by the search */
+:where(.adm) .adm-site-row[hidden],
+:where(.adm) .adm-site-group[hidden],
+:where(.adm) .adm-site-section[hidden] {
+  display: none;
+}
+
 /* Overview tiles */
 :where(.adm) .adm-stats {
   display: grid;
