@@ -287,8 +287,9 @@ pub fn enable_expiring_uploads(cfg: &Config) -> bool {
     !(cfg.is_false("enable_expiring_uploads") || cfg.is_false("websrv.enable_expiring_uploads"))
 }
 
+/// Site settings → Media types (`websrv.enable_item_slugs` was taken over once).
 pub fn enable_item_slugs(cfg: &Config) -> bool {
-    !(cfg.is_false("enable_item_slugs") || cfg.is_false("websrv.enable_item_slugs"))
+    !cfg.is_false("enable_item_slugs")
 }
 
 /// Admin panel → Site settings → Guests (config.yaml's other spellings were taken over once,

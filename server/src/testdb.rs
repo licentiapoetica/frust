@@ -621,6 +621,40 @@ mod tests {
         t.finish().await;
     }
 
+    /// The media type map: "type extension" lines (or "type: ext") become the map the upload checks
+    /// read; a wrong line is named.
+    #[tokio::test]
+    async fn site_settings_media_types() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#media"), ("section", "media")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let p = t
+            .post(
+                "/api/v2/admin/settings",
+                &form(&[("set:mimes", "image/png png\nVideo/MP4: mp4\n\naudio/ogg = .ogg"), ("set:allowedMimes", "image\nvideo/mp4")]),
+                &ck,
+                true,
+            )
+            .await;
+        assert!(p.body.contains("2 settings saved."), "{}", p.body);
+        let cfg = t.st.cfg();
+        assert_eq!(cfg.get("mimes"), &serde_json::json!({ "image/png": "png", "video/mp4": "mp4", "audio/ogg": "ogg" }));
+        let allowed = crate::media::mime::allowed_mimes(&cfg);
+        assert!(
+            allowed.contains(&"image/png".to_string()) && allowed.contains(&"video/mp4".to_string()) && !allowed.contains(&"audio/ogg".to_string()),
+            "{allowed:?}"
+        );
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("audio/ogg ogg"), "shown one pair per line");
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:mimes", "image/png png\nnonsense")]), &ck, true).await;
+        assert!(p.body.contains("Known media types: has to be one \\\"media/type extension\\\" per line"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

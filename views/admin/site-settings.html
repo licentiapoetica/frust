@@ -76,7 +76,7 @@
                             {% endfor %}
                         </fieldset>
                         {% elif s.kind == "lines" %}
-                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="4" placeholder="one per line">{{ s.value }}</textarea>
+                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="{{ s.rows }}" placeholder="one per line">{{ s.value }}</textarea>
                         {% endif %}
                     </div>
                     {% endfor %}
