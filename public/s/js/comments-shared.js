@@ -66,6 +66,8 @@
       if (!fresh) return;
       swapRegions(root, fresh);
       decorate(root);
+      // for a frontend that shows something of it elsewhere (w0bm: the count)
+      root.dispatchEvent(new CustomEvent('f0ck:comments', { bubbles: true, detail: { count: Number(root.querySelector('.cm-count')?.textContent.replace(/\D/g, '') || 0) } }));
       if (focusId) highlight(root, focusId, true);
     } catch (_) { /* offline: the next event tries again */ } finally {
       const again = busy.get(root) === 'again';
@@ -74,8 +76,9 @@
     }
   };
 
-  // keep the element of a comment that didn't change (its media, open menus, edit form)
-  const sig = (a) => `${a.className.replace(/\bcm-(flash|editing|target)\b/g, '')}|${a.querySelector('.cm-meta')?.textContent}|${a.querySelector('.cm-text')?.innerHTML}|${a.querySelector('.cm-poll')?.innerHTML || ''}|${a.querySelector('.cm-actions')?.innerHTML}`;
+  // keep the element of a comment that didn't change (its media, open menus, edit form); the image
+  // captcha's id in the report menu is new on every render and doesn't count
+  const sig = (a) => `${a.className.replace(/\bcm-(flash|editing|target)\b/g, '')}|${a.querySelector('.cm-meta')?.textContent}|${a.querySelector('.cm-text')?.innerHTML}|${a.querySelector('.cm-poll')?.innerHTML || ''}|${a.querySelector('.cm-actions')?.innerHTML.replace(/\/api\/cap\/image\/\w+|value="\w{16}"/g, '')}`;
   const swapRegions = (root, fresh) => {
     const home = parkForm(root);
     fresh.querySelectorAll('[data-cm-region]').forEach((nr) => {
@@ -212,10 +215,14 @@
     // emoji picker (emoji-picker.js, when the page loads it)
     const btn = form.querySelector('.cm-emoji-btn');
     const box = form.querySelector('.cm-emoji-box');
-    if (btn && box && window.f0ckEmojiPicker?.attach) {
-      window.f0ckEmojiPicker.attach({ textarea: ta, trigger: btn, box });
-    } else if (btn) {
-      btn.hidden = true;
+    if (btn && box) {
+      // attached now, or on the first click if emoji-picker.js came later (a frontend's page swap)
+      let picker = null;
+      const attach = () => (picker ||= window.f0ckEmojiPicker?.attach ? window.f0ckEmojiPicker.attach({ textarea: ta, trigger: btn, box }) : null);
+      if (!attach()) {
+        const late = () => { if (attach()) { btn.removeEventListener('click', late); picker.toggle?.(); } };
+        btn.addEventListener('click', late);
+      }
     }
     // attachments
     const input = form.querySelector('.cm-file-input');
@@ -332,6 +339,8 @@
     if (btn) btn.disabled = true;
     try {
       const res = await send(form.getAttribute('action'), formObject(form), csrf(root));
+      // a Cap token works once (the report menu's captcha)
+      if (form.querySelector('cap-widget')) window.f0ckCapReset?.(form);
       if (!res.ok) { say(failMsg(res), false); return; }
       form.closest('details')?.removeAttribute('open');
       if (form.dataset.cmDone === 'report') say(res.data.msg || 'Thanks, the moderators will look at it.', true);
@@ -341,6 +350,32 @@
       if (btn) btn.disabled = false;
     }
   };
+
+  // the small menus (report, delete with a reason): one open at a time, closed by a click elsewhere or Escape
+  const closePops = (except) => document.querySelectorAll('[data-cm] .cm-pop[open]').forEach((d) => { if (d !== except) d.removeAttribute('open'); });
+  document.addEventListener('click', (e) => { if (!e.target.closest?.('.cm-pop')) closePops(); else closePops(e.target.closest('.cm-pop')); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
+
+  // the report menu's captcha (reports need a Cap token when the captcha is on): loaded when it opens
+  const loadScript = (src) => new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = src;
+    sc.onload = ok;
+    sc.onerror = fail;
+    document.head.append(sc);
+  });
+  document.addEventListener('toggle', async (e) => {
+    const d = e.target;
+    if (!d.matches?.('[data-cm] .cm-report[open]')) return;
+    const form = d.querySelector('form');
+    const tpl = form?.querySelector('template.cap-on-demand');
+    if (!tpl) return;
+    try {
+      if (!window.f0ckCapShow) await loadScript(tpl.dataset.configSrc);
+      if (!window.customElements.get('cap-widget')) await loadScript(tpl.dataset.widgetSrc);
+      window.f0ckCapShow(form);
+    } catch (_) { /* no captcha: the server says so */ }
+  }, true);
 
   // ── Clicks and submits (delegated, so swapped-in parts work too) ──────────────────────────────
   document.addEventListener('submit', (e) => {
