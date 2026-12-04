@@ -109,6 +109,8 @@
             {% for k, label in [["spam", "Spam"], ["harassment", "Harassment"], ["hate_speech", "Hate speech"], ["threats", "Threats"], ["private_info", "Private information"], ["impersonation", "Impersonation"], ["misinformation", "Misinformation"], ["off_topic", "Off topic"], ["illegal", "Illegal content"], ["other", "Something else"]] %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
           </select>
           <input type="text" name="reason" maxlength="1000" placeholder="{{ w.report_reason }}" aria-label="{{ w.report_reason }}">
+          {% if x.captcha %}<template class="cap-on-demand" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}" data-widget-src="/s/cap/cap.min.js?v=0.1.58"><cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
+          {% include "snippets/comments/cap-image.html" %}{% endif %}
           <button type="submit">{{ w.report }}</button>
         </form>
       </details>
@@ -131,6 +133,7 @@
   "avatars": (cm.avatars if cm.avatars is defined else true), "icons": (cm.icons or false),
   "replied_by": (cm.replied_by or false), "banners": (cm.banners or false),
   "text_class": (cm.text_class or ""),
+  "captcha": (captcha_enabled if captcha_enabled is defined else false),
   "polls": (enable_comment_polls if enable_comment_polls is defined else false),
   "attachments": s.can_attach, "max_files": (fileupload_comments_max if fileupload_comments_max is defined else 5),
   "multifile": (fileupload_comments_multifile if fileupload_comments_multifile is defined else false),
@@ -139,7 +142,7 @@
 <div class="cm-head" data-cm-region="head">
   <span class="cm-title">{{ w.title }} <span class="cm-count">({{ s.count }})</span></span>
   {% if s.locked %}<span class="cm-locked-badge">{{ w.locked }}</span>{% endif %}
-  {% if s.count > 1 and not s.linear %}<span class="cm-sort"><a href="{{ x.here }}?csort=new#comments" data-cm-sort="new"{% if s.sort == "new" %} aria-current="true"{% endif %}>{{ w.newest }}</a> / <a href="{{ x.here }}?csort=old#comments" data-cm-sort="old"{% if s.sort == "old" %} aria-current="true"{% endif %}>{{ w.oldest }}</a></span>{% endif %}
+  {% if s.count > 1 and not s.linear and not cm.flat %}<span class="cm-sort"><a href="{{ x.here }}?csort=new#comments" data-cm-sort="new"{% if s.sort == "new" %} aria-current="true"{% endif %}>{{ w.newest }}</a> / <a href="{{ x.here }}?csort=old#comments" data-cm-sort="old"{% if s.sort == "old" %} aria-current="true"{% endif %}>{{ w.oldest }}</a></span>{% endif %}
   {% if s.can_mod %}
   <form method="post" action="/api/comments/{{ s.item_id }}/lock" class="cm-inline cm-lock" data-cm-action>
     <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.ret }}#comments"><input type="hidden" name="locked" value="{{ "0" if s.locked else "1" }}">
