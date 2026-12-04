@@ -126,6 +126,11 @@ pub const SECTIONS: &[Section] = &[
         intro: "Guests are visitors without an account; anonymous accounts are tied to a device instead of a password. What anonymous accounts may do (upload, comment, favourite, ...) is the Anon role on the Permissions page.",
     },
     Section {
+        id: "private",
+        title: "Private society",
+        intro: "The whole site behind a login: visitors without one see a made-up error page instead (the gate); logging in and registering still work.",
+    },
+    Section {
         id: "privacy",
         title: "Privacy and retention",
         intro: "What is stored about visitors, and for how long. The privacy page shows these values. Hashing IPs stays in config.yaml, with its secret.",
@@ -234,6 +239,13 @@ fn pick_remote_src(_: &AppState) -> Vec<(String, String)> {
         .collect()
 }
 
+fn pick_gate(_: &AppState) -> Vec<(String, String)> {
+    [("cloudflare", "A made-up Cloudflare error"), ("nginx", "A plain 502 Bad Gateway"), ("custom", "Our own template")]
+        .iter()
+        .map(|(v, l)| (v.to_string(), l.to_string()))
+        .collect()
+}
+
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
     [("off", "Nobody"), ("anon", "Anonymous accounts"), ("all", "Everyone")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
@@ -258,6 +270,7 @@ pub const SETTINGS: &[Setting] = &[
     sw("websrv.enable_item_title", "Content", "Item titles", "A title field on the upload form, shown on the item.", true),
     sw("websrv.enable_oc", "Content", "OC marker", "Item managers mark items as original content.", false),
     sw("websrv.abyss_enabled", "Content", "Abyss", "/abyss, the endless vertical scroller.", true),
+    sw("websrv.meme_creator", "Content", "Meme creator", "Members make memes from templates (/memes).", false),
     sw(
         "websrv.enable_swf",
         "Content",
@@ -286,6 +299,14 @@ pub const SETTINGS: &[Setting] = &[
     sw("websrv.enable_danmaku", "Comments & social", "Danmaku", "Comments scrolling over videos.", true),
     sw("websrv.enable_global_chat", "Comments & social", "Chat", "The site-wide chat.", false),
     sw("websrv.private_messages", "Comments & social", "Direct messages", "Members message each other, end-to-end encrypted.", false),
+    sw("websrv.dm_attachments", "Comments & social", "Files in direct messages", "Members attach files to direct messages.", true),
+    sw(
+        "websrv.dm_unencrypted",
+        "Comments & social",
+        "Unencrypted direct messages",
+        "Messages and files can go out without end-to-end encryption (to members who have no key yet).",
+        false,
+    ),
     sw("websrv.enable_user_invites", "Accounts", "Invites", "Eligible members create invite tokens.", true),
     sw("websrv.enable_user_api_keys", "Accounts", "API keys", "Members create personal API keys (uploads with X-API-Key, ShareX).", false),
     sw("websrv.enable_data_export", "Accounts", "Data export", "Members download their data from the settings.", true),
@@ -1003,6 +1024,38 @@ pub const SETTINGS: &[Setting] = &[
         default: r#"1024"#,
         restart: false,
     },
+    // Private society
+    toggle("websrv.private_society", "private", "", "Private society", "Only logged-in visitors see the site; everyone else gets the gate.", false),
+    Setting {
+        key: "websrv.private_society_gate",
+        section: "private",
+        group: "",
+        label: "Gate",
+        description: "What visitors without a login see.",
+        kind: Kind::Pick { options: pick_gate, many: false },
+        default: r#""cloudflare""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.private_society_gate_location",
+        section: "private",
+        group: "",
+        label: "Cloudflare location",
+        description: "The data centre city the Cloudflare gate names.",
+        kind: Kind::Text { max: 60 },
+        default: r#""Frankfurt""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.private_society_gate_template",
+        section: "private",
+        group: "",
+        label: "Own template",
+        description: "For the own template: its file name in views/ (letters, digits, - and _), without .html.",
+        kind: Kind::Text { max: 100 },
+        default: r#""_gate_template""#,
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -1423,6 +1476,9 @@ const RETIRED: &[&str] = &[
     // never read
     "websrv.cleanup_timeframe_days",
     "websrv.ban_video",
+    "main.ignored",
+    "websrv.cache",
+    "websrv.fileupload_comments_mode",
 ];
 
 /// Whether registration is open was config.yaml's `websrv.open_registration`, unless
@@ -1706,7 +1762,7 @@ mod tests {
             let d = default_value(s);
             assert_eq!(normalize(s.kind, &d).as_ref(), Ok(&d), "{}: its default must pass its own check", s.key);
         }
-        assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 27);
+        assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 30);
         // a section's groups come in one run each (the page puts a heading where one starts)
         for sec in SECTIONS {
             let groups: Vec<&str> = SETTINGS.iter().filter(|s| s.section == sec.id).map(|s| s.group).collect();

@@ -18,7 +18,11 @@ pub fn is_cloudflare_mode(st: &AppState) -> bool {
 pub fn custom_template(st: &AppState) -> Option<String> {
     let cfg = st.cfg();
     if cfg.truthy("websrv.private_society") && cfg.str("websrv.private_society_gate") == Some("custom") {
-        cfg.str("websrv.private_society_gate_template").filter(|t| !t.is_empty()).map(|t| t.trim_end_matches(".html").to_string())
+        // a plain file name in views/: nothing that leaves the folder (it's set in the admin panel)
+        cfg.str("websrv.private_society_gate_template")
+            .map(|t| t.trim().trim_end_matches(".html"))
+            .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .map(str::to_string)
     } else {
         None
     }

@@ -698,6 +698,28 @@ mod tests {
         t.finish().await;
     }
 
+    /// The private society's own gate template is a plain file name in views/, nothing that leaves it.
+    #[tokio::test]
+    async fn gate_template_stays_in_views() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let send = |tpl: &'static str| {
+            vec![
+                ("csrf_token", "testcsrf"),
+                ("back", "/admin/settings#private"),
+                ("section", "private"),
+                ("set:websrv.private_society", "on"),
+                ("set:websrv.private_society_gate", "custom"),
+                ("set:websrv.private_society_gate_template", tpl),
+            ]
+        };
+        t.post("/api/v2/admin/settings", &send("my_gate"), &ck, true).await;
+        assert_eq!(crate::gate::custom_template(&t.st).as_deref(), Some("my_gate"));
+        t.post("/api/v2/admin/settings", &send("../../etc/passwd"), &ck, true).await;
+        assert_eq!(crate::gate::custom_template(&t.st), None, "a path is not a template name");
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {
