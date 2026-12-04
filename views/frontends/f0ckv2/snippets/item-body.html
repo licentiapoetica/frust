@@ -280,6 +280,5 @@
 </div>
 {% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
 <script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
-{#- danmaku (comments flying over the video, f0ckm's), fed by comments.js -#}
+{#- danmaku (comments flying over the player, f0ckm's), fed by /s/js/comments-shared.js (snippets/footer.html) -#}
 <script src="/s/js/danmaku.js?v={{ mtime("/public/s/js/danmaku.js") }}"></script>
-<script src="/s/fe/f0ckv2/js/comments.js?v={{ mtime("/public/s/fe/f0ckv2/js/comments.js") }}" data-v2-page></script>

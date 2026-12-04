@@ -256,7 +256,6 @@ form.v2-addtag input {
 }
 
 form.v2-addtag button,
-.v2-comment-form button,
 .v2-form button,
 .v2-form input[type="submit"],
 .v2-btn {
@@ -273,7 +272,6 @@ form.v2-addtag button,
 }
 
 form.v2-addtag button:hover,
-.v2-comment-form button:hover,
 .v2-form button:hover,
 .v2-form input[type="submit"]:hover,
 .v2-btn:hover {
@@ -381,57 +379,13 @@ form.v2-addtag button:hover,
 }
 
 /* ── comments ──────────────────────────────────────────────────────────────── */
+/* the boxes of the comment pages (comments_user.html, notifications.html) */
 .v2-comments {
-  /* right under the metadata box */
   margin-top: 0;
   background: var(--metadata-bg);
   border: 1px solid #363636;
   border-top: 0;
   text-align: left;
-}
-
-/* collapsed until the header is clicked (<details>) */
-.v2-comments > summary.f0cks-header {
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-.v2-comments > summary.f0cks-header::-webkit-details-marker {
-  display: none;
-}
-.v2-comments > summary.f0cks-header > span:first-child::before {
-  content: "\25b8\00a0";
-}
-.v2-comments[open] > summary.f0cks-header > span:first-child::before {
-  content: "\25be\00a0";
-}
-/* the header bar looks like the item's title bar (._204863 in f0ck.css), in every theme */
-.v2-comments > summary.f0cks-header {
-  background: linear-gradient(to right, #131313, #4f4a4f);
-  line-height: 1.7;
-}
-html[theme="iced"] .v2-comments > summary.f0cks-header {
-  background: linear-gradient(to right, #102c5e, #111d37);
-}
-html[theme="f0ck95"] .v2-comments > summary.f0cks-header {
-  background: linear-gradient(to right, #08216b, #a5cef7);
-  color: white;
-}
-html[theme="f0ck95d"] .v2-comments > summary.f0cks-header {
-  background: linear-gradient(to right, #0e111a, #073c71);
-  color: white;
-}
-
-/* sorting only matters with the list open */
-.v2-comments:not([open]) > summary .v2-comment-sort {
-  display: none !important;
-}
-.v2-comments > summary.f0cks-header:hover {
-  filter: brightness(1.15);
-}
-
-.v2-comments .f0cks-header a.active {
-  text-decoration: underline;
 }
 
 .v2-comment-list {
@@ -446,20 +400,6 @@ html[theme="f0ck95d"] .v2-comments > summary.f0cks-header {
   line-height: 1.5;
 }
 
-.v2-comment.pinned {
-  border-color: var(--accent);
-}
-
-.v2-comment.v2-flash {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-
-.v2-comment-replies {
-  margin-left: 15px;
-  border-left: 1px solid var(--accent);
-  padding-left: 6px;
-}
-
 .v2-comment-head {
   display: flex;
   align-items: center;
@@ -468,26 +408,9 @@ html[theme="f0ck95d"] .v2-comments > summary.f0cks-header {
   font-size: 12px;
 }
 
-img.v2-comment-ava {
-  width: 24px;
-  height: 24px;
-  border-radius: 3px;
-  vertical-align: middle;
-}
-
-.v2-comment-name {
-  font-weight: bold;
-}
-
 .v2-comment-id,
 .v2-comment-time {
   opacity: .7;
-}
-
-.v2-comment-actions {
-  margin-left: auto;
-  display: inline-flex;
-  gap: 8px;
 }
 
 .v2-comment-body {
@@ -495,46 +418,702 @@ img.v2-comment-ava {
   word-break: break-word;
 }
 
-.v2-greentext {
-  color: #789922;
-}
-
 .v2-comment-files {
   margin-top: 3px;
 }
 
-.v2-comment-form {
+/* ── the item's comments: the shared part (views/snippets/comments/section.html, set up by
+   views/frontends/f0ckv2/snippets/comments.html; how it works: /s/css/comments.css), in the look
+   f0ckv2's own comments had. A closed <details> right under the metadata box. ── */
+.cm-f0ckv2 {
+  display: block;
+  margin-top: 0;
+  background: var(--metadata-bg);
+  border: 1px solid #363636;
+  border-top: 0;
+  text-align: left;
+}
+
+/* the header bar looks like the item's title bar (._204863 in f0ck.css), in every theme */
+.cm-f0ckv2 > summary.cm-summary {
+  display: block;
+  padding: 0 5px;
+  background: linear-gradient(to right, #131313, #4f4a4f);
+  line-height: 1.7;
+  list-style: none;
+  user-select: none;
+}
+.cm-f0ckv2 > summary.cm-summary::-webkit-details-marker {
+  display: none;
+}
+.cm-f0ckv2 > summary.cm-summary:hover {
+  filter: brightness(1.15);
+}
+html[theme="iced"] .cm-f0ckv2 > summary.cm-summary {
+  background: linear-gradient(to right, #102c5e, #111d37);
+}
+html[theme="f0ck95"] .cm-f0ckv2 > summary.cm-summary {
+  background: linear-gradient(to right, #08216b, #a5cef7);
+  color: white;
+}
+html[theme="f0ck95d"] .cm-f0ckv2 > summary.cm-summary {
+  background: linear-gradient(to right, #0e111a, #073c71);
+  color: white;
+}
+
+.cm-f0ckv2 .cm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.cm-f0ckv2 .cm-title::before {
+  content: "\25b8\00a0";
+}
+.cm-f0ckv2[open] .cm-title::before {
+  content: "\25be\00a0";
+}
+.cm-f0ckv2 .cm-locked-badge::before {
+  content: "\1f512\00a0";
+}
+/* sort and lock on the right, only with the list open */
+.cm-f0ckv2 .cm-sort,
+.cm-f0ckv2 .cm-lock {
+  margin-left: auto;
+}
+.cm-f0ckv2 .cm-sort + .cm-lock {
+  margin-left: 0;
+}
+.cm-f0ckv2 .cm-sort::before {
+  content: "sort: ";
+}
+.cm-f0ckv2 .cm-sort a[aria-current] {
+  font-weight: normal;
+  text-decoration: underline;
+}
+.cm-f0ckv2:not([open]) .cm-sort,
+.cm-f0ckv2:not([open]) .cm-lock {
+  display: none;
+}
+/* without JavaScript the forms come back to #comments or #c<id> (no ?comments=1 that opens the
+   box): show the list then (browsers that know ::details-content) */
+.cm-f0ckv2:target::details-content,
+.cm-f0ckv2:has(.cm-comment:target, .cm-edit:target)::details-content {
+  content-visibility: visible;
+}
+.cm-f0ckv2:not([open]):target .cm-title::before,
+.cm-f0ckv2:not([open]):has(.cm-comment:target, .cm-edit:target) .cm-title::before {
+  content: "\25be\00a0";
+}
+
+.cm-f0ckv2 .cm-list {
+  padding: 5px;
+}
+.cm-f0ckv2 .cm-empty {
+  margin: 0;
+  text-align: center;
+  opacity: .7;
+}
+
+/* one comment: the avatar beside the header line, the text under it (indented past the avatar) */
+.cm-f0ckv2 .cm-comment {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px;
-  padding: 5px;
-}
-
-/* post: a normal-sized button next to the bottom of the text box, not stretched to its height */
-.v2-comment-form > button[type="submit"] {
-  align-self: end;
-  padding: 0 14px;
-}
-
-.v2-comment-form textarea {
-  resize: vertical;
-  min-height: 3em;
-  background: var(--badge-tag);
-  color: var(--white);
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 6px;
+  align-items: start;
+  margin: 5px 0;
+  padding: 3px 6px;
+  background: var(--badge-bg);
   border: 1px solid var(--black);
-  border-radius: 3px;
-  padding: 5px;
-  font-family: var(--font);
+  line-height: 1.5;
+  text-align: left;
+}
+.cm-f0ckv2 .cm-comment.cm-pinned,
+.cm-f0ckv2 .cm-comment.cm-flash,
+.cm-f0ckv2 .cm-comment.cm-target,
+.cm-f0ckv2 .cm-comment:target {
+  border-color: var(--accent);
+}
+.cm-f0ckv2 .cm-ava {
+  display: block;
+  line-height: 0;
+}
+.cm-f0ckv2 .cm-ava img {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+}
+.cm-f0ckv2 .cm-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  min-width: 0;
+}
+.cm-f0ckv2 .cm-main > * {
+  grid-column: 1 / -1;
+}
+/* the header line: name, number, time, "pinned", >>replies; the actions on the right of it */
+.cm-f0ckv2 .cm-main > .cm-meta {
+  grid-row: 1;
+  grid-column: 1;
+}
+.cm-f0ckv2 .cm-main > .cm-actions {
+  grid-row: 1;
+  grid-column: 2;
+}
+.cm-f0ckv2 .cm-meta,
+.cm-f0ckv2 .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 24px;
+  font-size: 12px;
+}
+.cm-f0ckv2 .cm-author {
+  order: 1;
+  font-weight: bold;
+}
+.cm-f0ckv2 .cm-author.cm-colored {
+  color: var(--user-color);
+}
+.cm-f0ckv2 .cm-id {
+  order: 2;
+  opacity: .7;
+}
+.cm-f0ckv2 .cm-time {
+  order: 3;
+  color: inherit;
+  opacity: .7;
+}
+.cm-f0ckv2 .cm-pin-badge {
+  order: 4;
+  padding: 1.5px 5px;
+  color: var(--white);
+  background-color: var(--badge-tag);
+  text-shadow: 1px 1px var(--black);
+  line-height: 1.5;
+}
+.cm-f0ckv2 .cm-backlinks {
+  order: 5;
+}
+.cm-f0ckv2 .cm-replied-by {
+  font-size: 12px;
+  opacity: .8;
 }
 
-.v2-reply-to {
-  grid-column: 1/3;
+/* [re] [quote] [edit] [pin] [del] [report]: links in brackets, like f0ckv2's */
+.cm-f0ckv2 .cm-actions {
+  justify-content: flex-end;
+  gap: 0 8px;
+}
+.cm-f0ckv2 .cm-act,
+.cm-f0ckv2 .cm-reply-cancel,
+.cm-f0ckv2 .cm-more,
+.cm-f0ckv2 .cm-att-delete button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.cm-f0ckv2 .cm-act:hover,
+.cm-f0ckv2 .cm-reply-cancel:hover,
+.cm-f0ckv2 .cm-more:hover,
+.cm-f0ckv2 .cm-att-delete button:hover {
+  text-decoration: underline;
+}
+.cm-f0ckv2 .cm-pop[open] > .cm-act {
+  text-decoration: underline;
+}
+/* delete with a reason (moderators), report: a small box under the link */
+.cm-f0ckv2 .cm-pop[open] > .cm-pop-body {
+  left: auto;
+  right: 0;
+  gap: 4px;
+  padding: 5px;
+  background: var(--dropdown-bg);
+  border: 1px solid var(--accent);
   font-size: 12px;
 }
 
-.v2-comment-login {
+.cm-f0ckv2 .cm-text {
+  padding: 3px 0;
+  word-break: break-word;
+}
+.cm-f0ckv2 .cm-more {
+  justify-self: start;
+  font-size: 12px;
+}
+
+/* fields and buttons of the comment part: f0ckv2's */
+.cm-f0ckv2 textarea,
+.cm-f0ckv2 input[type="text"],
+.cm-f0ckv2 select {
+  padding: 3px 5px;
+  background: var(--badge-tag);
+  color: var(--white);
+  border: 1px solid var(--black);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cm-f0ckv2 textarea {
+  min-height: 3em;
+  resize: vertical;
+}
+.cm-f0ckv2 .cm-pop-body button,
+.cm-f0ckv2 .cm-edit-buttons button,
+.cm-f0ckv2 .cm-submit,
+.cm-f0ckv2 .cm-tool,
+.cm-f0ckv2 .cm-file-spoil,
+.cm-f0ckv2 .cm-file-remove {
+  padding: 0 8px;
+  border: 1px solid var(--black);
+  color: var(--accent);
+  background-color: var(--nav-bg);
+  background-image: linear-gradient(to bottom, var(--nav-link-background-linear-gradient));
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 1.8;
+  cursor: pointer;
+}
+.cm-f0ckv2 .cm-pop-body button:hover,
+.cm-f0ckv2 .cm-edit-buttons button:hover,
+.cm-f0ckv2 .cm-submit:hover,
+.cm-f0ckv2 .cm-tool:hover,
+.cm-f0ckv2 .cm-tool.is-active,
+.cm-f0ckv2 .cm-file-spoil:hover,
+.cm-f0ckv2 .cm-file-remove:hover {
+  background-color: var(--nav-link-hover-bg);
+}
+.cm-f0ckv2 .cm-submit {
+  padding: 0 14px;
+}
+.cm-f0ckv2 button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+/* a moderator's edit form, in place of the text */
+.cm-f0ckv2 .cm-edit {
+  padding: 3px 0;
+}
+.cm-f0ckv2 .cm-edit-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+/* replies: indented, a line in the accent colour */
+.cm-f0ckv2 .cm-replies {
+  margin-left: 15px;
+  padding-left: 6px;
+  border-left: 1px solid var(--accent);
+}
+
+/* the form: under the list; with JavaScript a reply moves it under the comment */
+.cm-f0ckv2 .cm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px;
+}
+.cm-f0ckv2 .cm-form.cm-form-inline {
+  margin: 0 0 5px 15px;
+  background: var(--badge-bg);
+  border: 1px solid var(--black);
+  border-left-color: var(--accent);
+}
+.cm-f0ckv2 .cm-replying {
+  margin: 0;
+  font-size: 12px;
+}
+.cm-f0ckv2 .cm-form-tools {
+  gap: 5px;
+  font-size: 12px;
+}
+.cm-f0ckv2 .cm-counter {
+  opacity: .7;
+}
+.cm-f0ckv2 .cm-counter.cm-over {
+  color: var(--badge-nsfw);
+  opacity: 1;
+}
+.cm-f0ckv2 .cm-login,
+.cm-f0ckv2 .cm-notice {
+  margin: 0;
   padding: 5px;
   text-align: center;
+}
+
+/* picked attachments (with JavaScript), before they're sent */
+.cm-f0ckv2 .cm-files {
+  gap: 5px;
+}
+.cm-f0ckv2 .cm-file {
+  width: auto;
+  min-width: 6em;
+  max-width: 10em;
+  gap: 3px;
+  padding: 3px;
+  background: var(--badge-tag);
+  border: 1px solid var(--black);
+  font-size: 11px;
+}
+/* a file that isn't a picture or video: its name, cut short */
+.cm-f0ckv2 .cm-file > span {
+  max-width: 100%;
+  padding-right: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-f0ckv2 .cm-file .cm-file-spoil {
+  white-space: nowrap;
+}
+.cm-f0ckv2 .cm-file .cm-file-remove {
+  padding: 0 5px;
+  line-height: 1.4;
+}
+
+/* the image captcha without JavaScript (snippets/comments/cap-image.html) */
+.cm-f0ckv2 .cm-imgcap {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.cm-f0ckv2 .cm-imgcap input[type="text"] {
+  width: 340px;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* hovering a >>id: that comment in a box next to the link */
+.cm-f0ckv2 .cm-preview {
+  background: var(--badge-bg);
+  border: 1px solid var(--accent);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cm-f0ckv2 .cm-preview .cm-comment {
+  margin: 0;
+  border: 0;
+}
+
+/* the comment text (comment_render.rs): quotes, links, media */
+.cm-f0ckv2 .greentext {
+  color: #789922;
+}
+.cm-f0ckv2 .comment-context-link,
+.cm-f0ckv2 .comment-timestamp,
+.cm-f0ckv2 .mention,
+.cm-f0ckv2 .cm-text a {
+  display: inline;
+}
+.cm-f0ckv2 .comment-context-link:hover,
+.cm-f0ckv2 .comment-timestamp:hover,
+.cm-f0ckv2 .cm-text a:hover {
+  text-decoration: underline;
+}
+/* no Font Awesome here: its empty icons go */
+.cm-f0ckv2 .external-link-icon,
+.cm-f0ckv2 .abyss-link .fa-solid {
+  display: none;
+}
+.cm-f0ckv2 .image-embed-wrap,
+.cm-f0ckv2 .video-embed-wrap,
+.cm-f0ckv2 .audio-embed-wrap {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.cm-f0ckv2 .cm-text img:not(.f0ck-emoji),
+.cm-f0ckv2 .cm-text video,
+.cm-f0ckv2 .comment-attachments img,
+.cm-f0ckv2 .comment-attachments video {
+  display: block;
+  max-width: min(100%, 400px);
+  max-height: 250px;
+  margin: 3px 0;
+}
+.cm-f0ckv2 .comment-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cm-f0ckv2 .cm-att-delete button {
+  font-size: 12px;
+}
+/* [spoiler]: black until hovered; [blur]: blurred until hovered */
+.cm-f0ckv2 .spoiler {
+  background-color: #000;
+  color: #000;
+  cursor: pointer;
+}
+.cm-f0ckv2 .spoiler:hover {
+  color: #fff;
+}
+.cm-f0ckv2 .spoiler img,
+.cm-f0ckv2 .spoiler video,
+.cm-f0ckv2 .spoiler iframe,
+.cm-f0ckv2 .spoiler a {
+  filter: brightness(0);
+}
+.cm-f0ckv2 .spoiler:hover img,
+.cm-f0ckv2 .spoiler:hover video,
+.cm-f0ckv2 .spoiler:hover iframe,
+.cm-f0ckv2 .spoiler:hover a {
+  filter: none;
+}
+.cm-f0ckv2 .blur-text {
+  display: inline-block;
+  max-width: 100%;
+  filter: blur(8px);
+  cursor: pointer;
+  transition: filter .2s ease;
+}
+.cm-f0ckv2 .blur-text:hover {
+  filter: none;
+}
+
+@media (max-width: 600px) {
+  /* narrow: the actions under the text */
+  .cm-f0ckv2 .cm-main > .cm-actions {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* custom emojis: f0ckm's picker under the comment field (/s/js/emoji-picker.js), in f0ckv2's look */
+.f0ck-ep-field {
+  position: relative;
+}
+.f0ck-ep {
+  display: flex;
+  flex-direction: column;
+  height: 15rem;
+  background: var(--dropdown-bg);
+  border: 1px solid var(--black);
+}
+.f0ck-ep.is-empty {
+  height: auto;
+}
+.f0ck-ep-notice {
+  padding: 5px;
+  opacity: .8;
+}
+.f0ck-ep-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--black);
+  scrollbar-width: none;
+}
+.f0ck-ep-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: .25rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--white);
+  opacity: .55;
+  cursor: pointer;
+  user-select: none;
+}
+.f0ck-ep-tab:hover,
+.f0ck-ep-tab.is-active {
+  background: var(--badge-bg);
+  opacity: 1;
+}
+.f0ck-ep-tab.is-active {
+  border-bottom-color: var(--accent);
+}
+.f0ck-ep-tab-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  object-fit: contain;
+  pointer-events: none;
+}
+.f0ck-ep-tab-star,
+.f0ck-ep-badge,
+.f0ck-ep-menu-star {
+  color: var(--accent);
+}
+.f0ck-ep-tab.is-default::after {
+  content: "";
+  position: absolute;
+  bottom: .2rem;
+  left: 50%;
+  width: .3rem;
+  height: .3rem;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+.f0ck-ep-tab.is-default.is-active::after {
+  display: none;
+}
+.f0ck-ep-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem;
+  scrollbar-width: thin;
+}
+.f0ck-ep-grid-empty {
+  grid-column: 1 / -1;
+  padding: 1rem;
+  text-align: center;
+  opacity: .7;
+}
+.f0ck-ep-sticker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: .2rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  user-select: none;
+}
+.f0ck-ep-sticker:hover {
+  background: var(--badge-bg);
+}
+.f0ck-ep-sticker .f0ck-ep-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.f0ck-ep-badge {
+  position: absolute;
+  top: .1rem;
+  right: .2rem;
+  font-size: .7rem;
+  line-height: 1;
+  pointer-events: none;
+}
+.f0ck-ep-grid.is-favs .f0ck-ep-badge {
+  display: none;
+}
+.f0ck-ep-menu {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  z-index: 2;
+  background: var(--metadata-bg);
+  border: 1px solid var(--accent);
+}
+.f0ck-ep-menu-item {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .3rem .6rem;
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.f0ck-ep-menu-item:hover {
+  background: var(--badge-bg);
+}
+.f0ck-ep-menu-item .f0ck-ep-media {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+.f0ck-ep-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+.f0ck-ep-preview.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.f0ck-ep-preview .f0ck-ep-media {
+  max-width: min(85vw, 26rem);
+  max-height: min(85vh, 26rem);
+  object-fit: contain;
+}
+.f0ck-ep-preview-fav {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--black);
+  background: var(--nav-bg);
+  color: var(--white);
+  cursor: pointer;
+}
+.f0ck-ep-preview-fav.is-fav {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.f0ck-ep-ac {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--dropdown-bg);
+  border: 1px solid var(--accent);
+}
+.f0ck-ep-ac-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  padding: .2rem .6rem;
+  cursor: pointer;
+  user-select: none;
+}
+.f0ck-ep-ac-item:hover,
+.f0ck-ep-ac-item.is-active {
+  background: var(--badge-bg);
+}
+.f0ck-ep-ac-item .f0ck-ep-media {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
 }
 
 /* comment polls: the shared markup and /s/css/comment-poll.css, in f0ckv2's colours */
@@ -561,46 +1140,37 @@ html[theme="f0ck95"] body {
 }
 
 /* the page's line-height of 2 makes the options too tall; the body text is 14px */
-.v2-comment .comment-poll {
+.v2-comment .comment-poll,
+.cm-f0ckv2 .comment-poll {
   line-height: 1.5;
   font-size: 13px;
 }
 
 /* a voter's avatar link: f0ck.css makes every link inline-block with the page's line height */
-.v2-comment .comment-poll .poll-option-voters a {
+.v2-comment .comment-poll .poll-option-voters a,
+.cm-f0ckv2 .comment-poll .poll-option-voters a {
   line-height: 0;
 }
 
-.v2-comment .comment-poll .poll-delete-btn {
+.v2-comment .comment-poll .poll-delete-btn,
+.cm-f0ckv2 .comment-poll .poll-delete-btn {
   color: var(--poll-accent);
   text-decoration: none;
 }
 
 /* the poll fields under the comment text box: the whole width, f0ckv2's fields */
-.v2-comment-form .poll-builder-nojs {
-  grid-column: 1/3;
+.cm-f0ckv2 .cm-form .poll-builder-nojs {
   margin: 0;
   font-size: 12px;
 }
 
-.v2-comment-form .poll-builder-nojs > summary {
+.cm-f0ckv2 .cm-form .poll-builder-nojs > summary {
   color: var(--poll-accent);
 }
 
-.v2-comment-form .poll-builder-nojs input[type="text"],
-.v2-comment-form .poll-builder-nojs textarea {
+.cm-f0ckv2 .cm-form .poll-builder-nojs input[type="text"],
+.cm-f0ckv2 .cm-form .poll-builder-nojs textarea {
   min-height: 0;
-  padding: 3px 5px;
-  background: var(--badge-tag);
-  color: var(--white);
-  border: 1px solid var(--black);
-  font-family: var(--font);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.v2-comment-form .poll-builder-nojs textarea {
-  resize: vertical;
 }
 
 /* ── profile ───────────────────────────────────────────────────────────────── */
@@ -1348,7 +1918,11 @@ div#flash.v2-flash {
   text-transform: uppercase;
 }
 
-/* server-rendered comment bodies (static_comments: f0ckm's comment markup) */
+/* server-rendered comment texts of a user's comments page (comments_user.html: static_comments) */
+.v2-comment-html {
+  white-space: pre-wrap;
+}
+
 .v2-comment-html .greentext {
   color: #789922;
 }
@@ -1394,10 +1968,6 @@ button.v2-linkbtn:hover {
   text-decoration: underline;
 }
 
-.v2-comment-form .v2-imgcap {
-  grid-column: 1/3;
-  justify-items: start;
-}
 .v2-imgcap input.v2-input { width: 340px; max-width: 100%; min-width: 0; text-align: center; }
 
 /* unread direct messages (user menu): messages.js fills #dm-badge and shows it */

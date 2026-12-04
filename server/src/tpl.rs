@@ -2157,25 +2157,38 @@ mod tests {
         );
         assert!(!guest_item.contains("id=\"halls\"") && !guest_item.contains("a_halls"));
 
-        // comment polls: the shared poll markup in the server-rendered comments (back to the open
-        // comments box), the poll fields in the comment form, the shared CSS
-        let polled = serde_json::json!({ "id": 2, "username": "Al", "name": "Al", "avatar_src": "/t/5.webp", "content_html": "vote", "attachments_html": "",
-            "timeago": "now", "iso": "x", "poll": sample_poll(true, false), "replies": [] });
+        // comment polls: the shared poll markup in the shared comment part (back to the comment), the
+        // poll fields in the comment form, the shared CSS
+        let polled = serde_json::json!({ "id": 2, "username": "al", "name": "Al", "avatar_src": "/t/5.webp", "content": "vote", "content_html": "vote",
+            "attachments_html": "", "timeago": "now", "iso": "x", "poll": sample_poll(true, false), "replies": [], "backlinks": [], "replied_by": [] });
+        let section = serde_json::json!({ "item_id": 7, "comments": [polled], "flat": [polled], "count": 1, "sort": "new", "linear": false, "locked": false,
+            "can_post": true, "can_mod": false, "can_attach": false, "signed_in": true, "back": "/7" });
         let html = render(
             "frontends/f0ckv2/item.html",
             serde_json::json!({ "item": item, "session": { "user": "bob", "id": 1, "ruffle_volume": 0.5 },
             "url": { "pathname": "/7", "search": "", "qs": {} }, "pagination": {}, "link": { "main": "/", "suffix": "" },
-            "enable_comment_polls": true, "static_comments": [polled] }),
+            "enable_comment_polls": true, "comment_section": section }),
         );
         dump("item-poll", &html);
-        assert!(html.contains("<div class=\"v2-comment-body v2-comment-html\">vote<div class=\"comment-poll has-voted\" id=\"poll-7\""), "{html}");
+        assert!(html.contains("<div class=\"cm-text\">vote</div>"), "{html}");
+        assert!(html.contains("<div class=\"cm-poll\"><div class=\"comment-poll has-voted\" id=\"poll-7\""), "{html}");
         assert!(html.contains("<form class=\"poll-form\" method=\"post\" action=\"/api/polls/7/vote\"><input type=\"hidden\" name=\"csrf_token\" value=\"tok\"><input type=\"hidden\" name=\"back\" value=\"/7?comments=1#c2\">"), "{html}");
         assert!(
             html.contains("<details class=\"poll-builder-nojs\">") && html.contains("name=\"poll_question\"") && html.contains("name=\"poll_options\""),
             "{html}"
         );
+        assert!(html.contains("placeholder=\"say something f0cked...\""));
         assert!(!html.contains("placeholder=\"say something f0cked...\" required"), "a poll may come without text");
         assert!(html.contains("/s/css/comment-poll.css?v="));
+        // a user's comments: the texts as the server rendered them (static_comments, in the order of comments)
+        let user_comments = render(
+            "frontends/f0ckv2/comments_user.html",
+            serde_json::json!({ "url": { "pathname": "/user/al/comments", "search": "", "qs": {} },
+            "comments": [{ "id": 2, "item_id": 5, "content": ">vote", "created_at": "2024-01-01T00:00:00Z", "files": [], "poll": null }],
+            "static_comments": [{ "id": 2, "item_id": 5, "item_key": "5", "content_html": "<span class=\"greentext\">&gt;vote</span>", "attachments_html": "" }] }),
+        );
+        assert!(user_comments.contains("<div class=\"v2-comment-body v2-comment-html\"><span class=\"greentext\">&gt;vote</span></div>"), "{user_comments}");
+        assert!(!user_comments.contains("comments.js"));
         let user_comments = render(
             "frontends/f0ckv2/comments_user.html",
             serde_json::json!({ "url": { "pathname": "/user/al/comments", "search": "", "qs": {} },
@@ -2183,6 +2196,112 @@ mod tests {
         );
         dump("comments-user-poll", &user_comments);
         assert!(user_comments.contains("class=\"comment-poll is-closed has-voted\" id=\"poll-7\""), "{user_comments}");
+    }
+
+    /// f0ckv2's comments: the shared part (snippets/comments/section.html) in f0ckv2's wording, a
+    /// closed <details> like before; the fragment the shared script swaps in. F0CKM_DUMP_F0CKV2_COMMENTS=<dir>
+    /// writes the item pages out.
+    #[test]
+    fn f0ckv2_comments_render() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let c = |id: i64, name: &str, html: &str, extra: serde_json::Value| {
+            let mut v = serde_json::json!({ "id": id, "is_pinned": false, "is_anon": false, "own": false, "username": name.to_lowercase(), "name": name,
+                "username_color": null, "avatar_src": "/s/fe/f0ckv2/img/default.png", "banner": null, "content": html, "content_html": html, "long": false,
+                "attachments_html": "", "poll": null, "video_time": null, "timeago": "5 minutes ago", "iso": "2026-12-04T12:00:00Z", "backlinks": [],
+                "replied_by": [], "can_delete": true, "can_report": true, "replies": [] });
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            v
+        };
+        let long = "line<br>".repeat(14);
+        let reply = c(
+            4,
+            "Cy",
+            "<a href=\"#c2\" class=\"comment-context-link\" data-id=\"2\">&gt;&gt;2</a> no u",
+            serde_json::json!({ "own": true, "can_report": false }),
+        );
+        let comments = serde_json::json!([
+            c(
+                2,
+                "Al",
+                "pinned and <span class=\"greentext\">&gt;greentext</span>",
+                serde_json::json!({ "is_pinned": true, "username_color": "#ff5", "backlinks": [4], "replies": [reply] })
+            ),
+            c(
+                3,
+                "",
+                "anon says hi",
+                serde_json::json!({ "is_anon": true, "username": null, "name": "anonymous", "avatar_src": "/s/fe/f0ckv2/img/default.png" })
+            ),
+            c(5, "Dee", &long, serde_json::json!({ "long": true, "poll": sample_poll(true, false) })),
+        ]);
+        let section = |extra: serde_json::Value| {
+            let mut s = serde_json::json!({ "item_id": 7, "comments": comments, "flat": [], "count": 4, "sort": "new", "linear": false, "locked": false,
+                "can_post": true, "can_mod": true, "can_attach": true, "signed_in": true, "back": "/7" });
+            s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            s
+        };
+        let item = serde_json::json!({ "id": 7, "username": "al", "mime": "image/gif", "dest": "/s/fe/f0ckv2/img/200.gif", "size": "1 KB", "tags": [], "favorites": [],
+            "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } });
+        let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": "f0ckv2", "enable_comments": true, "item": item,
+            "themes_json": "[]", "custom_brand_images_json": "[]", "allowed_comment_images_json": "[]", "nsfl_tag_id": 3, "anon_permissions_json": "{}",
+            "captcha_scopes": [], "url": { "pathname": "/7", "search": "", "qs": {} }, "pagination": {}, "link": { "main": "/", "suffix": "" },
+            "comment_max_length": 2000, "enable_comment_polls": true, "fileupload_comments_multifile": true });
+        let render = |view: &str, data: serde_json::Value| {
+            let mut ctx = base.clone();
+            ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
+            env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"))
+        };
+        let dump = |name: &str, html: &str| {
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_F0CKV2_COMMENTS") {
+                std::fs::write(PathBuf::from(dir).join(format!("{name}.html")), html).unwrap();
+            }
+        };
+        let opened = serde_json::json!({ "pathname": "/7", "search": "?comments=1", "qs": { "comments": "1" } });
+        let modv = serde_json::json!({ "session": { "user": "cy", "id": 1, "admin": true, "ruffle_volume": 0.5 }, "is_mod_or_admin": true,
+            "comment_section": section(serde_json::json!({})), "url": opened });
+        let html = render("frontends/f0ckv2/item.html", modv);
+        dump("item-mod", &html);
+        assert!(!html.contains("/s/fe/f0ckv2/js/comments.js"), "the shared part replaced f0ckv2's own comment script");
+        assert!(html.contains("<details class=\"cm cm-f0ckv2\" id=\"comments\" data-cm data-item-id=\"7\" data-sort=\"new\" data-back=\"/7\" open>"), "{html}");
+        assert!(html.contains("<summary class=\"cm-summary\"><div class=\"cm-head\" data-cm-region=\"head\">"));
+        assert!(html.contains("<span class=\"cm-title\">comments <span class=\"cm-count\">(4)</span></span>"));
+        assert!(html.contains("data-cm-sort=\"new\" aria-current=\"true\">new</a> / <a href=\"/7?csort=old#comments\" data-cm-sort=\"old\">old</a>"));
+        assert!(html.contains("<span class=\"cm-pin-badge\" title=\"pinned\">pinned</span>"));
+        assert!(html.contains("href=\"/7?reply=2#comment-form\" data-cm-reply=\"2\">[re]</a>"));
+        assert!(
+            html.contains(">[quote]</button>") && html.contains(">[edit]</a>") && html.contains(">[unpin]</button>") && html.contains(">[report]</summary>")
+        );
+        assert!(html.contains("<summary class=\"cm-act cm-act-delete\">[del]</summary>"), "a moderator deletes others' comments with a reason");
+        assert!(html.contains("data-cm-confirm=\"delete this comment?\""), "their own without");
+        assert!(html.contains("placeholder=\"say something f0cked...\""));
+        assert!(html.contains("<span class=\"cm-more-open\">[more]</span>"));
+        assert!(html.contains("<div class=\"cm-poll\"><div class=\"comment-poll"));
+        // the shared script and CSS, the emoji picker; danmaku still on the item page
+        for asset in ["/s/css/comments.css?v=", "/s/js/comments-shared.js?v=", "/s/js/emoji-picker.js?v=", "/s/js/danmaku.js?v="] {
+            assert!(html.contains(asset), "{asset}");
+        }
+        let core = html.find("/s/js/f0ck-core.js").expect("f0ck-core.js");
+        let shared = html.find("/s/js/comments-shared.js").unwrap();
+        let fe = html.find("/s/fe/f0ckv2/js/f0ck.js").unwrap();
+        assert!(core < shared && shared < fe, "f0ck-core.js, the comment script, then f0ck.js (its page setup calls f0ckComments.init())");
+        assert!(!html.contains("border-radius") && !html.contains("<script>"));
+        // a guest in a locked thread: closed without ?comments=1, the login link
+        let guest = render(
+            "frontends/f0ckv2/item.html",
+            serde_json::json!({ "comment_section": section(serde_json::json!({ "can_post": false, "can_mod": false, "signed_in": false, "locked": true })) }),
+        );
+        dump("item-guest", &guest);
+        assert!(guest.contains("data-back=\"/7\">"), "closed");
+        assert!(guest.contains("<span class=\"cm-locked-badge\">locked</span>"));
+        assert!(guest.contains("<p class=\"cm-login\"><a href=\"/?login=1\">login to comment</a></p>"));
+        assert!(!guest.contains("id=\"comment-form\"") && !guest.contains("[edit]"));
+        // the fragment the shared script swaps in: the same part, f0ckv2's wording
+        let frag = render("frontends/f0ckv2/comments-fragment.html", serde_json::json!({ "comment_section": section(serde_json::json!({})) }));
+        assert!(frag.trim_start().starts_with("<details class=\"cm cm-f0ckv2\" id=\"comments\" data-cm"), "{frag}");
+        assert!(frag.contains(">[re]</a>") && !frag.contains("<html"));
+        // without the data (comments off): nothing
+        assert!(!render("frontends/f0ckv2/item.html", serde_json::json!({})).contains("data-cm"));
     }
 
     #[test]
