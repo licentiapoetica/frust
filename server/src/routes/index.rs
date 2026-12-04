@@ -573,8 +573,6 @@ async fn generic(st: AppState, req: Req) -> Res {
                     back: &back,
                 };
                 data["comment_section"] = crate::routes::comments::comment_section(&st, &r, item_id).await;
-                // the frontends not yet on the shared part read the same comments under the old name
-                data["static_comments"] = data["comment_section"]["comments"].clone();
             }
         }
     }
