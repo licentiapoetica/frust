@@ -342,7 +342,7 @@
       // a Cap token works once (the report menu's captcha)
       if (form.querySelector('cap-widget')) window.f0ckCapReset?.(form);
       if (!res.ok) { say(failMsg(res), false); return; }
-      form.closest('details')?.removeAttribute('open');
+      form.closest('.cm-pop')?.removeAttribute('open');
       if (form.dataset.cmDone === 'report') say(res.data.msg || 'Thanks, the moderators will look at it.', true);
       form.closest('.cm-comment')?.classList.remove('cm-editing');
       await refresh(root);
