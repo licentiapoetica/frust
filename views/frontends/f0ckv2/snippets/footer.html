@@ -7,6 +7,13 @@
       player (v0ck.js) reads window.f0ckSession and f0ckDebug when f0ck.js starts it. -#}
   {% include "snippets/frontend-scripts.html" %}
 {%- endif %}
+  {% if enable_comments %}
+  {#- the item's comments (the shared part, snippets/comments.html): live with fetch, the emoji
+      picker; on every page, so an item page swapped in later (f0ck.js <navigation>) has them too.
+      After f0ck-core.js, before f0ck.js, whose page setup calls f0ckComments.init(). -#}
+  <script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
+  <script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
+  {% endif %}
   <script src="/s/js/glitchfx.js?v={{ mtime("/public/s/js/glitchfx.js") }}"></script>
   {#- f0ckm's video player (the newer v0ck), styles in /s/css/v0ck.css -#}
   <script src="/s/js/v0ck.js?v={{ mtime("/public/s/js/v0ck.js") }}"></script>

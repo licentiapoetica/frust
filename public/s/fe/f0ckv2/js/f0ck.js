@@ -609,8 +609,11 @@ window.v2Page.onPage(() => {
   const fe = window.f0ckFrontend = window.f0ckFrontend || {};
   const itemBox = document.querySelector('.container[data-item-id]');
   if(itemBox) fe.itemId = itemBox.dataset.itemId;
-  // toasts in f0ckv2's #flash colours (showFlash / flashMessage of the shared scripts end up here)
+  // toasts in f0ckv2's #flash colours (showFlash / flashMessage of the shared scripts end up here;
+  // comments-shared.js passes true / false for success / error)
   fe.flash = (message, type) => {
+    if(type === true) type = 'success';
+    else if(type === false) type = 'error';
     let box = document.getElementById('v2-toasts');
     if(!box) {
       box = document.createElement('div');
@@ -731,6 +734,40 @@ window.v2Page.onPage(() => {
     });
   });
   // </timeago>
+
+  // <comments> the item's comments are the shared part (snippets/comments.html): comments-shared.js
+  // (snippets/footer.html) sets them up, for a page swapped in too (after the player above, which
+  // danmaku flies over); the danmaku of the page we leave goes with it
+  window.f0ckComments?.init();
+  window.v2Page.onLeave(() => {
+    if(window.danmakuInstance) { window.danmakuInstance.destroy(); window.danmakuInstance = null; }
+  });
+  // a user's comments page (comments_user.html): texts rendered on the server, custom emojis :name:
+  // become pictures here (text nodes only, so links and attributes stay as they are)
+  const v2Bodies = [...document.querySelectorAll('.v2-comments-page .v2-comment-html')].filter(b => /:[a-z0-9_-]+:/.test(b.textContent));
+  if(v2Bodies.length && window.f0ckLoadEmojis) window.f0ckLoadEmojis().then(map => {
+    if(!map) return;
+    v2Bodies.forEach(body => {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while(walker.nextNode()) if(/:[a-z0-9_-]+:/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+      nodes.forEach(node => {
+        const parts = node.nodeValue.split(/(:[a-z0-9_-]+:)/);
+        if(!parts.some(p => /^:.+:$/.test(p) && map[p.slice(1, -1)])) return;
+        node.replaceWith(...parts.map(p => {
+          const url = /^:.+:$/.test(p) && map[p.slice(1, -1)];
+          if(!url) return p;
+          const img = document.createElement('img');
+          img.className = 'f0ck-emoji';
+          img.src = url;
+          img.alt = img.title = p;
+          img.loading = 'lazy';
+          return img;
+        }));
+      });
+    });
+  }).catch(() => {});
+  // </comments>
 
   // item page: the neighbours load in the background, like f0ckm (600 ms after the page shows)
   if(itemBox) {
@@ -923,7 +960,7 @@ window.v2Page.onPage(() => {
     if(opts.replace) history.replaceState({ v2: 1 }, '', final.href);
     else if(!opts.pop) history.pushState({ v2: 1 }, '', final.href);
     shownPath = pathKey(location.href);
-    // the same order as a full load: the page's scripts (flash-embed.js, danmaku, comments.js) first,
+    // the same order as a full load: the page's scripts (flash-embed.js, danmaku.js) first,
     // then the setups of the scripts at the end of the page (f0ck.js starts the player, the Flash frame)
     await swap.scripts(scripts);
     window.v2Page.show();

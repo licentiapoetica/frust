@@ -19,7 +19,7 @@
 // document / window gets { signal: v2Page.signal } and goes when the page is left; other clean-ups
 // go through v2Page.onLeave(fn), intervals through v2Page.every(fn, ms). v2Page.onPage(fn): the
 // setup of a script that stays loaded (f0ck.js, user.js), run now and for every page shown later.
-// Defined here, in <head>, so the scripts of the page itself (comments.js) can use it too.
+// Defined here, in <head>, so the scripts of the page itself (data-v2-page) can use it too.
 window.v2Page = (() => {
   let ac = new AbortController();
   let cleanups = [];
