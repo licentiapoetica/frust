@@ -1505,30 +1505,56 @@ mod tests {
         assert!(data_of(&out)["session"].is_null());
     }
 
-    /// snippets/comments-static.html (no-JavaScript item comments) renders the thread markup.
+    /// A sample `comment_section` (routes/comments.rs comment_section): a pinned comment with a reply,
+    /// seen by `viewer` (`mod` gets the mod tools).
+    pub(crate) fn sample_comment_section(signed_in: bool, can_mod: bool) -> serde_json::Value {
+        let reply = serde_json::json!({ "id": 3, "is_pinned": false, "is_anon": false, "own": false, "username": "bob", "name": "Bob", "username_color": "#f00",
+            "avatar_src": "/a/default.png", "banner": null, "content": ">hi", "content_html": "<span class=\"greentext\">&gt;hi</span>", "long": false,
+            "attachments_html": "", "poll": null, "video_time": null, "timeago": "1 day ago", "iso": "2026-12-03T10:00:00Z", "backlinks": [], "replied_by": [],
+            "can_delete": can_mod, "can_report": signed_in, "replies": [] });
+        let first = serde_json::json!({ "id": 2, "is_pinned": true, "is_anon": false, "own": false, "username": "al", "name": "Al", "username_color": null,
+            "avatar_src": "/t/5.webp", "banner": { "file": "b.png", "position": "center top", "size": "100% auto", "repeat": false }, "content": "x <b>",
+            "content_html": "x &lt;b&gt;", "long": false, "attachments_html": "", "poll": null, "video_time": 12.5, "timeago": "2 days ago",
+            "iso": "2026-12-02T10:00:00Z", "backlinks": [3], "replied_by": [3], "can_delete": can_mod, "can_report": signed_in, "replies": [reply.clone()] });
+        let mut flat_first = first.clone();
+        flat_first["replies"] = serde_json::json!([]);
+        serde_json::json!({ "item_id": 7, "comments": [first], "flat": [flat_first, reply], "count": 2, "sort": "new", "linear": false, "locked": false,
+            "can_post": signed_in, "can_mod": can_mod, "can_attach": signed_in, "signed_in": signed_in, "back": "/7" })
+    }
+
+    /// f0ckm's comments (snippets/comments.html): the shared part in f0ckm's wording, server-rendered,
+    /// with the form (and the image captcha) for members and a login link for guests.
     #[test]
-    fn static_comments_snippet_renders() {
+    fn f0ckm_comments_render() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let reply = serde_json::json!({ "id": 3, "is_anon": false, "username": "Bob", "name": "bob", "username_color": "#f00", "avatar_src": "/a/default.png",
-            "banner": null, "content_html": "<span class=\"greentext\">&gt;hi</span>", "attachments_html": "", "timeago": "1 day ago", "iso": "x", "backlinks": [], "replies": [] });
-        let root_c = serde_json::json!({ "id": 2, "is_pinned": true, "is_anon": false, "username": "Al", "name": "Al", "username_color": null, "avatar_src": "/t/5.webp",
-            "banner": { "file": "b.png", "position": "center top", "size": "100% auto" }, "content_html": "x &lt;b&gt;", "attachments_html": "", "timeago": "2 days ago", "iso": "y",
-            "backlinks": [3], "replies": [reply] });
-        let ctx = serde_json::json!({ "static_comments": [root_c], "comment_banner_enabled": true });
-        let html = env.get_template("snippets/comments-static.html").unwrap().render(to_jvalue(&ctx)).unwrap();
-        assert!(html.contains("<div class=\"comments-list comments-static\">"));
-        assert!(
-            html.contains("<div class=\"comment pinned\" id=\"c2\" style=\"--author-banner: url(&#x27;/a/b.png&#x27;)")
-                || html.contains("id=\"c2\" style=\"--author-banner")
-        );
-        assert!(html.contains("<div class=\"comment-replies\"><div class=\"comment reply\" id=\"c3\""));
-        assert!(html.contains("class=\"comment-author user-color-text\" style=\"--user-color: #f00\">bob</a>"));
-        assert!(html.contains("<a href=\"#c3\" class=\"comment-context-link\">&gt;&gt;3</a>"));
-        assert!(html.contains("<div class=\"comment-content\">x &lt;b&gt;</div>"));
-        assert!(html.contains("<a href=\"/user/al\""));
-        let empty = env.get_template("snippets/comments-static.html").unwrap().render(to_jvalue(serde_json::json!({ "static_comments": [] }))).unwrap();
-        assert!(!empty.contains("comments-static"));
+        let url = serde_json::json!({ "pathname": "/7", "search": "", "qs": {} });
+        let render = |ctx: serde_json::Value| env.get_template("snippets/comments.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        let html = render(serde_json::json!({ "comment_section": sample_comment_section(true, true), "csrf_token": "tok", "url": url,
+            "session": { "user": "root" }, "captcha_scopes": ["comment"], "nojs_captcha_id": "0123456789abcdef", "comment_banner_enabled": true }));
+        if let Ok(out) = std::env::var("F0CKM_DUMP_COMMENTS") {
+            std::fs::write(out, &html).unwrap();
+        }
+        assert!(html.contains("data-cm ") && html.contains("cm-f0ckm") && html.contains("data-item-id=\"7\""), "{html}");
+        assert!(html.contains("id=\"c2\"") && html.contains("id=\"c3\""), "{html}");
+        // the server's text, as is (escaped there)
+        assert!(html.contains("x &lt;b&gt;") && html.contains("<span class=\"greentext\">&gt;hi</span>"), "{html}");
+        // the reply sits in the thread's replies
+        let replies = html.find("cm-replies").expect("replies");
+        assert!(replies < html.find("id=\"c3\"").unwrap() && html.find("id=\"c2\"").unwrap() < replies, "{html}");
+        // the form posts to the API, with a way back and the image captcha for no-JS visitors
+        assert!(html.contains("action=\"/api/comments\"") && html.contains("name=\"back\"") && html.contains("name=\"cap-image-answer\""), "{html}");
+        // mods: pin, edit form, delete with a reason, lock
+        assert!(html.contains("id=\"edit-c2\"") && html.contains("name=\"pinned\"") && html.contains("name=\"locked\""), "{html}");
+        assert!(!html.contains("style=\"") || html.contains("--author-banner"), "inline styles beyond the banner: {html}");
+        assert!(!html.contains("<script") && !html.contains("border-radius"), "{html}");
+
+        // guests: the comments and a login link, no form, no mod tools
+        let guest = render(serde_json::json!({ "comment_section": sample_comment_section(false, false), "url": url, "captcha_scopes": [] }));
+        assert!(guest.contains("id=\"c2\"") && guest.contains("cm-login") && !guest.contains("action=\"/api/comments\""), "{guest}");
+        assert!(!guest.contains("id=\"edit-c2\"") && !guest.contains("name=\"locked\""), "{guest}");
+        // no comment_section (comments off): nothing
+        assert!(!render(serde_json::json!({})).contains("data-cm"));
     }
 
     /// A sample poll as social/polls.rs sends it (`can_vote` / `can_delete` / vote for the viewer).
@@ -3645,19 +3671,6 @@ mod tests {
         let html = env.get_template("snippets/fav-nojs.html").unwrap().render(to_jvalue(&ctx)).unwrap();
         assert!(html.contains("name=\"action\" value=\"remove\""));
         assert!(html.contains("class=\"iconset fa-solid fa-heart fav-nojs-btn\""));
-
-        // comment form for a logged-in user
-        let ctx = serde_json::json!({ "item": { "id": 7 }, "csrf_token": "tok", "url": url, "session": { "user": "bob" }, "captcha_scopes": [] });
-        let html = env.get_template("snippets/comment-input.html").unwrap().render(to_jvalue(&ctx)).unwrap();
-        assert!(html.contains("<form method=\"post\" action=\"/api/comments\" class=\"comment-input comment-form-nojs\">"));
-        assert!(html.contains("name=\"back\" value=\"/7#comments-container\""));
-        assert!(html.contains("<textarea name=\"content\""));
-        assert!(!html.contains("cap-image-answer"));
-        let mut ctx = ctx;
-        ctx["captcha_scopes"] = serde_json::json!(["comment"]);
-        ctx["nojs_captcha_id"] = serde_json::json!("0123456789abcdef");
-        let html = env.get_template("snippets/comment-input.html").unwrap().render(to_jvalue(&ctx)).unwrap();
-        assert!(html.contains("name=\"cap-image-answer\""));
     }
 
     /// The admin font manager: plain upload/delete forms (no JavaScript needed), deletes only for uploads.

@@ -1,8 +1,9 @@
 {#- f0ckm's comments: the shared comment part (snippets/comments/section.html) in f0ckm's wording
-    (locales: comments.*) with its icons and the authors' banners; the look is in f0ckm.css (.cm-f0ckm).
+    (locales: comments.*) with its icons and the authors' banners; the text keeps f0ckm's
+    .comment-content styles (greentext, spoilers, embeds, ...); the look is in f0ckm.css (.cm-f0ckm).
     The modern layout puts the form above the list (cm_form_first, set by item-partial-modern.html). -#}
 {%- set cm = {
-  "class": "cm-f0ckm", "icons": true, "avatars": true,
+  "class": "cm-f0ckm", "icons": true, "avatars": true, "text_class": "comment-content",
   "banners": (comment_banner_enabled if comment_banner_enabled is defined else false),
   "form_first": (cm_form_first if cm_form_first is defined else false),
   "title": t("comments.title"), "empty": t("comments.empty"), "reply": t("comments.reply"), "quote": t("comments.quote"),

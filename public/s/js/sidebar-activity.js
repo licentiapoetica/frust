@@ -19,8 +19,8 @@
     if (!window._sidebarActivityCache) window._sidebarActivityCache = [];
 
     const loadEmojis = async () => {
-        // Prefer CommentSystem's already-fetched cache to avoid a redundant request
-        const csCache = (typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache)
+        // Prefer F0ckText's already-fetched cache to avoid a redundant request
+        const csCache = (typeof F0ckText !== 'undefined' && F0ckText.emojiCache)
                      || null;
         if (csCache && Object.keys(csCache).length > 0) {
             Object.assign(customEmojis, csCache);
@@ -1040,7 +1040,7 @@
     // When emojis are refreshed (e.g. after sticker pack import), sync the sidebar
     // cache and re-render so newly imported stickers appear in existing entries.
     window.addEventListener('f0ck:emojis_ready', () => {
-        const csCache = (typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache) || null;
+        const csCache = (typeof F0ckText !== 'undefined' && F0ckText.emojiCache) || null;
         if (!csCache || Object.keys(csCache).length === 0) return;
         // Merge new emojis into local cache (additive — never removes)
         const hadBefore = Object.keys(customEmojis).length;
