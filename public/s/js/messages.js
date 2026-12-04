@@ -382,8 +382,8 @@ if (window.__dmLoaded) {
         // Pre-fetch emojis so :name: syntax renders correctly even on first /messages load.
         // Must be awaited before loadThread() so the cache is populated when renderDmEmojis runs.
         await (async () => {
-            const cachedInstance = window.commentSystem?.customEmojis;
-            const cachedStatic   = (typeof CommentSystem !== 'undefined') ? CommentSystem.emojiCache : null;
+            const cachedInstance = window.f0ckText?.customEmojis;
+            const cachedStatic   = (typeof F0ckText !== 'undefined') ? F0ckText.emojiCache : null;
             const activeCache    = cachedStatic || cachedInstance;
 
             // Only skip if the cache is non-empty (an empty {} means "no patterns scanned",
@@ -391,7 +391,7 @@ if (window.__dmLoaded) {
             if (activeCache && Object.keys(activeCache).length > 0) return;
 
             // If a fetch is already in flight, wait for it to resolve instead of firing a second one.
-            if (typeof CommentSystem !== 'undefined' && CommentSystem.loadingEmojis) {
+            if (typeof F0ckText !== 'undefined' && F0ckText.loadingEmojis) {
                 await new Promise(resolve => {
                     const h = () => { window.removeEventListener('f0ck:emojis_ready', h); resolve(); };
                     window.addEventListener('f0ck:emojis_ready', h);
@@ -405,8 +405,8 @@ if (window.__dmLoaded) {
                 if (data.success && data.emojis?.length) {
                     const map = {};
                     data.emojis.forEach(e => { map[e.name] = e.url; });
-                    if (typeof CommentSystem !== 'undefined') CommentSystem.emojiCache = map;
-                    if (window.commentSystem) window.commentSystem.customEmojis = map;
+                    if (typeof F0ckText !== 'undefined') F0ckText.emojiCache = map;
+                    if (window.f0ckText) window.f0ckText.customEmojis = map;
                 }
             } catch { /* non-critical — emojis can fall back to :name: text */ }
         })();
@@ -602,8 +602,8 @@ if (window.__dmLoaded) {
     function renderDmEmojis(text) {
         // Prefer instance cache (comment system active on this page),
         // then fall back to the static class cache (populated by the DM picker fetch).
-        const emojis = window.commentSystem?.customEmojis
-                    || (typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache)
+        const emojis = window.f0ckText?.customEmojis
+                    || (typeof F0ckText !== 'undefined' && F0ckText.emojiCache)
                     || null;
         if (!emojis || !Object.keys(emojis).length) return text;
         return text.replace(/:([a-z0-9_]+):/g, (match, name) => {
@@ -639,7 +639,7 @@ if (window.__dmLoaded) {
             return `<pre class="text-raw">${escHtml(plaintext)}</pre>`;
         }
 
-        const cs = window.commentSystem;
+        const cs = window.f0ckText;
         if (cs && typeof cs.renderCommentContent === 'function') {
             return cs.renderCommentContent(plaintext);
         }
@@ -1637,8 +1637,8 @@ if (window.__dmLoaded) {
         const BATCH_SIZE = 20;
 
         const getEmojiMap = () => {
-            return (typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache)
-                || window.commentSystem?.customEmojis
+            return (typeof F0ckText !== 'undefined' && F0ckText.emojiCache)
+                || window.f0ckText?.customEmojis
                 || null;
         };
 
@@ -2110,8 +2110,8 @@ if (window.__dmLoaded) {
         function populatePicker() {
             // Only use cache if BOTH emojis and packs are present — otherwise fetch fresh
             // so the tab bar is always built from the full /api/v2/emojis response.
-            const cachedPacks  = (typeof CommentSystem !== 'undefined' && CommentSystem.emojiPacks) || null;
-            const cachedEmojis = (typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache) || null;
+            const cachedPacks  = (typeof F0ckText !== 'undefined' && F0ckText.emojiPacks) || null;
+            const cachedEmojis = (typeof F0ckText !== 'undefined' && F0ckText.emojiCache) || null;
 
             if (cachedEmojis && Object.keys(cachedEmojis).length && cachedPacks && cachedPacks.length > 0) {
                 buildDmPickerContent(cachedEmojis, cachedPacks);
@@ -2126,9 +2126,9 @@ if (window.__dmLoaded) {
                     if (data.success && data.emojis?.length) {
                         const map = {};
                         data.emojis.forEach(e => { map[e.name] = e.url; });
-                        if (typeof CommentSystem !== 'undefined') {
-                            CommentSystem.emojiCache = map;
-                            CommentSystem.emojiPacks = data.packs || [];
+                        if (typeof F0ckText !== 'undefined') {
+                            F0ckText.emojiCache = map;
+                            F0ckText.emojiPacks = data.packs || [];
                         }
                         buildDmPickerContent(map, data.packs || []);
                     } else {

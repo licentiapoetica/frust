@@ -2761,8 +2761,8 @@
 
   async function loadCustomEmojis() {
     // Reuse cache from comments.js if already loaded
-    if (window.CommentSystem?.emojiCache) {
-      customEmojis = window.CommentSystem.emojiCache;
+    if (window.F0ckText?.emojiCache) {
+      customEmojis = window.F0ckText.emojiCache;
       return;
     }
     try {

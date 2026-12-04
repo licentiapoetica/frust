@@ -14145,10 +14145,8 @@ window.cancelAnimFrame = (function () {
         e.preventDefault();
         
         let handled = false;
-        // If it's a comment link, use the robust CommentSystem logic
-        if (hash.startsWith('#c') && window.commentSystem) {
-          const id = hash.substring(2);
-          window.commentSystem.scrollToComment(id);
+        // A comment link: the shared comment script scrolls to it and highlights it
+        if (hash.startsWith('#c') && window.f0ckComments?.highlight(document.querySelector('[data-cm]'), hash.substring(2), true)) {
           handled = true;
         } else {
           // If it's an album / subf0ck link
@@ -18636,31 +18634,9 @@ class NotificationSystem {
       signalActive();
       // Sync display name in case it was changed while this tab was inactive
       if (window.f0ckSession?.logged_in) this.syncDisplayName();
-      // Refresh comments on item pages to catch up on any SSE events missed while hidden.
-      // Guard: only refresh if the container is still attached to the live DOM —
-      // avoids writing into a detached node left behind by a previous PJAX navigation.
-      // Skip if the user is actively typing to avoid clobbering their draft.
-      if (window.commentSystem && typeof window.commentSystem.loadComments === 'function') {
-        const container = window.commentSystem.container;
-        const isAttached = container && document.contains(container);
-        const userTyping = isAttached && container.querySelector('textarea:focus, input:focus');
-        // Also skip if a file upload is in progress (e.g. mobile: file picker dismisses
-        // keyboard so textarea loses focus, but _pendingUploads is still set).
-        const hasPendingUpload = isAttached && Array.from(
-          container.querySelectorAll('.comment-input')
-        ).some(wrap => (wrap._pendingUploads || 0) > 0 || wrap._attachPending === true);
-        if (isAttached && !userTyping && !hasPendingUpload) {
-          // Kill the stabilization ResizeObserver SYNCHRONOUSLY before anything else.
-          // If it's still alive from the initial anchor-load, it will fire when the
-          // browser repaints the tab and re-scroll to the comment — that's the bug.
-          window.commentSystem.stopStabilization();
-          // Lock preservingScroll NOW (before the async fetch) so any scroll guards
-          // in render/reconcile/emoji-load paths see the flag immediately.
-          window.commentSystem.preservingScroll = true;
-          // preserveScroll=true: prevent jump-to-top when re-focusing tab while scrolled down
-          window.commentSystem.loadComments(null, true);
-        }
-      }
+      // Refresh the comments to catch up on live events missed while hidden (comments-shared.js
+      // keeps the comments that didn't change, the form and what's typed in it)
+      window.f0ckComments?.refresh();
     });
 
     window.addEventListener('focus', () => {
@@ -18680,6 +18656,8 @@ class NotificationSystem {
     window.F0ckLive.onOpen(() => {
       // A reconnect means new_item events may have been missed while the socket was down
       if (this._wsWasOpen && !document.hidden) this.checkForNewItems();
+      // ... and comment events: bring the comments up to date (comments-shared.js)
+      if (this._wsWasOpen) window.f0ckComments?.refresh();
       this._wsWasOpen = true;
     });
 
@@ -18763,14 +18741,9 @@ class NotificationSystem {
           this.handleFavoritesUpdate(data.data);
         } else if (data.type === 'comments') {
           window.f0ckDebug(`[SSE] Comment update received:`, data.data);
-          if (data.data.type === 'comment') {
-            if (window.commentSystem && typeof window.commentSystem.handleLiveComment === 'function') {
-              window.commentSystem.handleLiveComment(data.data);
-            }
-          } else if (data.data.type === 'delete') {
-            if (window.commentSystem && typeof window.commentSystem.handleLiveDeletion === 'function') {
-              window.commentSystem.handleLiveDeletion(data.data);
-            }
+          // the item's comments (comments-shared.js; also pin and lock)
+          window.f0ckComments?.live(data.data);
+          if (data.data.type === 'delete') {
             // Also handle activity feed removal (find all instances of this comment ID)
             document.querySelectorAll('#c' + data.data.comment_id).forEach(el => {
               if (el.closest('#activity-container')) {
@@ -18791,9 +18764,6 @@ class NotificationSystem {
               window._sidebarActivityCache = window._sidebarActivityCache.filter(c => String(c.id) !== String(data.data.comment_id));
             }
           } else if (data.data.type === 'edit') {
-            if (window.commentSystem && typeof window.commentSystem.handleLiveEdit === 'function') {
-              window.commentSystem.handleLiveEdit(data.data);
-            }
             // Dispatch event for other potential listeners (like Activity Feed)
             window.dispatchEvent(new CustomEvent('f0ck:comment_edited', { detail: data.data }));
           }
@@ -18863,10 +18833,9 @@ class NotificationSystem {
           document.querySelectorAll(`#sidebar-activity-container [data-item="${delId}"]`).forEach(el => el.remove());
         } else if (data.type === 'emojis_updated') {
           window.f0ckDebug(`[SSE] Emoji update event received`);
-          if (window.commentSystem && typeof window.commentSystem.loadEmojis === 'function') {
-            window.commentSystem.loadEmojis(true); // force=true: admin updated emojis
-          }
-          // Global dispatch for other listeners (e.g. Admin Dashboard)
+          // the emoji caches (f0ck-core.js, comment-text.js) and the comments listen on window,
+          // other listeners (e.g. the admin dashboard) on document
+          window.dispatchEvent(new Event('f0ck:emojis_updated'));
           document.dispatchEvent(new Event('f0ck:emojis_updated'));
         } else if (data.type === 'warning') {
           window.f0ckDebug(`[SSE] Warning received:`, data.data);
@@ -19459,8 +19428,7 @@ class NotificationSystem {
         if (targetPath === window.location.pathname && !isAdmin && !isMod) {
           if (targetHash) {
             const commentId = targetHash.startsWith('c') ? targetHash.substring(1) : (targetHash.startsWith('#c') ? targetHash.substring(2) : null);
-            if (commentId && window.commentSystem) {
-              window.commentSystem.scrollToComment(commentId);
+            if (commentId && window.f0ckComments?.highlight(document.querySelector('[data-cm]'), commentId, true)) {
               
               // scrollToComment handles scrolling + comment-highlighted
               // No need to re-apply new-item-fade here (would restart the animation)

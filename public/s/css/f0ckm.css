@@ -13056,6 +13056,876 @@ html[theme='paper'] .char-counter,
   color: white;
 }
 
+/* ─── Comments: the shared comment part (views/snippets/comments/section.html) in f0ckm's look ───
+   How it works is in comments.css; the text inside keeps the .comment-content rules (greentext,
+   spoilers, embeds, code; the wrapper sets text_class). Same look as the old comment boxes. */
+.cm-f0ckm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--white);
+}
+
+body.layout-modern .item-sidebar-left .cm-f0ckm {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.cm-f0ckm .cm-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--nav-border-color);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #888;
+}
+
+body.layout-legacy .cm-f0ckm .cm-head {
+  border: 1px solid var(--nav-border-color);
+  border-bottom: 0;
+}
+
+.cm-f0ckm .cm-title {
+  color: var(--white);
+  margin-right: auto;
+}
+
+.cm-f0ckm .cm-count {
+  color: #888;
+}
+
+.cm-f0ckm .cm-sort a {
+  color: #888;
+  text-decoration: none;
+}
+
+.cm-f0ckm .cm-sort a:hover,
+.cm-f0ckm .cm-sort a[aria-current] {
+  color: var(--accent);
+}
+
+.cm-f0ckm .cm-locked-badge {
+  color: var(--accent);
+}
+
+.cm-f0ckm .cm-locked-badge::before {
+  content: "\f023";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  margin-right: 4px;
+}
+
+/* the list: scrolls inside the sidebar in the modern layout, in the page flow in the legacy one */
+.cm-f0ckm .cm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--bg);
+}
+
+body.layout-modern .item-sidebar-left .cm-f0ckm .cm-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.cm-f0ckm .cm-list > * {
+  flex-shrink: 0;
+}
+
+.cm-f0ckm .cm-empty,
+.cm-f0ckm .cm-login,
+.cm-f0ckm .cm-notice {
+  margin: 0;
+  padding: 12px 10px;
+  color: #888;
+  font-size: 0.85em;
+  text-align: center;
+  background: var(--bg);
+}
+
+body.layout-legacy .cm-f0ckm .cm-empty,
+body.layout-legacy .cm-f0ckm .cm-login,
+body.layout-legacy .cm-f0ckm .cm-notice {
+  border: 1px solid var(--nav-border-color);
+  border-top: 0;
+}
+
+.cm-f0ckm .cm-login a {
+  color: var(--accent);
+}
+
+/* one comment */
+.cm-f0ckm .cm-comment {
+  display: flex;
+  gap: 15px;
+  padding: 10px;
+  background-color: var(--comment-bg);
+  border: 1px solid var(--nav-border-color);
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+}
+
+.cm-f0ckm .cm-comment + .cm-comment,
+.cm-f0ckm .cm-thread + .cm-thread {
+  margin-top: -1px;
+}
+
+.cm-f0ckm .cm-comment > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* the author's banner, faded out downwards (as on the old comment boxes) */
+.cm-f0ckm .cm-comment.cm-has-banner::before {
+  content: "";
+  display: var(--comment-banner-display, block);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  aspect-ratio: 10 / 3;
+  max-height: min(100%, var(--comment-banner-max-height, 300px));
+  background-image: var(--author-banner, none);
+  background-position: var(--author-banner-position, center top);
+  background-size: var(--author-banner-size, 100% auto);
+  background-repeat: var(--author-banner-repeat, no-repeat);
+  opacity: var(--author-banner-opacity, 0.08);
+  z-index: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--comment-banner-mask, linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%));
+  mask-image: var(--comment-banner-mask, linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%));
+}
+
+.cm-f0ckm .cm-pinned {
+  border-left: 3px solid var(--accent);
+}
+
+.cm-f0ckm .cm-ava {
+  flex: none;
+}
+
+.cm-f0ckm .cm-ava img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+}
+
+.cm-f0ckm .cm-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm-f0ckm .cm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-bottom: 8px;
+  font-size: 0.85em;
+  line-height: 1.2;
+  color: #888;
+}
+
+.cm-f0ckm .cm-pin-badge {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 3px;
+  background: var(--accent);
+  color: var(--nav-bg);
+  font-size: 0.8em;
+  line-height: 1;
+}
+
+.cm-f0ckm .cm-author {
+  font-weight: bold;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-f0ckm .cm-author.cm-colored {
+  color: var(--user-color);
+}
+
+.cm-f0ckm .cm-author.cm-anon {
+  color: #aaa;
+}
+
+.cm-f0ckm .cm-time {
+  font-size: 0.85em;
+  color: #777;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cm-f0ckm .cm-id {
+  font-family: 'VCR', monospace;
+  font-size: 0.8em;
+  color: #555;
+  text-decoration: none;
+}
+
+.cm-f0ckm .cm-time:hover,
+.cm-f0ckm .cm-id:hover {
+  color: #aaa;
+  text-decoration: underline;
+}
+
+.cm-f0ckm .cm-replied-by {
+  margin: -4px 0 6px;
+  font-size: 0.8em;
+  color: #888;
+}
+
+.cm-f0ckm .cm-text {
+  line-height: 1.4;
+}
+
+.cm-f0ckm .cm-more {
+  margin-top: 4px;
+  font-size: 0.8em;
+  color: var(--accent);
+}
+
+.cm-f0ckm .cm-poll {
+  margin-top: 8px;
+}
+
+/* the actions under a comment: small grey words, an icon in front */
+.cm-f0ckm .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 8px;
+  font-size: 0.8em;
+  color: #888;
+}
+
+.cm-f0ckm .cm-act {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: #888;
+  font: inherit;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cm-f0ckm .cm-act:hover,
+.cm-f0ckm .cm-pop[open] > .cm-act {
+  color: var(--white);
+}
+
+.cm-f0ckm .cm-act-delete:hover {
+  color: #ff4444;
+}
+
+.cm-f0ckm .cm-act-pin:hover,
+.cm-f0ckm .cm-act-report:hover {
+  color: var(--accent);
+}
+
+.cm-f0ckm .cm-actions .cm-act::before {
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  margin-right: 4px;
+}
+
+.cm-f0ckm .cm-act-reply::before { content: "\f3e5"; }
+.cm-f0ckm .cm-act-quote::before { content: "\f10d"; }
+.cm-f0ckm .cm-act-edit::before { content: "\f304"; }
+.cm-f0ckm .cm-act-pin::before { content: "\f08d"; }
+.cm-f0ckm .cm-act-delete::before { content: "\f1f8"; }
+.cm-f0ckm .cm-act-report::before { content: "\f024"; }
+
+/* delete with a reason, report: a small panel under the word */
+.cm-f0ckm .cm-pop-body {
+  background: var(--nav-bg, var(--bg));
+  border: 1px solid var(--nav-border-color);
+  font-size: 1.1em;
+}
+
+.cm-f0ckm .cm-pop-body input,
+.cm-f0ckm .cm-pop-body select,
+.cm-f0ckm .cm-edit textarea,
+.cm-f0ckm .cm-form textarea {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--nav-border-color);
+  color: var(--white);
+  font: inherit;
+  padding: 5px 6px;
+  box-sizing: border-box;
+}
+
+.cm-f0ckm .cm-pop-body button,
+.cm-f0ckm .cm-edit button,
+.cm-f0ckm .cm-submit {
+  background: var(--accent);
+  color: var(--black);
+  border: 1px solid var(--accent);
+  padding: 0 14px;
+  height: 28px;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-f0ckm .cm-delete .cm-pop-body button {
+  background: #a22;
+  border-color: #a22;
+  color: #fff;
+}
+
+/* the moderators' edit form, in the text's place */
+.cm-f0ckm .cm-edit {
+  margin-top: 6px;
+}
+
+.cm-f0ckm .cm-edit textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.cm-f0ckm .cm-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+/* replies: indented under their comment */
+.cm-f0ckm .cm-replies {
+  margin-left: 5px;
+  padding-left: 5px;
+  border-left: 2px solid var(--badge-tag);
+}
+
+.cm-f0ckm .cm-reply {
+  background: var(--bg);
+}
+
+/* the post form (above the list in the modern layout, under it in the legacy one) */
+.cm-f0ckm .cm-form {
+  flex: none;
+  padding: 5px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--nav-border-color);
+}
+
+body.layout-legacy .cm-f0ckm .cm-form {
+  border: 1px solid var(--nav-border-color);
+  border-top: 0;
+}
+
+.cm-f0ckm .cm-form textarea {
+  display: block;
+  min-height: 80px;
+  border: 0;
+  padding: 10px;
+}
+
+.cm-f0ckm .cm-form textarea:focus,
+.cm-f0ckm .cm-edit textarea:focus,
+.cm-f0ckm .cm-pop-body input:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* replying in place: the form moves under the comment */
+.cm-f0ckm .cm-form.cm-form-inline {
+  margin: 6px 0 0;
+  border: 1px solid var(--nav-border-color);
+}
+
+.cm-f0ckm .cm-replying {
+  margin: 0 0 5px;
+  font-size: 0.8em;
+  color: #888;
+}
+
+.cm-f0ckm .cm-replying a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.cm-f0ckm .cm-replying .cm-reply-cancel {
+  color: #888;
+  margin-left: 6px;
+}
+
+.cm-f0ckm .cm-form-tools {
+  margin-top: 5px;
+  gap: 6px;
+}
+
+.cm-f0ckm .cm-counter {
+  margin-right: auto;
+  padding-left: 5px;
+  font-family: monospace;
+  font-size: 0.5625rem;
+  color: rgba(255, 255, 255, 0.35);
+  user-select: none;
+}
+
+.cm-f0ckm .cm-counter.cm-over {
+  color: #e84040;
+  font-weight: bold;
+}
+
+.cm-f0ckm .cm-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  background: none;
+  border: 1px solid var(--nav-border-color);
+  color: #888;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.cm-f0ckm .cm-tool:hover,
+.cm-f0ckm .cm-emoji-btn[aria-expanded="true"] {
+  color: var(--white);
+  border-color: var(--accent);
+}
+
+.cm-f0ckm .cm-submit {
+  height: 28px;
+}
+
+/* attachments chosen for the comment */
+.cm-f0ckm .cm-files {
+  margin-top: 5px;
+}
+
+.cm-f0ckm .cm-file {
+  padding: 3px;
+  border: 1px solid var(--nav-border-color);
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 0.7em;
+  color: #888;
+}
+
+.cm-f0ckm .cm-file-spoiler {
+  border-color: rgba(240, 165, 0, 0.4);
+  background: rgba(240, 165, 0, 0.06);
+}
+
+.cm-f0ckm .cm-file-remove,
+.cm-f0ckm .cm-file-spoil {
+  background: rgba(0, 0, 0, 0.7);
+  border: 0;
+  color: #ccc;
+  font: inherit;
+  cursor: pointer;
+  padding: 1px 4px;
+}
+
+.cm-f0ckm .cm-file-spoil {
+  margin-top: 2px;
+}
+
+.cm-f0ckm .cm-file-remove:hover {
+  color: #ff4444;
+}
+
+.cm-f0ckm .cm-file-spoiler .cm-file-spoil {
+  color: #f0a500;
+}
+
+.cm-f0ckm .cm-emoji-box {
+  margin-top: 5px;
+}
+
+/* the image captcha (no JavaScript) */
+.cm-f0ckm .cm-imgcap {
+  margin-top: 5px;
+  font-size: 0.85em;
+  color: #888;
+}
+
+.cm-f0ckm .cm-imgcap input[type="text"] {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--nav-border-color);
+  color: var(--white);
+  padding: 4px 6px;
+}
+
+/* >>id hover preview: the comment in a box next to the link */
+.cm-f0ckm .cm-preview {
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  color: var(--white);
+  font-size: 0.95em;
+}
+
+.cm-f0ckm .cm-preview .cm-actions,
+.cm-f0ckm .cm-preview .cm-edit {
+  display: none;
+}
+
+/* a comment jumped to (>>id, #c<id>, just posted): the accent line on its left, as before */
+.cm-f0ckm .cm-flash,
+.cm-f0ckm .cm-target,
+.cm-f0ckm .cm-comment:target {
+  animation: none;
+  outline: 0;
+  border-left: 3px solid var(--accent);
+  background-color: var(--bg);
+}
+
+/* light themes */
+html[theme='light'] .cm-f0ckm .cm-meta,
+html[theme='paper'] .cm-f0ckm .cm-meta,
+html[theme='light'] .cm-f0ckm .cm-actions,
+html[theme='paper'] .cm-f0ckm .cm-actions,
+html[theme='light'] .cm-f0ckm .cm-act,
+html[theme='paper'] .cm-f0ckm .cm-act {
+  color: #64748b;
+}
+
+html[theme='light'] .cm-f0ckm .cm-author:not(.cm-colored),
+html[theme='paper'] .cm-f0ckm .cm-author:not(.cm-colored) {
+  color: #0f172a;
+}
+
+html[theme='light'] .cm-f0ckm .cm-form textarea,
+html[theme='paper'] .cm-f0ckm .cm-form textarea,
+html[theme='light'] .cm-f0ckm .cm-edit textarea,
+html[theme='paper'] .cm-f0ckm .cm-edit textarea {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+html[theme='light'] .cm-f0ckm .cm-counter,
+html[theme='paper'] .cm-f0ckm .cm-counter {
+  color: #94a3b8;
+}
+
+/* the custom emoji picker under the comment field (emoji-picker.js), in the old picker's look
+   (comment form and upload form; the chat's picker has its own, globalchat.css) */
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-field {
+  position: relative;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 200px;
+  background: var(--bg);
+  border: 1px solid var(--nav-border-color);
+  transform-origin: top center;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep.is-opening {
+  animation: emojiPickerIn 0.2s ease forwards;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep.is-closing {
+  animation: emojiPickerOut 0.18s ease forwards;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep.is-empty {
+  height: auto;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-notice {
+  padding: 10px 12px;
+  color: var(--text-muted, rgba(255, 255, 255, 0.55));
+  font-size: 0.85em;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-notice a {
+  color: var(--accent);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--nav-border-color);
+  scrollbar-width: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--white);
+  cursor: pointer;
+  opacity: 0.55;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab:hover,
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 1;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab.is-active {
+  border-bottom-color: var(--accent);
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab-favs.is-active {
+  border-bottom-color: var(--emoji-fav-color, #f5c518);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab-star {
+  color: var(--emoji-fav-color, #f5c518);
+  font-size: 1.2rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab.is-default::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--emoji-fav-color, #f5c518);
+  transform: translateX(-50%);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-tab.is-default.is-active::after {
+  display: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  scrollbar-width: thin;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-grid-empty {
+  grid-column: 1 / -1;
+  padding: 1.5rem 0.75rem;
+  color: #888;
+  text-align: center;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-sticker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-sticker:hover,
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-sticker:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-sticker .f0ck-ep-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-badge {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  color: var(--emoji-fav-color, #f5c518);
+  font-size: 0.7rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-grid.is-favs .f0ck-ep-badge {
+  display: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 4px 0;
+  background: var(--nav-bg, var(--bg));
+  border: 1px solid var(--nav-border-color);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu-item:hover,
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu-star {
+  color: var(--emoji-fav-color, #f5c518);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-menu-item .f0ck-ep-media {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.f0ck-ep-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.f0ck-ep-preview.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.f0ck-ep-preview .f0ck-ep-media {
+  max-width: min(85vw, 26rem);
+  max-height: min(85vh, 26rem);
+  object-fit: contain;
+}
+
+.f0ck-ep-preview-fav {
+  position: absolute;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  width: 44px;
+  height: 44px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.55);
+  color: #aaa;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.f0ck-ep-preview-fav:hover,
+.f0ck-ep-preview-fav.is-fav {
+  border-color: var(--emoji-fav-color, #f5c518);
+  color: var(--emoji-fav-color, #f5c518);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  background: var(--nav-bg, var(--bg));
+  border: 1px solid var(--nav-border-color);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac-item:hover,
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac-item.is-active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac-item .f0ck-ep-media {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+:is(.cm-f0ckm, .upload-comment-input) .f0ck-ep-ac-item span {
+  color: #888;
+  font-family: monospace;
+}
+
 /* Pinned comments */
 .comment.pinned {
   background: var(--comment-bg);

@@ -129,7 +129,7 @@ class Danmaku {
         this._bound_onPause = this._onPause.bind(this);
         this._bound_onPlay  = this._onPlay.bind(this);
 
-        // Own emoji cache — populated via CommentSystem, event, or independent fetch
+        // Own emoji cache — populated via F0ckText, event, or independent fetch
         this._emojiCache = {};
         this._initEmojiCache();
 
@@ -153,21 +153,21 @@ class Danmaku {
 
     /**
      * Initialise the emoji cache from whichever source resolves first:
-     *   1. CommentSystem.emojiCache already populated (fast path — browser was already on a page)
-     *   2. f0ck:emojis_ready event (CommentSystem finishes loading after us)
-     *   3. Independent fetch (Ruffle/Flash items where CommentSystem may never fire the event)
+     *   1. F0ckText.emojiCache already populated (fast path — browser was already on a page)
+     *   2. f0ck:emojis_ready event (F0ckText finishes loading after us)
+     *   3. Independent fetch (Ruffle/Flash items where F0ckText may never fire the event)
      */
     _initEmojiCache() {
-        // Fast path: CommentSystem already populated (AJAX nav / second page view)
+        // Fast path: F0ckText already populated (AJAX nav / second page view)
         const tryCs = () => {
-            const cs = (typeof CommentSystem !== 'undefined') ? CommentSystem.emojiCache : null;
+            const cs = (typeof F0ckText !== 'undefined') ? F0ckText.emojiCache : null;
             return (cs && Object.keys(cs).length > 0) ? cs : null;
         };
 
         const cs0 = tryCs();
         if (cs0) { this._emojiCache = cs0; return; }
 
-        // Listen for CommentSystem's own event
+        // Listen for F0ckText's own event
         this._bound_onEmojis = (e) => {
             const map = e.detail || tryCs() || {};
             if (map && Object.keys(map).length > 0) {
@@ -733,7 +733,7 @@ class Danmaku {
         body.textContent = '';
         const liveCache = (this._emojiCache && Object.keys(this._emojiCache).length > 0)
             ? this._emojiCache
-            : ((typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache) || null);
+            : ((typeof F0ckText !== 'undefined' && F0ckText.emojiCache) || null);
         if (liveCache && liveCache !== this._emojiCache) this._emojiCache = liveCache;
         body.appendChild(this._renderContent(item.raw || ''));
         if (!body.firstChild) body.textContent = '…';
@@ -898,7 +898,7 @@ class Danmaku {
 
         const liveCache = (this._emojiCache && Object.keys(this._emojiCache).length > 0)
             ? this._emojiCache
-            : ((typeof CommentSystem !== 'undefined' && CommentSystem.emojiCache) || null);
+            : ((typeof F0ckText !== 'undefined' && F0ckText.emojiCache) || null);
         if (liveCache && liveCache !== this._emojiCache) this._emojiCache = liveCache;
 
         msg.appendChild(this._renderContent(text));
