@@ -4,7 +4,7 @@
     recommendations tab, snippets/recommendations.html). Every action is a plain form or link, so all of it works without JavaScript.
     With JavaScript, f0ckyou.js sends the forms (.fy-ajax) with fetch and swaps in the parts that
     changed (data-fy-live) from a fresh render of the page: no reload. It also adds the player keys,
-    tag removal for mods and live comments.
+    tag removal for mods; the comments are the shared part (snippets/comments.html, comments-shared.js).
     4chan proxy items have their own layout: f0ckm's. -#}
 {% if (item.is_chan or not item) %}
 {% include "item.html" %}

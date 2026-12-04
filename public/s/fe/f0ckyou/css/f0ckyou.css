@@ -2413,8 +2413,7 @@ body.fy-page-watch {
   margin-top: .75rem;
 }
 
-.fy-addtag input,
-.fy-comment-form textarea {
+.fy-addtag input {
   flex: 1;
   min-width: 0;
   padding: .25rem 0;
@@ -2428,8 +2427,7 @@ body.fy-page-watch {
   height: 2.25rem;
 }
 
-.fy-addtag input:focus,
-.fy-comment-form textarea:focus {
+.fy-addtag input:focus {
   border-bottom-color: var(--fy-text);
   box-shadow: 0 1px 0 var(--fy-text);
   outline: 0;
@@ -2461,247 +2459,438 @@ body.fy-page-watch {
   font-size: .75rem;
 }
 
-/* ── comments ── */
-.fy-comments {
+/* ── comments: the shared comment part (views/snippets/comments/section.html, wrapped by
+   snippets/comments.html as .cm-f0ckyou). /s/css/comments.css does how it works (menus, the edit
+   form, long comments, previews); this is the look: the count as the heading, the form as a line
+   above the threads, square avatars, the actions as small text buttons, replies indented under
+   their comment. Light and dark from the palette's variables. ── */
+.cm-f0ckyou {
   margin-top: 1.5rem;
 }
 
-.fy-comments-head {
+.cm-f0ckyou .cm-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .5rem;
+  gap: .5rem 1.5rem;
   margin: 0 0 1.5rem;
+}
+
+.cm-f0ckyou .cm-title {
   font-size: 1.25rem;
   font-weight: 700;
 }
 
-.fy-comments-head .fy-ico {
-  width: 1rem;
-  height: 1rem;
-}
-
-.fy-comments-head .fy-dim {
-  font-size: .875rem;
-  font-weight: 400;
-}
-
-.fy-comments-signin {
-  margin: 0 0 1.5rem;
-}
-
-.fy-comment-form {
-  display: flex;
-  gap: 1rem;
-  margin: 0 0 2rem;
-}
-
-.fy-comment-ava {
-  display: flex;
-  flex: none;
-}
-
-.fy-comment-ava img,
-.fy-comment-ava .fy-ava {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: cover;
-}
-
-.fy-comment-form-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: .5rem;
-  min-width: 0;
-}
-
-.fy-comment-form textarea {
-  width: 100%;
-  min-height: 1.875rem;
-  resize: none;
-  line-height: 1.25rem;
-}
-
-.fy-reply-to {
-  margin: 0;
-}
-
-.fy-reply-to a {
-  color: var(--fy-blue);
-}
-
-.fy-comment-tools {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-}
-
-.fy-comment-tools .fy-iconbtn .fy-ico {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-/* "Cancel" and "Comment" show once the field is in use, as on the big video sites (or the poll's
-   fields are open) */
-.fy-comment-form:not(:focus-within):has(textarea[name="content"]:placeholder-shown):not(:has(.fy-poll-toggle:checked)) .fy-comment-cancel {
-  visibility: hidden;
-}
-
-/* a poll with the comment (snippets/comments.html): the chart button under the field ticks the
-   checkbox before the fields, which shows them; no JavaScript needed */
-.fy-comment-form-main {
-  position: relative;
-}
-
-.fy-poll-toggle:not(:checked) + .fy-poll-builder {
+/* the title is the count already ("2 Comments", snippets/comments.html) */
+.cm-f0ckyou .cm-count {
   display: none;
 }
 
-.fy-poll-builder {
+.cm-f0ckyou .cm-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 .5rem;
+  background: var(--fy-soft);
+  color: var(--fy-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+/* newest / oldest first: two chips (the "/" between them is text: font-size 0 hides it) */
+.cm-f0ckyou .cm-sort {
+  display: inline-flex;
+  gap: .5rem;
+  font-size: 0;
+}
+
+.cm-f0ckyou .cm-sort a {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 .75rem;
+  background: var(--fy-soft);
+  color: var(--fy-text);
+  font-size: .875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.cm-f0ckyou .cm-sort a:hover {
+  background: var(--fy-soft-2);
+}
+
+.cm-f0ckyou .cm-sort a[aria-current] {
+  background: var(--fy-text);
+  color: var(--fy-on-text);
+}
+
+.cm-f0ckyou .cm-lock {
+  margin-left: auto;
+}
+
+/* the actions: small text buttons (links, buttons and the menus' summaries alike) */
+.cm-f0ckyou .cm-act {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 .5rem;
+  border: 0;
+  background: none;
+  color: var(--fy-text);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-act:hover,
+.cm-f0ckyou .cm-act:focus-visible,
+.cm-f0ckyou .cm-pop[open] > .cm-act {
+  background: var(--fy-soft);
+  text-decoration: none;
+}
+
+.cm-f0ckyou .cm-head .cm-act {
+  height: 2.25rem;
+  padding: 0 1rem;
+  font-size: .875rem;
+}
+
+.cm-f0ckyou .cm-act-delete:hover,
+.cm-f0ckyou .cm-delete[open] > .cm-act-delete {
+  color: var(--fy-danger-text);
+}
+
+/* ── the form: a line that grows with the text (field-sizing; rows elsewhere) ── */
+.cm-f0ckyou .cm-form {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin: 0 0 2rem;
+}
+
+.cm-f0ckyou .cm-form textarea[name="content"],
+.cm-f0ckyou .cm-edit textarea {
+  min-height: 1.875rem;
+  max-height: 15rem;
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--fy-line-strong);
+  background: none;
+  color: var(--fy-text);
+  font: inherit;
+  font-size: .875rem;
+  line-height: 1.25rem;
+  resize: none;
+  field-sizing: content;
+}
+
+.cm-f0ckyou .cm-form textarea[name="content"]:focus,
+.cm-f0ckyou .cm-edit textarea:focus {
+  padding-bottom: calc(.25rem - 1px);
+  border-bottom: 2px solid var(--fy-text);
+  outline: 0;
+}
+
+.cm-f0ckyou .cm-replying {
+  margin: 0;
+  color: var(--fy-muted);
+  font-size: .8125rem;
+}
+
+.cm-f0ckyou .cm-replying-to {
+  color: var(--fy-blue);
+}
+
+.cm-f0ckyou .cm-reply-cancel {
+  margin-left: .5rem;
+  color: var(--fy-text);
+  font-weight: 500;
+}
+
+/* replying in place: the form under the comment, in line with its text */
+.cm-f0ckyou .cm-form.cm-form-inline {
+  margin: .25rem 0 1rem 3.5rem;
+}
+
+.cm-f0ckyou .cm-replies > .cm-form.cm-form-inline {
+  margin-left: 2.5rem;
+}
+
+.cm-f0ckyou .cm-form-tools {
+  gap: .5rem;
+}
+
+.cm-f0ckyou .cm-counter {
+  color: var(--fy-muted);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-f0ckyou .cm-counter.cm-over {
+  color: var(--fy-danger-text);
+  font-weight: 500;
+}
+
+.cm-f0ckyou .cm-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  height: 2.25rem;
+  padding: 0 .75rem;
+  border: 0;
+  background: none;
+  color: var(--fy-text);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-tool:hover,
+.cm-f0ckyou .cm-tool:focus-within,
+.cm-f0ckyou .cm-emoji-btn.is-active {
+  background: var(--fy-soft);
+}
+
+.cm-f0ckyou .cm-submit {
+  display: inline-flex;
+  align-items: center;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 0;
+  background: var(--fy-blue);
+  color: var(--fy-on-blue);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-submit:hover {
+  background: var(--fy-blue-hover);
+}
+
+/* grey while the field is empty, as on the big video sites (a poll or files alone still go) */
+.cm-f0ckyou .cm-form:has(textarea[name="content"]:placeholder-shown) .cm-submit {
+  background: var(--fy-soft);
+  color: var(--fy-muted);
+}
+
+.cm-f0ckyou .cm-submit:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+/* the files to go with the comment (comments-shared.js): small tiles, "spoiler" and × on each */
+.cm-f0ckyou .cm-files {
+  gap: .5rem;
+}
+
+.cm-f0ckyou .cm-file {
+  width: 8rem;
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--fy-line);
+  background: var(--fy-soft);
+  font-size: .75rem;
+}
+
+/* a file without a preview: its name, clear of the × */
+.cm-f0ckyou .cm-file > span {
+  align-self: stretch;
+  padding-right: 1.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-f0ckyou .cm-file-spoil {
+  padding: .125rem .375rem;
+  border: 0;
+  background: none;
+  color: var(--fy-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-file-spoil:hover {
+  background: var(--fy-soft-2);
+}
+
+.cm-f0ckyou .cm-file-spoiler .cm-file-spoil {
+  color: var(--fy-blue);
+}
+
+.cm-f0ckyou .cm-file-remove {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, .75);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-file-remove:hover {
+  background: var(--fy-nsfw);
+}
+
+/* a poll with the comment (snippets/comment-poll-builder.html, a <details>): opened by its line */
+.cm-f0ckyou .poll-builder-nojs {
+  margin: 0;
+}
+
+.cm-f0ckyou .poll-builder-nojs > summary {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 .75rem;
+  color: var(--fy-text);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.cm-f0ckyou .poll-builder-nojs > summary:hover,
+.cm-f0ckyou .poll-builder-nojs[open] > summary {
+  background: var(--fy-soft);
+}
+
+.cm-f0ckyou .poll-builder-nojs[open] {
   display: flex;
   flex-direction: column;
   gap: .75rem;
-  min-width: 0;
-  margin: .25rem 0 0;
-  padding: .75rem 1rem 1rem;
+  padding: 0 0 1rem;
+  border-bottom: 1px solid var(--fy-line);
+}
+
+.cm-f0ckyou .poll-builder-nojs[open] > summary {
+  align-self: flex-start;
+  margin: 0;
+}
+
+.cm-f0ckyou .poll-builder-nojs input[type="text"],
+.cm-f0ckyou .poll-builder-nojs textarea {
+  max-width: none;
+  margin: 0;
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--fy-line-strong);
+  background: none;
+  color: var(--fy-text);
+  font-size: .875rem;
+}
+
+.cm-f0ckyou .poll-builder-nojs textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+
+.cm-f0ckyou .poll-builder-nojs input[type="text"]:focus,
+.cm-f0ckyou .poll-builder-nojs textarea:focus {
+  border-bottom-color: var(--fy-text);
+  outline: 0;
+}
+
+.cm-f0ckyou .poll-anon-toggle {
+  gap: .5rem;
+  font-size: .8125rem;
+}
+
+.cm-f0ckyou .poll-anon-toggle input {
+  margin: 0;
+  accent-color: var(--fy-blue);
+}
+
+/* the image captcha without JavaScript (snippets/comments/cap-image.html) */
+.cm-f0ckyou .cm-imgcap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.cm-f0ckyou .cm-imgcap-frame {
   border: 1px solid var(--fy-line);
 }
 
-.fy-poll-builder input[type="text"] {
-  width: 100%;
+.cm-f0ckyou .cm-imgcap-answer {
+  width: 14rem;
   height: 2rem;
   padding: .25rem 0;
   border: 0;
   border-bottom: 1px solid var(--fy-line-strong);
   background: none;
   color: var(--fy-text);
+  font-size: .875rem;
 }
 
-.fy-poll-builder input[type="text"]:focus {
+.cm-f0ckyou .cm-imgcap-answer:focus {
   border-bottom-color: var(--fy-text);
-  box-shadow: 0 1px 0 var(--fy-text);
   outline: 0;
 }
 
-/* the options keep their rows (f0ckyou.js grows only the comment field) and can be pulled bigger */
-.fy-comment-form .fy-poll-builder textarea {
-  min-height: 4rem;
-  resize: vertical;
+.cm-f0ckyou .cm-login,
+.cm-f0ckyou .cm-notice {
+  margin: 0 0 1.5rem;
+  color: var(--fy-muted);
 }
 
-.fy-poll-anon {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
-  font-size: .8125rem;
-  cursor: pointer;
-}
-
-.fy-poll-anon input {
-  margin: 0;
-  accent-color: var(--fy-blue);
-}
-
-.fy-comment-form-main:has(.fy-poll-toggle:checked) .fy-poll-btn {
-  background: var(--fy-soft-2);
+.cm-f0ckyou .cm-login a {
   color: var(--fy-blue);
+  font-weight: 500;
 }
 
-.fy-comment-form-main:has(.fy-poll-toggle:focus-visible) .fy-poll-btn {
-  outline: 2px solid var(--fy-focus);
-  outline-offset: -2px;
+.cm-f0ckyou .cm-empty {
+  margin: 0;
+  color: var(--fy-muted);
 }
 
-.fy-comment-tools .fy-poll-btn .fy-ico {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.fy-thread {
+/* ── the threads ── */
+.cm-f0ckyou .cm-thread {
   margin-bottom: 1rem;
 }
 
-.fy-comment {
+.cm-f0ckyou .cm-comment {
   display: flex;
   gap: 1rem;
   padding: .25rem 0;
-}
-
-.fy-comment.reply .fy-comment-ava img,
-.fy-comment.reply .fy-comment-ava .fy-ava {
-  width: 1.5rem;
-  height: 1.5rem;
-  font-size: .75rem;
-}
-
-/* a comment jumped to: below the masthead, lit up (:target without JavaScript, fy-comment-flash with
-   it, f0ckyou.js) */
-.fy-comment {
   scroll-margin-top: calc(var(--fy-mast-h) + 1.5rem);
 }
 
-.fy-comment:target,
-.fy-comment.fy-comment-flash {
-  animation: fy-comment-flash 2.2s ease-out;
+.cm-f0ckyou .cm-ava {
+  display: flex;
+  flex: none;
 }
 
-@keyframes fy-comment-flash {
-  0%,
-  35% {
-    background: rgba(var(--fy-blue-rgb), .22);
-    box-shadow: 0 0 0 .375rem rgba(var(--fy-blue-rgb), .22);
-  }
-
-  100% {
-    background: transparent;
-    box-shadow: 0 0 0 .375rem transparent;
-  }
+.cm-f0ckyou .cm-ava img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: cover;
+  background: var(--fy-ava-bg);
 }
 
-.fy-comment-target {
-  outline: 2px solid rgba(var(--fy-blue-rgb), .5);
-  outline-offset: .25rem;
+.cm-f0ckyou .cm-reply .cm-ava img {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
-/* the comment just posted: the same frame, fading out after a moment (f0ckyou.js) */
-.fy-comment-posted {
-  outline: 2px solid transparent;
-  outline-offset: .25rem;
-  animation: fy-comment-posted 2.5s ease-out;
-}
-
-@keyframes fy-comment-posted {
-  0%,
-  40% {
-    outline-color: rgba(var(--fy-blue-rgb), .5);
-  }
-
-  100% {
-    outline-color: transparent;
-  }
-}
-
-.fy-comment-main {
+.cm-f0ckyou .cm-main {
   flex: 1;
   min-width: 0;
 }
 
-.fy-comment-pin {
-  display: flex;
-  align-items: center;
-  gap: .25rem;
-  margin-bottom: .125rem;
-  color: var(--fy-muted);
-  font-size: .75rem;
+.cm-f0ckyou .cm-replies {
+  margin-left: 3.5rem;
 }
 
-.fy-comment-pin .fy-ico {
-  width: .875rem;
-  height: .875rem;
-}
-
-.fy-comment-head {
+.cm-f0ckyou .cm-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -2709,24 +2898,307 @@ body.fy-page-watch {
   font-size: .8125rem;
 }
 
-.fy-comment-name {
+/* "Pinned": on its own line above the name */
+.cm-f0ckyou .cm-pin-badge {
+  flex-basis: 100%;
+  color: var(--fy-muted);
+  font-size: .75rem;
+}
+
+.cm-f0ckyou .cm-author {
   color: var(--fy-text);
   font-weight: 500;
 }
 
-.fy-comment-head .fy-dim {
+/* members by handle, as on the big video sites */
+.cm-f0ckyou a.cm-author::before {
+  content: "@";
+}
+
+.cm-f0ckyou .cm-author.cm-colored {
+  color: var(--user-color);
+}
+
+.cm-f0ckyou .cm-time,
+.cm-f0ckyou .cm-id {
+  color: var(--fy-muted);
   font-size: .75rem;
 }
 
-.fy-comment-head .fy-dim:hover {
+.cm-f0ckyou .cm-time:hover,
+.cm-f0ckyou .cm-id:hover {
   color: var(--fy-text);
 }
 
-.fy-quote {
+.cm-f0ckyou .cm-backlinks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+
+.cm-f0ckyou .cm-backlinks > a,
+.cm-f0ckyou .cm-replied-by > a {
   color: var(--fy-blue);
   font-size: .75rem;
 }
 
+.cm-f0ckyou .cm-replied-by {
+  color: var(--fy-muted);
+  font-size: .75rem;
+}
+
+.cm-f0ckyou .cm-text {
+  margin: .125rem 0 .25rem;
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+
+.cm-f0ckyou .cm-text a {
+  color: var(--fy-blue);
+}
+
+/* a play time: jumps the player there (comments-shared.js → f0ckFrontend.seek) */
+.cm-f0ckyou .cm-text .comment-timestamp {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.cm-f0ckyou .cm-text img,
+.cm-f0ckyou .cm-text video {
+  max-height: 20rem;
+}
+
+/* custom emojis and stickers: as big as in f0ckm's comments (up to 200px), small ones at their size */
+.cm-f0ckyou .cm-text .f0ck-emoji {
+  max-width: 12.5rem;
+  max-height: 12.5rem;
+  vertical-align: bottom;
+}
+
+.cm-f0ckyou .cm-text .greentext {
+  color: #789922;
+}
+
+/* [spoiler]: a bar in the text's colour until pointed at; [blur] the same, blurred */
+.cm-f0ckyou .cm-text .spoiler {
+  background: var(--fy-text);
+  color: var(--fy-text);
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-text .spoiler :is(img, video, iframe, audio, a) {
+  filter: brightness(0);
+}
+
+.cm-f0ckyou .cm-text .spoiler:is(:hover, :focus-within, .revealed) {
+  background: var(--fy-soft);
+  color: inherit;
+}
+
+.cm-f0ckyou .cm-text .spoiler:is(:hover, :focus-within, .revealed) :is(img, video, iframe, audio, a) {
+  filter: none;
+}
+
+.cm-f0ckyou .cm-text .blur-text {
+  filter: blur(.3rem);
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-text .blur-text:is(:hover, .revealed) {
+  filter: none;
+}
+
+/* a long comment: cut short (comments.css) until "Read more" */
+.cm-f0ckyou .cm-more {
+  margin: 0 0 .25rem;
+  color: var(--fy-muted);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.cm-f0ckyou .cm-more:hover {
+  color: var(--fy-text);
+}
+
+.cm-f0ckyou .comment-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  margin: .25rem 0;
+}
+
+.cm-f0ckyou .comment-attachments :is(img, video) {
+  max-width: 18.75rem;
+  max-height: 20rem;
+}
+
+.cm-f0ckyou .cm-att-delete button {
+  padding: 0 .25rem;
+  border: 0;
+  background: none;
+  color: var(--fy-danger-text);
+  font-size: .75rem;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  margin-left: -.5rem;
+  font-size: .75rem;
+}
+
+/* the menus of Delete (a moderator gives a reason) and Report: a box under the action */
+.cm-f0ckyou .cm-pop[open] > .cm-pop-body {
+  gap: .5rem;
+  min-width: 16rem;
+  padding: .75rem;
+  border: 1px solid var(--fy-line-strong);
+  background: var(--fy-menu);
+  color: var(--fy-text);
+}
+
+.cm-f0ckyou .cm-pop-body input[type="text"] {
+  height: 2rem;
+  padding: .25rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--fy-line-strong);
+  background: none;
+  color: var(--fy-text);
+  font: inherit;
+  font-size: .875rem;
+}
+
+.cm-f0ckyou .cm-pop-body input[type="text"]:focus {
+  border-bottom-color: var(--fy-text);
+  outline: 0;
+}
+
+.cm-f0ckyou .cm-pop-body select {
+  height: 2.25rem;
+  padding: 0 .5rem;
+  border: 1px solid var(--fy-input-line);
+  background: var(--fy-input);
+  color: var(--fy-text);
+  font: inherit;
+  font-size: .875rem;
+}
+
+.cm-f0ckyou .cm-pop-body button,
+.cm-f0ckyou .cm-edit-buttons button {
+  align-self: flex-end;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 0;
+  background: var(--fy-blue);
+  color: var(--fy-on-blue);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckyou .cm-pop-body button:hover,
+.cm-f0ckyou .cm-edit-buttons button:hover {
+  background: var(--fy-blue-hover);
+}
+
+.cm-f0ckyou .cm-delete .cm-pop-body button {
+  background: var(--fy-nsfw);
+  color: #fff;
+}
+
+.cm-f0ckyou .cm-pop-body button:disabled {
+  opacity: .5;
+}
+
+/* a moderator edits in place (comments.css opens .cm-edit): the field takes the text's place, the
+   actions go while it is open */
+.cm-f0ckyou .cm-edit {
+  margin: .25rem 0 .5rem;
+}
+
+.cm-f0ckyou .cm-edit textarea {
+  width: 100%;
+}
+
+.cm-f0ckyou .cm-editing > .cm-main > .cm-actions,
+.cm-f0ckyou .cm-main:has(> .cm-edit:target) > :is(.cm-text, .cm-more, .cm-actions) {
+  display: none;
+}
+
+.cm-f0ckyou .cm-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+
+.cm-f0ckyou .cm-edit-cancel {
+  height: 2.25rem;
+  padding: 0 1rem;
+  font-size: .875rem;
+}
+
+/* a comment jumped to (>>id, #c<id>, just posted): lit up for a moment; the one replied to without
+   JavaScript (?reply=<id>) framed */
+.cm-f0ckyou .cm-comment:target,
+.cm-f0ckyou .cm-comment.cm-flash {
+  outline-offset: .375rem;
+  animation: fy-cm-flash 2.2s ease-out;
+}
+
+@keyframes fy-cm-flash {
+  0%,
+  35% {
+    background: rgba(var(--fy-blue-rgb), .22);
+    outline-color: rgba(var(--fy-blue-rgb), .22);
+  }
+
+  100% {
+    background: transparent;
+    outline-color: transparent;
+  }
+}
+
+.cm-f0ckyou .cm-comment.cm-target {
+  outline: 2px solid rgba(var(--fy-blue-rgb), .5);
+  outline-offset: .25rem;
+  animation: none;
+}
+
+/* the hover preview of a >>id (comments-shared.js): the comment in a box beside the link */
+.cm-f0ckyou .cm-preview {
+  padding: .75rem 1rem;
+  border: 1px solid var(--fy-line-strong);
+  background: var(--fy-menu);
+  color: var(--fy-text);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.cm-f0ckyou .cm-preview .cm-comment {
+  padding: 0;
+  animation: none;
+}
+
+/* (it sits in the link's line or text: their colours don't go in) */
+.cm-f0ckyou .cm-preview .cm-author {
+  color: var(--fy-text);
+}
+
+.cm-f0ckyou .cm-preview .cm-author.cm-colored {
+  color: var(--user-color);
+}
+
+.cm-f0ckyou .cm-preview :is(.cm-time, .cm-id) {
+  color: var(--fy-muted);
+}
+
+/* the texts of a channel's comments page (comments_user.html) */
 .fy-comment-body {
   margin: .125rem 0 .25rem;
   font-size: .875rem;
@@ -2740,12 +3212,6 @@ body.fy-page-watch {
 
 .fy-comment-body a {
   color: var(--fy-blue);
-}
-
-/* a play time in a comment: jumps the player there (f0ckyou.js) */
-.fy-comment-body .comment-timestamp {
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
 }
 
 .fy-comment-body img,
@@ -2849,109 +3315,10 @@ body {
   color: var(--fy-text);
 }
 
-.fy-comment-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  font-size: .75rem;
-}
-
-.fy-comment-actions a,
-.fy-comment-actions .fy-linkbtn {
-  padding: .375rem .5rem;
-  margin-left: -.5rem;
-  color: var(--fy-text);
-  font-size: .75rem;
-  font-weight: 500;
-}
-
-.fy-comment-actions a:hover,
-.fy-comment-actions .fy-linkbtn:hover {
-  background: var(--fy-soft);
-  text-decoration: none;
-}
-
-/* mods edit a comment in place, as in f0ckm: the field takes the text's place (and the actions
-   go) while .fy-editing is on the comment (f0ckyou.js), or without JavaScript while the form is
-   the :target (#edit-c<id>) */
-.fy-comment-edit {
-  display: none;
-}
-
-.fy-comment-edit:target,
-.fy-comment.fy-editing .fy-comment-edit {
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-  margin: .25rem 0 .5rem;
-}
-
-.fy-comment-main:has(> .fy-comment-edit:target) > :is(.fy-comment-body, .fy-comment-actions),
-.fy-comment.fy-editing > .fy-comment-main > :is(.fy-comment-body, .fy-comment-actions) {
-  display: none;
-}
-
-.fy-comment-edit textarea {
-  width: 100%;
-  min-height: 1.875rem;
-  padding: .25rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--fy-line-strong);
-  background: none;
-  color: var(--fy-text);
-  font: inherit;
-  font-size: .875rem;
-  line-height: 1.25rem;
-  resize: none;
-}
-
-.fy-comment-edit textarea:focus {
-  border-bottom-color: var(--fy-text);
-  box-shadow: 0 1px 0 var(--fy-text);
-  outline: 0;
-}
-
-.fy-replies {
-  margin-left: 3.5rem;
-}
-
-.fy-replies > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: .375rem;
-  height: 2.25rem;
-  padding: 0 1rem;
-  margin-left: -1rem;
-  color: var(--fy-blue);
-  font-weight: 500;
-  list-style: none;
-  cursor: pointer;
-}
-
-.fy-replies > summary::-webkit-details-marker {
-  display: none;
-}
-
-.fy-replies > summary::before {
-  content: "\25BE";
-}
-
-.fy-replies:not([open]) > summary::before {
-  content: "\25B8";
-}
-
-.fy-replies > summary:hover {
-  background: var(--fy-blue-soft);
-}
-
 /* custom emojis: f0ckm's picker under the comment field (/s/js/emoji-picker.js, set up by
-   f0ckyou.js) in f0ckyou's look; in the text they are .f0ck-emoji (comment-fx.css) */
+   comments-shared.js) in f0ckyou's look; in the text they are .f0ck-emoji (comment-fx.css) */
 .f0ck-ep-field {
   position: relative;
-}
-
-.fy-comment-tools .fy-emoji-btn.is-active {
-  background: var(--fy-soft-2);
 }
 
 .f0ck-ep {
@@ -5452,8 +5819,16 @@ html.user-fs-150 {
     width: 7rem;
   }
 
-  .fy-replies {
+  .cm-f0ckyou .cm-replies {
     margin-left: 1.5rem;
+  }
+
+  .cm-f0ckyou .cm-form.cm-form-inline {
+    margin-left: 0;
+  }
+
+  .cm-f0ckyou .cm-replies > .cm-form.cm-form-inline {
+    margin-left: 0;
   }
 
   .fy-checks {
