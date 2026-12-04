@@ -11,11 +11,21 @@
 
 
         {% if (enable_comments and (session or not hide_comments_from_public)) %}
-        {#- the comments: the shared part (snippets/comments.html → snippets/comments/section.html);
-            the box keeps its id for f0ckm's layout (shown / hidden, comments-f0ckm.js) -#}
-        <div id="comments-container">
-            {%- set cm_form_first = true %}
-            {% include "snippets/comments.html" %}
+        <div id="comments-container"
+             data-item-id="{{ (item.local_id or item.id) }}"
+             {% if session %} data-user="{{ session.user }}" {% endif %}
+             {% if (session and is_mod_or_admin) %} data-is-admin="true" {% endif %}
+             {% if item.is_comments_locked %} data-is-locked="true" {% endif %}>
+            {% if (item.is_comments_locked and not is_mod_or_admin) %}
+            <div class="lock-notice">🔒 Comments are disabled on this thread.</div>
+            {% elif (session and session.can and not session.can.comment) %}
+            <div class="lock-notice">🔒 You don't have permission to comment.</div>
+            {% elif ((session and session.is_anon) and not anon_permissions.comment) %}
+            <div class="lock-notice">🔒 Anonymous comments are disabled.</div>
+            {% else %}
+            {% include "snippets/comment-input.html" %}
+            {% endif %}
+            {% include "snippets/comments-static.html" %}
         </div>
         {% endif %}
 
@@ -209,6 +219,9 @@
             </div>
         </div>
 
+        {% if enable_comments %}
+        <script id="initial-subscription" type="application/json">{{ (isSubscribed == true)|tojson }}</script>
+        {% endif %}
     </div>
 
     {# RIGHT SIDEBAR: recent activity #}

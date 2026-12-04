@@ -1,0 +1,71 @@
+{#- The item's comments for visitors without JavaScript, from comment_section (routes/comments.rs
+    comment_section, the text rendered by comment_render.rs). Same markup as comments.js
+    renderComment(), buttons included; with JavaScript it is hidden (html:not(.no-js), f0ckm.css)
+    and comments.js replaces the box. Plain elements, not a <noscript>: script blockers rewrite
+    <noscript> content in their own ways.
+
+    The buttons work as plain forms (server/src/nojs.rs brings the visitor back): they are the same
+    <button>s as with JavaScript, tied with form="…" to the two empty forms at the end:
+      reply / quote   ?reply=<id> / ?quote=<id>: a reply box under the comment (as comments.js opens it)
+      report          ?report_comment=<id>#report-comment-modal (the report dialog, snippets/footer.html)
+      edit / delete   #edit-c<id> / #del-c<id>: a form in place of the text (:target, f0ckm.css)
+      pin             posted at once -#}
+{%- from "snippets/comment-poll.html" import poll -%}
+{%- macro one(c, reply, x) -%}
+<div class="comment{% if reply %} reply{% endif %}{% if c.is_pinned %} pinned{% endif %}" id="c{{ c.id }}"{% if (x.banners and c.banner) %} style="--author-banner: url('/a/{{ c.banner.file }}'); --author-banner-position: {{ c.banner.position }}; --author-banner-size: {{ c.banner.size }}; --author-banner-repeat: {{ c.banner.repeat }}"{% endif %}>
+<div class="comment-avatar">{% if c.username %}<a href="/user/{{ c.username|lower }}"><img src="{{ c.avatar_src }}" alt="" loading="lazy"></a>{% else %}<img src="{{ c.avatar_src }}" alt="" loading="lazy">{% endif %}</div>
+<div class="comment-body"><div class="comment-header"><div class="comment-header-left">{% if c.is_pinned %}<span class="pinned-badge" title="Pinned"><i class="fa-solid fa-thumbtack"></i></span>{% endif %}{% if c.is_anon %}<span class="comment-author name-short">anonymous</span>{% elif c.username %}<a href="/user/{{ c.username|lower }}" class="comment-author{% if c.name|short_letters %} name-short{% endif %}{% if c.username_color %} user-color-text{% endif %}"{% if c.username_color %} style="--user-color: {{ c.username_color }}"{% endif %}>{{ c.name }}</a>{% else %}<span class="comment-author">System</span>{% endif %}{% if c.backlinks %}<span class="comment-backlinks">{% for b in c.backlinks %}<a href="#c{{ b }}" class="comment-context-link" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</span>{% endif %}</div><a href="#c{{ c.id }}" class="comment-time timeago" title="{{ c.iso }}">{{ c.timeago }}</a></div>
+<div class="comment-content">{{ c.content_html|safe }}</div>
+{%- if x.mod %}
+<form method="post" action="/api/comments/{{ c.id }}/edit" id="edit-c{{ c.id }}" class="comment-content comment-edit-nojs"><input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.path }}#c{{ c.id }}"><textarea class="edit-textarea" name="content" required{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %}>{{ c.content }}</textarea><div class="input-actions"><button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" class="cancel-edit-btn" title="Cancel"><i class="fa-solid fa-comment-slash"></i></button><button type="submit" class="save-edit-btn">Save</button></div></form>
+{%- endif %}
+{%- if c.can_delete %}
+<form method="post" action="/api/comments/{{ c.id }}/delete" id="del-c{{ c.id }}" class="comment-delete-nojs"><input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.path }}#comments-container"><p>Delete comment <strong>{{ c.id }}</strong>?</p>{% if x.mod %}<textarea class="edit-textarea" name="reason" maxlength="500" placeholder="Reason (optional)"></textarea>{% endif %}<div class="input-actions"><button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" class="cancel-edit-btn" title="Cancel"><i class="fa-solid fa-xmark"></i></button><button type="submit" class="save-edit-btn">Delete</button></div></form>
+{%- endif %}
+{{ c.attachments_html|safe }}{{ poll(c.poll, x.path ~ "#c" ~ c.id, x.csrf) }}
+<div class="comment-footer"><div class="comment-footer-right"><div class="comment-actions">
+{%- if x.signed_in %}<button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" name="reply" value="{{ c.id }}" class="reply-btn" title="Reply"><i class="fa-solid fa-reply"></i></button><button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" name="quote" value="{{ c.id }}" class="quote-btn" title="Quote with Text"><i class="fa-solid fa-quote-left"></i></button>{% endif -%}
+<button type="submit" form="cm-go" formaction="{{ x.path }}#report-comment-modal" name="report_comment" value="{{ c.id }}" class="report-comment-btn" title="Report Comment"><i class="fa-solid fa-triangle-exclamation"></i></button>
+{%- if x.mod %}<button type="submit" form="cm-act" formaction="/api/comments/{{ c.id }}/pin" name="pinned" value="{{ "0" if c.is_pinned else "1" }}" class="admin-pin-btn{% if c.is_pinned %} active{% endif %}" title="{{ "Unpin" if c.is_pinned else "Pin" }}"><i class="fa-solid fa-thumbtack"></i></button><button type="submit" form="cm-go" formaction="{{ x.path }}#edit-c{{ c.id }}" class="admin-edit-btn"><i class="fa-solid fa-pen"></i></button><button type="submit" form="cm-go" formaction="{{ x.path }}#del-c{{ c.id }}" class="admin-delete-btn"><i class="fa-solid fa-trash"></i></button>
+{%- elif c.can_delete %}<button type="submit" form="cm-go" formaction="{{ x.path }}#del-c{{ c.id }}" class="delete-btn" title="Delete Comment"><i class="fa-solid fa-trash"></i></button>{% endif -%}
+</div></div></div>
+{%- if x.signed_in and (x.reply == c.id or x.quote == c.id) %}
+{#- the reply box under the comment, as comments.js renderInput(parentId) opens it; "Quote with Text"
+    fills it the way comments.js quoteComment does -#}
+{%- set text = (">>" ~ c.id ~ " \n>" ~ (c.name or "System") ~ "\n>" ~ (c.content|replace("\n", "\n>")) ~ "\n") if x.quote == c.id else (">>" ~ c.id ~ " ") %}
+<form method="post" action="/api/comments" class="comment-input reply-input" data-parent="{{ c.id }}">
+    <input type="hidden" name="csrf_token" value="{{ x.csrf }}">
+    <input type="hidden" name="item_id" value="{{ x.item_id }}">
+    <input type="hidden" name="parent_id" value="{{ c.id }}">
+    <input type="hidden" name="back" value="{{ x.path }}#comments-container">
+    <textarea name="content" placeholder="{{ t("comments.write_comment") }}"{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %} required autofocus>{{ text }}</textarea>
+    {% if "comment" in (captcha_scopes or []) %}{% include "snippets/cap-image.html" %}{% endif %}
+    <div class="input-actions">
+        <button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" class="cancel-reply" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+        <button type="submit" class="submit-comment"><span class="submit-label">{{ t("comments.post") }}</span></button>
+    </div>
+</form>
+{%- endif %}
+</div>
+<a href="#c{{ c.id }}" class="comment-permalink" title="Permalink">#{{ c.id }}</a></div>
+{%- endmacro -%}
+{%- set s = (comment_section if (comment_section is defined and comment_section) else none) %}
+{% if s and s.comments %}
+{%- set path = (url.pathname if (url is defined and url) else ("/" ~ s.item_id)) %}
+{%- set qs = (url.qs if (url is defined and url and url.qs) else {}) %}
+{%- set x = {
+  "path": path, "csrf": (csrf_token or ""), "item_id": s.item_id, "mod": s.can_mod, "signed_in": s.signed_in,
+  "banners": (comment_banner_enabled if comment_banner_enabled is defined else false),
+  "max_length": (comment_max_length if comment_max_length is defined else none),
+  "reply": (parse_int(qs.reply) if qs.reply else none), "quote": (parse_int(qs.quote) if qs.quote else none),
+} %}
+<div class="comments-list comments-static{% if s.linear %} linear-view{% endif %}">
+{%- for c in s.comments %}
+{{ one(c, false, x) }}
+{%- if c.replies %}<div class="comment-replies">{% for r in c.replies %}{{ one(r, true, x) }}{% endfor %}</div>{% endif %}
+{%- endfor %}
+</div>
+{#- what the buttons above submit: a page address (reply, quote, report, edit, delete ask first) or an action -#}
+<form id="cm-go" method="get" action="{{ path }}" hidden></form>
+<form id="cm-act" method="post" action="{{ path }}" hidden><input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ path }}#comments-container"></form>
+{% endif %}

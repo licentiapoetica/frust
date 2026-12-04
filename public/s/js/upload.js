@@ -658,21 +658,16 @@ window.initUploadForm = (selector) => {
     const uploadCommentContainer = form.querySelector('.upload-comment-input');
     if (uploadCommentContainer) {
         const initUploadEmoji = async () => {
-            // The shared emoji picker (emoji-picker.js), as in the comment form
-            const ta = uploadCommentContainer.querySelector('textarea');
-            const actions = uploadCommentContainer.querySelector('.input-actions');
-            if (window.f0ckEmojiPicker && ta && actions) {
-                const trigger = document.createElement('button');
-                trigger.type = 'button';
-                trigger.className = 'emoji-trigger upload-emoji-trigger';
-                trigger.title = 'Emoji';
-                trigger.innerHTML = '<i class="fa-regular fa-face-smile"></i>';
-                actions.prepend(trigger);
-                const box = document.createElement('div');
-                box.className = 'cm-emoji-box upload-emoji-box';
-                box.hidden = true;
-                uploadCommentContainer.appendChild(box);
-                window.f0ckEmojiPicker.attach({ textarea: ta, trigger, box });
+            // Reuse CommentSystem emoji picker if available
+            if (window.commentSystem && typeof window.commentSystem.setupEmojiPicker === 'function') {
+                // Ensure emojis are loaded (they won't be on upload page since no comments container)
+                if (!CommentSystem.emojiCache || Object.keys(window.commentSystem.customEmojis).length === 0) {
+                    await window.commentSystem.loadEmojis();
+                }
+                window.commentSystem.setupEmojiPicker(uploadCommentContainer);
+                // Remove lock-thread button — doesn't belong on upload form
+                const lockBtn = uploadCommentContainer.querySelector('#lock-thread-btn');
+                if (lockBtn) lockBtn.remove();
             } else {
                 // Standalone: load emojis and wire up trigger
                 const textarea = uploadCommentContainer.querySelector('textarea');
@@ -733,6 +728,7 @@ window.initUploadForm = (selector) => {
                 });
             }
         };
+        // Delay slightly to let CommentSystem init
         setTimeout(initUploadEmoji, 100);
     }
 

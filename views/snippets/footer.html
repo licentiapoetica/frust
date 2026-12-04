@@ -54,6 +54,8 @@
     <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
     <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{% endif %}">
     {% if rm.p == "report" and (item is defined and item and item.id) %}<input type="hidden" name="item_id" value="{{ item.id }}" class="report-nojs-field">{% endif %}
+    {#- a comment's report button without JavaScript comes here as ?report_comment=<id> (snippets/comments-static.html) -#}
+    {% if rm.p == "report-comment" and (url is defined and url and url.qs and url.qs.report_comment) %}<input type="hidden" name="comment_id" value="{{ parse_int(url.qs.report_comment) }}" class="report-nojs-field">{% endif %}
     <div class="rm-header">
       <button type="button" class="modal-x" aria-label="Close" title="Close" data-on="click:click-by-id" data-arg="{{ rm.p }}-cancel">&times;</button>
       <a href="#_" class="modal-x nojs-close-link" aria-label="Close" title="Close">&times;</a>

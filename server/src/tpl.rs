@@ -1522,39 +1522,72 @@ mod tests {
             "can_post": signed_in, "can_mod": can_mod, "can_attach": signed_in, "signed_in": signed_in, "back": "/7" })
     }
 
-    /// f0ckm's comments (snippets/comments.html): the shared part in f0ckm's wording, server-rendered,
-    /// with the form (and the image captcha) for members and a login link for guests.
+    /// f0ckm's comments without JavaScript (snippets/comments-static.html): comments.js's markup from
+    /// comment_section, with its buttons as plain forms (reply / quote / report / edit / delete through
+    /// the page, pin posted), the reply box under a comment for ?reply= / ?quote=.
     #[test]
-    fn f0ckm_comments_render() {
+    fn f0ckm_static_comments_render() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let url = serde_json::json!({ "pathname": "/7", "search": "", "qs": {} });
-        let render = |ctx: serde_json::Value| env.get_template("snippets/comments.html").unwrap().render(to_jvalue(&ctx)).unwrap();
-        let html = render(serde_json::json!({ "comment_section": sample_comment_section(true, true), "csrf_token": "tok", "url": url,
-            "session": { "user": "root" }, "captcha_scopes": ["comment"], "nojs_captcha_id": "0123456789abcdef", "comment_banner_enabled": true }));
+        let render = |ctx: serde_json::Value| env.get_template("snippets/comments-static.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        let url = |qs: serde_json::Value| serde_json::json!({ "pathname": "/7", "search": "", "qs": qs });
+        let html = render(serde_json::json!({ "comment_section": sample_comment_section(true, true), "csrf_token": "tok", "url": url(serde_json::json!({})),
+            "comment_banner_enabled": true }));
         if let Ok(out) = std::env::var("F0CKM_DUMP_COMMENTS") {
             std::fs::write(out, &html).unwrap();
         }
-        assert!(html.contains("data-cm ") && html.contains("cm-f0ckm") && html.contains("data-item-id=\"7\""), "{html}");
-        assert!(html.contains("id=\"c2\"") && html.contains("id=\"c3\""), "{html}");
-        // the server's text, as is (escaped there)
-        assert!(html.contains("x &lt;b&gt;") && html.contains("<span class=\"greentext\">&gt;hi</span>"), "{html}");
-        // the reply sits in the thread's replies
-        let replies = html.find("cm-replies").expect("replies");
-        assert!(replies < html.find("id=\"c3\"").unwrap() && html.find("id=\"c2\"").unwrap() < replies, "{html}");
-        // the form posts to the API, with a way back and the image captcha for no-JS visitors
-        assert!(html.contains("action=\"/api/comments\"") && html.contains("name=\"back\"") && html.contains("name=\"cap-image-answer\""), "{html}");
-        // mods: pin, edit form, delete with a reason, lock
-        assert!(html.contains("id=\"edit-c2\"") && html.contains("name=\"pinned\"") && html.contains("name=\"locked\""), "{html}");
+        assert!(html.contains("<div class=\"comments-list comments-static\">"), "{html}");
+        assert!(html.contains("<div class=\"comment pinned\" id=\"c2\" style=\"--author-banner: url('/a/b.png')"), "{html}");
+        // the reply in the thread's replies, after its root
+        let replies = html.find("<div class=\"comment-replies\">").expect("replies");
+        assert!(html.find("id=\"c2\"").unwrap() < replies && replies < html.find("id=\"c3\"").unwrap(), "{html}");
+        assert!(html.contains("<div class=\"comment-content\">x &lt;b&gt;</div>"), "{html}");
+        // comments.js's buttons, tied to the two forms at the end
+        assert!(html.contains(r#"<button type="submit" form="cm-go" formaction="/7#c2" name="reply" value="2" class="reply-btn" title="Reply"><i class="fa-solid fa-reply"></i></button>"#), "{html}");
+        assert!(
+            html.contains(r#"name="quote" value="2" class="quote-btn""#)
+                && html.contains(r#"formaction="/7#report-comment-modal" name="report_comment" value="2" class="report-comment-btn""#),
+            "{html}"
+        );
+        assert!(
+            html.contains(
+                r#"<button type="submit" form="cm-act" formaction="/api/comments/2/pin" name="pinned" value="0" class="admin-pin-btn active" title="Unpin">"#
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"formaction="/7#edit-c2" class="admin-edit-btn""#) && html.contains(r#"formaction="/7#del-c2" class="admin-delete-btn""#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"id="edit-c2" class="comment-content comment-edit-nojs""#) && html.contains(r#"id="del-c2" class="comment-delete-nojs""#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"<form id="cm-go" method="get" action="/7" hidden></form>"#)
+                && html.contains(r#"<form id="cm-act" method="post" action="/7" hidden><input type="hidden" name="csrf_token" value="tok">"#),
+            "{html}"
+        );
+        assert!(!html.contains("reply-input"), "no reply box unless asked: {html}");
         assert!(!html.contains("style=\"") || html.contains("--author-banner"), "inline styles beyond the banner: {html}");
         assert!(!html.contains("<script") && !html.contains("border-radius"), "{html}");
 
-        // guests: the comments and a login link, no form, no mod tools
-        let guest = render(serde_json::json!({ "comment_section": sample_comment_section(false, false), "url": url, "captcha_scopes": [] }));
-        assert!(guest.contains("id=\"c2\"") && guest.contains("cm-login") && !guest.contains("action=\"/api/comments\""), "{guest}");
-        assert!(!guest.contains("id=\"edit-c2\"") && !guest.contains("name=\"locked\""), "{guest}");
+        // ?quote=2: the reply box under #2, filled as comments.js quoteComment does
+        let quoted = render(
+            serde_json::json!({ "comment_section": sample_comment_section(true, false), "csrf_token": "tok", "url": url(serde_json::json!({ "quote": "2" })) }),
+        );
+        assert!(quoted.contains(r#"<form method="post" action="/api/comments" class="comment-input reply-input" data-parent="2">"#), "{quoted}");
+        assert!(quoted.contains(">&gt;&gt;2 \n&gt;Al\n&gt;x &lt;b&gt;\n</textarea>"), "{quoted}");
+        assert!(quoted.contains(r#"name="parent_id" value="2""#) && !quoted.contains("admin-pin-btn"), "{quoted}");
+        let replying = render(serde_json::json!({ "comment_section": sample_comment_section(true, false), "url": url(serde_json::json!({ "reply": "2" })) }));
+        assert!(replying.contains(">&gt;&gt;2 </textarea>"), "{replying}");
+
+        // guests: the comments and the report button, nothing to reply or moderate with
+        let guest = render(serde_json::json!({ "comment_section": sample_comment_section(false, false), "url": url(serde_json::json!({})) }));
+        assert!(guest.contains("id=\"c2\"") && guest.contains("report-comment-btn"), "{guest}");
+        assert!(!guest.contains("reply-btn") && !guest.contains("edit-c2") && !guest.contains("admin-delete-btn"), "{guest}");
         // no comment_section (comments off): nothing
-        assert!(!render(serde_json::json!({})).contains("data-cm"));
+        assert!(!render(serde_json::json!({})).contains("comments-static"));
     }
 
     /// A sample poll as social/polls.rs sends it (`can_vote` / `can_delete` / vote for the viewer).
