@@ -7,14 +7,15 @@
 //! Challenges and redeemed tokens live in memory (single server process): both are single-use and
 //! expire (challenges after 10 minutes, tokens after 20).
 //!
-//! Config (`cap:`): `enabled` (falls back to the old `recaptcha.enabled`), `challenge_count` (50),
-//! `difficulty` (4 hex digits = 16 bits per puzzle), `skip_onion` (false), and for uploads and
-//! comments `uploads` / `comments` ("off", "anon", "all") with `pass_minutes` (10; 0 = every time)
-//! and `pass_minutes_anon` (anonymous accounts; defaults to `pass_minutes`).
+//! Settings (admin panel → Site settings → Captcha, `cap.*`): `enabled` (the old
+//! `recaptcha.enabled` was taken over once), `challenge_count` (50), `difficulty` (4 hex digits =
+//! 16 bits per puzzle), `skip_onion` (false), and for uploads and comments `uploads` / `comments`
+//! ("off", "anon", "all") with `pass_minutes` (10; 0 = every time) and `pass_minutes_anon`
+//! (anonymous accounts).
 //!
 //! Login and register: an IP with `security::CAPTCHA_AFTER_FAILURES` failed logins or registrations
-//! gets a harder challenge (`hard_challenge_count`, default 4x `challenge_count`; `hard_difficulty`,
-//! default `difficulty`). Login then needs a captcha, register (which always needs one) a hard one.
+//! gets a harder challenge (`hard_challenge_count`, 0: 4x `challenge_count`; `hard_difficulty`,
+//! 0: `difficulty`). Login then needs a captcha, register (which always needs one) a hard one.
 //! Tokens remember whether their challenge was hard, so easy ones solved earlier don't count.
 
 use crate::config::Config;
@@ -53,12 +54,9 @@ static TOKENS: Lazy<DashMap<String, Redeemed>> = Lazy::new(DashMap::new);
 static IP_HITS: Lazy<DashMap<String, (i64, u32)>> = Lazy::new(DashMap::new);
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 
-/// Cap is switched on (`cap.enabled`, or the old `recaptcha.enabled` when `cap` isn't configured).
+/// Cap is switched on (Site settings → Captcha; the old `recaptcha.enabled` was taken over once).
 pub fn enabled(cfg: &Config) -> bool {
-    match cfg.get("cap.enabled") {
-        Value::Null => cfg.truthy("recaptcha.enabled"),
-        v => crate::config::truthy(v),
-    }
+    cfg.truthy("cap.enabled")
 }
 
 /// Cap must be solved for this request. Not skipped for localhost: the Host header is
@@ -274,8 +272,9 @@ fn settings(cfg: &Config, hard: bool) -> (usize, usize) {
         return (count as usize, difficulty as usize);
     }
     // Never easier than the normal challenge
-    let hard_count = cfg.int_or("cap.hard_challenge_count", count * 4).clamp(count, 2000);
-    let hard_difficulty = cfg.int_or("cap.hard_difficulty", difficulty).clamp(difficulty, 8);
+    // 0 (or left out): 4x the puzzles, the same size
+    let hard_count = Some(cfg.int_or("cap.hard_challenge_count", 0)).filter(|n| *n > 0).unwrap_or(count * 4).clamp(count, 2000);
+    let hard_difficulty = Some(cfg.int_or("cap.hard_difficulty", 0)).filter(|n| *n > 0).unwrap_or(difficulty).clamp(difficulty, 8);
     (hard_count as usize, hard_difficulty as usize)
 }
 
