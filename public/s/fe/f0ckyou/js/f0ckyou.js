@@ -1,8 +1,11 @@
 // f0ckyou frontend: the extras on top of pages that work without JavaScript.
-//  - live actions: the plain forms marked .fy-ajax (comments, replies, likes, subscribe, rating,
-//    tags, report, delete, mark as read, playlists and Save to…) are sent with fetch instead; the parts of the page they
+//  - live actions: the plain forms marked .fy-ajax (likes, subscribe, rating, tags, report,
+//    delete, mark as read, playlists and Save to…) are sent with fetch instead; the parts of the page they
 //    change (data-fy-refresh → [data-fy-live] regions) are swapped in from a fresh render of the
-//    page, so nothing reloads and the markup stays the server's. Live comments use the same refresh.
+//    page, so nothing reloads and the markup stays the server's.
+//  - the comments under a f0ck are the shared comment part (snippets/comments/section.html) and its
+//    script, /s/js/comments-shared.js (posting, replies, edits, live comments, emojis, play times):
+//    here only its hooks (flash, seek) and its set-up for every page shown in place
 //  - lists keep going: the next page is loaded into the list ([data-fy-feed]) when the page links
 //    scroll into view
 //  - the f0ckFrontend hooks for the shared live events (views/frontends/README.md), the
@@ -12,9 +15,7 @@
 //  - the masthead is see-through at the top of the page, with its background once scrolled
 //  - keys: "/" search; on a f0ck ← → (or Shift+P / Shift+N) previous / next, r random, k play /
 //    pause, j / l back / forward 10 s, m mute, f full screen
-//  - custom emojis :name: in comments as pictures, and the emoji picker
-//  - comment polls: votes and live updates are f0ck-core.js' (f0ckPoll, its own capture listener);
-//    here only the poll fields of the comment form (sent while open, emptied after posting)
+//  - custom emojis :name: as pictures in a channel's comments (/user/<name>/comments)
 //  - Flash items: starts the Ruffle player; the player volume is remembered
 //  - moderators: the × on a tag removes it
 //  - pages change in place: a click on a link of the site (or a search) fetches the page and swaps
@@ -36,11 +37,13 @@
 
   // ── snackbar ──
   const flashBox = () => document.getElementById('fy-flash');
+  // type: 'success' | 'error' | 'info', or true / false (comments-shared.js: flash(msg, ok))
   const flash = (message, type) => {
     const box = flashBox();
     if (!box) return;
     const el = document.createElement('div');
-    el.className = `fy-toast fy-toast-${type || 'info'}`;
+    const kind = type === true ? 'success' : type === false ? 'error' : (type || 'info');
+    el.className = `fy-toast fy-toast-${kind}`;
     el.textContent = String(message ?? '');
     box.appendChild(el);
     setTimeout(() => el.remove(), 5000);
@@ -48,8 +51,9 @@
   // the message of a form post without JavaScript (snippets/flash.html) goes too
   flashBox()?.querySelectorAll('.fy-toast').forEach(el => setTimeout(() => el.remove(), 6000));
 
-  // ── custom emojis :name: → pictures in comment texts (the server sends them as text). Only text
-  //    nodes are touched, so links and attributes stay as they are (f0ckLoadEmojis: f0ck-core.js) ──
+  // ── custom emojis :name: → pictures in the comment texts of a channel's comments page (the server
+  //    sends them as text; under a f0ck comments-shared.js does it). Only text nodes are touched, so
+  //    links and attributes stay as they are (f0ckLoadEmojis: f0ck-core.js) ──
   const EMOJI = /:([a-z0-9_-]+):/g;
   const HAS_EMOJI = /:[a-z0-9_-]+:/; // .test() on the /g one would keep its lastIndex
   const emojify = async (root) => {
@@ -92,141 +96,10 @@
       });
     });
   };
-  // ── play times in comment texts (2:20, 1:02:20) as links that jump the player there, as f0ckm
-  //    (comments.js: the same pattern, .comment-timestamp, data-time); text nodes only ──
-  const TIMECODE = /\b(?<![./:])(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)\b/g;
-  const linkTimes = (root) => {
-    if (!root) return;
-    const bodies = root.matches?.('.fy-comment-body') ? [root] : [...root.querySelectorAll('.fy-comment-body')];
-    bodies.forEach(body => {
-      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-        acceptNode: n => (n.parentElement?.closest('a, code, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-      });
-      const nodes = [];
-      while (walker.nextNode()) {
-        TIMECODE.lastIndex = 0;
-        if (TIMECODE.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
-      }
-      nodes.forEach(node => {
-        const text = node.nodeValue;
-        const frag = document.createDocumentFragment();
-        let last = 0;
-        TIMECODE.lastIndex = 0;
-        text.replace(TIMECODE, (m, hrs, mins, secs, at) => {
-          frag.append(text.slice(last, at));
-          const a = document.createElement('a');
-          a.href = '#';
-          a.className = 'comment-timestamp';
-          a.dataset.time = String((hrs ? parseInt(hrs, 10) : 0) * 3600 + parseInt(mins, 10) * 60 + parseInt(secs, 10));
-          a.textContent = m;
-          frag.append(a);
-          last = at + m.length;
-          return m;
-        });
-        if (!last) return;
-        frag.append(text.slice(last));
-        node.replaceWith(frag);
-      });
-    });
-  };
   const decorate = (root) => {
-    linkTimes(root);
     emojify(root);
   };
-  // a click on one: the player goes there, plays, and comes into view
-  document.addEventListener('click', e => {
-    const link = e.target.closest?.('.comment-timestamp');
-    if (!link) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const secs = parseFloat(link.dataset.time);
-    const media = document.getElementById('my-video');
-    if (!media || Number.isNaN(secs) || !('currentTime' in media)) return;
-    media.currentTime = secs;
-    if (media.paused) media.play().catch(() => {});
-    (media.closest('.fy-player') || media).scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, true);
-
-  // ── >>id links between comments (the replies in a comment's head, the quotes in its text): the
-  //    page goes to that comment and lights it up for a moment, as f0ckm (comments.js) ──
-  document.addEventListener('click', e => {
-    const link = e.target.closest?.('a.comment-context-link, a.fy-quote');
-    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    const id = (link.dataset.id || (link.getAttribute('href') || '').replace(/^#c/, '')).replace(/\D/g, '');
-    const target = id && document.getElementById(`c${id}`);
-    e.preventDefault();
-    e.stopPropagation();
-    if (!target) {
-      flash(`Comment #${id} isn't on this page (deleted?)`, 'info');
-      return;
-    }
-    // a reply in a closed thread: open it first
-    const thread = target.closest('details');
-    if (thread && !thread.open) thread.open = true;
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    target.classList.remove('fy-comment-flash');
-    void target.offsetWidth; // restart the animation for a second click
-    target.classList.add('fy-comment-flash');
-    setTimeout(() => target.classList.remove('fy-comment-flash'), 2200);
-    try { history.replaceState(history.state, '', `#c${id}`); } catch { /* ignore */ }
-  }, true);
-
   window.addEventListener('f0ck:emojis_updated', () => emojify(document.body));
-
-  // the emoji picker under the comment field: f0ckm's, with its tabs, favourites and previews
-  // (/s/js/emoji-picker.js); set up for every page shown
-  const setupEmojiPicker = () => {
-    const form = document.getElementById('comment-form');
-    if (!form || !window.f0ckEmojiPicker) return;
-    window.f0ckEmojiPicker.attach({
-      textarea: form.elements.content,
-      trigger: form.querySelector('.fy-emoji-btn'),
-      box: document.getElementById('fy-emoji-box'),
-      onChange: growField,
-    });
-  };
-
-  // ── mods edit a comment in place, as in f0ckm (snippets/comments.html): Edit swaps the text for
-  //    the field with the emoji picker, Cancel brings the text back, Save (the .fy-ajax form) sends
-  //    it and the list is swapped in. The links work without JavaScript too (#edit-c<id>). ──
-  const endEdit = (form, restore = true) => {
-    const ta = form.elements.content;
-    ta._f0ckEmojiPicker?.close();
-    if (restore) ta.value = ta.defaultValue;
-    form.closest('.fy-comment')?.classList.remove('fy-editing');
-  };
-  document.addEventListener('click', e => {
-    const open = e.target.closest('.fy-edit-link');
-    const cancel = !open && e.target.closest('.fy-edit-cancel');
-    if (!open && !cancel) return;
-    e.preventDefault();
-    if (cancel) {
-      endEdit(cancel.closest('form'));
-      return;
-    }
-    const form = document.getElementById(`edit-c${open.dataset.edit}`);
-    if (!form) return;
-    // one at a time
-    document.querySelectorAll('.fy-comment.fy-editing .fy-comment-edit').forEach(f => { if (f !== form) endEdit(f); });
-    form.closest('.fy-comment').classList.add('fy-editing');
-    const ta = form.elements.content;
-    if (window.f0ckEmojiPicker) {
-      window.f0ckEmojiPicker.attach({ textarea: ta, trigger: form.querySelector('.fy-emoji-btn'), box: form.querySelector('.f0ck-ep'), onChange: growField });
-    }
-    growField(ta);
-    ta.focus({ preventScroll: true });
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  });
-
-  // ── the comment field grows with its lines (rows, not an inline height) ──
-  const growField = ta => {
-    if (!ta) return;
-    ta.rows = Math.min(12, Math.max(1, ta.value.split('\n').length));
-  };
-  document.addEventListener('input', e => {
-    // (not the poll's options: that field keeps its rows and can be pulled bigger)
-    if (e.target.matches?.('#comment-form textarea[name="content"], .fy-comment-edit textarea')) growField(e.target);
-  });
 
   // ── live regions: swap [data-fy-live="name"] in from a fresh render of this page ──
   const pageUrl = () => {
@@ -253,14 +126,6 @@
           const el = document.importNode(next, true);
           // an opened box (the description) stays open
           if (cur.tagName === 'DETAILS' && cur.open) el.open = true;
-          // a comment being edited stays in edit: its field (text, cursor, emoji picker) goes along
-          cur.querySelectorAll('.fy-comment.fy-editing').forEach(c => {
-            const form = c.querySelector(':scope > .fy-comment-main > .fy-comment-edit');
-            const twin = el.querySelector(`#${c.id} > .fy-comment-main > .fy-comment-edit`);
-            if (!form || !twin) return;
-            twin.replaceWith(form);
-            form.closest('.fy-comment').classList.add('fy-editing');
-          });
           cur.replaceWith(el);
           decorate(el);
         }
@@ -408,25 +273,6 @@
     return data;
   };
 
-  const setReply = (form, id, name) => {
-    form.elements.parent_id.value = id || '';
-    const bar = form.querySelector('.fy-reply-to');
-    if (!bar) return;
-    bar.hidden = !id;
-    bar.querySelector('span').textContent = id ? `${name ? '@' + name + ' ' : ''}#${id}` : '';
-  };
-
-  // the poll fields of the comment form, empty and closed again after the comment went out (a refused
-  // poll keeps them, with the message, to be fixed)
-  const resetPoll = (form) => {
-    const toggle = form.querySelector('.fy-poll-toggle');
-    if (!toggle) return;
-    ['poll_question', 'poll_options'].forEach(name => { if (form.elements[name]) form.elements[name].value = ''; });
-    const anon = form.elements.poll_anonymous;
-    if (anon) anon.checked = anon.defaultChecked;
-    toggle.checked = false;
-  };
-
   // a confirmation inside the page (the viewer may block confirm())
   const ask = (question) => new Promise(resolve => {
     let ok = false;
@@ -480,41 +326,18 @@
     if (!(form instanceof HTMLFormElement) || !form.classList.contains('fy-ajax')) return;
     e.preventDefault();
     if (form.dataset.fyConfirm && !(await ask(form.dataset.fyConfirm))) return;
-    const isComment = 'fyComment' in form.dataset;
     const body = formBody(form);
-    if (isComment) {
-      body.content = String(body.content || '').trim();
-      if (!body.content) return;
-      body.parent_id = body.parent_id || null;
-      // the poll's fields (snippets/comments.html) only while they are open: closing them drops the poll
-      const pollToggle = form.querySelector('.fy-poll-toggle');
-      if (pollToggle && !pollToggle.checked) {
-        delete body.poll_question;
-        delete body.poll_options;
-        delete body.poll_anonymous;
-      }
-      if (window.f0ckCaptchaGate) {
-        try { await window.f0ckCaptchaGate('comment'); } catch { return; }
-      }
-    }
     const buttons = [...form.querySelectorAll('button[type="submit"]'), ...(form.id ? document.querySelectorAll(`button[form="${form.id}"]`) : [])];
     buttons.forEach(b => { b.disabled = true; });
     try {
       // getAttribute: an input named "action" (the like form) shadows form.action
       const action = form.getAttribute('action');
-      const data = await send(action, body);
+      await send(action, body);
       if ('fyGo' in form.dataset) {
         location.href = form.elements.back?.value || '/';
         return;
       }
-      if (isComment) {
-        form.elements.content.value = '';
-        growField(form.elements.content);
-        // the emoji picker goes with the sent comment (emoji-picker.js keeps its controller here)
-        form.elements.content._f0ckEmojiPicker?.close();
-        setReply(form, '', '');
-        resetPoll(form);
-      } else if (form.elements.tagname) {
+      if (form.elements.tagname) {
         form.elements.tagname.value = '';
       }
       if ('fyClose' in form.dataset) {
@@ -524,18 +347,8 @@
       // a tag suggestion that is a tag now: checked, no second click
       if ('fyAdded' in form.dataset) form.classList.add('is-added');
       if (form.dataset.fyOk) flash(form.dataset.fyOk, 'success');
-      // an edited comment: back to its (new) text
-      if ('fyEdit' in form.dataset) endEdit(form, false);
       if (action.startsWith('/api/notifications')) notifBadge();
       await refresh((form.dataset.fyRefresh || '').split(/\s+/).filter(Boolean));
-      const id = data?.comment?.id;
-      const el = id && document.getElementById(`c${id}`);
-      if (el) {
-        // the new comment lights up for a moment (the frame fades out: fy-comment-posted)
-        el.classList.add('fy-comment-posted');
-        el.addEventListener('animationend', () => el.classList.remove('fy-comment-posted'), { once: true });
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }
     } catch (err) {
       flash(err.message || 'Something went wrong', 'error');
       if ('fyClose' in form.dataset) window.f0ckCapReset?.();
@@ -609,36 +422,6 @@
       document.querySelector('[data-fy-live="meta"]')?.classList.remove('fy-meta-busy');
     }
   }, true);
-
-  // reply: fill the form's parent_id in place (without JavaScript the link reloads with ?reply=<id>)
-  document.addEventListener('click', e => {
-    const reply = e.target.closest('[data-reply]');
-    const cancel = e.target.closest('.fy-reply-cancel');
-    const form = document.getElementById('comment-form');
-    if (!form || !(reply || cancel)) return;
-    e.preventDefault();
-    if (cancel) return setReply(form, '', '');
-    setReply(form, reply.dataset.reply, reply.dataset.name);
-    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    form.elements.content.focus();
-  });
-  // "Cancel" under the comment field: empty it and drop the reply (after the reset has run)
-  document.addEventListener('reset', e => {
-    if (e.target.id !== 'comment-form') return;
-    const form = e.target;
-    setTimeout(() => {
-      setReply(form, '', '');
-      growField(form.elements.content);
-      form.elements.content.blur();
-    });
-  });
-  // Ctrl/Cmd+Enter posts a comment
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest?.('#comment-form textarea')) {
-      e.preventDefault();
-      document.getElementById('comment-form').requestSubmit();
-    }
-  });
 
   // ── share: copy the link ──
   document.addEventListener('click', async e => {
@@ -752,9 +535,13 @@
         logo.classList.toggle('fy-logo-custom', !!((img && !img.hidden) || (txt && txt.dataset.text)));
       });
     },
-    comments(data) {
-      if (!page.itemId || String(data?.item_id) !== String(page.itemId)) return;
-      refresh(['comments', 'comments-head']);
+    // a play time in a comment (comments-shared.js): the player goes there, plays, and comes into view
+    seek(secs) {
+      const media = getMedia();
+      if (!media || Number.isNaN(secs) || !('currentTime' in media)) return;
+      media.currentTime = secs;
+      if (media.paused) media.play().catch(() => {});
+      (media.closest('.fy-player') || media).scrollIntoView({ behavior: 'smooth', block: 'center' });
     },
     notify() {
       notifBadge();
@@ -774,7 +561,8 @@
     },
     reconnected() {
       if (page.session) notifBadge();
-      if (page.itemId) refresh(['comments', 'comments-head', 'actions', 'desc']);
+      // (the comments refresh themselves: comments-shared.js wraps this hook)
+      if (page.itemId) refresh(['actions', 'desc']);
     },
     live(msg) {
       if (msg && msg.type === 'fy_brand') refreshLogo();
@@ -1400,7 +1188,8 @@
     setupFlash();
     setupTracking();
     setupRecs();
-    setupEmojiPicker();
+    // the comment part of a page shown in place (comments-shared.js)
+    window.f0ckComments?.init();
   };
 
   // ── pages change in place ──
@@ -1551,8 +1340,10 @@
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   try { history.replaceState({ ...(history.state || {}), fy: 1 }, ''); } catch { /* ignore */ }
 
-  // links of the site: in place (a new tab, a download, a dialog link or another site as usual)
-  document.addEventListener('click', e => {
+  // links of the site: in place (a new tab, a download, a dialog link or another site as usual).
+  // On window, after the click handlers on document: a link a script handles itself (the comment
+  // part's Reply, sort and play-time links, comments-shared.js) is defaultPrevented by then.
+  window.addEventListener('click', e => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest?.('a[href]');
     if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;

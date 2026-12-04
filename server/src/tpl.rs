@@ -2485,10 +2485,13 @@ mod tests {
             "timestamp": { "timeago": "1 day ago", "timefull": "x" }, "favorites": [{ "user": "bob", "avatar": 5 }], "src": { "short": "f0ck.test", "long": "f0ck.test" }, "views": "12345" });
         let rec = serde_json::json!({ "id": 9, "slug": null, "title": null, "tags": ["cat", "dog"], "username": "al", "display_name": "Al", "mime": "video/mp4",
             "stamp": 1_794_700_000, "views": 1, "personalized": true, "rating_class": "nsfw", "has_coverart": false, "duration": 3725, "dest": "r.webm" });
+        // the comments: the shared comment part (snippets/comments/section.html) in f0ckyou's wording
         let comment = serde_json::json!({ "id": 3, "username": "al", "name": "al", "avatar_src": "/t/5.webp", "content": "hi <b>", "content_html": "hi", "attachments_html": "", "timeago": "now", "iso": "x",
-            "poll": sample_poll(true, false),
-            "replies": [{ "id": 4, "username": "bob", "name": "bob", "avatar_src": "/t/5.webp", "content_html": "yo", "attachments_html": "", "timeago": "now", "iso": "x",
-                "poll": sample_poll(false, true) }] });
+            "poll": sample_poll(true, false), "can_delete": true, "can_report": true, "backlinks": [4],
+            "replies": [{ "id": 4, "username": "bob", "name": "bob", "avatar_src": "/t/5.webp", "content": "yo", "content_html": "yo", "attachments_html": "", "timeago": "now", "iso": "x",
+                "poll": sample_poll(false, true), "own": true, "can_delete": true, "can_report": false }] });
+        let section = serde_json::json!({ "item_id": 7, "comments": [comment], "count": 2, "sort": "new", "linear": false, "locked": false, "can_post": true,
+            "can_mod": true, "can_attach": true, "signed_in": true, "back": "/tag/cat/7" });
         // in a search: prev/next walk its results, the search above them leads back to the results
         let searched = render(
             &fe("item"),
@@ -2505,8 +2508,8 @@ mod tests {
             &fe("item"),
             serde_json::json!({ "url": url("/tag/cat/7", serde_json::json!({})), "tmp": { "tag": "cat" }, "session": session, "item": it.clone(),
             "pagination": { "prev": 6, "next": 8, "cheat": [4, 5, 6, 7, 8, 9] }, "link": { "main": "/tag/cat/", "suffix": "" }, "is_mod_or_admin": true, "can_manage_item": true,
-            "can_extract_meta": true, "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "static_comments": [comment], "phrase": "nice",
-            "enable_comment_polls": true,
+            "can_extract_meta": true, "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "comment_section": section.clone(), "phrase": "nice",
+            "enable_comment_polls": true, "comment_max_length": 2000,
             "recommendations": [rec.clone()],
             "my_hall_choices": [{ "slug": "mine", "image_v": "5", "name": "Mine", "is_private": true, "has_item": true, "total_items": 2 }, { "slug": "other", "name": "Other", "is_private": false, "has_item": false, "total_items": 0 }],
             "hall_choices": [{ "slug": "best", "name": "Best", "has_item": false }] }),
@@ -2522,15 +2525,27 @@ mod tests {
         assert!(page.contains("name=\"new_name\"") && page.contains("<input type=\"hidden\" name=\"back\" value=\"/tag/cat/7#save\">"));
         assert!(page.contains("action=\"/mod/lists/add\"") && page.contains("<span>Site playlists</span>"));
         assert!(page.contains("<dt>Playlists</dt>") || !page.contains("<dt>Halls</dt>"));
-        // mods edit comments in place (as in f0ckm): Edit opens the form in the text's place (#edit-c3,
-        // :target without JavaScript), the text escaped in the field, with the emoji picker
-        assert!(page.contains(
-            "<form method=\"post\" action=\"/api/comments/3/edit\" class=\"fy-comment-edit fy-ajax\" id=\"edit-c3\" data-fy-refresh=\"comments\" data-fy-edit>"
-        ));
-        assert!(page.contains("aria-label=\"Edit comment #3\">hi &lt;b&gt;</textarea>"));
-        assert!(page.contains("<a href=\"#edit-c3\" class=\"fy-edit-link\" data-edit=\"3\">Edit</a>"));
-        assert!(page.contains("fy-emoji-btn\" aria-expanded=\"false\" aria-controls=\"fy-emoji-box-e3\""));
-        assert!(page.contains("fy-edit-cancel\" href=\"#c3\">Cancel</a>"));
+        // the comments: the shared part (comments.css + comments-shared.js, after f0ckyou.js so it wraps
+        // its hooks), the form above the threads, the count as the heading, f0ckyou's wording
+        assert!(page.contains("<section class=\"cm cm-f0ckyou\" id=\"comments\" data-cm data-item-id=\"7\" data-sort=\"new\" data-back=\"/tag/cat/7\">"));
+        assert!(page.contains("<span class=\"cm-title\">2 Comments <span class=\"cm-count\">(2)</span></span>"));
+        assert!(page.find("id=\"comment-form\"").unwrap() < page.find("data-cm-region=\"list\"").unwrap(), "form first");
+        assert!(page.contains("placeholder=\"Add a comment...\"") && page.contains("<button type=\"submit\" class=\"cm-submit\">Comment</button>"));
+        assert!(page.contains("/s/css/comments.css?v=") && page.find("/s/css/comments.css?v=") < page.find("/s/fe/f0ckyou/css/f0ckyou.css?v="));
+        assert!(page.find("/s/fe/f0ckyou/js/f0ckyou.js?v=").unwrap() < page.find("/s/js/comments-shared.js?v=").unwrap());
+        assert!(page.contains("<div class=\"cm-replies\"><article class=\"cm-comment cm-reply cm-own\" id=\"c4\""));
+        assert!(page.contains("<a class=\"cm-act cm-act-reply\" href=\"/tag/cat/7?reply=3#comment-form\" data-cm-reply=\"3\">Reply</a>"));
+        assert!(page.contains("class=\"comment-context-link cm-backlink\" data-id=\"4\">&gt;&gt;4</a>"));
+        assert!(page.contains("<span class=\"cm-counter cm-js\" data-max=\"2000\">0 / 2000</span>"));
+        // mods: edit in place (#edit-c3, :target without JavaScript, the text escaped in the field),
+        // pin, delete with a reason; report others' comments; lock the comments
+        assert!(page.contains("<form method=\"post\" action=\"/api/comments/3/edit\" class=\"cm-edit\" id=\"edit-c3\" data-cm-action>"));
+        assert!(page.contains("aria-label=\"Edit #3\" maxlength=\"2000\">hi &lt;b&gt;</textarea>"));
+        assert!(page.contains("<a class=\"cm-act cm-act-edit\" href=\"#edit-c3\" data-cm-edit=\"3\">Edit</a>"));
+        assert!(page.contains("<a class=\"cm-act cm-edit-cancel\" href=\"#c3\">Cancel</a>"));
+        assert!(page.contains("action=\"/api/comments/3/pin\"") && page.contains("<details class=\"cm-pop cm-delete\">"));
+        assert!(page.contains("name=\"comment_id\" value=\"3\"") && !page.contains("name=\"comment_id\" value=\"4\""));
+        assert!(page.contains("action=\"/api/comments/7/lock\"") && page.contains(">Turn off comments</button>"));
         // comment polls (the shared snippets/comment-poll.html, coloured by f0ckyou.css): plain vote forms
         // back to the comment, under its text; a closed one (the reply's) only shows the results
         assert!(page.contains("/s/css/comment-poll.css?v="));
@@ -2538,15 +2553,16 @@ mod tests {
         assert!(
             page.contains(r#"name="option_id" value="11""#) && page.contains(r#"<form class="poll-delete-form" method="post" action="/api/polls/7/delete">"#)
         );
-        assert!(page.find("<div class=\"fy-comment-body\">hi").unwrap() < page.find("action=\"/api/polls/7/vote\"").unwrap());
+        assert!(page.find("<div class=\"cm-text\">hi").unwrap() < page.find("action=\"/api/polls/7/vote\"").unwrap());
         assert!(page.contains(r#"class="comment-poll is-closed has-voted""#));
-        // a poll with a new comment: its fields in the comment form, opened by the chart button (no JavaScript needed)
-        assert!(page.contains(r#"<input type="checkbox" class="fy-poll-toggle fy-sr" id="fy-poll-toggle" aria-controls="fy-poll-builder">"#));
-        assert!(page.contains(r#"<label for="fy-poll-toggle" class="fy-iconbtn fy-poll-btn" title="Add a poll">"#));
+        // a poll with a new comment: its fields in the comment form (a <details>, no JavaScript needed)
         let form = &page[page.find("id=\"comment-form\"").unwrap()..];
         let form = &form[..form.find("</form>").unwrap()];
         assert!(
-            form.contains("name=\"poll_question\"") && form.contains("name=\"poll_options\"") && form.contains("name=\"poll_anonymous\" value=\"1\" checked")
+            form.contains("<details class=\"poll-builder-nojs\">")
+                && form.contains("name=\"poll_question\"")
+                && form.contains("name=\"poll_options\"")
+                && form.contains("name=\"poll_anonymous\" value=\"1\" checked")
         );
         // a song: its square cover and the audio element (native controls without JavaScript,
         // f0ckyou.js puts v0ck on it)
@@ -2569,8 +2585,8 @@ mod tests {
         // one column: Previous / Random / Next again above the comments (without the ids)
         assert!(page.contains("<div class=\"fy-upnext-nav fy-upnext-nav-narrow\">\n      <a class=\"fy-btn\" href=\"/tag/cat/8\""));
         assert!(page.find("fy-upnext-nav-narrow") < page.find("id=\"comments\""));
-        // the comment field's emoji picker: f0ckm's (shared emoji-picker.js)
-        assert!(page.contains("<div class=\"f0ck-ep\" id=\"fy-emoji-box\" hidden></div>") && page.contains("/s/js/emoji-picker.js?v="));
+        // the comment field's emoji picker: f0ckm's (shared emoji-picker.js, set up by comments-shared.js)
+        assert!(page.contains("<div class=\"cm-emoji-box cm-js\" hidden></div>") && page.contains("/s/js/emoji-picker.js?v="));
         assert!(page.contains("<input type=\"hidden\" name=\"action\" value=\"remove\">"));
         assert!(page.contains("aria-pressed=\"true\"") && page.contains("#like-on"));
         assert!(page.contains("<form method=\"post\" action=\"/api/subscribe/7\" class=\"fy-inline fy-ajax\" data-fy-refresh=\"actions\">"));
@@ -2580,7 +2596,7 @@ mod tests {
         );
         assert!(page.contains("<form method=\"post\" action=\"/api/v2/item/7/rating\" class=\"fy-inline fy-ajax\" data-fy-refresh=\"desc\">"));
         assert!(page.contains("class=\"f0ck-exclude-form is-excluded\" data-tag-id=\"9\""));
-        assert!(page.contains("<form method=\"post\" action=\"/api/comments\" class=\"fy-comment-form fy-ajax\" id=\"comment-form\" data-fy-refresh=\"comments comments-head\" data-fy-comment>"));
+        assert!(page.contains("<form method=\"post\" action=\"/api/comments\" class=\"cm-form\" id=\"comment-form\" data-cm-form data-max-files=\"5\">"));
         // the description: collapsed, opened by a click (no JavaScript needed)
         assert!(page.contains("<details class=\"fy-desc\" data-fy-live=\"desc\">") && page.contains("<summary class=\"fy-desc-top\">"));
         assert!(!page.contains("<details class=\"fy-desc\" data-fy-live=\"desc\" open"));
@@ -2608,7 +2624,7 @@ mod tests {
         );
         assert!(page.contains("href=\"/tag/cat/7?meta=1#meta\" data-fy-meta>"));
         assert!(page.contains("<div id=\"meta\" class=\"fy-modal\" data-fy-live=\"meta\">") && page.contains("Reading the file's metadata"));
-        for live in ["actions", "desc", "comments", "comments-head", "title", "edit", "edit-vis", "edit-exp", "meta"] {
+        for live in ["actions", "desc", "title", "edit", "edit-vis", "edit-exp", "meta"] {
             assert_eq!(page.matches(&format!("data-fy-live=\"{live}\"")).count(), 1, "{live}");
         }
         // the uploader: no 451; a private, expiring item; ?meta=1 brings the tag suggestions
@@ -2631,9 +2647,19 @@ mod tests {
                 && mine.contains("<input type=\"hidden\" name=\"tagname\" value=\"holiday 2024\">")
         );
         assert!(mine.contains("href=\"/7?meta=1#meta\" data-fy-meta>") && !mine.contains("Reading the file's metadata"));
-        assert!(page.contains("data-reply=\"3\" data-name=\"al\""));
-        assert!(page.contains("<summary>1 reply</summary>"));
-        assert!(page.contains("2 Comments"));
+        // the fragment comments-shared.js swaps in: the same part in f0ckyou's wording
+        let frag = render("frontends/f0ckyou/comments-fragment.html", serde_json::json!({ "comment_section": section.clone(), "item": { "id": 7 } }));
+        assert!(frag.contains("class=\"cm cm-f0ckyou\"") && frag.contains("2 Comments") && frag.contains("data-cm-region=\"list\""));
+        assert!(!frag.contains("<html"), "only the part");
+        // a guest: a link to sign in instead of the form; one comment: "1 Comment"
+        let mut guest = section.clone();
+        guest["can_post"] = serde_json::json!(false);
+        guest["signed_in"] = serde_json::json!(false);
+        guest["can_mod"] = serde_json::json!(false);
+        guest["count"] = serde_json::json!(1);
+        let frag = render("frontends/f0ckyou/comments-fragment.html", serde_json::json!({ "comment_section": guest, "item": { "id": 7 } }));
+        assert!(frag.contains("<p class=\"cm-login\"><a href=\"/?login=1\">Sign in to comment</a></p>") && !frag.contains("id=\"comment-form\""));
+        assert!(frag.contains("1 Comment <span"));
         // up next: the recommendations (snippets/recommendations.html, the card f0ckyou.js builds too)
         assert!(page.contains("<ol class=\"fy-upnext-list\" id=\"fy-recs\" data-source=\"recs\" data-item-id=\"7\">"));
         assert!(!page.contains("fy-upnext-tabs"), "no tag list: one list, no tabs");
@@ -2692,7 +2718,7 @@ mod tests {
         assert!(!off.contains("fy-guide-motd"));
         assert!(page.contains("<b class=\"fy-views-count\" data-views=\"12345\">12,345 views</b>"), "a bigint view count comes as text");
         assert!(home.contains("<div class=\"fy-card-sub\">1.2K views &middot; <time"));
-        assert!(page.contains("<button type=\"button\" class=\"fy-iconbtn js-only fy-emoji-btn\""));
+        assert!(page.contains("<button type=\"button\" class=\"cm-tool cm-emoji-btn cm-js\" aria-expanded=\"false\" title=\"Emojis\">"));
         for modal in ["share", "report", "delete"] {
             assert!(page.contains(&format!("<div id=\"{modal}\" class=\"fy-modal\">")), "{modal}");
         }
