@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
 pub fn register(r: &mut Router) {
+    r.get(r"^\/api\/comments\/(?<itemid>\d+)\/html$", item_comments_html);
     r.get(r"\/api\/comments\/(?<itemid>\d+)", get_item_comments);
     r.get(r"\/api\/comment\/(?<id>\d+)", get_single_comment);
     r.get(r"\/user\/(?<user>[^\/]+)\/comments", user_comments);
@@ -73,6 +74,33 @@ fn param_i32(req: &Req, name: &str) -> Option<i32> {
 }
 
 // ── GET /api/comments/:itemid ───────────────────────────────────────────────
+
+/// GET /api/comments/:itemid/html — the item's comment section as the visitor's frontend shows it
+/// (views/comments-fragment.html → its comment part), for the shared script to swap in after an
+/// action or a live event. `csort` = new / old, `back` = the page the forms come back to.
+async fn item_comments_html(st: AppState, req: Req) -> Res {
+    let cfg = st.cfg();
+    let Some(item_id) = param_i32(&req, "itemid") else { return Ok(crate::http::html_code("", 404)) };
+    if !cfg.enabled("enable_comments") || (req.session().is_none() && cfg.truthy("main.hide_comments_from_public")) {
+        return Ok(crate::http::html_code("", 404));
+    }
+    match crate::f0cklib::may_access_item(&st, req.session(), item_id).await {
+        Ok(true) => {}
+        Ok(false) => return Ok(crate::http::html_code("", 404)),
+        Err(e) => return Err(e.into()),
+    }
+    let back = req
+        .query("back")
+        .filter(|b| b.starts_with('/') && !b.starts_with("//") && !b.contains(['#', '\\']))
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("/{item_id}"));
+    let lang = crate::routes::index::req_lang(&st, &req);
+    let host = req.host_without_port();
+    let r = SectionReq { page_session: req.session(), session: req.session(), lang: &lang, host: &host, sort: req.query("csort"), back: &back };
+    let section = comment_section(&st, &r, item_id as i64).await;
+    let data = json!({ "comment_section": section, "item": { "id": item_id, "is_comments_locked": section["locked"] } });
+    Ok(crate::http::html(crate::tpl::render(&st, Some(&req), "comments-fragment", data)))
+}
 
 async fn get_item_comments(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
@@ -1016,7 +1044,19 @@ async fn edit_comment(st: AppState, mut req: Req) -> Res {
 
 // ── POST /api/comments/:id/pin ──────────────────────────────────────────────
 
-async fn pin_comment(st: AppState, req: Req) -> Res {
+/// The explicit state a no-JavaScript form sends (`pinned` / `locked` = 1 or 0); None: toggle.
+fn wanted_state(body: &Value, key: &str) -> Option<bool> {
+    match body.get(key)? {
+        Value::Bool(b) => Some(*b),
+        Value::Number(n) => Some(n.as_i64() != Some(0)),
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) => Some(!matches!(s.as_str(), "0" | "false" | "off")),
+        _ => None,
+    }
+}
+
+async fn pin_comment(st: AppState, mut req: Req) -> Res {
+    let body = req.post_value().await;
     let Some(session) = req.session() else { return unauthorized() };
     if !mod_comments(&st, session) {
         return forbidden();
@@ -1027,9 +1067,10 @@ async fn pin_comment(st: AppState, req: Req) -> Res {
         else {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
-        let pinned = !c.bool("is_pinned");
+        let pinned = wanted_state(&body, "pinned").unwrap_or(!c.bool("is_pinned"));
         sql!("UPDATE comments SET is_pinned = ", pinned, " WHERE id = ", comment_id).execute(&st.db).await?;
         crate::audit::log(&st, session.id, "pin_comment", "comment", comment_id.to_string(), json!({ "item_id": c.val("item_id"), "is_pinned": pinned })).await;
+        notify(&st, "comments", &json!({ "type": "pin", "item_id": c.val("item_id"), "comment_id": comment_id.to_string(), "is_pinned": pinned })).await;
         Ok(json_resp(&json!({ "success": true, "is_pinned": pinned }), 200))
     }
     .await;
@@ -1044,7 +1085,8 @@ async fn pin_comment(st: AppState, req: Req) -> Res {
 
 // ── POST /api/comments/:itemid/lock ─────────────────────────────────────────
 
-async fn lock_thread(st: AppState, req: Req) -> Res {
+async fn lock_thread(st: AppState, mut req: Req) -> Res {
+    let body = req.post_value().await;
     let Some(session) = req.session() else { return unauthorized() };
     if !mod_comments(&st, session) {
         return forbidden();
@@ -1055,9 +1097,10 @@ async fn lock_thread(st: AppState, req: Req) -> Res {
         else {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
-        let locked = !item.bool("is_locked");
+        let locked = wanted_state(&body, "locked").unwrap_or(!item.bool("is_locked"));
         sql!("UPDATE items SET is_comments_locked = ", locked, " WHERE id = ", item_id).execute(&st.db).await?;
         crate::audit::log(&st, session.id, if locked { "lock_thread" } else { "unlock_thread" }, "item", item_id.to_string(), Value::Null).await;
+        notify(&st, "comments", &json!({ "type": "lock", "item_id": item_id, "is_locked": locked })).await;
         Ok(json_resp(&json!({ "success": true, "is_locked": locked }), 200))
     }
     .await;
@@ -1291,7 +1334,7 @@ fn frame_comment_html(content: &str, link_base: &str, hosts: &[String]) -> Strin
 /// these comments render, like f0ckMotdLinks does for the MOTD; `[](#bad-apple)` is just the
 /// apple (comment-fx.css). Runs on the escaped text, so the label is escaped already; one that
 /// holds a tag built here (a mention, a link) stays text.
-fn bad_apple_links(html: &str) -> String {
+pub(crate) fn bad_apple_links(html: &str) -> String {
     static RE: once_cell::sync::Lazy<regex::Regex> =
         once_cell::sync::Lazy::new(|| regex::Regex::new(r"\[([^\]\n<]*)\]\(#bad-apple\)").expect("bad apple regex"));
     RE.replace_all(html, "<a href=\"#bad-apple\">$1</a>").into_owned()
@@ -1308,7 +1351,7 @@ const COMMENT_FX: [(&str, &str); 5] = [
     ("badapple", "class=\"cfx-badapple\" role=\"button\" tabindex=\"0\""),
 ];
 
-fn comment_fx(html: &str) -> String {
+pub(crate) fn comment_fx(html: &str) -> String {
     COMMENT_FX.iter().fold(html.to_string(), |s, (tag, attrs)| wrap_tags_with(&s, tag, attrs))
 }
 
@@ -1397,33 +1440,69 @@ fn frame_word_html(word: &str, link_base: &str, hosts: &[String], out: &mut Stri
     out.push_str(&esc(word));
 }
 
-/// An item's comments as template data for visitors without JavaScript (snippets/comments-static.html,
-/// in a <noscript> inside #comments-container; comments.js replaces that box when it runs). Same
-/// order and threading as comments.js render(): newest first (oldest first in the legacy layout or
-/// linear mode), pinned on top, replies one level deep under their root, oldest first.
-pub(crate) async fn static_item_comments(
-    st: &AppState,
-    page_session: Option<&Session>,
-    real_session: Option<&Session>,
-    item_id: i64,
-    lang: &str,
-    req_host: &str,
-) -> Value {
+/// What [`comment_section`] needs to know about the request.
+pub(crate) struct SectionReq<'a> {
+    /// the viewer's display settings (layout, linear mode); the real session when not a preview
+    pub page_session: Option<&'a Session>,
+    /// the signed-in visitor
+    pub session: Option<&'a Session>,
+    pub lang: &'a str,
+    pub host: &'a str,
+    /// `new` / `old` asked for (the sort links); else the viewer's default
+    pub sort: Option<&'a str>,
+    /// the page the comments are on (forms come back here)
+    pub back: &'a str,
+}
+
+/// An item's comments, ready for the shared template (views/snippets/comments/): the rendered text
+/// ([`crate::comment_render`]), the threads (replies one level deep under their root, oldest
+/// first) and what the viewer may do with each comment. Every frontend shows this, with and without
+/// JavaScript; the shared script swaps in the same part from /api/comments/<id>/html.
+pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: i64) -> Value {
     let cfg = st.cfg();
-    let hosts = site_hosts(&cfg, req_host);
-    let legacy = match page_session {
+    let site = site_hosts(&cfg, r.host);
+    let media_hosts: Vec<String> = cfg
+        .str_list("websrv.allowed_comment_images")
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| norm_host(h.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/')))
+        .filter(|h| !h.is_empty())
+        .collect();
+    let legacy = match r.page_session {
         Some(s) => !s.use_new_layout.unwrap_or(false),
         None => st.settings.default_layout() == "legacy",
     };
-    let linear = page_session.and_then(|s| s.comment_display_mode).or_else(|| crate::config::as_int(cfg.get("websrv.default_comment_display_mode"))) == Some(1);
-    let sort = if legacy || linear { sc::Sort::Old } else { sc::Sort::New };
+    let linear =
+        r.page_session.and_then(|s| s.comment_display_mode).or_else(|| crate::config::as_int(cfg.get("websrv.default_comment_display_mode"))) == Some(1);
+    let sort = match r.sort {
+        Some("new") => sc::Sort::New,
+        Some("old") => sc::Sort::Old,
+        _ if legacy || linear => sc::Sort::Old,
+        _ => sc::Sort::New,
+    };
     let mut rows = sc::get_comments(st, &item_id.to_string(), sort, false).await;
-    polls::attach_polls(st, &mut rows, polls::Viewer::page(st, real_session)).await;
-    let anonymized = is_anonymize_session(&cfg, real_session);
-    let tr = st.i18n.translator(lang);
+    polls::attach_polls(st, &mut rows, polls::Viewer::page(st, r.session)).await;
+    let anonymized = is_anonymize_session(&cfg, r.session);
+    let tr = st.i18n.translator(r.lang);
     let now = chrono::Utc::now();
 
-    // >>id quotes → backlinks on the quoted comment (buildBacklinkMap)
+    let session = r.session.filter(|s| !s.user.is_empty() || s.id > 0);
+    let can_mod = session.is_some_and(|s| mod_comments(st, s));
+    let can_comment = session.is_some() && perms::can(st, session, P::Comment);
+    let can_delete_own = session.is_some() && perms::can(st, session, P::CommentDelete);
+    let can_report = session.is_some() && perms::can(st, session, P::Report);
+    let locked = sql!("SELECT COALESCE(is_comments_locked, false) AS locked FROM items WHERE id = ", item_id)
+        .fetch_optional(&st.db)
+        .await
+        .ok()
+        .flatten()
+        .map(|l| l.bool("locked"))
+        .unwrap_or(false);
+    // the YouTube player: the viewer's choice, else the site's
+    let youtube = session.and_then(|s| s.embed_youtube_in_comments).unwrap_or_else(|| cfg.enabled("websrv.embed_youtube_in_comments"));
+    let csrf = session.and_then(|s| s.csrf_token.clone()).unwrap_or_default();
+
+    // >>id quotes → backlinks on the quoted comment
     let mut backlinks: HashMap<i64, Vec<i64>> = HashMap::new();
     for c in &rows {
         let (Some(id), Some(text)) = (c.i64("id"), c.str("content")) else { continue };
@@ -1437,9 +1516,7 @@ pub(crate) async fn static_item_comments(
             }
         }
     }
-
-    // everything that answers a comment: its direct replies (parent_id) and the >>id quotes;
-    // w0bm lists these on the answered comment (↳ >>36 >>37)
+    // everything that answers a comment: its direct replies (parent_id) and the >>id quotes
     let mut replied_by: HashMap<i64, Vec<i64>> = backlinks.clone();
     for c in &rows {
         if let (Some(id), Some(parent)) = (c.i64("id"), c.i64("parent_id").filter(|p| *p != 0)) {
@@ -1454,6 +1531,7 @@ pub(crate) async fn static_item_comments(
     }
 
     let view = |c: &Row| -> Value {
+        let id = c.i64("id").unwrap_or(0);
         let content = c.str("content").unwrap_or("").to_string();
         let files = c.get("files").and_then(Value::as_array).cloned().unwrap_or_default();
         let anon = anonymized
@@ -1472,59 +1550,93 @@ pub(crate) async fn static_item_comments(
         let banner = c.str("banner_file").filter(|b| !b.is_empty() && *b != "null" && !anonymized);
         let pos = c.str("banner_position").filter(|p| !p.is_empty() && *p != "center").unwrap_or("center top");
         let size = c.str("banner_size").filter(|p| !p.is_empty() && *p != "cover").unwrap_or("100% auto");
+        let repeat = c.str("banner_repeat").filter(|p| !p.is_empty()).unwrap_or("no-repeat");
+        let own = session.is_some_and(|s| c.i64("user_id") == Some(s.id));
+        let back = format!("{}#c{id}", r.back);
+        let opts = crate::comment_render::Opts {
+            site_hosts: &site,
+            media_hosts: &media_hosts,
+            youtube,
+            attachment_delete: can_mod.then_some((csrf.as_str(), back.as_str())),
+        };
         json!({
-            "id": c.i64("id"),
+            "id": id,
             "is_pinned": c.get("is_pinned").map(crate::config::truthy).unwrap_or(false),
             "is_anon": anon,
+            "own": own,
             "username": if anon { Value::Null } else { c.get("username").cloned().unwrap_or(Value::Null) },
             "name": if anon { json!("anonymous") } else { json!(c.str("display_name").filter(|d| !d.is_empty()).or(c.str("username")).unwrap_or("")) },
             "username_color": if anon { Value::Null } else { c.get("username_color").cloned().unwrap_or(Value::Null) },
             "avatar_src": avatar,
-            "banner": banner.map(|b| json!({ "file": b, "position": pos, "size": size })),
-            // the text as written, for the mods' edit field (the frontends' item pages)
+            "banner": banner.map(|b| json!({ "file": b, "position": pos, "size": size, "repeat": repeat })),
+            // the text as written: the moderators' edit field, quoting
             "content": &content,
-            "content_html": frame_comment_html(&content, "", &hosts),
+            "content_html": crate::comment_render::render(&content, &opts),
+            "long": crate::comment_render::is_long(&content),
             "attachments_html": frame_attachments_html(&files, &content),
             "poll": c.get("poll").cloned().unwrap_or(Value::Null),
+            "video_time": c.get("video_time").cloned().unwrap_or(Value::Null),
             "timeago": created.map(|t| crate::util::time_ago(&tr, (now - t.with_timezone(&chrono::Utc)).num_seconds().max(0))).unwrap_or_default(),
             "iso": c.str("created_at").unwrap_or(""),
-            "backlinks": c.i64("id").and_then(|id| backlinks.get(&id)).cloned().unwrap_or_default(),
-            "replied_by": c.i64("id").and_then(|id| replied_by.get(&id)).cloned().unwrap_or_default(),
+            "backlinks": backlinks.get(&id).cloned().unwrap_or_default(),
+            "replied_by": replied_by.get(&id).cloned().unwrap_or_default(),
+            "can_delete": can_mod || (own && can_delete_own),
+            "can_report": can_report && !own,
             "replies": [],
         })
     };
 
-    if linear {
-        return Value::Array(rows.iter().map(view).collect());
-    }
-    let by_id: HashMap<i64, &Row> = rows.iter().filter_map(|c| Some((c.i64("id")?, c))).collect();
-    let root_of = |c: &Row| -> Option<i64> {
-        let mut cur = c;
-        let mut hops = 0;
-        while let Some(p) = cur.i64("parent_id").filter(|p| *p != 0).and_then(|p| by_id.get(&p)) {
-            cur = p;
-            hops += 1;
-            if hops > 1000 {
-                break;
+    // every comment in one list by number, for the flat layout (w0bm)
+    let mut flat: Vec<Value> = rows.iter().map(view).collect();
+    flat.sort_by_key(|c| (!c["is_pinned"].as_bool().unwrap_or(false), c["id"].as_i64().unwrap_or(0)));
+    let comments = if linear {
+        Value::Array(rows.iter().map(view).collect())
+    } else {
+        let by_id: HashMap<i64, &Row> = rows.iter().filter_map(|c| Some((c.i64("id")?, c))).collect();
+        let root_of = |c: &Row| -> Option<i64> {
+            let mut cur = c;
+            let mut hops = 0;
+            while let Some(p) = cur.i64("parent_id").filter(|p| *p != 0).and_then(|p| by_id.get(&p)) {
+                cur = p;
+                hops += 1;
+                if hops > 1000 {
+                    break;
+                }
+            }
+            cur.i64("id").filter(|r| Some(*r) != c.i64("id"))
+        };
+        let mut roots: Vec<Value> = Vec::new();
+        let mut replies: HashMap<i64, Vec<(String, Value)>> = HashMap::new();
+        for c in &rows {
+            match root_of(c) {
+                Some(root) => replies.entry(root).or_default().push((c.str("created_at").unwrap_or("").to_string(), view(c))),
+                None => roots.push(view(c)),
             }
         }
-        cur.i64("id").filter(|r| Some(*r) != c.i64("id"))
+        for r in roots.iter_mut() {
+            if let Some(mut list) = r["id"].as_i64().and_then(|id| replies.remove(&id)) {
+                list.sort_by(|a, b| a.0.cmp(&b.0));
+                r["replies"] = Value::Array(list.into_iter().map(|(_, v)| v).collect());
+            }
+        }
+        Value::Array(roots)
     };
-    let mut roots: Vec<Value> = Vec::new();
-    let mut replies: HashMap<i64, Vec<(String, Value)>> = HashMap::new();
-    for c in &rows {
-        match root_of(c) {
-            Some(root) => replies.entry(root).or_default().push((c.str("created_at").unwrap_or("").to_string(), view(c))),
-            None => roots.push(view(c)),
-        }
-    }
-    for r in roots.iter_mut() {
-        if let Some(mut list) = r["id"].as_i64().and_then(|id| replies.remove(&id)) {
-            list.sort_by(|a, b| a.0.cmp(&b.0));
-            r["replies"] = Value::Array(list.into_iter().map(|(_, v)| v).collect());
-        }
-    }
-    Value::Array(roots)
+    json!({
+        "item_id": item_id,
+        "comments": comments,
+        "flat": flat,
+        "count": rows.len(),
+        "sort": if sort == sc::Sort::New { "new" } else { "old" },
+        "linear": linear,
+        "locked": locked,
+        // moderators may write in a locked thread (as the server lets them)
+        "can_post": can_comment && (!locked || can_mod),
+        "can_mod": can_mod,
+        // files with a comment: switched on and allowed for this viewer
+        "can_attach": can_comment && (!locked || can_mod) && cfg.truthy("websrv.allow_fileupload_comments") && perms::can(st, session, P::CommentFiles),
+        "signed_in": session.is_some(),
+        "back": r.back,
+    })
 }
 
 /// [tag]…[/tag] → <span class="…">…</span>, innermost pair first (so nesting works); unmatched
@@ -1534,6 +1646,10 @@ fn frame_wrap_tags(html: &str, tag: &str, class: &str) -> String {
 }
 
 /// `[tag]…[/tag]` → `<span attrs>…</span>`, innermost first (up to 10).
+pub(crate) fn wrap_tags(html: &str, tag: &str, attrs: &str) -> String {
+    wrap_tags_with(html, tag, attrs)
+}
+
 fn wrap_tags_with(html: &str, tag: &str, attrs: &str) -> String {
     let (open, close) = (format!("[{tag}]"), format!("[/{tag}]"));
     let mut s = html.to_string();

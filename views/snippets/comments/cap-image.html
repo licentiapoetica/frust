@@ -1,0 +1,10 @@
+{#- The image captcha in the comment form, for visitors without JavaScript (server/src/cap_image.rs);
+    hidden with JavaScript, where Cap asks before posting (f0ckCaptchaGate). The picture is in a frame
+    so a click on it loads new characters without losing what was typed. -#}
+{% if nojs_captcha_id is defined and nojs_captcha_id %}
+<div class="cm-imgcap cm-nojs">
+  <iframe src="/api/cap/image/{{ nojs_captcha_id }}/frame" class="cm-imgcap-frame" title="Captcha" loading="lazy"></iframe>
+  <input type="hidden" name="cap-image-id" value="{{ nojs_captcha_id }}">
+  <input type="text" name="cap-image-answer" class="cm-imgcap-answer" placeholder="The characters in the picture" aria-label="The characters in the picture" autocomplete="off" autocapitalize="characters" spellcheck="false">
+</div>
+{% endif %}

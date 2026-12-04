@@ -1,0 +1,191 @@
+{#- The comments under an item: the one comment part of every frontend (views/frontends/README.md).
+    Data: comment_section (server/src/routes/comments.rs comment_section): the comments with the
+    text rendered on the server (comment_render.rs) and what the viewer may do with each.
+    The frontend's own snippet sets `cm` (its wording and a few layout choices, see the defaults
+    below) and includes this file; its CSS gives the cm-* classes its look.
+
+    Without JavaScript everything is a plain form or link: posting, ?reply=<id>, edit (#edit-c<id>,
+    :target), delete, pin, lock, report, poll votes, the sort links, "show the whole comment" (a
+    checkbox). With JavaScript public/s/js/comments-shared.js does the same in place and swaps in
+    [data-cm-region] parts from /api/comments/<id>/html (views/comments-fragment.html), also when a
+    comment arrives live. -#}
+{%- from "snippets/comment-poll.html" import poll -%}
+{%- set s = comment_section -%}
+{%- set cm = (cm if (cm is defined and cm) else {}) -%}
+{%- set here = (s.back if s.back else ("/" ~ s.item_id)) -%}
+{%- set reply_to = (parse_int(url.qs.reply) if (url is defined and url and url.qs and url.qs.reply) else none) -%}
+{%- set w = {
+  "title": (cm.title or "Comments"),
+  "empty": (cm.empty or "No comments yet."),
+  "reply": (cm.reply or "Reply"),
+  "quote": (cm.quote or "Quote"),
+  "edit": (cm.edit or "Edit"),
+  "delete": (cm.delete or "Delete"),
+  "delete_confirm": (cm.delete_confirm or "Delete this comment?"),
+  "reason": (cm.reason or "Reason (optional)"),
+  "pin": (cm.pin or "Pin"),
+  "unpin": (cm.unpin or "Unpin"),
+  "pinned": (cm.pinned or "Pinned"),
+  "report": (cm.report or "Report"),
+  "report_reason": (cm.report_reason or "What's wrong with it?"),
+  "save": (cm.save or "Save"),
+  "cancel": (cm.cancel or "Cancel"),
+  "post": (cm.post or "Post"),
+  "placeholder": (cm.placeholder or "Write a comment"),
+  "replying_to": (cm.replying_to or "Replying to"),
+  "login": (cm.login or "Log in to comment"),
+  "login_href": (cm.login_href or "/login"),
+  "locked": (cm.locked or "Comments are locked."),
+  "no_permission": (cm.no_permission or "You may not comment."),
+  "lock": (cm.lock or "Lock"),
+  "unlock": (cm.unlock or "Unlock"),
+  "show_more": (cm.show_more or "show the whole comment"),
+  "show_less": (cm.show_less or "show less"),
+  "newest": (cm.newest or "newest"),
+  "oldest": (cm.oldest or "oldest"),
+  "attach": (cm.attach or "Attach files"),
+  "emojis": (cm.emojis or "Emojis"),
+  "anonymous": (cm.anonymous or "anonymous"),
+} -%}
+{#- one comment; `x` carries what the macro can't see by itself -#}
+{%- macro one(c, reply, x) -%}
+{%- set w = x.w -%}
+<article class="cm-comment{% if reply %} cm-reply{% endif %}{% if c.is_pinned %} cm-pinned{% endif %}{% if c.own %} cm-own{% endif %}{% if x.reply_to == c.id %} cm-target{% endif %}{% if (x.banners and c.banner) %} cm-has-banner{% endif %}" id="c{{ c.id }}" data-id="{{ c.id }}"{% if c.username %} data-user="{{ c.username }}"{% endif %} data-name="{{ c.name or w.anonymous }}"{% if c.video_time is not none %} data-video-time="{{ c.video_time }}"{% endif %}{% if (x.banners and c.banner) %} style="--author-banner: url('/a/{{ c.banner.file }}'); --author-banner-position: {{ c.banner.position }}; --author-banner-size: {{ c.banner.size }}; --author-banner-repeat: {{ c.banner.repeat }}"{% endif %}>
+  {%- if x.avatars %}
+  {% if c.username %}<a class="cm-ava" href="/user/{{ c.username|lower|encode_uri_component }}"><img src="{{ c.avatar_src }}" alt="" loading="lazy"></a>{% else %}<span class="cm-ava"><img src="{{ c.avatar_src }}" alt="" loading="lazy"></span>{% endif %}
+  {%- endif %}
+  <div class="cm-main">
+    <header class="cm-meta">
+      {% if c.is_pinned %}<span class="cm-pin-badge" title="{{ w.pinned }}">{% if x.icons %}<i class="fa-solid fa-thumbtack"></i>{% else %}{{ w.pinned }}{% endif %}</span>{% endif %}
+      {% if c.username %}<a class="cm-author{% if c.username_color %} cm-colored{% endif %}" href="/user/{{ c.username|lower|encode_uri_component }}"{% if c.username_color %} style="--user-color: {{ c.username_color }}"{% endif %}>{{ c.name }}</a>{% else %}<span class="cm-author cm-anon">{{ c.name or w.anonymous }}</span>{% endif %}
+      <a class="cm-time" href="#c{{ c.id }}" title="{{ c.iso }}" data-iso="{{ c.iso }}">{{ c.timeago }}</a>
+      <a class="cm-id" href="#c{{ c.id }}">#{{ c.id }}</a>
+      {% if c.backlinks %}<span class="cm-backlinks">{% for b in c.backlinks %}<a href="#c{{ b }}" class="comment-context-link cm-backlink" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</span>{% endif %}
+    </header>
+    {% if (x.replied_by and c.replied_by) %}<div class="cm-replied-by">&#8627; {% for b in c.replied_by %}<a href="#c{{ b }}" class="comment-context-link" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</div>{% endif %}
+    {% if c.long %}<input type="checkbox" class="cm-more-toggle" id="cm-more-{{ c.id }}" hidden>{% endif %}
+    <div class="cm-text{% if c.long %} cm-long{% endif %}">{{ c.content_html|safe }}</div>
+    {% if c.long %}<label class="cm-more" for="cm-more-{{ c.id }}"><span class="cm-more-open">{{ w.show_more }}</span><span class="cm-more-close">{{ w.show_less }}</span></label>{% endif %}
+    {{ c.attachments_html|safe }}
+    {% if c.poll %}<div class="cm-poll">{{ poll(c.poll, x.here ~ "#c" ~ c.id, x.csrf) }}</div>{% endif %}
+    <footer class="cm-actions">
+      {% if x.can_post %}<a class="cm-act cm-act-reply" href="{{ x.here }}?reply={{ c.id }}#comment-form" data-cm-reply="{{ c.id }}">{{ w.reply }}</a>
+      <button type="button" class="cm-act cm-act-quote cm-js" data-cm-quote="{{ c.id }}">{{ w.quote }}</button>{% endif %}
+      {% if x.can_mod %}
+      <a class="cm-act cm-act-edit" href="#edit-c{{ c.id }}" data-cm-edit="{{ c.id }}">{{ w.edit }}</a>
+      <form method="post" action="/api/comments/{{ c.id }}/pin" class="cm-inline" data-cm-action>
+        <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#c{{ c.id }}"><input type="hidden" name="pinned" value="{{ "0" if c.is_pinned else "1" }}">
+        <button type="submit" class="cm-act cm-act-pin">{{ w.unpin if c.is_pinned else w.pin }}</button>
+      </form>
+      {% endif %}
+      {% if c.can_delete %}
+      {% if (x.can_mod and not c.own) %}
+      <details class="cm-pop cm-delete">
+        <summary class="cm-act cm-act-delete">{{ w.delete }}</summary>
+        <form method="post" action="/api/comments/{{ c.id }}/delete" class="cm-pop-body" data-cm-action>
+          <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#comments">
+          <input type="text" name="reason" maxlength="500" placeholder="{{ w.reason }}" aria-label="{{ w.reason }}">
+          <button type="submit">{{ w.delete }}</button>
+        </form>
+      </details>
+      {% else %}
+      <form method="post" action="/api/comments/{{ c.id }}/delete" class="cm-inline" data-cm-action data-cm-confirm="{{ w.delete_confirm }}">
+        <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#comments">
+        <button type="submit" class="cm-act cm-act-delete">{{ w.delete }}</button>
+      </form>
+      {% endif %}
+      {% endif %}
+      {% if c.can_report %}
+      <details class="cm-pop cm-report">
+        <summary class="cm-act cm-act-report">{{ w.report }}</summary>
+        <form method="post" action="/api/v2/report" class="cm-pop-body" data-cm-action data-cm-done="report">
+          <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#c{{ c.id }}">
+          <input type="hidden" name="comment_id" value="{{ c.id }}"><input type="hidden" name="item_id" value="{{ x.item_id }}">
+          <select name="categories" aria-label="{{ w.report_reason }}">
+            {% for k, label in [["spam", "Spam"], ["harassment", "Harassment"], ["hate_speech", "Hate speech"], ["threats", "Threats"], ["private_info", "Private information"], ["impersonation", "Impersonation"], ["misinformation", "Misinformation"], ["off_topic", "Off topic"], ["illegal", "Illegal content"], ["other", "Something else"]] %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+          </select>
+          <input type="text" name="reason" maxlength="1000" placeholder="{{ w.report_reason }}" aria-label="{{ w.report_reason }}">
+          <button type="submit">{{ w.report }}</button>
+        </form>
+      </details>
+      {% endif %}
+    </footer>
+    {% if x.can_mod %}
+    <form method="post" action="/api/comments/{{ c.id }}/edit" class="cm-edit" id="edit-c{{ c.id }}" data-cm-action>
+      <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#c{{ c.id }}">
+      <textarea name="content" rows="3" required aria-label="{{ w.edit }} #{{ c.id }}"{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %}>{{ c.content }}</textarea>
+      <div class="cm-edit-buttons"><a class="cm-act cm-edit-cancel" href="#c{{ c.id }}">{{ w.cancel }}</a><button type="submit">{{ w.save }}</button></div>
+    </form>
+    {% endif %}
+  </div>
+</article>
+{%- endmacro -%}
+{%- set x = {
+  "w": w, "here": here, "csrf": (csrf_token or ""), "reply_to": reply_to, "item_id": s.item_id,
+  "can_post": s.can_post, "can_mod": s.can_mod, "max_length": (comment_max_length if comment_max_length is defined else none),
+  "avatars": (cm.avatars if cm.avatars is defined else true), "icons": (cm.icons or false),
+  "replied_by": (cm.replied_by or false), "banners": (cm.banners or false),
+  "polls": (enable_comment_polls if enable_comment_polls is defined else false),
+  "attachments": s.can_attach, "max_files": (fileupload_comments_max if fileupload_comments_max is defined else 5),
+  "multifile": (fileupload_comments_multifile if fileupload_comments_multifile is defined else false),
+} -%}
+{%- macro head(s, w, x) -%}
+<div class="cm-head" data-cm-region="head">
+  <span class="cm-title">{{ w.title }} <span class="cm-count">({{ s.count }})</span></span>
+  {% if s.locked %}<span class="cm-locked-badge">{{ w.locked }}</span>{% endif %}
+  {% if s.count > 1 and not s.linear %}<span class="cm-sort"><a href="{{ x.here }}?csort=new#comments" data-cm-sort="new"{% if s.sort == "new" %} aria-current="true"{% endif %}>{{ w.newest }}</a> / <a href="{{ x.here }}?csort=old#comments" data-cm-sort="old"{% if s.sort == "old" %} aria-current="true"{% endif %}>{{ w.oldest }}</a></span>{% endif %}
+  {% if s.can_mod %}
+  <form method="post" action="/api/comments/{{ s.item_id }}/lock" class="cm-inline cm-lock" data-cm-action>
+    <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.here }}#comments"><input type="hidden" name="locked" value="{{ "0" if s.locked else "1" }}">
+    <button type="submit" class="cm-act">{{ w.unlock if s.locked else w.lock }}</button>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro -%}
+{%- macro form(s, w, x) -%}
+{% if s.can_post %}
+<form method="post" action="/api/comments" class="cm-form" id="comment-form" data-cm-form data-max-files="{{ x.max_files }}">
+  <input type="hidden" name="item_id" value="{{ s.item_id }}">
+  <input type="hidden" name="parent_id" value="{{ x.reply_to or "" }}">
+  <input type="hidden" name="csrf_token" value="{{ x.csrf }}">
+  <input type="hidden" name="back" value="{{ x.here }}#comments">
+  <p class="cm-replying"{% if not x.reply_to %} hidden{% endif %}>{{ w.replying_to }} <a href="#c{{ x.reply_to or "" }}" class="cm-replying-to">#{{ x.reply_to or "" }}</a> <a href="{{ x.here }}#comments" class="cm-reply-cancel" data-cm-reply-cancel>{{ w.cancel }}</a></p>
+  <textarea name="content" rows="3" placeholder="{{ w.placeholder }}"{% if not x.polls %} required{% endif %}{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %} aria-label="{{ w.placeholder }}"></textarea>
+  <div class="cm-files cm-js" hidden></div>
+  {% if x.polls %}{% include "snippets/comment-poll-builder.html" %}{% endif %}
+  {% if "comment" in (captcha_scopes or []) %}{% include "snippets/comments/cap-image.html" %}{% endif %}
+  <div class="cm-emoji-box cm-js" hidden></div>
+  <div class="cm-form-tools">
+    {% if x.max_length %}<span class="cm-counter cm-js" data-max="{{ x.max_length }}">0 / {{ x.max_length }}</span>{% endif %}
+    {% if x.attachments %}<label class="cm-tool cm-attach cm-js" title="{{ w.attach }}"><input type="file" class="cm-file-input"{% if x.multifile %} multiple{% endif %} hidden>{% if x.icons %}<i class="fa-solid fa-paperclip"></i>{% else %}{{ w.attach }}{% endif %}</label>{% endif %}
+    <button type="button" class="cm-tool cm-emoji-btn cm-js" aria-expanded="false" title="{{ w.emojis }}">{% if x.icons %}<i class="fa-regular fa-face-smile"></i>{% else %}&#9786; {{ w.emojis }}{% endif %}</button>
+    <button type="submit" class="cm-submit">{{ w.post }}</button>
+  </div>
+</form>
+{% elif not s.signed_in %}
+<p class="cm-login"><a href="{{ w.login_href }}">{{ w.login }}</a></p>
+{% elif s.locked %}
+<p class="cm-notice">{{ w.locked }}</p>
+{% else %}
+<p class="cm-notice">{{ w.no_permission }}</p>
+{% endif %}
+{%- endmacro -%}
+{%- set tag = ("details" if cm.collapsible else "section") -%}
+<{{ tag }} class="cm{% if cm.class %} {{ cm.class }}{% endif %}{% if s.linear %} cm-linear{% endif %}{% if cm.flat %} cm-flat{% endif %}" id="comments" data-cm data-item-id="{{ s.item_id }}" data-sort="{{ s.sort }}" data-back="{{ here }}"{% if cm.collapsible and (reply_to or (url is defined and url and url.qs and (url.qs.csort or url.qs.comments)) or (nojs_flash is defined and nojs_flash)) %} open{% endif %}>
+  {% if cm.collapsible %}<summary class="cm-summary">{{ head(s, w, x) }}</summary>{% else %}{{ head(s, w, x) }}{% endif %}
+  {% if cm.form_first %}{{ form(s, w, x) }}{% endif %}
+  <div class="cm-list" data-cm-region="list">
+    {%- if cm.flat %}
+    {#- the flat layout (w0bm): every comment in one list, by number (s.flat) -#}
+    {% for c in (s.flat or []) %}{{ one(c, false, x) }}{% else %}<p class="cm-empty">{{ w.empty }}</p>{% endfor %}
+    {%- else %}
+    {% for c in (s.comments or []) %}
+    <div class="cm-thread">
+      {{ one(c, false, x) }}
+      {% if c.replies %}<div class="cm-replies">{% for r in c.replies %}{{ one(r, true, x) }}{% endfor %}</div>{% endif %}
+    </div>
+    {% else %}<p class="cm-empty">{{ w.empty }}</p>{% endfor %}
+    {%- endif %}
+  </div>
+  {% if not cm.form_first %}{{ form(s, w, x) }}{% endif %}
+</{{ tag }}>

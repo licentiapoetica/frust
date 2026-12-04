@@ -557,12 +557,24 @@ async fn generic(st: AppState, req: Req) -> Res {
         }
         add_hall_choices(&st, &req, &mut data, page_session).await;
         add_recommendations(&st, &req, &mut data).await;
-        // Comments for visitors without JavaScript (full page loads only; the SPA uses /api/comments)
-        if !req.is_xhr() && cfg.enabled("enable_comments") && (sref.is_some() || !cfg.truthy("main.hide_comments_from_public")) {
+        // The comments (views/snippets/comments/), rendered here for every frontend, with and without
+        // JavaScript; the shared script swaps in updates from /api/comments/<id>/html
+        if cfg.enabled("enable_comments") && (sref.is_some() || !cfg.truthy("main.hide_comments_from_public")) {
             if let Some(item_id) = data["item"]["id"].as_i64() {
-                data["static_comments"] =
-                    crate::routes::comments::static_item_comments(&st, page_session, req.session(), item_id, &req_lang(&st, &req), &req.host_without_port())
-                        .await;
+                let lang = req_lang(&st, &req);
+                let host = req.host_without_port();
+                let back = req.path.clone();
+                let r = crate::routes::comments::SectionReq {
+                    page_session,
+                    session: req.session(),
+                    lang: &lang,
+                    host: &host,
+                    sort: req.query("csort"),
+                    back: &back,
+                };
+                data["comment_section"] = crate::routes::comments::comment_section(&st, &r, item_id).await;
+                // the frontends not yet on the shared part read the same comments under the old name
+                data["static_comments"] = data["comment_section"]["comments"].clone();
             }
         }
     }
