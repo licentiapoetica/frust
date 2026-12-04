@@ -4771,6 +4771,12 @@ html[theme='95'] .sidebar-video-title {
   z-index: 1;
 }
 
+/* The "[" suggestions (f0ck-core.js f0ckTagSuggest) open upward from the comment field, over the
+   info box above it (.metadata, z-index 100): while they are open the comment box goes on top */
+.item-layout-container #comments-container:has(.f0ck-tag-ac:not([hidden])) {
+  z-index: 101;
+}
+
 /* Reset z-index in fullscreen to prevent sibling stacking contexts from showing metadata/comments over the player */
 #main:fullscreen .item-layout-container .item-main-content>._204863,
 #main:fullscreen .item-layout-container .item-main-content>.item_title,

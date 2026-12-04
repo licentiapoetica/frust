@@ -108,7 +108,8 @@ html.f0ck-bad-apple .cfx-badapple:focus-visible {
 }
 
 /* ── "[" suggestions: the text effects, each with a live sample (f0ckTagSuggest, f0ck-core.js) ──
-   Above a comment field, opening upward (its parent: .f0ck-tag-host), or in a list the caller gives
+   Above a comment field, opening upward (its parent: .f0ck-tag-host; below it without room above),
+   or in a list the caller gives
    (the chat's).
    Colours: --f0ck-ac-* (set by each frontend from its palette; these defaults are a dark look). */
 .f0ck-tag-host {
@@ -135,6 +136,13 @@ html.f0ck-bad-apple .cfx-badapple:focus-visible {
 
 .f0ck-tag-ac[hidden] {
   display: none;
+}
+
+/* no room above the field: below the field's box (f0ckTagSuggest decides) */
+.f0ck-tag-ac.f0ck-tag-below {
+  top: 100%;
+  bottom: auto;
+  margin: 2px 0 0;
 }
 
 .f0ck-tag-item {

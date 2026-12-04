@@ -980,8 +980,9 @@ window.f0ckCommentFx = (html) => {
 // get it by themselves (watched below); a frontend whose comments render fewer tags lists them in
 // window.f0ckFrontend.fxTags (f0ckv2: no [spoiler] / [blur]).
 //   f0ckTagSuggest.attach({ textarea, list, tags }) → { hide, isOpen }
-//     list: an element to show the suggestions in (the chat's); else one opens right above the field
-//     (.f0ck-tag-ac, comment-fx.css; its parent gets .f0ck-tag-host as the positioning box)
+//     list: an element to show the suggestions in (the chat's); else one opens right above the field,
+//     or below its box when there is no room above (.f0ck-tag-ac, comment-fx.css; its parent gets
+//     .f0ck-tag-host as the positioning box)
 // After an insert the field gets an input event, so its own counter / auto-grow follow.
 window.f0ckTagSuggest = (() => {
   const DESC = {
@@ -1062,6 +1063,12 @@ window.f0ckTagSuggest = (() => {
       // --f0ck-tag-bottom (comment-fx.css)
       if (own) ac.style.setProperty('--f0ck-tag-bottom', `${ac.parentElement.clientHeight - textarea.offsetTop}px`);
       ac.hidden = false;
+      // no room above the field (f0ckm's modern layout: the field at the top of the sidebar, under
+      // the navbar): below the field's box instead (.f0ck-tag-below, comment-fx.css)
+      if (own) {
+        const r = textarea.getBoundingClientRect();
+        ac.classList.toggle('f0ck-tag-below', r.top < ac.offsetHeight + 90 && window.innerHeight - r.bottom > r.top);
+      }
       setActive(0);
     };
     ac.addEventListener('mousedown', (e) => {
