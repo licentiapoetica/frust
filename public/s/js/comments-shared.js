@@ -5,7 +5,7 @@
  *   - every form ([data-cm-form], [data-cm-action]) is sent with fetch; afterwards the [data-cm-region]
  *     parts are swapped in from /api/comments/<item>/html (the same template). Comments that didn't
  *     change keep their element, so playing media, open menus and "show more" stay as they were.
- *   - live events (f0ckComments.live, called by f0ck-frontend.js / f0ckm.js) and a reconnect refresh it
+ *   - live events (f0ckComments.live, called by f0ck-frontend.js) and a reconnect refresh it
  *   - reply in place (the form moves under the comment), quote, edit (mods), sort, captcha
  *     (f0ckCaptchaGate), attachments (/api/v2/comments/upload), custom emojis and the picker
  *     (emoji-picker.js), @mentions (mention_autocomplete.js), play times that seek the player, hover
@@ -55,8 +55,10 @@
   const busy = new WeakMap();
   const refresh = async (root, focusId) => {
     if (!root) return;
-    if (busy.get(root)) { busy.set(root, 'again'); return; }
-    busy.set(root, true);
+    // one refresh at a time; one more after it if asked meanwhile (keeping a comment to go to)
+    const running = busy.get(root);
+    if (running) { busy.set(root, { again: true, focus: focusId || running.focus }); return; }
+    busy.set(root, { again: false, focus: null });
     try {
       const q = new URLSearchParams({ csort: root.dataset.sort || '', back: root.dataset.back || location.pathname });
       const r = await fetch(`/api/comments/${root.dataset.itemId}/html?${q}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -70,28 +72,44 @@
       root.dispatchEvent(new CustomEvent('f0ck:comments', { bubbles: true, detail: { count: Number(root.querySelector('.cm-count')?.textContent.replace(/\D/g, '') || 0) } }));
       if (focusId) highlight(root, focusId, true);
     } catch (_) { /* offline: the next event tries again */ } finally {
-      const again = busy.get(root) === 'again';
+      const { again, focus } = busy.get(root) || {};
       busy.delete(root);
-      if (again) refresh(root);
+      if (again) refresh(root, focus);
     }
   };
 
-  // keep the element of a comment that didn't change (its media, open menus, edit form); the image
-  // captcha's id in the report menu is new on every render and doesn't count
-  const sig = (a) => `${a.className.replace(/\bcm-(flash|editing|target)\b/g, '')}|${a.querySelector('.cm-meta')?.textContent}|${a.querySelector('.cm-text')?.innerHTML}|${a.querySelector('.cm-poll')?.innerHTML || ''}|${a.querySelector('.cm-actions')?.innerHTML.replace(/\/api\/cap\/image\/\w+|value="\w{16}"/g, '')}`;
+  // keep the element of a comment that didn't change (its media, open menus, edit form). Compared as
+  // the server sent it (stamped before the page touches it: times ticking, emojis as pictures); the
+  // time's wording and the image captcha in the report menu change on every render and don't count
+  const sig = (a) => {
+    const meta = a.querySelector('.cm-meta')?.cloneNode(true);
+    meta?.querySelectorAll('.cm-time').forEach((t) => { t.textContent = ''; });
+    const actions = a.querySelector('.cm-actions')?.cloneNode(true);
+    actions?.querySelectorAll('.cm-imgcap').forEach((c) => c.remove());
+    return `${a.className.replace(/\bcm-(flash|editing|target)\b/g, '')}|${meta?.textContent}|${a.querySelector('.cm-text')?.innerHTML}|${a.querySelector('.cm-poll')?.innerHTML || ''}|${actions?.innerHTML}`;
+  };
+  const stamp = (scope) => scope.querySelectorAll('.cm-comment').forEach((a) => { if (!a.dataset.cmSig) a.dataset.cmSig = sig(a); });
   const swapRegions = (root, fresh) => {
     const home = parkForm(root);
     fresh.querySelectorAll('[data-cm-region]').forEach((nr) => {
       const name = nr.dataset.cmRegion;
       const old = root.querySelector(`[data-cm-region="${name}"]`);
       if (!old) return;
+      // the region element itself stays: it may be the box that scrolls (w0bm's sidebar), and a new
+      // one would start at the top again; where it is scrolled to is read before anything moves
+      const top = old.scrollTop;
       const kept = new Map();
-      old.querySelectorAll('article.cm-comment').forEach((a) => kept.set(a.id, a));
-      nr.querySelectorAll('article.cm-comment').forEach((a) => {
+      old.querySelectorAll('.cm-comment').forEach((a) => kept.set(a.id, a));
+      const region = document.adoptNode(nr);
+      stamp(region);
+      region.querySelectorAll('.cm-comment').forEach((a) => {
         const o = kept.get(a.id);
-        if (o && (sig(o) === sig(a) || o.classList.contains('cm-editing'))) a.replaceWith(o);
+        if (o && (o.dataset.cmSig === a.dataset.cmSig || o.classList.contains('cm-editing'))) a.replaceWith(o);
       });
-      old.replaceWith(document.adoptNode(nr));
+      [...old.attributes].forEach((at) => { if (!region.hasAttribute(at.name)) old.removeAttribute(at.name); });
+      [...region.attributes].forEach((at) => old.setAttribute(at.name, at.value));
+      old.replaceChildren(...region.childNodes);
+      if (old.scrollTop !== top) old.scrollTop = top;
     });
     root.dataset.sort = fresh.dataset.sort || root.dataset.sort;
     // the post form appears / goes when the thread gets locked or unlocked
@@ -331,10 +349,9 @@
 
   const action = async (form) => {
     const root = rootOf(form);
-    if (form.dataset.cmConfirm) {
-      const ok = window.ModAction?.confirm ? await window.ModAction.confirm(form.dataset.cmConfirm) : window.confirm(form.dataset.cmConfirm);
-      if (!ok) return;
-    }
+    // a plain yes / no (ModAction.confirm takes a callback, not a promise, and needs f0ckm's dialog,
+    // which the alternative frontends don't have)
+    if (form.dataset.cmConfirm && !window.confirm(form.dataset.cmConfirm)) return;
     const btn = form.querySelector('[type="submit"]');
     if (btn) btn.disabled = true;
     try {
@@ -529,6 +546,7 @@
       if (root.dataset.cmInit) return;
       root.dataset.cmInit = '1';
       const saved = localStorage.getItem('cm-sort');
+      stamp(root);
       decorate(root);
       danmaku(root);
       const m = location.hash.match(/^#c(\d+)$/);
@@ -552,11 +570,11 @@
       timers.set(root, setTimeout(() => refresh(root), 250));
     });
   };
-  // live events come in through f0ck-frontend.js (the alternative frontends) and f0ckm.js, which call
+  // live events come in through f0ck-frontend.js (the alternative frontends; f0ckm has its comments.js), which calls
   // f0ckComments.live(data) and, after a dropped socket, f0ckComments.refresh()
 
   window.f0ckComments = { init, refresh: (root) => (root ? refresh(root) : roots().forEach((r) => refresh(r))), live, reply, highlight };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init()); else init();
-  // pages swapped in without a reload: f0ckm's AJAX navigation; the other frontends call init() from their page set-up
+  // pages swapped in without a reload: the frontends call init() from their page set-up (or send f0ck:contentLoaded)
   document.addEventListener('f0ck:contentLoaded', () => init());
 })();
