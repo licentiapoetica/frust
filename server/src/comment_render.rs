@@ -242,7 +242,7 @@ fn media_kind(url: &str, o: &Opts) -> Option<Media> {
 fn delete_button(url: &str, o: &Opts) -> String {
     match (o.attachment_delete, url.strip_prefix("/c/")) {
         (Some((csrf, back)), Some(_)) => format!(
-            "<form method=\"post\" action=\"/api/comments/attachment/delete\" class=\"cm-att-delete\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><input type=\"hidden\" name=\"back\" value=\"{}\"><input type=\"hidden\" name=\"filename\" value=\"{}\"><button type=\"submit\" title=\"Delete this file\">[x]</button></form>",
+            "<form method=\"post\" action=\"/api/comments/attachment/delete\" class=\"cm-att-delete\" data-cm-action data-cm-confirm=\"Delete this file?\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><input type=\"hidden\" name=\"back\" value=\"{}\"><input type=\"hidden\" name=\"filename\" value=\"{}\"><button type=\"submit\" title=\"Delete this file\">[x]</button></form>",
             esc(csrf),
             esc(back),
             esc(url.split('#').next().unwrap_or(url))

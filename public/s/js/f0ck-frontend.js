@@ -10,7 +10,8 @@
  *   window.f0ckFrontend = {
  *     itemId,            // id of the item on screen, if any
  *     notify(data),      // a notification arrived: refresh the notification badge/list
- *     comments(data),    // comments of data.item_id changed: reload the comment list if it's on screen
+ *     comments(data),    // comments of data.item_id changed (the comment section updates itself,
+ *                        // comments-shared.js); for anything else on the page that shows them
  *     newItem(data),     // a new upload went live ({id, slug, tag_id, username, mime, ...}): add it to the grid
  *     dmBadge(),         // a DM arrived and messages.js isn't loaded: refresh the DM badge
  *     reconnected(),     // the socket came back after a drop: events may have been missed
@@ -36,7 +37,10 @@
 
   let wasOpen = false;
   window.F0ckLive.onOpen(() => {
-    if (wasOpen) hook('reconnected');
+    if (wasOpen) {
+      window.f0ckComments?.refresh();
+      hook('reconnected');
+    }
     wasOpen = true;
   });
 
@@ -92,6 +96,8 @@
       case 'comments':
         // poll votes and deletions are redrawn in place by f0ckPoll (f0ck-core.js)
         if (data && (data.type === 'poll' || data.type === 'poll_deleted')) break;
+        // the item's comment section (comments-shared.js), then the frontend's own hook (e.g. a count)
+        window.f0ckComments?.live(data);
         hook('comments', data);
         break;
       case 'new_item':
