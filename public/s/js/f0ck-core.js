@@ -813,6 +813,7 @@ window.f0ckPoll = (() => {
         // live `delete` event (which may also come; both handlers take it twice)
         if (data.comment_deleted) {
           const gone = { type: 'delete', item_id: data.item_id, comment_id: String(data.comment_id) };
+          window.f0ckComments?.live(gone);
           if (typeof window.commentSystem?.handleLiveDeletion === 'function') window.commentSystem.handleLiveDeletion(gone);
           else if (typeof window.f0ckFrontend?.comments === 'function') window.f0ckFrontend.comments(gone);
         }

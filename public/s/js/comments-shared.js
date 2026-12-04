@@ -5,12 +5,12 @@
  *   - every form ([data-cm-form], [data-cm-action]) is sent with fetch; afterwards the [data-cm-region]
  *     parts are swapped in from /api/comments/<item>/html (the same template). Comments that didn't
  *     change keep their element, so playing media, open menus and "show more" stay as they were.
- *   - live events (f0ckFrontend.comments / window.f0ckComments.live) and a reconnect refresh it
+ *   - live events (f0ckComments.live, called by f0ck-frontend.js / f0ckm.js) and a reconnect refresh it
  *   - reply in place (the form moves under the comment), quote, edit (mods), sort, captcha
  *     (f0ckCaptchaGate), attachments (/api/v2/comments/upload), custom emojis and the picker
  *     (emoji-picker.js), @mentions (mention_autocomplete.js), play times that seek the player, hover
  *     previews of >>id, Ctrl+Enter, a character counter, danmaku (danmaku.js, when the page has it).
- * Frontends only style the cm-* classes; hooks they may set on window.f0ckFrontend: flash(msg, ok),
+ * Frontends only style the cm-* classes; hooks they may set on window.f0ckFrontend: flash(msg, type),
  * seek(seconds), commentPosted(comment).
  */
 (() => {
@@ -19,7 +19,8 @@
   const fe = () => window.f0ckFrontend || {};
   const say = (msg, ok) => {
     if (!msg) return;
-    if (typeof fe().flash === 'function') return fe().flash(msg, ok);
+    // the same type words as f0ck-core.js / flashMessage
+    if (typeof fe().flash === 'function') return fe().flash(msg, ok ? 'success' : 'error');
     if (typeof window.flashMessage === 'function') return window.flashMessage(msg, ok ? 'success' : 'error');
     if (!ok) window.alert(msg);
   };
@@ -516,11 +517,8 @@
       timers.set(root, setTimeout(() => refresh(root), 250));
     });
   };
-  const f = (window.f0ckFrontend = window.f0ckFrontend || {});
-  const prevComments = f.comments;
-  f.comments = (d) => { live(d); if (typeof prevComments === 'function' && prevComments !== f.comments) prevComments(d); };
-  const prevReconnected = f.reconnected;
-  f.reconnected = (...a) => { roots().forEach((r) => refresh(r)); if (typeof prevReconnected === 'function') prevReconnected(...a); };
+  // live events come in through f0ck-frontend.js (the alternative frontends) and f0ckm.js, which call
+  // f0ckComments.live(data) and, after a dropped socket, f0ckComments.refresh()
 
   window.f0ckComments = { init, refresh: (root) => (root ? refresh(root) : roots().forEach((r) => refresh(r))), live, reply, highlight };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init()); else init();
