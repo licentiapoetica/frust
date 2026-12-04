@@ -136,7 +136,12 @@ pub enum SrcPolicy {
 /// Read straight from the config (not [`settings`]): hiding sources doesn't need the login.
 pub fn src_policy(cfg: &Config) -> SrcPolicy {
     match cfg.get("remote.redact_src") {
-        Value::String(s) if matches!(s.trim().to_lowercase().as_str(), "admins" | "admin") => SrcPolicy::Admins,
+        Value::String(s) => match s.trim().to_lowercase().as_str() {
+            "admins" | "admin" => SrcPolicy::Admins,
+            // the admin panel's choices are "false", "admins", "true"
+            "" | "false" | "no" | "off" | "0" => SrcPolicy::Keep,
+            _ => SrcPolicy::Drop,
+        },
         v if crate::config::truthy(v) => SrcPolicy::Drop,
         _ => SrcPolicy::Keep,
     }
