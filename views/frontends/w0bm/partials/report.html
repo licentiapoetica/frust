@@ -1,10 +1,9 @@
 {#- POST /api/v2/report, with the content of f0ckm's report dialog (snippets/footer.html #report-modal)
-    in w0bm's modal. Also reports comments: w0bm.js swaps item_id for comment_id, the reasons and the title while
-    it is open for one (so comments get the captcha too). A plain form without JavaScript. -#}
+    in w0bm's modal, for the item. A plain form without JavaScript. Comments have the report menu of
+    the shared comment part (partials/comment-section.html). -#}
 <form id="webmreport" method="POST" action="/api/v2/report" class="w0bm-ajaxform" data-success="Report sent. Thanks!">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="item_id" value="{{ item.id }}">
-    <input type="hidden" name="comment_id" value="" disabled>
     {% include "frontends/w0bm/partials/back.html" %}
     <div class="modal fade" id="webmreportmodal" tabindex="-1" role="dialog" aria-labelledby="reportModalTitle">
         <a href="#_" class="w0bm-modal-shade" aria-hidden="true" tabindex="-1"></a>
@@ -12,21 +11,16 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <a href="#_" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></a>
-                    <h4 class="modal-title" id="reportModalTitle" data-title-item="{{ t("report.title") }}" data-title-comment="{{ t("report.title_comment") }}">{{ t("report.title") }}</h4>
+                    <h4 class="modal-title" id="reportModalTitle">{{ t("report.title") }}</h4>
                 </div>
                 <div class="modal-body w0bm-report-body">
-                    <p class="w0bm-report-intro" data-intro-item="{{ t("report.intro") }}" data-intro-comment="{{ t("report.intro_comment") }}">{{ t("report.intro") }}</p>
-                    {#- Posts and comments have their own reasons (server/src/routes/reports.rs; texts in the
-                        locales, report.reasons_item / report.reasons_comment); the comment list is hidden and
-                        disabled until w0bm.js opens the modal for a comment -#}
-                    {% for set in [
-                        ["item", "reasons_item", ["wrong_rating", "spam", "duplicate", "copyright", "illegal", "other"]],
-                        ["comment", "reasons_comment", ["harassment", "hate_speech", "threats", "private_info", "spam", "off_topic", "impersonation", "misinformation", "illegal", "other"]]
-                    ] %}
-                    <div class="w0bm-report-cats" data-report-kind="{{ set[0] }}"{% if set[0] == "comment" %} hidden{% endif %}>
+                    <p class="w0bm-report-intro">{{ t("report.intro") }}</p>
+                    {#- the reasons for posts (server/src/routes/reports.rs; texts in the locales, report.reasons_item) -#}
+                    {% for set in [["item", "reasons_item", ["wrong_rating", "spam", "duplicate", "copyright", "illegal", "other"]]] %}
+                    <div class="w0bm-report-cats" data-report-kind="{{ set[0] }}">
                         {% for c in set[2] %}
                         <label class="w0bm-report-cat{% if c == "illegal" %} w0bm-report-danger{% endif %}">
-                            <input type="checkbox" name="categories[]" value="{{ c }}"{% if set[0] == "comment" %} disabled{% endif %}>
+                            <input type="checkbox" name="categories[]" value="{{ c }}">
                             <span class="w0bm-report-cat-text"><strong>{{ t("report." ~ set[1] ~ "." ~ c ~ ".label") }}</strong><span>{{ t("report." ~ set[1] ~ "." ~ c ~ ".desc") }}</span></span>
                         </label>
                         {% endfor %}

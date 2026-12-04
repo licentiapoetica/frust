@@ -1,0 +1,16 @@
+{#- The shared comment part (snippets/comments/section.html) in w0bm's wording and layout: one flat
+    list (pinned first, then by number) with the ↳ >>id line, the form above it, the action icons
+    from w0bm-fe.css (.cm-w0bm), no avatars. Used by partials/comments.html (the sidebar) and
+    comments-fragment.html (what comments-shared.js swaps in). -#}
+{%- set cm = {
+  "class": "cm-w0bm", "flat": true, "replied_by": true, "icons": true, "avatars": false, "form_first": true,
+  "title": t("comments.title"), "empty": "No comments yet …", "reply": t("comments.reply"), "quote": t("comments.quote"),
+  "edit": t("comments.edit"), "delete": t("comments.delete"), "delete_confirm": t("comments.delete_confirm"), "reason": t("comments.reason"),
+  "pin": t("comments.pin"), "unpin": t("comments.unpin"), "pinned": "pinned", "report": t("comments.report"),
+  "report_reason": t("comments.report_reason"), "save": "save", "cancel": "cancel", "post": "Post",
+  "placeholder": "Write something", "replying_to": t("comments.replying_to"), "login": "Log in to comment.", "login_href": "#login-modal",
+  "locked": "Comments are disabled on this upload.", "no_permission": "You don't have permission to comment.", "lock": t("comments.lock"), "unlock": t("comments.unlock"),
+  "show_more": t("comments.show_more"), "show_less": t("comments.show_less"), "newest": t("comments.newest"), "oldest": t("comments.oldest"),
+  "attach": t("comments.attach_file"), "emojis": t("comments.emojis"), "anonymous": "anonymous",
+} -%}
+{% if comment_section is defined and comment_section %}{% include "snippets/comments/section.html" %}{% endif %}

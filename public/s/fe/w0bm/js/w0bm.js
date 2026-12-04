@@ -54,6 +54,14 @@
     return fsHost;
   };
 
+  // Hooks that comments-shared.js wraps once when it loads (its live comment updates and the
+  // refresh after a reconnect run before them): set here once and never replaced, so they survive
+  // page swaps; each page's boot() only changes what they call.
+  const pageHooks = {};
+  window.f0ckFrontend = Object.assign(window.f0ckFrontend || {}, {
+    reconnected: (...a) => pageHooks.reconnected?.(...a),
+  });
+
   function boot() {
   const DATA = readJSON('w0bm-data') || {};
   // the footer data (window.f0ckSession) stays from the first page; the rating mode can change
@@ -280,7 +288,8 @@
   // ── Dropdowns, alerts, collapse, modal triggers (one delegated click handler) ─────────
   on(document, 'click', (e) => {
     const t = e.target;
-    const modalTrigger = t.closest('[data-toggle="modal"]');
+    // (also "Log in to comment." in the shared comment part: a plain link to #login-modal)
+    const modalTrigger = t.closest('[data-toggle="modal"], .cm-w0bm .cm-login > a[href^="#"]');
     if (modalTrigger) {
       e.preventDefault();
       const sel = modalTrigger.dataset.target || modalTrigger.getAttribute('href');
@@ -953,39 +962,6 @@
   });
 
   // ── Generic JSON forms (report …) ─────────────────────────────────────────────────────
-  // Report a comment: the item's report modal (partials/report.html, f0ckm's reasons and the
-  // captcha), sending comment_id instead of item_id while it is open for the comment
-  function reportComment(id) {
-    const form = $('#webmreport');
-    const modal = $('#webmreportmodal');
-    if (!form || !modal) return;
-    const item = form.querySelector('input[name="item_id"]');
-    const comment = form.querySelector('input[name="comment_id"]');
-    const title = form.querySelector('#reportModalTitle');
-    // Posts and comments have their own reasons: the other kind's are hidden and disabled, so never sent
-    const kind = (k) => {
-      form.querySelectorAll('.w0bm-report-cats').forEach((set) => {
-        const on = set.dataset.reportKind === k;
-        set.hidden = !on;
-        set.querySelectorAll('input, select').forEach((cb) => { cb.disabled = !on; if (cb.tagName === 'SELECT') cb.value = ''; else cb.checked = false; });
-      });
-      if (title) title.textContent = title.dataset[k === 'comment' ? 'titleComment' : 'titleItem'] || title.textContent;
-      const intro = form.querySelector('.w0bm-report-intro');
-      if (intro) intro.textContent = intro.dataset[k === 'comment' ? 'introComment' : 'introItem'] || intro.textContent;
-    };
-    item.disabled = true;
-    comment.disabled = false;
-    comment.value = id;
-    kind('comment');
-    modal.addEventListener('w0bm:close', () => {
-      item.disabled = false;
-      comment.disabled = true;
-      comment.value = '';
-      kind('item');
-    }, { once: true });
-    openModal(modal);
-  }
-
   $$('form.w0bm-ajaxform').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = await api(f.action, { body: new FormData(f) });
@@ -2192,6 +2168,49 @@
   }
 
   // ── Comments ──────────────────────────────────────────────────────────────────────────
+  // The item's comments are the shared comment part (partials/comment-section.html): the server
+  // renders them, /s/js/comments-shared.js (loaded after f0ck-core.js) posts, replies, edits, pins,
+  // deletes, reports, refreshes them live and runs the emoji picker. w0bm only adds its effect
+  // buttons to the form and keeps the count on the comments button (#commentAmount) current: the
+  // part's head carries the count and is swapped in after every change.
+  const cmRoot = $('#comments.cm-w0bm');
+  if (cmRoot) {
+    const fmtTpl = $('#w0bm-cm-fmt-tpl');
+    const dress = () => {
+      const tools = cmRoot.querySelector('#comment-form .cm-form-tools');
+      if (fmtTpl && tools && !tools.querySelector('.w0bm-cm-fmt')) tools.prepend(fmtTpl.content.cloneNode(true));
+      const n = (cmRoot.querySelector('.cm-head .cm-count')?.textContent || '').match(/\d+/);
+      const amount = $('#commentAmount');
+      if (n && amount) amount.textContent = n[0];
+    };
+    dress();
+    // the head swapped in, the form back after the thread was unlocked
+    const mo = new MutationObserver(dress);
+    mo.observe(cmRoot, { childList: true });
+    onLeave(() => mo.disconnect());
+    on(cmRoot, 'click', (e) => {
+      const a = e.target.closest('.w0bm-cm-fmt .w0bm-fmt');
+      const ta = a && a.closest('form')?.elements.content;
+      if (!ta) return;
+      e.preventDefault();
+      formatText(ta, a.dataset.fmt);
+    });
+    // a page swapped in: comments-shared.js sets the new part up (on a first load it does by itself)
+    window.f0ckComments?.init(cmRoot);
+  }
+
+  // [tag]…[/tag] around the selection, or the cursor between them
+  function formatText(ta, tag) {
+    const start = ta.selectionStart, end = ta.selectionEnd;
+    const sel = ta.value.slice(start, end);
+    ta.setRangeText('[' + tag + ']' + sel + '[/' + tag + ']', start, end, 'end');
+    if (!sel) ta.setSelectionRange(start + tag.length + 2, start + tag.length + 2);
+    ta.focus();
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // Custom emojis and w0bm's comment Markdown, for the comments that aren't the shared part: the
+  // comment messages (/notifications), a user's comments page and the upload's emoji box
   async function loadEmojis() {
     if (emojis) return emojis;
     emojis = {};
@@ -2259,206 +2278,12 @@
     return s.replace(/\n/g, '<br>');
   }
 
-  const commentBox = $('#w0bm-comments');
-  let comments = [];
-  // everything that answers each comment: direct replies (parent_id) and >>id quotes, listed on
-  // the answered comment as ↳ >>36 >>37 (like the page's static list, routes/comments.rs replied_by)
-  function repliedByMap(list) {
-    const ids = new Set(list.map((c) => Number(c.id)));
-    const map = new Map();
-    const add = (target, id) => {
-      if (target === id || !ids.has(target)) return;
-      if (!map.has(target)) map.set(target, []);
-      if (!map.get(target).includes(id)) map.get(target).push(id);
-    };
-    list.forEach((c) => {
-      const id = Number(c.id);
-      if (c.parent_id) add(Number(c.parent_id), id);
-      if (!c.is_deleted) for (const m of String(c.content || '').matchAll(/>>(\d+)/g)) add(+m[1], id);
-    });
-    map.forEach((v) => v.sort((a, b) => a - b));
-    return map;
-  }
-  function commentPanel(c, repliedBy) {
-    const mine = DATA.user && c.username && c.username.toLowerCase() === String(DATA.user).toLowerCase() && !c.is_anon;
-    const div = document.createElement('div');
-    div.className = 'panel ' + (c.is_deleted ? 'panel-danger' : 'panel-default') + (c.is_pinned ? ' w0bm-pinned' : '');
-    div.dataset.id = c.id;
-    div.id = 'c' + c.id;
-    const body = document.createElement('div');
-    body.className = 'panel-body';
-    // the comment's id, top right: what >>id quotes refer to
-    body.insertAdjacentHTML('beforeend', '<a class="w0bm-cid" href="#c' + c.id + '" title="Link to this comment">#' + c.id + '</a>');
-    const answers = (repliedBy && repliedBy.get(Number(c.id))) || [];
-    if (answers.length) body.insertAdjacentHTML('beforeend', '<div class="w0bm-replies">↳ ' + answers.map((r) => '<a href="#c' + r + '">&gt;&gt;' + r + '</a>').join(' ') + '</div>');
-    body.insertAdjacentHTML('beforeend', c.is_deleted && !DATA.is_mod ? '<i>[deleted]</i>' : renderComment(c.content));
-    (c.files || []).filter((f) => f.dest && !String(c.content || '').includes(f.dest)).forEach((f) => {
-      const url = '/c/' + String(f.dest || '').replace(/^\/?c\//, '');
-      const m = f.mime || '';
-      if (m.startsWith('image')) body.insertAdjacentHTML('beforeend', '<br><a href="' + escapeHTML(url) + '" target="_blank"><img class="comment_image" src="' + escapeHTML(url) + '" alt="" loading="lazy"></a>');
-      else if (m.startsWith('video')) body.insertAdjacentHTML('beforeend', '<br><video src="' + escapeHTML(url) + '" controls loop playsinline preload="metadata"></video>');
-      else if (m.startsWith('audio')) body.insertAdjacentHTML('beforeend', '<br><audio src="' + escapeHTML(url) + '" controls preload="metadata"></audio>');
-      else body.insertAdjacentHTML('beforeend', '<br><a href="' + escapeHTML(url) + '" download>' + escapeHTML(f.original_filename || url) + '</a>');
-    });
-    // the comment's poll: the shared markup (f0ck-core.js f0ckPoll, which also votes and redraws it)
-    if (c.poll && window.f0ckPoll && !(c.is_deleted && !DATA.is_mod)) body.insertAdjacentHTML('beforeend', window.f0ckPoll.render(c.poll));
-    const foot = document.createElement('div');
-    foot.className = 'panel-footer';
-    const name = c.is_anon ? 'Anonymous' + (c.anon_short_fingerprint ? ' (' + c.anon_short_fingerprint + ')' : '') : (c.display_name || c.username);
-    foot.innerHTML = 'by ' + (c.is_anon || !c.username
-      ? '<span>' + escapeHTML(name) + '</span>'
-      : '<a href="/user/' + encodeURIComponent(String(c.username).toLowerCase()) + '"' + (c.username_color ? ' class="w0bm-usercolor"' : '') + '>' + escapeHTML(name) + '</a>') +
-      ' <small><time class="timeago" data-toggle="tooltip" data-placement="top" datetime="' + escapeHTML(c.created_at) + '" title="' + escapeHTML(c.created_at) + '"></time></small>' +
-      (c.is_pinned ? ' <i class="fa fa-thumb-tack" title="pinned"></i>' : '') +
-      // actions: one row of icon buttons on the right (labels as tooltips)
-      '<span class="w0bm-c-actions">' +
-        (DATA.user && !c.is_deleted && !(ITEM && ITEM.locked && !DATA.is_mod) && $('#cinput') ? '<a class="reply_comment w0bm-cact" href="#" title="Reply" aria-label="Reply"><i class="fa fa-reply"></i></a>' : '') +
-        (!c.is_deleted && DATA.is_mod ? '<a class="pin_comment w0bm-cact' + (c.is_pinned ? ' w0bm-cact-on' : '') + '" href="#" title="' + (c.is_pinned ? 'Unpin' : 'Pin') + '" aria-label="' + (c.is_pinned ? 'Unpin' : 'Pin') + '"><i class="fa fa-thumb-tack"></i></a>' : '') +
-        (!c.is_deleted && DATA.is_mod ? '<a class="edit_comment w0bm-cact" href="#" title="Edit" aria-label="Edit"><i class="fa fa-pencil"></i></a>' : '') +
-        (DATA.user ? '<a class="report_comment w0bm-cact" href="#" title="Report" aria-label="Report"><i class="fa fa-flag"></i></a>' : '') +
-        (!c.is_deleted && (DATA.is_mod || (mine && DATA.allow_comment_deletion)) ? '<a class="delete_comment w0bm-cact w0bm-cact-danger" href="#" title="Delete" aria-label="Delete"><i class="fa fa-trash"></i></a>' : '') +
-      '</span>';
-    if (c.username_color) foot.querySelector('a.w0bm-usercolor')?.style.setProperty('--user-color', c.username_color);
-    div.append(body, foot);
-    return div;
-  }
-  function renderComments() {
-    if (!commentBox) return;
-    commentBox.textContent = '';
-    const list = comments.filter((c) => DATA.is_mod || !c.is_deleted || comments.some((x) => x.parent_id === c.id));
-    if (!list.length) {
-      commentBox.innerHTML = '<div class="panel panel-default nocomments"><div class="panel-body">No comments yet …<br /></div></div>';
-    } else {
-      const repliedBy = repliedByMap(list);
-      list.forEach((c) => commentBox.appendChild(commentPanel(c, repliedBy)));
-    }
-    const amount = $('#commentAmount');
-    if (amount) amount.textContent = String(comments.filter((c) => !c.is_deleted).length);
-    refreshTimeago(commentBox);
-    initTooltips(commentBox);
-  }
-  async function loadComments(scrollTo) {
-    if (!commentBox || !ITEM) return;
-    // emojis and comments at the same time (the page already shows the list rendered by the server)
-    const [r] = await Promise.all([api('/api/comments/' + ITEM.id + '?sort=old', { method: 'GET' }), loadEmojis()]);
-    if (!r.ok) return;
-    comments = (r.data.comments || []).slice().sort((a, b) => (b.is_pinned - a.is_pinned) || (new Date(a.created_at) - new Date(b.created_at)));
-    renderComments();
-    const target = scrollTo || (location.hash.match(/^#c(\d+)$/) || [])[1];
-    if (target) {
-      const el = document.getElementById('c' + target);
-      if (el) {
-        el.classList.add('w0bm-highlight');
-        el.scrollIntoView({ block: 'center' });
-      }
-    } else if (scrollTo === undefined && commentBox.parentElement) {
-      // newest at the bottom, like w0bm
-    }
-  }
-  loadComments();
-  // a poll voted on or deleted (f0ck-core.js redraws it in place): keep the list's data up to date,
-  // so a later redraw of the list shows it the same
-  if (commentBox) on(document, 'f0ck:poll', (e) => {
-    const d = e.detail || {};
-    const c = comments.find((x) => Number(x.id) === Number(d.comment_id));
-    if (c) c.poll = d.poll || null;
-  });
-
-  commentBox?.addEventListener('click', async (e) => {
-    const ts = e.target.closest('.comment_clickable_timestamp');
-    if (ts) {
-      e.preventDefault();
-      const m = ts.textContent.match(/(\d{1,2}):(\d{2})/);
-      if (player && m) {
-        const seek = +m[1] * 60 + +m[2];
-        if (!player.duration() || seek <= player.duration()) player.currentTime(seek);
-      }
-      return;
-    }
-    const panel = e.target.closest('.panel[data-id]');
-    if (!panel) return;
-    const id = panel.dataset.id;
-    const c = comments.find((x) => String(x.id) === id);
-    if (e.target.closest('.reply_comment')) {
-      e.preventDefault();
-      const ta = $('#cinput');
-      const form = ta.form;
-      let parent = form.querySelector('input[name="parent_id"]');
-      if (!parent) {
-        parent = document.createElement('input');
-        parent.type = 'hidden';
-        parent.name = 'parent_id';
-        form.appendChild(parent);
-      }
-      parent.value = id;
-      // like f0ckm: the reply quotes the comment as >>id (a link to it, not an @mention)
-      const quote = '>>' + id;
-      if (!new RegExp('(^|\\s)' + quote + '(?!\\d)').test(ta.value)) ta.value = quote + ' ' + ta.value;
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-      return;
-    }
-    if (e.target.closest('.delete_comment')) {
-      e.preventDefault();
-      let reason = '';
-      if (DATA.is_mod && !(c && DATA.user && c.username === DATA.user)) {
-        reason = await dialog({ title: 'Delete comment', text: 'Comment ' + id + ' by ' + (c ? c.username : ''), input: { label: 'Reason', placeholder: 'Reason' }, ok: 'Delete' });
-        if (reason === null) return;
-      } else if (!(await dialog({ title: 'Delete comment', text: 'Delete this comment?', ok: 'Delete' }))) return;
-      const r = await api('/api/comments/' + id + '/delete', { body: { reason: reason.trim() } });
-      if (r.ok) { flash('success', 'Comment deleted'); loadComments(null); }
-      else flash('error', r.msg || 'Error deleting comment');
-      return;
-    }
-    if (e.target.closest('.pin_comment')) {
-      e.preventDefault();
-      const r = await api('/api/comments/' + id + '/pin', { body: {} });
-      if (r.ok) loadComments(null);
-      else flash('error', r.msg || 'Error');
-      return;
-    }
-    if (e.target.closest('.report_comment')) {
-      e.preventDefault();
-      reportComment(id);
-      return;
-    }
-    const edit = e.target.closest('.edit_comment');
-    if (edit && c) {
-      e.preventDefault();
-      const body = panel.querySelector('.panel-body');
-      const ta = document.createElement('textarea');
-      ta.className = 'form-control';
-      ta.value = c.content || '';
-      body.replaceWith(ta);
-      const actions = panel.querySelector('.w0bm-c-actions');
-      const old = actions.innerHTML;
-      actions.innerHTML = '<a href="#" class="saveCommentEdit w0bm-cact w0bm-cact-text" title="Save">save</a><a href="#" class="abortCommentEdit w0bm-cact w0bm-cact-text" title="Cancel">cancel</a>';
-      actions.querySelector('.abortCommentEdit').addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ta.replaceWith(body);
-        actions.innerHTML = old;
-      });
-      actions.querySelector('.saveCommentEdit').addEventListener('click', async (ev) => {
-        ev.preventDefault();
-        const r = await api('/api/comments/' + id + '/edit', { body: { content: ta.value } });
-        if (r.ok) { flash('success', 'Comment edited successfully'); loadComments(null); }
-        else { flash('error', r.msg || 'Error editing comment'); ta.replaceWith(body); actions.innerHTML = old; }
-      });
-    }
-  });
-
-  // Comment tools of a form: [rb] [reich] [krebs] [glitch] [spoiler] (.w0bm-fmt, formatText) and the
-  // emoji box (.emoji-shit opens .emojis-box). Used by the item's comment form and the upload's
-  // first comment.
+  // Comment tools of the upload's first comment: [rb] [reich] [krebs] [glitch] [spoiler]
+  // (.w0bm-fmt, formatText) and the emoji box (.emoji-shit opens .emojis-box)
   function commentTools(root, ta) {
     $$('.w0bm-fmt', root).forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
-      const tag = a.dataset.fmt;
-      const start = ta.selectionStart, end = ta.selectionEnd;
-      const sel = ta.value.slice(start, end);
-      ta.setRangeText('[' + tag + ']' + sel + '[/' + tag + ']', start, end, 'end');
-      if (!sel) ta.setSelectionRange(start + tag.length + 2, start + tag.length + 2);
-      ta.focus();
+      formatText(ta, a.dataset.fmt);
     }));
     const emojiBtn = $('.emoji-shit', root);
     const emojiBox = $('.emojis-box', root);
@@ -2488,64 +2313,6 @@
       const open = !emojiBox.classList.toggle('w0bm-hidden');
       emojiBtn.setAttribute('aria-expanded', String(open));
     });
-  }
-
-  const commentForm = $('#commentForm > form');
-  if (commentForm) {
-    let lastComment = '';
-    let capTries = 0;
-    const ta = commentForm.querySelector('textarea');
-    // the poll fields back to new after posting: empty, anonymous votes, closed
-    const pollBox = commentForm.querySelector('.w0bm-pollbuilder');
-    const resetPoll = () => {
-      if (!pollBox) return;
-      pollBox.querySelectorAll('input[type="text"], textarea').forEach((el) => { el.value = ''; });
-      pollBox.querySelectorAll('input[type="checkbox"]').forEach((el) => { el.checked = el.defaultChecked; });
-      pollBox.open = false;
-    };
-    ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commentForm.requestSubmit(); }
-    });
-    commentForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const fd = new FormData(commentForm);
-      // a comment can be just a poll (partials/pollbuilder.html)
-      const pollQ = String(fd.get('poll_question') || '').trim();
-      const sig = fd.get('content') + '|' + (fd.get('parent_id') || '') + '|' + pollQ;
-      if (!String(fd.get('content') || '').trim() && !pollQ) return;
-      if (sig === lastComment) { flash('error', "nope. just don't. seriously... don't."); return; }
-      if (player && player.el.tagName === 'VIDEO' && /\b\d{1,2}:\d{2}\b/.test(fd.get('content')) === false && player.currentTime() > 0) {
-        fd.set('video_time', String(player.currentTime()));
-      }
-      const btn = commentForm.querySelector('button[type="submit"]');
-      btn.disabled = true;
-      const r = await api('/api/comments', { body: fd });
-      btn.disabled = false;
-      if (r.ok) {
-        capTries = 0;
-        lastComment = sig;
-        ta.value = '';
-        ta.blur();
-        resetPoll();
-        commentForm.querySelector('input[name="parent_id"]')?.remove();
-        commentForm.querySelector('cap-widget')?.remove();
-        await loadComments(r.data.comment ? r.data.comment.id : null);
-        const sc = $('#comment_container_scrollable');
-        if (sc && !(r.data.comment)) sc.scrollTop = sc.scrollHeight;
-      } else {
-        if (r.data && r.data.captcha_required && window.f0ckCaptchaGate && capTries < 1) {
-          capTries++;
-          try {
-            await window.f0ckCaptchaGate(r.data.captcha_required);
-            commentForm.requestSubmit();
-            return;
-          } catch { /* cancelled */ }
-        }
-        capTries = 0;
-        flash('error', r.msg || 'Error saving comment');
-      }
-    });
-    commentTools(commentForm, ta);
   }
 
   // ════════════════════════════════════════════════════════════════════════════════════
@@ -2849,21 +2616,23 @@
   }));
   $$('form.w0bm-setting input[type="checkbox"][data-autosave], form.w0bm-setting select[data-autosave]').forEach((c) => c.addEventListener('change', () => c.form.requestSubmit()));
 
-  window.w0bm = { api, flash, openModal, closeModal, tagsinput, escapeHTML, timeago, player: () => player, pollBadges: () => pollBadges(), reloadComments: () => loadComments(null) };
+  window.w0bm = { api, flash, openModal, closeModal, tagsinput, escapeHTML, timeago, player: () => player, pollBadges: () => pollBadges() };
 
-  // Hooks for the shared client code (f0ck-core.js / f0ck-frontend.js, loaded after this file by
-  // snippets/frontend-scripts.html): its messages show in w0bm's flash box, live events refresh
-  // the badges and the comment list. Contract: views/frontends/README.md
+  // Hooks for the shared client code (f0ck-core.js / f0ck-frontend.js / comments-shared.js, loaded
+  // after this file): its messages show in w0bm's flash box (comments-shared.js says ok = true /
+  // false), live events refresh the badges, play-time links in comments seek w0bm's player.
+  // comments and reconnected are comments-shared.js': see pageHooks. Contract: views/frontends/README.md
   const flashTypes = { error: 'error', success: 'success', info: 'info', warning: 'warning' };
+  pageHooks.reconnected = () => pollBadges();
   window.f0ckFrontend = Object.assign(window.f0ckFrontend || {}, {
     itemId: ITEM ? ITEM.id : null,
-    flash: (message, type) => flash(flashTypes[type] || 'info', String(message ?? '')),
+    flash: (message, type) => flash(type === true ? 'success' : type === false ? 'error' : (flashTypes[type] || 'info'), String(message ?? '')),
     notify: () => { pollBadges(); refreshNotifList(); },
-    comments: (data) => {
-      if (ITEM && data && String(data.item_id) === String(ITEM.id)) loadComments(null);
+    seek: (secs) => {
+      if (!player || !isFinite(secs) || (player.duration() && secs > player.duration())) return;
+      player.currentTime(secs);
     },
     dmBadge: () => pollBadges(),
-    reconnected: () => pollBadges(),
     motd: (text) => renderMotd(text),
     newItem: (data) => addNewItem(data),
     // passkey.js closes the login dialog when it opens "Login as anonymous"
