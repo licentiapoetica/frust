@@ -3,6 +3,20 @@
 
 {% block bodyclass %}w0bm-item-page{% endblock %}
 
+{%- set w0bm_comments = (enable_comments and (session or not hide_comments_from_public) and comment_section is defined and comment_section) %}
+{% block head %}
+{#- the shared comment part (partials/comments.html): how it works; its look is in w0bm-fe.css -#}
+{% if w0bm_comments %}<link rel="stylesheet" href="/s/css/comments.css?v={{ mtime("/public/s/css/comments.css") }}">{% endif %}
+{% endblock %}
+
+{% block late_scripts %}
+{#- the comments made live (after f0ck-core.js): the emoji picker first, the comment script sets it up -#}
+{% if w0bm_comments %}
+<script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
+<script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
+{% endif %}
+{% endblock %}
+
 {% block modals %}
 {% include "frontends/w0bm/partials/report.html" %}
 {% if ((item.mime is string and item.mime.startswith("image")) or (item.is_album and item.album)) %}
@@ -85,7 +99,7 @@
         <div class="vidinfo">
             <span class="videoinfo">
                 {% if (enable_comments and (session or not hide_comments_from_public)) %}
-                <button title="Toggle comments" class="hidden-xs toggle-comments w0bm-js-only" id="toggle"><i class="fa fa-comments"></i> <span id="commentAmount">0</span></button>
+                <button title="Toggle comments" class="hidden-xs toggle-comments w0bm-js-only" id="toggle"><i class="fa fa-comments"></i> <span id="commentAmount">{{ (comment_section.count if (comment_section is defined and comment_section) else 0) }}</span></button>
                 {% endif %}
                 <button title="Toggle Background" class="hidden-xs bg-toggle w0bm-js-only" id="togglebg"><i class="fa fa-adjust w0bm-yellow"></i></button>
                 {% if ((hall_choices is defined) or (my_hall_choices is defined)) %}

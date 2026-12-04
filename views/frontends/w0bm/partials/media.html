@@ -17,7 +17,7 @@
 {% elif item.mime == "video/youtube" %}
 <iframe id="yt-embed" class="embed-responsive-item" width="640" height="360" src="https://www.youtube.com/embed/{{ item.dest.replace("yt:", "", 1) }}?enablejsapi=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 {% elif item.mime.startswith("video") %}
-<video id="video" class="embed-responsive-item" loop controls preload="auto" playsinline {% if (not session or session.disable_autoplay != true) %}autoplay{% endif %} src="{{ item.dest }}"></video>
+<video id="video" data-cm-player class="embed-responsive-item" loop controls preload="auto" playsinline {% if (not session or session.disable_autoplay != true) %}autoplay{% endif %} src="{{ item.dest }}"></video>
 {% elif item.mime.startswith("audio") %}
 <div class="w0bm-audio-cover{% if item.coverart %} has-cover{% endif %}"{% if item.coverart %} style="--cover: url('{{ item.coverart }}')"{% endif %}>
     {% if not item.coverart %}<i class="fa fa-music"></i>{% endif %}

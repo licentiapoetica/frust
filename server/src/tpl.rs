@@ -3023,78 +3023,133 @@ mod tests {
         assert!(hidden.contains(">anonymous</span>") && !hidden.contains("Kibi"));
     }
 
-    /// w0bm's server-rendered comment list already has w0bm.js's action icons and order (flat,
-    /// pinned first, then oldest first), so nothing pops in or moves when w0bm.js replaces it.
+    /// w0bm's comments: the shared comment part (snippets/comments/section.html) in the sidebar, in
+    /// w0bm's wording: one flat list (pinned first, then by number) with the ↳ >>id line, the form
+    /// above it, the count on the comments button, the shared scripts after f0ck-core.js. Without a
+    /// form: "Log in" for guests, the locked and no-permission notices. The user's comments page
+    /// keeps w0bm.js's formatting. F0CKM_DUMP_W0BM_COMMENTS=<dir> writes the pages out.
     #[test]
-    fn w0bm_static_comments_match_the_js_list() {
+    fn w0bm_comments_use_the_shared_part() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let c = |id: i64, user: &str, pinned: bool, replies: Value| {
-            serde_json::json!({ "id": id, "username": user, "name": user, "is_pinned": pinned,
-            "content_html": format!("text{id}"), "attachments_html": "", "iso": "", "timeago": "", "replies": replies })
+        let dump = |name: &str, html: &str| {
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_W0BM_COMMENTS") {
+                std::fs::write(PathBuf::from(&dir).join(format!("{name}.html")), html).unwrap();
+            }
         };
-        let mut comments =
-            serde_json::json!([c(1, "bob", false, serde_json::json!([c(3, "Kibi", false, serde_json::json!([]))])), c(2, "bob", true, serde_json::json!([]))]);
-        comments[1]["poll"] = sample_poll(true, false);
-        let render_with = |session: Value, polls: bool| {
-            env.get_template("frontends/w0bm/partials/comments.html")
+        let c = |id: i64, user: Option<&str>, pinned: bool, html: &str| {
+            serde_json::json!({ "id": id, "is_pinned": pinned, "is_anon": user.is_none(), "own": user == Some("kibi"), "username": user,
+            "name": user.unwrap_or("anonymous"), "username_color": if user == Some("bob") { serde_json::json!("#e84393") } else { Value::Null },
+            "avatar_src": "/a/default.png", "banner": null, "content": format!("raw {id}"), "content_html": html, "long": false,
+            "attachments_html": "", "poll": null, "video_time": null, "timeago": "5 minutes ago", "iso": "2026-12-04T10:00:00Z",
+            "backlinks": [], "replied_by": [], "can_delete": user == Some("kibi"), "can_report": user != Some("kibi"), "replies": [] })
+        };
+        let mut c1 =
+            c(1, Some("bob"), false, "first! <a href=\"#\" class=\"comment-timestamp\" data-time=\"3\">0:03</a> <span class=\"greentext\">&gt;implying</span>");
+        c1["replied_by"] = serde_json::json!([3, 4]);
+        let mut c2 = c(2, Some("al"), true, "<b>rules</b>: be nice <span class=\"spoiler\">or else</span>");
+        c2["poll"] = sample_poll(true, false);
+        let mut c3 = c(
+            3,
+            Some("kibi"),
+            false,
+            "<a href=\"#c1\" class=\"comment-context-link\" data-id=\"1\">&gt;&gt;1</a> agreed <span class=\"cfx-rb\">rainbow</span> :kekw:",
+        );
+        c3["backlinks"] = serde_json::json!([4]);
+        let mut c4 = c(4, None, false, "a long one\nwith lines\nand more lines\nand more\nand more\nand more\nand more\nand more\nand more\nand more\nend");
+        c4["long"] = serde_json::json!(true);
+        c4["attachments_html"] = serde_json::json!(
+            "<div class=\"comment-attachments\"><a href=\"/c/x.png\" target=\"_blank\"><img src=\"/s/fe/w0bm/img/shoop.png\" class=\"comment-image\" alt=\"\"></a></div>"
+        );
+        let mut c3r = c3.clone();
+        c3r["replies"] = serde_json::json!([c4.clone()]);
+        let section = |can_post: bool, can_mod: bool, signed_in: bool, locked: bool| {
+            // a moderator may delete every comment (none of them is theirs)
+            let as_viewer = |c: &Value| {
+                let mut c = c.clone();
+                if can_mod {
+                    c["can_delete"] = Value::Bool(true);
+                    c["own"] = Value::Bool(false);
+                }
+                c
+            };
+            serde_json::json!({ "item_id": 5, "comments": [c2.clone(), c1.clone(), c3r.clone()], "flat": [as_viewer(&c2), as_viewer(&c1), as_viewer(&c3), as_viewer(&c4)],
+            "count": 4, "sort": "old", "linear": false, "locked": locked, "can_post": can_post, "can_mod": can_mod, "can_attach": can_post,
+            "signed_in": signed_in, "back": "/5" })
+        };
+        let render = |session: Value, sec: Value, mods: bool| {
+            let item = serde_json::json!({ "id": 5, "username": "al", "mime": "video/mp4", "dest": "/b/5.mp4", "tags": [{ "id": 1, "tag": "sfw", "normalized": "sfw" }],
+                "favorites": [], "timestamp": { "timeago": "1 day ago", "timefull": "x" }, "src": { "long": "", "short": null }, "is_comments_locked": sec["locked"] });
+            env.get_template("frontends/w0bm/item.html")
                 .unwrap()
-                .render(to_jvalue(serde_json::json!({ "item": { "id": 9 }, "static_comments": comments, "session": session, "allow_comment_deletion": true,
-                "enable_comment_polls": polls, "csrf_token": "tok" })))
+                .render(to_jvalue(serde_json::json!({ "item": item, "session": session, "csrf_token": "tok", "domain": "f0ck.test",
+                "url": { "pathname": "/5", "search": "", "qs": {} }, "pagination": { "start": 1, "end": 9, "next": 6, "prev": 4 }, "link": { "main": "/", "suffix": "" },
+                "enable_comments": true, "comment_section": sec, "static_comments": [c2.clone(), c1.clone(), c3r.clone()], "motd": "welcome to **w0bm**", "comment_max_length": 2000, "enable_comment_polls": true,
+                "captcha_scopes": ["comment"], "nojs_captcha_id": "abc", "is_mod_or_admin": mods })))
                 .unwrap()
         };
-        let render = |session: Value| render_with(session, false);
-        let actions = |html: &str, id: i64| {
-            let panel = &html[html.find(&format!("id=\"c{id}\"")).unwrap()..];
-            let panel = &panel[..panel.find("</span>\n</div>").or(panel.find("</div>\n</div>")).unwrap()];
-            ["reply_comment", "pin_comment", "edit_comment", "report_comment", "delete_comment"]
-                .iter()
-                .filter(|a| panel.contains(*a))
-                .copied()
-                .collect::<Vec<_>>()
-        };
-        let guest = render(Value::Bool(false));
-        assert!(guest.find("id=\"c2\"").unwrap() < guest.find("id=\"c1\"").unwrap() && guest.find("id=\"c1\"").unwrap() < guest.find("id=\"c3\"").unwrap());
-        assert!(actions(&guest, 1).is_empty());
-        let user = render(serde_json::json!({ "user": "kibi" }));
-        assert_eq!(actions(&user, 1), ["reply_comment", "report_comment"]);
-        assert_eq!(actions(&user, 3), ["reply_comment", "report_comment", "delete_comment"]);
-        let modr = render(serde_json::json!({ "user": "mod", "is_moderator": true }));
-        assert_eq!(actions(&modr, 1), ["reply_comment", "pin_comment", "edit_comment", "report_comment", "delete_comment"]);
-        assert!(modr.contains("pin_comment w0bm-cact w0bm-cact-on\" href=\"#\" title=\"Unpin\""));
+        let user = render(serde_json::json!({ "user": "kibi", "id": 1 }), section(true, false, true, false), false);
+        dump("item-user", &user);
+        let modr = render(serde_json::json!({ "user": "mod", "id": 2, "is_moderator": true }), section(true, true, true, false), true);
+        dump("item-mod", &modr);
+        let guest = render(Value::Bool(false), section(false, false, false, false), false);
+        dump("item-guest", &guest);
 
-        // the comment's poll in its body, after the text (plain forms back to the comment), only there
-        let panel = |html: &str, id: i64| {
-            let p = &html[html.find(&format!("id=\"c{id}\"")).unwrap()..];
-            p[..p.find("<div class=\"panel-footer\">").unwrap()].to_string()
-        };
-        for html in [&guest, &user] {
-            let c2 = panel(html, 2);
-            assert!(c2.find("text2").unwrap() < c2.find("<div class=\"comment-poll has-voted\" id=\"poll-7\"").unwrap(), "{c2}");
-            assert!(
-                c2.contains(r#"action="/api/polls/7/vote"><input type="hidden" name="csrf_token" value="tok"><input type="hidden" name="back" value="/9#c2">"#),
-                "{c2}"
-            );
-            assert!(!panel(html, 1).contains("comment-poll") && !panel(html, 3).contains("comment-poll"));
+        // the shared part in the sidebar box, flat (pinned first, then by number), the form first
+        let part = &user[user.find("<div id=\"comment_container_scrollable\" class=\"comments hidden-xs\">").unwrap()..];
+        assert!(part.contains("<section class=\"cm cm-w0bm cm-flat\" id=\"comments\" data-cm data-item-id=\"5\""), "{part}");
+        let at = |s: &str| part.find(s).unwrap_or_else(|| panic!("{s}"));
+        assert!(at("id=\"comment-form\"") < at("data-cm-region=\"list\""));
+        assert!(at("id=\"c2\"") < at("id=\"c1\"") && at("id=\"c1\"") < at("id=\"c3\"") && at("id=\"c3\"") < at("id=\"c4\""));
+        assert!(
+            part.contains("<div class=\"cm-replied-by\">&#8627; <a href=\"#c3\" class=\"comment-context-link\" data-id=\"3\">&gt;&gt;3</a> <a href=\"#c4\"")
+        );
+        assert!(!part.contains("class=\"cm-ava\""), "w0bm shows no avatars");
+        assert!(part.contains("placeholder=\"Write something\"") && part.contains("<button type=\"submit\" class=\"cm-submit\">Post</button>"));
+        assert!(!part.contains("<p class=\"cm-empty\">") && part.contains("cm-pin-badge"));
+        // the count on the comments button, the effect buttons for the form, the message of the day
+        assert!(user.contains("<span id=\"commentAmount\">4</span>"));
+        assert!(
+            user.contains("<template id=\"w0bm-cm-fmt-tpl\"><span class=\"w0bm-cm-fmt\"><a class=\"rainbow w0bm-fmt\" href=\"#\" data-fmt=\"rb\">[rb]</a>")
+        );
+        assert!(user.contains("id=\"w0bm-motd\"") && user.find("id=\"w0bm-motd\"").unwrap() < user.find("id=\"comments\"").unwrap());
+        // the old list and form are gone
+        for old in ["id=\"cinput\"", "id=\"w0bm-comments\"", "id=\"commentForm\"", "w0bm-c-actions", "emoji-shit"] {
+            assert!(!user.contains(old), "{old}");
         }
-        // the poll fields in the comment form with polls on (the text then optional), none without
-        assert!(user.contains("id=\"cinput\" class=\"form-control\" required") && !user.contains("poll_question"));
-        let polls = render_with(serde_json::json!({ "user": "kibi" }), true);
-        if let Ok(f) = std::env::var("F0CKM_DUMP_W0BM_COMMENTS") {
-            std::fs::write(f, &polls).unwrap();
-        }
-        assert!(polls.contains("id=\"cinput\" class=\"form-control\">") || polls.contains("id=\"cinput\" class=\"form-control\" maxlength"), "{polls}");
-        let form = &polls[polls.find("<form action=\"/api/comments\"").unwrap()..];
-        let form = &form[..form.find("</form>").unwrap()];
-        for field in [
-            "<details class=\"poll-builder-nojs w0bm-pollbuilder\">",
-            "name=\"poll_question\"",
-            "name=\"poll_options\"",
-            "name=\"poll_anonymous\" value=\"1\" checked",
-        ] {
-            assert!(form.contains(field), "{field}");
-        }
-        assert!(!render_with(Value::Bool(false), true).contains("poll_question"));
+        // CSS and scripts: comments.css in <head>, the picker and the comment script after f0ck-core.js
+        assert!(user.find("/s/css/comments.css?v=").unwrap() < user.find("</head>").unwrap());
+        let core = user.find("/s/js/f0ck-core.js?v=").unwrap();
+        let picker = user.rfind("/s/js/emoji-picker.js?v=").unwrap();
+        let shared = user.find("/s/js/comments-shared.js?v=").unwrap();
+        assert!(core < picker && picker < shared, "f0ck-core.js, emoji-picker.js, comments-shared.js");
+        // the player's play time goes with a new comment and play-time links seek it
+        assert!(user.contains("<video id=\"video\" data-cm-player class=\"embed-responsive-item\""));
+        // poll fields and the image captcha (no JavaScript) in the form
+        assert!(part.contains("name=\"poll_question\"") && part.contains("<div class=\"cm-imgcap cm-nojs\">"));
+        // moderators: edit, pin, lock, delete with a reason
+        assert!(modr.contains("action=\"/api/comments/5/lock\"") && modr.contains("id=\"edit-c1\"") && modr.contains("<details class=\"cm-pop cm-delete\">"));
+        assert!(!user.contains("action=\"/api/comments/5/lock\""));
+        // guests: "Log in" opens the login dialog; no form
+        assert!(guest.contains("<p class=\"cm-login\"><a href=\"#login-modal\">Log in to comment.</a></p>") && !guest.contains("id=\"comment-form\""));
+        // a locked thread, and no permission: the notices instead of the form
+        let locked = render(serde_json::json!({ "user": "kibi", "id": 1 }), section(false, false, true, true), false);
+        assert!(locked.contains("<p class=\"cm-notice\">Comments are disabled on this upload.</p>") && locked.contains("<span class=\"cm-locked-badge\">"));
+        let denied = render(serde_json::json!({ "user": "kibi", "id": 1 }), section(false, false, true, false), false);
+        assert!(denied.contains("<p class=\"cm-notice\">You don&#39;t have permission to comment.</p>"), "{denied}");
+        // no comments (or none shown to guests): the button counts 0, no comment scripts
+        let none = env.get_template("frontends/w0bm/item.html").unwrap()
+            .render(to_jvalue(serde_json::json!({ "item": { "id": 5, "mime": "image/png", "dest": "/b/5.png", "tags": [], "favorites": [], "timestamp": { "timeago": "", "timefull": "" }, "src": {} },
+                "enable_comments": true, "hide_comments_from_public": true, "pagination": {}, "link": { "main": "/", "suffix": "" } }))).unwrap();
+        assert!(!none.contains("comments-shared.js") && !none.contains("id=\"comments\""));
+
+        // the fragment comments-shared.js swaps in: the same part in w0bm's wording
+        let frag = env
+            .get_template("frontends/w0bm/comments-fragment.html")
+            .unwrap()
+            .render(to_jvalue(serde_json::json!({ "comment_section": section(true, false, true, false), "csrf_token": "tok" })))
+            .unwrap();
+        assert!(frag.contains("<section class=\"cm cm-w0bm cm-flat\" id=\"comments\"") && frag.contains("placeholder=\"Write something\""));
 
         // a user's comments page: the poll beside the text that w0bm.js formats, back to the comment
         let url = serde_json::json!({ "pathname": "/user/bob/comments", "search": "?page=2", "qs": { "page": "2" } });
@@ -3103,9 +3158,7 @@ mod tests {
         let page = env.get_template("frontends/w0bm/comments_user.html").unwrap()
             .render(to_jvalue(serde_json::json!({ "user": { "user": "bob" }, "comments": [row, { "id": 1, "item_id": 5, "content": "x", "created_at": "2026-11-19T09:00:00Z", "poll": null }],
                 "url": url, "csrf_token": "tok", "session": { "user": "kibi" } }))).unwrap();
-        if let Ok(f) = std::env::var("F0CKM_DUMP_W0BM_COMMENTS") {
-            std::fs::write(format!("{f}.user.html"), &page).unwrap();
-        }
+        dump("comments-user", &page);
         assert!(page.contains(r#"<div class="panel-body w0bm-cmd" data-id="2">vote pls</div><div class="panel-body w0bm-cmd-poll"><div class="comment-poll has-voted" id="poll-7""#), "{page}");
         assert!(page.contains(r#"<input type="hidden" name="back" value="/user/bob/comments?page=2#c2">"#), "{page}");
         assert!(page.contains("<div class=\"panel panel-default\" id=\"c2\">") && page.matches("class=\"comment-poll").count() == 1, "{page}");

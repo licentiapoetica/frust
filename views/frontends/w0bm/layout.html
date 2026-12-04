@@ -30,5 +30,7 @@
 {% block scripts %}{% endblock %}
 {#- Page data, shared client core, DM keys and live events (views/frontends/README.md) -#}
 {% include "snippets/frontend-scripts.html" %}
+{#- page scripts that need the shared client core (f0ck-core.js) loaded first -#}
+{% block late_scripts %}{% endblock %}
 </body>
 </html>

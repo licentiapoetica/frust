@@ -351,11 +351,6 @@ a.w0bm-favbtn {
 #sidebar.w0bm-sidebar-nocomments ~ .w0bm-main .vertical-align {
     min-height: calc(90vh - 50px);
 }
-/* "Log in to comment" / locked: apart from the message of the day above, the same width as the
-   comment boxes under it (.comments' 2px side padding) */
-.panel.w0bm-locked {
-    margin: 2px 2px 5px;
-}
 .w0bm-media {
     background: #000;
 }
@@ -756,104 +751,7 @@ a.w0bm-tag-nsfl {
     font-size: 11px;
 }
 
-/* Comments */
-.commentwrapper .panel-body img.comment_image {
-    max-width: 100%;
-}
-.commentwrapper .panel-body video,
-.commentwrapper .panel-body audio {
-    max-width: 100%;
-}
-.commentwrapper .panel-body {
-    word-wrap: break-word;
-}
-.commentwrapper .greentext {
-    color: #789922;
-}
-.commentwrapper .blur-text {
-    filter: blur(4px);
-    transition: filter .2s;
-}
-.commentwrapper .blur-text:hover {
-    filter: none;
-}
-.commentwrapper .w0bm-mention {
-    color: #1fb2b0;
-}
-.commentwrapper .comment_clickable_timestamp {
-    cursor: pointer;
-    color: #1fb2b0;
-}
-.commentwrapper .w0bm-replies {
-    font-size: 11px;
-    color: #888;
-}
-.commentwrapper .panel.w0bm-pinned {
-    border-color: #1fb2b0;
-}
-.commentwrapper .w0bm-c-avatar {
-    width: 16px;
-    height: 16px;
-    vertical-align: text-bottom;
-    margin-right: 3px;
-}
-/* the comment a link points to: a faint accent glow inside, no outline */
-.commentwrapper .panel:target,
-.commentwrapper .panel.w0bm-highlight {
-    box-shadow: inset 0 0 14px rgba(31, 178, 176, 0.14);
-    background-image: linear-gradient(rgba(31, 178, 176, 0.04), rgba(31, 178, 176, 0.04));
-}
-.commentwrapper textarea.form-control {
-    min-height: 6em;
-    color: #c8c8c8;
-    background: rgba(90, 88, 88, 0.4);
-}
-/* Comment footer: "by name · time" on the left, the action buttons on the right */
-.commentwrapper .panel-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 4px;
-}
-.panel-footer .w0bm-c-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: auto;
-}
-/* one look for all of them (the theme floated [edit]/[del] right in white) */
-.panel-footer .w0bm-c-actions a.w0bm-cact {
-    float: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px;
-    height: 22px;
-    padding: 0 5px;
-    font-size: 13px;
-    color: #777;
-    text-decoration: none;
-    border: 1px solid transparent;
-    transition: color .15s, border-color .15s;
-}
-.panel-footer .w0bm-c-actions a.w0bm-cact:hover,
-.panel-footer .w0bm-c-actions a.w0bm-cact:focus {
-    color: #1fb2b0;
-    border-color: #353434;
-    outline: 0;
-}
-.panel-footer .w0bm-c-actions a.w0bm-cact.w0bm-cact-on {
-    color: #1fb2b0;
-}
-.panel-footer .w0bm-c-actions a.w0bm-cact.w0bm-cact-danger:hover,
-.panel-footer .w0bm-c-actions a.w0bm-cact.w0bm-cact-danger:focus {
-    color: #e74c3c;
-}
-.panel-footer .w0bm-c-actions a.w0bm-cact.w0bm-cact-text {
-    font-size: 12px;
-    color: #c8c8c8;
-    border-color: #353434;
-}
+/* Comments: the shared comment part, see the .cm-w0bm block at the end */
 .comment_emoji {
     max-height: 5em;
     vertical-align: middle;
@@ -884,7 +782,7 @@ body {
     --poll-dialog-bg: #232222;
     --poll-dialog-fg: #eee;
 }
-.commentwrapper .comment-poll,
+.cm-w0bm .comment-poll,
 .w0bm-cmd-poll .comment-poll {
     color: #c8c8c8;
     line-height: 1.3;
@@ -901,58 +799,12 @@ body {
     line-height: 0;
 }
 /* the voters' pictures stay small (w0bm's comment images are allowed to fill the comment) */
-.commentwrapper .panel-body img.poll-voter-avatar {
+.cm-w0bm img.poll-voter-avatar {
     max-width: 20px;
 }
 .comment-poll .poll-delete-btn {
     font-size: inherit;
 }
-/* the poll fields under the comment box */
-#commentForm .w0bm-pollbuilder {
-    margin: 4px 0 0;
-}
-#commentForm .w0bm-pollbuilder > summary {
-    display: inline-block;
-    font-size: 12px;
-    color: #888;
-    user-select: none;
-}
-#commentForm .w0bm-pollbuilder > summary:hover,
-#commentForm .w0bm-pollbuilder[open] > summary {
-    color: #1fb2b0;
-}
-#commentForm .w0bm-pollbuilder > summary::-webkit-details-marker {
-    display: none;
-}
-#commentForm .w0bm-pollbuilder .form-control {
-    max-width: none;
-    height: auto;
-    min-height: 0;
-    margin: 0 0 4px;
-    color: #c8c8c8;
-    background: rgba(90, 88, 88, 0.4);
-    border: 1px solid #000;
-    box-shadow: none;
-    transition: none;
-}
-#commentForm .w0bm-pollbuilder textarea.form-control {
-    resize: vertical;
-}
-#commentForm .w0bm-pollbuilder .poll-anon-toggle {
-    margin: 0;
-    font-size: 12px;
-    font-weight: normal;
-    color: #c8c8c8;
-}
-#commentForm .w0bm-pollbuilder .poll-anon-toggle input {
-    margin: 0;
-}
-/* with polls the comment text isn't required (a comment can be just a poll), so the box is always
-   :valid, which w0bmcustom.css opens to 8em: keep it small while it's empty and not in use */
-#commentForm textarea#cinput:not([required]):placeholder-shown:not(:focus) {
-    height: 2.7em;
-}
-
 /* ── Exclude-tag button next to each tag (form .f0ck-exclude-form, f0ck-core.js) ─────────── */
 #tag-display .f0ck-exclude-form {
     display: inline;
@@ -2151,9 +2003,6 @@ html:not(.w0bm-nojs) .w0bm-nojs-only {
     border: 1px solid #1fb2b0;
     margin-bottom: 5px;
 }
-#commentForm .w0bm-imgcap {
-    margin: 5px;
-}
 .w0bm-form-msg {
     margin: 5px;
     padding: 5px 10px;
@@ -2166,19 +2015,6 @@ html:not(.w0bm-nojs) .w0bm-nojs-only {
         opacity: 0;
         visibility: hidden;
     }
-}
-.w0bm-static-body {
-    white-space: pre-line;
-}
-.commentwrapper .sidebar-comment-img {
-    max-width: 100%;
-    max-height: 300px;
-}
-.commentwrapper .external-link-icon {
-    display: none;
-}
-.commentwrapper a.mention {
-    color: #1fb2b0;
 }
 .w0bm-excl-form {
     display: flex;
@@ -2278,11 +2114,6 @@ html:not(.w0bm-nojs) .w0bm-nojs-only {
 /* no line under the message (the theme files set .panel.panel-default borders) */
 .panel.panel-default.w0bm-motd {
     border-bottom: 0;
-}
-/* the comment form sits right under it; a "log in" / locked panel is its own box, with a gap */
-.panel.w0bm-motd + #commentForm,
-.panel.w0bm-motd + #commentForm .sees.panel {
-    margin-top: 0;
 }
 .w0bm-motd .panel-body {
     padding: 8px 10px;
@@ -3264,65 +3095,17 @@ a.w0bm-iconbtn#w0bm-editbtn {
 
 /* Emoji picker: one tile per emoji, side by side (the themes' flex-grow stretched a lone emoji
    across the whole box) */
-#child.emojis > .w0bm_emoji_anchor,
 .w0bm-ul-comment .emojis > .w0bm_emoji_anchor {
     flex: 0 0 auto;
     align-items: center;
     min-width: 60px;
     height: 60px;
 }
-#child.emojis > .w0bm_emoji_anchor > .comment_emoji_small,
 .w0bm-ul-comment .emojis > .w0bm_emoji_anchor > .comment_emoji_small {
     max-width: 50px;
     max-height: 50px;
     object-fit: contain;
 }
-/* the box only grows as tall as its emojis need (the theme gave it a fixed 15rem), and scrolls
-   past that */
-div#parent.emojis-box {
-    height: auto;
-    max-height: 15rem;
-    overflow-y: auto;
-}
-
-/* Comment toolbar: Post at the top left, the effect buttons and the emoji in one row on the right
-   (a second row when the sidebar is narrow).
-   The buttons show their effect at text size (the full [rb]/[reich] size didn't fit with [glitch]
-   added and pushed the emoji onto a second line, stretching Post with it). */
-#comment_tools.commentform-panel-footer {
-    align-items: flex-start;
-    gap: 10px;
-}
-#comment_tools > .btn {
-    flex: 0 0 auto;
-}
-#comment_tools > .textmodifierss {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px 8px;
-    min-width: 0;
-    align-self: flex-start;
-}
-#comment_tools > .textmodifierss > * {
-    white-space: nowrap;
-    line-height: 1.5;
-}
-#comment_tools > .textmodifierss > .rainbow {
-    font-size: 1em;
-    letter-spacing: 0.08em;
-}
-#comment_tools > .textmodifierss > .reich {
-    font-size: 1.1em;
-}
-#comment_tools > .textmodifierss > .emoji-shit {
-    font-size: 1.15em;
-}
-#comment_tools > .textmodifierss > .spoiler {
-    padding: 0 4px;
-}
-
 /* ── Quick upload (f0ckm's upload dropdown, snippets/upload-modal-frontend.html) ───────────
    f0ckm's colour variables in w0bm's colours. --u-rem: the form is sized in f0ckm's rem, and
    bootstrap's root font size is 10px; the text size zooms the body (see "Text size" below). */
@@ -3487,23 +3270,6 @@ details.w0bm-msg[open] > summary {
 /* once w0bm.js has formatted it, line breaks are <br>s */
 .w0bm-msg-text[data-done] {
     white-space: normal;
-}
-
-/* comment id, top right of each comment (the >>id quotes refer to it) */
-.commentwrapper .panel > .panel-body {
-    position: relative;
-    padding-right: 44px;
-}
-.commentwrapper .panel > .panel-body > a.w0bm-cid {
-    position: absolute;
-    top: 6px;
-    right: 10px;
-    font-size: 12px;
-    color: #666;
-    text-decoration: none;
-}
-.commentwrapper .panel > .panel-body > a.w0bm-cid:hover {
-    color: #1fb2b0;
 }
 
 /* ── Filter dialog: media types (mime picker) ─────────────────────────────────────────────── */
@@ -4271,4 +4037,889 @@ html.gchat-skin-w0bm #gchat-reopen-bubble {
 
 select:not(:has(option[value="custom"]:checked)) + .ban-duration-custom {
     display: none;
+}
+
+/* ── Comments: the shared comment part (snippets/comments/section.html, .cm-w0bm) ─────────────
+   In the sidebar box (#comment_container_scrollable, partials/comments.html): the form at the top,
+   the list under it scrolls. Every comment looks like w0bm's comment panel: the text, then the
+   footer line "by <name> <time>" with the action icons on the right, the #id top right. The
+   behaviour (menus, edit form, "show more") is /s/css/comments.css. New rules: square corners,
+   no shadows (CLAUDE.md); the theme colours come in as variables (per theme below). */
+.cm-w0bm {
+    --w0bm-cm-bg: rgba(34, 34, 34, 0.8);
+    --w0bm-cm-bg-image: none;
+    --w0bm-cm-border: #383737;
+    --w0bm-cm-foot: transparent;
+    --w0bm-cm-field: rgba(90, 88, 88, 0.4);
+    --w0bm-cm-tools: rgb(58, 57, 56);
+    --w0bm-cm-menu: #232222;
+}
+html[data-w0bm-theme="DARK"] .cm-w0bm {
+    --w0bm-cm-bg: rgba(0, 0, 0, 0.8);
+    --w0bm-cm-foot: #151514;
+    --w0bm-cm-field: rgba(179, 165, 165, 0.08);
+    --w0bm-cm-tools: #6e6e6e29;
+    --w0bm-cm-menu: #151514;
+}
+html[data-w0bm-theme="Chilledblue"] .cm-w0bm {
+    --w0bm-cm-bg: #21292f;
+    --w0bm-cm-border: #131619;
+    --w0bm-cm-field: rgb(29, 38, 43);
+    --w0bm-cm-tools: #171d21;
+    --w0bm-cm-menu: #171d21;
+}
+html[data-w0bm-theme="Glitch"] .cm-w0bm {
+    --w0bm-cm-bg: transparent;
+    --w0bm-cm-bg-image: linear-gradient(to top, #0006 0%, #19363887 100%);
+    --w0bm-cm-border: #000;
+    --w0bm-cm-field: #061010;
+    --w0bm-cm-tools: transparent;
+    --w0bm-cm-menu: #0b1d1e;
+}
+
+/* the box: the form and the notices stay, the list scrolls (it was the box that scrolled) */
+#sidebar > #comment_container_scrollable {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+.cm-w0bm {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    color: #888;
+}
+.cm-w0bm > .cm-head,
+.cm-w0bm > .cm-form,
+.cm-w0bm > .cm-login,
+.cm-w0bm > .cm-notice {
+    flex: none;
+}
+.cm-w0bm > .cm-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 2px 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* the head: the count is on the comments button (item.html), the list has one order (no sort);
+   left: the locked badge and, for moderators, lock / unlock */
+.cm-w0bm .cm-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.cm-w0bm .cm-title,
+.cm-w0bm .cm-sort {
+    display: none;
+}
+.cm-w0bm .cm-locked-badge {
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    color: #c8c8c8;
+    background: var(--w0bm-cm-bg);
+    background-image: var(--w0bm-cm-bg-image);
+    border: 1px solid var(--w0bm-cm-border);
+}
+.cm-w0bm .cm-locked-badge::before,
+.cm-w0bm .cm-notice::before {
+    content: "\f023";
+    margin-right: 6px;
+    font-family: FontAwesome;
+    color: #1fb2b0;
+}
+/* with the notice in place of the form, the badge would say it twice */
+.cm-w0bm .cm-head:has(~ .cm-notice) .cm-locked-badge {
+    display: none;
+}
+.cm-w0bm .cm-lock {
+    margin-left: auto;
+}
+
+/* "Log in to comment." and the notices: a panel like a comment */
+.cm-w0bm .cm-login,
+.cm-w0bm .cm-notice,
+.cm-w0bm .cm-empty {
+    margin: 0 0 2px;
+    padding: 10px 15px;
+    color: #f2f5f4;
+    background: var(--w0bm-cm-bg);
+    background-image: var(--w0bm-cm-bg-image);
+    border: 1px solid var(--w0bm-cm-border);
+}
+.cm-w0bm .cm-login,
+.cm-w0bm .cm-notice {
+    margin: 0 2px 5px;
+}
+
+/* ── the form: the field, then the tool bar (Post left, the effect buttons, the emojis) ── */
+.cm-w0bm .cm-form {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0 0 2px;
+    padding: 5px;
+    background: var(--w0bm-cm-bg);
+    background-image: var(--w0bm-cm-bg-image);
+    border: 1px solid var(--w0bm-cm-border);
+}
+.cm-w0bm .cm-form > .cm-replying { order: 0; }
+.cm-w0bm .cm-form > .f0ck-ep-field,
+.cm-w0bm .cm-form > textarea { order: 1; }
+.cm-w0bm .cm-form > .cm-files { order: 2; }
+.cm-w0bm .cm-form > .poll-builder-nojs { order: 3; }
+.cm-w0bm .cm-form > .cm-imgcap { order: 4; }
+.cm-w0bm .cm-form > .cm-form-tools { order: 5; }
+.cm-w0bm .cm-form > .cm-emoji-box { order: 6; }
+.cm-w0bm textarea,
+.cm-w0bm .cm-pop-body input[type="text"],
+.cm-w0bm .cm-pop-body select,
+.cm-w0bm .poll-builder-nojs input[type="text"],
+.cm-w0bm .cm-imgcap-answer {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    color: #c8c8c8;
+    background: var(--w0bm-cm-field);
+    border: 1px solid #000;
+    outline: 0;
+}
+.cm-w0bm textarea:focus,
+.cm-w0bm .cm-pop-body input[type="text"]:focus,
+.cm-w0bm .poll-builder-nojs input[type="text"]:focus,
+.cm-w0bm .cm-imgcap-answer:focus {
+    border-color: #1fb2b0;
+}
+.cm-w0bm .cm-form textarea[name="content"] {
+    height: 2.7em;
+    min-height: 2.7em;
+    resize: vertical;
+    transition: height 0.8s;
+}
+/* opened while in use or holding text, like w0bm's (8em) */
+.cm-w0bm .cm-form textarea[name="content"]:focus,
+.cm-w0bm .cm-form textarea[name="content"]:not(:placeholder-shown) {
+    height: 8em;
+}
+.cm-w0bm .cm-form .f0ck-ep-field {
+    position: relative;
+}
+.cm-w0bm .cm-replying {
+    margin: 0;
+    font-size: 12px;
+}
+.cm-w0bm .cm-reply-cancel {
+    margin-left: 6px;
+}
+.cm-w0bm .cm-form-tools {
+    gap: 4px 8px;
+    padding: 5px;
+    background: var(--w0bm-cm-tools);
+    border: 1px solid #000;
+}
+.cm-w0bm .cm-form-tools > .cm-submit {
+    order: -1;
+    margin: 0 auto 0 0;
+}
+.cm-w0bm .cm-counter {
+    font-size: 11px;
+    color: #666;
+}
+.cm-w0bm .cm-counter.cm-over {
+    color: #e74c3c;
+}
+.cm-w0bm .cm-tool {
+    padding: 0 2px;
+    font-size: 1.15em;
+    line-height: 1;
+    color: #c8c8c8;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.cm-w0bm .cm-tool:hover,
+.cm-w0bm .cm-tool:focus-visible,
+.cm-w0bm .cm-emoji-btn[aria-expanded="true"] {
+    color: #1fb2b0;
+    outline: 0;
+}
+/* w0bm's effect buttons (partials/comments.html, put in by w0bm.js), at text size */
+.cm-w0bm .w0bm-cm-fmt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    min-width: 0;
+}
+.cm-w0bm .w0bm-cm-fmt > a {
+    white-space: nowrap;
+    line-height: 1.5;
+    text-decoration: none;
+}
+.cm-w0bm .w0bm-cm-fmt > .rainbow {
+    font-size: 1em;
+    letter-spacing: 0.08em;
+}
+.cm-w0bm .w0bm-cm-fmt > .reich {
+    font-size: 1.1em;
+}
+.cm-w0bm .w0bm-cm-fmt > .spoiler {
+    padding: 0 4px;
+}
+
+/* buttons: w0bm's btn-primary (dark, accent border) */
+.cm-w0bm .cm-submit,
+.cm-w0bm .cm-edit button,
+.cm-w0bm .cm-edit-cancel,
+.cm-w0bm .cm-pop-body button,
+.cm-w0bm .cm-file > button {
+    display: inline-block;
+    padding: 5px 15px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #fff;
+    text-decoration: none;
+    background: #222;
+    border: 1px solid #1fb2b0;
+    cursor: pointer;
+}
+.cm-w0bm .cm-submit:hover,
+.cm-w0bm .cm-edit button:hover,
+.cm-w0bm .cm-edit-cancel:hover,
+.cm-w0bm .cm-pop-body button:hover,
+.cm-w0bm .cm-file > button:hover {
+    background: #1fb2b0;
+    color: #161618;
+    text-shadow: none;
+}
+.cm-w0bm button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* the poll fields (snippets/comment-poll-builder.html), closed until opened */
+.cm-w0bm .poll-builder-nojs > summary {
+    display: inline-block;
+    font-size: 12px;
+    color: #888;
+    cursor: pointer;
+    user-select: none;
+}
+.cm-w0bm .poll-builder-nojs > summary::before {
+    content: "\f080";
+    margin-right: 4px;
+    font-family: FontAwesome;
+}
+.cm-w0bm .poll-builder-nojs > summary::-webkit-details-marker {
+    display: none;
+}
+.cm-w0bm .poll-builder-nojs > summary:hover,
+.cm-w0bm .poll-builder-nojs[open] > summary {
+    color: #1fb2b0;
+}
+.cm-w0bm .poll-builder-nojs > input,
+.cm-w0bm .poll-builder-nojs > textarea {
+    margin: 4px 0 0;
+}
+.cm-w0bm .poll-builder-nojs .poll-anon-toggle {
+    display: block;
+    margin: 4px 0 0;
+    font-size: 12px;
+    font-weight: normal;
+    color: #c8c8c8;
+}
+/* the image captcha without JavaScript (w0bm's html class is w0bm-nojs, comments.css asks for
+   no-js): shown then, the JavaScript-only tools hidden */
+html.w0bm-nojs .cm-w0bm .cm-nojs {
+    display: block !important;
+}
+html.w0bm-nojs .cm-w0bm .cm-js {
+    display: none !important;
+}
+.cm-w0bm .cm-imgcap-frame {
+    border: 1px solid #1fb2b0;
+    margin-bottom: 5px;
+}
+
+/* files to go with the comment: small tiles with spoiler / remove */
+.cm-w0bm .cm-files {
+    padding: 4px;
+    background: var(--w0bm-cm-tools);
+    border: 1px solid #000;
+}
+.cm-w0bm .cm-file {
+    gap: 2px;
+    padding: 2px;
+    font-size: 11px;
+    color: #c8c8c8;
+    border: 1px solid #383737;
+    overflow-wrap: anywhere;
+}
+.cm-w0bm .cm-file > button {
+    padding: 1px 6px;
+    font-size: 11px;
+}
+.cm-w0bm .cm-file > .cm-file-remove {
+    padding: 0 5px;
+    line-height: 16px;
+}
+
+/* the emoji picker under the tools (emoji-picker.js; its look below, .f0ck-ep) */
+.cm-w0bm .cm-emoji-box {
+    height: 15rem;
+}
+
+/* ── a comment: w0bm's panel ── */
+.cm-w0bm .cm-comment {
+    position: relative;
+    margin: 0 0 2px;
+    background: var(--w0bm-cm-bg);
+    background-image: var(--w0bm-cm-bg-image);
+    border: 1px solid var(--w0bm-cm-border);
+}
+.cm-w0bm .cm-comment.cm-pinned {
+    border-color: #1fb2b0;
+}
+/* the comment a link points to (or just posted): a faint accent tint, no outline */
+.cm-w0bm .cm-comment.cm-flash,
+.cm-w0bm .cm-comment:target,
+.cm-w0bm .cm-comment.cm-target {
+    outline: 0;
+    animation: none;
+    background-image: linear-gradient(rgba(31, 178, 176, 0.08), rgba(31, 178, 176, 0.08)), var(--w0bm-cm-bg-image);
+}
+.cm-w0bm .cm-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding-top: 5px;
+}
+/* the body's parts, one per line: ↳ >>id, the text, files, poll; then the footer line */
+.cm-w0bm .cm-main > * {
+    flex: 1 0 100%;
+    box-sizing: border-box;
+    order: 1;
+    min-width: 0;
+    padding: 0 44px 0 15px;
+}
+.cm-w0bm .cm-main > .cm-replied-by {
+    order: 0;
+    font-size: 11px;
+    color: #888;
+}
+.cm-w0bm .cm-text {
+    padding-bottom: 5px;
+    color: #f2f5f4;
+}
+/* cut short: fades out above "show the whole comment" */
+.cm-w0bm .cm-more-toggle:not(:checked) + .cm-text.cm-long {
+    -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent);
+    mask-image: linear-gradient(to bottom, #000 65%, transparent);
+}
+.cm-w0bm .cm-main > .cm-more {
+    flex-basis: auto;
+    flex-grow: 0;
+    margin-bottom: 5px;
+    font-size: 12px;
+    color: #1fb2b0;
+}
+.cm-w0bm .cm-main > .cm-more + * {
+    flex-basis: 100%;
+}
+.cm-w0bm .cm-main > .cm-poll {
+    padding-bottom: 5px;
+}
+/* the footer line: "by <name> <time>", the pin; the action icons on the right */
+.cm-w0bm .cm-main > .cm-meta {
+    order: 5;
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 4px;
+    /* the #id goes to the comment's corner, not the line */
+    position: static;
+    padding: 0 0 8px 15px;
+    background: var(--w0bm-cm-foot);
+}
+.cm-w0bm .cm-meta::before {
+    content: "by";
+    order: 0;
+}
+.cm-w0bm .cm-author { order: 1; }
+.cm-w0bm .cm-time {
+    order: 2;
+    font-size: 11.9px;
+    color: #888;
+    text-decoration: none;
+}
+.cm-w0bm .cm-pin-badge {
+    order: 3;
+    color: #888;
+}
+.cm-w0bm .cm-author.cm-colored {
+    color: var(--user-color);
+}
+.cm-w0bm .cm-author.cm-anon {
+    color: #888;
+}
+/* the replies and quotes are the ↳ >>id line already */
+.cm-w0bm .cm-backlinks {
+    display: none;
+}
+.cm-w0bm .cm-id {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    font-size: 12px;
+    color: #666;
+    text-decoration: none;
+}
+.cm-w0bm .cm-id:hover,
+.cm-w0bm .cm-time:hover {
+    color: #1fb2b0;
+}
+.cm-w0bm .cm-main > .cm-actions {
+    order: 6;
+    flex: 0 0 auto;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    padding: 0 4px 8px 0;
+    background: var(--w0bm-cm-foot);
+}
+/* the moderators' edit form: last, the whole width */
+.cm-w0bm .cm-main > .cm-edit {
+    order: 7;
+    padding: 0 10px 8px 15px;
+}
+.cm-w0bm .cm-edit textarea {
+    min-height: 6em;
+    resize: vertical;
+}
+.cm-w0bm .cm-edit-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+/* the actions as w0bm's icons (Font Awesome 4; the words stay for screen readers) */
+.cm-w0bm .cm-act,
+.cm-w0bm .cm-actions .cm-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 5px;
+    font: inherit;
+    font-size: 0;
+    color: #777;
+    text-decoration: none;
+    text-shadow: none;
+    background: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+.cm-w0bm .cm-act::before {
+    font-family: FontAwesome;
+    font-size: 13px;
+    line-height: 1;
+}
+.cm-w0bm .cm-act-reply::before { content: "\f112"; }
+.cm-w0bm .cm-act-quote::before { content: "\f10d"; }
+.cm-w0bm .cm-act-edit::before { content: "\f040"; }
+.cm-w0bm .cm-act-pin::before { content: "\f08d"; }
+.cm-w0bm .cm-act-report::before { content: "\f024"; }
+.cm-w0bm .cm-act-delete::before { content: "\f1f8"; }
+.cm-w0bm .cm-lock .cm-act::before { content: "\f023"; }
+.cm-w0bm .cm-locked-badge ~ .cm-lock .cm-act::before { content: "\f09c"; }
+.cm-w0bm .cm-act:hover,
+.cm-w0bm .cm-act:focus-visible,
+.cm-w0bm .cm-pop[open] > .cm-act {
+    color: #1fb2b0;
+    border-color: #353434;
+    outline: 0;
+}
+.cm-w0bm .cm-pinned .cm-act-pin {
+    color: #1fb2b0;
+}
+.cm-w0bm .cm-act-delete:hover,
+.cm-w0bm .cm-act-delete:focus-visible,
+.cm-w0bm .cm-delete[open] > .cm-act-delete {
+    color: #e74c3c;
+}
+/* the edit form's cancel: a button like save, not an icon */
+.cm-w0bm .cm-edit-buttons > .cm-edit-cancel {
+    height: auto;
+    padding: 5px 15px;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #fff;
+    background: #222;
+    border-color: #1fb2b0;
+}
+/* the lock in the head: with its word, it's alone there */
+.cm-w0bm .cm-lock .cm-act {
+    gap: 5px;
+    margin: 3px 4px;
+    font-size: 12px;
+}
+
+/* the little menus: delete with a reason (moderators), report */
+.cm-w0bm .cm-pop[open] > .cm-pop-body {
+    left: auto;
+    right: 0;
+    min-width: 15em;
+    padding: 8px;
+    background: var(--w0bm-cm-menu);
+    border: 1px solid #1fb2b0;
+}
+.cm-w0bm .cm-pop-body > button {
+    align-self: flex-end;
+}
+
+/* the text: w0bm's comment Markdown look */
+.cm-w0bm .cm-text a,
+.cm-w0bm .cm-replied-by a,
+.cm-w0bm .cm-more {
+    color: #1fb2b0;
+}
+.cm-w0bm .greentext {
+    color: #789922;
+}
+.cm-w0bm .blur-text {
+    filter: blur(4px);
+    transition: filter 0.2s;
+}
+.cm-w0bm .blur-text:hover {
+    filter: none;
+}
+.cm-w0bm .comment-timestamp {
+    cursor: pointer;
+}
+/* outside links: w0bm's own arrow (a[rel=extern] in w0bmcustom.css), not f0ckm's icon */
+.cm-w0bm .external-link-icon {
+    display: none;
+}
+.cm-w0bm .cm-text a[target="_blank"]:not(.image-embed-wrap a)::after {
+    content: "\f08e";
+    padding-left: 2px;
+    font-family: FontAwesome;
+    font-size: 0.8em;
+}
+.cm-w0bm .cm-text img,
+.cm-w0bm .cm-text video,
+.cm-w0bm .comment-attachments img,
+.cm-w0bm .comment-attachments video,
+.cm-w0bm .comment-attachments audio {
+    max-width: 100%;
+    max-height: 300px;
+}
+.cm-w0bm .cm-text a[target="_blank"]:has(> img)::after {
+    content: none;
+}
+.cm-w0bm .cm-att-delete button {
+    padding: 0 4px;
+    font-size: 11px;
+}
+.cm-w0bm .abyss-link .fa-solid::before { content: "\f1b2"; }
+
+/* Font Awesome 6 class names in the shared markup (icons: true), drawn with w0bm's Font Awesome 4 */
+.cm-w0bm .fa-solid,
+.cm-w0bm .fa-regular {
+    display: inline-block;
+    font: normal normal normal 14px/1 FontAwesome;
+    font-size: inherit;
+    text-rendering: auto;
+    -webkit-font-smoothing: antialiased;
+}
+.cm-w0bm .fa-thumbtack::before { content: "\f08d"; }
+.cm-w0bm .fa-face-smile::before { content: "\f118"; }
+
+/* >>id hovered: the comment in a box beside the link (comments-shared.js) */
+.cm-w0bm .cm-preview,
+.cm-w0bm .cm-preview.cm-preview-right {
+    right: 0;
+    left: 0;
+    width: auto;
+    z-index: 40;
+    font-size: 14px;
+    color: #888;
+    background: var(--w0bm-cm-menu);
+    border: 1px solid #1fb2b0;
+}
+.cm-w0bm .cm-preview > .cm-comment {
+    margin: 0;
+    border: 0;
+}
+.cm-w0bm .cm-preview .cm-text {
+    max-height: 12em;
+    overflow: hidden;
+}
+
+/* ── the custom emoji picker (emoji-picker.js): comments, and the site chat ── */
+.f0ck-ep {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--w0bm-cm-menu, #232222);
+    border: 1px solid #000;
+}
+.f0ck-ep.is-empty {
+    height: auto;
+}
+.f0ck-ep-notice {
+    padding: 8px 10px;
+    color: #888;
+}
+.f0ck-ep-notice a {
+    color: #1fb2b0;
+}
+.f0ck-ep-tabs {
+    display: flex;
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid #383737;
+    scrollbar-width: none;
+}
+.f0ck-ep-tabs::-webkit-scrollbar {
+    display: none;
+}
+.f0ck-ep-tab {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    color: #c8c8c8;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    opacity: 0.55;
+    cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.f0ck-ep-tab:hover,
+.f0ck-ep-tab:focus-visible,
+.f0ck-ep-tab.is-active {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.05);
+    outline: 0;
+}
+.f0ck-ep-tab.is-active {
+    border-bottom-color: #1fb2b0;
+}
+.f0ck-ep-tab-favs.is-active {
+    border-bottom-color: #ff0094;
+}
+.f0ck-ep-tab-icon {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    pointer-events: none;
+}
+.f0ck-ep-tab-star {
+    color: #ff0094;
+    font-size: 16px;
+    line-height: 1;
+    pointer-events: none;
+}
+.f0ck-ep-tab.is-default::after {
+    content: "";
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    background: #ff0094;
+    transform: translateX(-50%);
+}
+.f0ck-ep-tab.is-default.is-active::after {
+    display: none;
+}
+.f0ck-ep-grid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    align-content: start;
+    gap: 2px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.f0ck-ep-grid-empty {
+    grid-column: 1 / -1;
+    padding: 20px 10px;
+    color: #888;
+    text-align: center;
+}
+.f0ck-ep-sticker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    padding: 4px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid transparent;
+    cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.f0ck-ep-sticker:hover,
+.f0ck-ep-sticker:focus-visible {
+    border-color: #1fb2b0;
+    outline: 0;
+}
+.f0ck-ep-sticker .f0ck-ep-media {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+}
+.f0ck-ep-badge {
+    position: absolute;
+    top: 1px;
+    right: 3px;
+    color: #ff0094;
+    font-size: 10px;
+    line-height: 1;
+    pointer-events: none;
+}
+.f0ck-ep-grid.is-favs .f0ck-ep-badge {
+    display: none;
+}
+.f0ck-ep-menu {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 2;
+    padding: 4px 0;
+    background: #161618;
+    border: 1px solid #1fb2b0;
+}
+.f0ck-ep-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 12px;
+    font: inherit;
+    color: #c8c8c8;
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.f0ck-ep-menu-item:hover,
+.f0ck-ep-menu-item:focus-visible {
+    color: #1fb2b0;
+    background: rgba(255, 255, 255, 0.05);
+}
+.f0ck-ep-menu-star {
+    color: #ff0094;
+}
+.f0ck-ep-menu-item .f0ck-ep-media {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+}
+.f0ck-ep-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.8);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+.f0ck-ep-preview.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+.f0ck-ep-preview .f0ck-ep-media {
+    max-width: min(85vw, 26rem);
+    max-height: min(85vh, 26rem);
+    object-fit: contain;
+}
+.f0ck-ep-preview-fav {
+    position: absolute;
+    right: 20px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+    color: #aaa;
+    background: rgba(0, 0, 0, 0.55);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+}
+.f0ck-ep-preview-fav:hover,
+.f0ck-ep-preview-fav.is-fav {
+    color: #ff0094;
+    border-color: #ff0094;
+}
+/* typing :na… in the field: the matching emojis right under it */
+.f0ck-ep-ac {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    max-height: 14rem;
+    padding: 4px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #161618;
+    border: 1px solid #1fb2b0;
+}
+.f0ck-ep-ac-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px;
+    color: #c8c8c8;
+    cursor: pointer;
+    user-select: none;
+}
+.f0ck-ep-ac-item:hover,
+.f0ck-ep-ac-item.is-active {
+    background: rgba(31, 178, 176, 0.15);
+}
+.f0ck-ep-ac-item .f0ck-ep-media {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+.f0ck-ep-ac-item span {
+    color: #888;
+    font-family: monospace;
 }
