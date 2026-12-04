@@ -226,7 +226,9 @@ window.f0ckFrontend = {
   itemId,            // id of the item on screen, if any
   flash(message, type),  // show a message ('success' | 'error' | 'info'); shared scripts call showFlash/flashMessage
   notify(data),      // a notification arrived: refresh the notification badge/list
-  comments(data),    // comments of data.item_id changed: reload the list if it's on screen
+  comments(data),    // comments of data.item_id changed (the comment section updates itself);
+                     // for anything else the page shows of them
+  seek(seconds),     // a play time in a comment was clicked, if the shared script can't find the player
   newItem(data),     // a new upload went live ({id, slug, tag_id, username, mime, …}): add it to the grid
   dmBadge(),         // a DM arrived and messages.js isn't loaded
   reconnected(),     // the live socket came back: events may have been missed
@@ -267,9 +269,31 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
   - Frontends never copy it and never open their own socket.
   - When f0ckm.js gets a helper that shared scripts call, move it to `f0ck-core.js` or give it a
     fallback there.
+- **Comments under an item are one shared part** in every frontend; only the look and the wording
+  are the frontend's own.
+  - Data: `comment_section` (server/src/routes/comments.rs `comment_section`), the text already
+    rendered to HTML on the server (server/src/comment_render.rs: Markdown-ish text, greentext,
+    `>>id`, mentions, play times, embeds, spoilers, effects).
+  - Template: the frontend's own snippet sets `cm` (wording, `class`, and layout options: `avatars`,
+    `icons`, `banners`, `form_first`, `collapsible`, `flat`, `replied_by`, `text_class`) and includes
+    `views/snippets/comments/section.html`. Its CSS styles the `cm-*` classes; `/s/css/comments.css`
+    has only how they work. Examples: `views/snippets/comments.html` (f0ckm) and
+    `views/frontends/*/snippets/comments.html`.
+  - `comments-fragment.html` in the frontend's folder includes that snippet: the script swaps parts
+    in from `GET /api/comments/<id>/html`, rendered by it.
+  - Script: `/s/js/comments-shared.js` (with `/s/js/emoji-picker.js` for the picker) does everything
+    with JavaScript: posting, reply in place, quote, edit, pin, lock, delete, report, sort,
+    attachments, the captcha, hover previews of `>>id`, play times, danmaku, live events
+    (f0ck-frontend.js calls `f0ckComments.live` / `refresh`). A frontend that swaps page content in
+    place calls `window.f0ckComments.init()` afterwards. After each refresh the section fires
+    `f0ck:comments` (`detail.count`).
+  - Without JavaScript everything is a plain form or link (`?reply=`, `?csort=`, `#edit-c<id>`).
+  - A frontend with in-place navigation must not take the comment links (`?reply=`, `?csort=`,
+    play times) before comments-shared.js does: listen on `window`, not `document`.
 - **Comment text effects** (`[rb]` `[reich]` `[krebs]` `[glitch]` `[badapple]`) look the same everywhere.
-  - Every comment renderer runs its escaped HTML through `window.f0ckCommentFx` (f0ck-core.js);
-    the no-JS comments get the server copy (`comment_fx`, server/src/routes/comments.rs).
+  - The server renders them for the item comments (`comment_fx`, server/src/routes/comments.rs);
+    renderers in the browser (the user comments pages, DMs) run their escaped HTML through
+    `window.f0ckCommentFx` (f0ck-core.js).
   - Pages with comments load `/s/css/comment-fx.css`, plus `/s/css/glitchfx.css` and
     `/s/js/glitchfx.js` for `[glitch]`. GlitchFX picks up comments added later by itself.
   - A new effect goes into all three places: `F0CK_COMMENT_FX`, `COMMENT_FX` and comment-fx.css.

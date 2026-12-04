@@ -81,11 +81,11 @@ A new frontend is new design: the design rules above apply in full (square corne
 
 **JavaScript**
 - Load order at the end of `<body>`: page data, `snippets/frontend-scripts.html` (f0ck-core.js, live events, quick upload), then the frontend's own script, so `f0ck-core.js` helpers exist when it runs.
-- Set the `window.f0ckFrontend` hooks (flash, comments, notify, newItem, dmBadge, reconnected, motd); without them live events do nothing visible.
+- Set the `window.f0ckFrontend` hooks (flash, notify, newItem, dmBadge, reconnected, motd; seek if the comment script can't find the player); without them live events do nothing visible.
 - Live actions: intercept the plain forms with one delegated `submit` listener, send JSON (`Accept: application/json` makes the endpoints answer JSON instead of the no-JS redirect), update the page in place. Swapping server-rendered regions from a fresh `fetch` of the page (f0ckgle: `.fg-ajax` forms, `data-fg-live` regions) keeps the markup in one place. Use delegated listeners so swapped-in content keeps working.
 - Read a form's URL with `form.getAttribute('action')`: an input named `action` (the fav form) shadows `form.action`.
-- Comments: call `window.f0ckCaptchaGate('comment')` before posting with fetch; the no-JS form takes the image captcha (`snippets/cap-image.html` or the frontend's copy of it).
-- Custom emojis are client-side in every frontend: the server sends `:name:` as text. Use `f0ckLoadEmojis()` / `f0ckEmojify()` (f0ck-core.js) on comment texts (text nodes only), again after every swap and on `f0ck:emojis_updated`, and give the comment form an emoji picker. Keep `.f0ck-emoji` small (comment-fx.css) against the frontend's own `img` rules.
+- Comments are the shared part (views/frontends/README.md, "Comments under an item"): a snippet that sets `cm` (wording, layout options) and includes `snippets/comments/section.html`, a `comments-fragment.html` including it, `comments.css` + `comments-shared.js` + `emoji-picker.js` on the item page, the frontend's look for the `cm-*` classes, and `window.f0ckComments.init()` after an in-place page swap. Don't write comment code of its own.
+- Custom emojis are client-side in every frontend: the server sends `:name:` as text. The item comments get them from comments-shared.js; elsewhere (the user comments page) use `f0ckLoadEmojis()` / `f0ckEmojify()` (f0ck-core.js) on comment texts (text nodes only), again after every swap and on `f0ck:emojis_updated`. Keep `.f0ck-emoji` small (comment-fx.css) against the frontend's own `img` rules.
 - Flash: `/s/js/flash-embed.js` only defines `<f0ck-flash>`; the frontend's script creates it in `#ruffle-container` and calls `load({ url, autoplay: true })`.
 - The exclude-tag forms (`.f0ck-exclude-form`) are handled by f0ck-core.js; don't intercept them twice.
 - messages.js shows `#dm-badge` with an inline `display`: hide the badge by default in CSS.
