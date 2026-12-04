@@ -3,7 +3,8 @@
     "People also search for", favs as "Saved by"). Every action is a plain form or link, so all of it
     works without JavaScript. With JavaScript, f0ckgle.js sends the forms (.fg-ajax) with fetch and
     swaps in the parts that changed (data-fg-live) from a fresh render of the page: no reload. It
-    also adds keys, tag removal for mods and live comments.
+    also adds keys and tag removal for mods. The comments are the shared part (snippets/comments.html,
+    live through /s/js/comments-shared.js).
     4chan proxy items have their own layout: f0ckm's. -#}
 {% if (item.is_chan or not item) %}
 {% include "item.html" %}

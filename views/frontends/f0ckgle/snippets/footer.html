@@ -31,6 +31,12 @@
 <script src="/s/js/v0ck.js?v={{ mtime("/public/s/js/v0ck.js") }}"></script>
 {%- endif %}
 <script src="/s/fe/f0ckgle/js/f0ckgle.js?v={{ mtime("/public/s/fe/f0ckgle/js/f0ckgle.js") }}"></script>
+{%- if (comment_section is defined and comment_section) %}
+{#- the comments (snippets/comments.html): the emoji picker and the shared comment script, after
+    f0ckgle.js, which sets window.f0ckFrontend (flash) that the comment script adds its live hooks to -#}
+<script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
+<script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
+{%- endif %}
 {% if session %}{% include "snippets/cap-gate.html" %}{% endif %}
 {%- if not fg_is_shell_foot %}
 </body>

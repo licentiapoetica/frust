@@ -1,16 +1,18 @@
 // f0ckgle frontend: the extras on top of pages that work without JavaScript.
-//  - live actions: the plain forms marked .fg-ajax (comments, replies, favs, follow, rating, tags,
-//    report, delete, halls) are sent with fetch instead; the parts of the page they change
-//    (data-fg-refresh → [data-fg-live] regions) are swapped in from a fresh render of the page,
-//    so nothing reloads and the markup stays the server's. Live comments use the same refresh.
+//  - live actions: the plain forms marked .fg-ajax (favs, follow, rating, tags, report, delete,
+//    halls) are sent with fetch instead; the parts of the page they change (data-fg-refresh →
+//    [data-fg-live] regions) are swapped in from a fresh render of the page, so nothing reloads and
+//    the markup stays the server's.
+//  - the item's comments are the shared part (snippets/comments.html): /s/js/comments-shared.js,
+//    loaded after this file, posts, replies, edits and keeps them live; it uses flash() from here
 //  - the f0ckFrontend hooks for the shared live events (views/frontends/README.md)
-//  - menus (<details>): one open at a time, closed by an outside click or Escape
+//  - menus (<details>, the comments' report / delete menus too): one open at a time, closed by an
+//    outside click or Escape
 //  - keys: "/" focuses the search box; on an item ← → for previous / next, r for random
-//  - custom emojis :name: in comments as pictures, and the emoji picker
+//  - custom emojis :name: as pictures in a user's comments (comments_user.html)
 //  - videos: f0ckm's player (v0ck); Flash items: starts the Ruffle player
 //  - moderators: the × on a tag removes it
-//  - comment polls: voting and live redraws are f0ck-core.js' (f0ckPoll, a capture listener that
-//    stops the submit before the one here); a new comment's poll fields are sent with it
+//  - comment polls: voting and live redraws are f0ck-core.js' (f0ckPoll)
 (() => {
   'use strict';
   let page = {};
@@ -38,8 +40,9 @@
     flash(message, type);
   };
 
-  // ── custom emojis :name: → pictures in comment texts (the server sends them as text). Only text
-  //    nodes are touched, so links and attributes stay as they are (f0ckLoadEmojis: f0ck-core.js) ──
+  // ── custom emojis :name: → pictures in a user's comments (comments_user.html; the item's comments
+  //    do their own: comments-shared.js). The server sends them as text. Only text nodes are
+  //    touched, so links and attributes stay as they are (f0ckLoadEmojis: f0ck-core.js) ──
   const EMOJI = /:([a-z0-9_-]+):/g;
   const HAS_EMOJI = /:[a-z0-9_-]+:/; // .test() on the /g one would keep its lastIndex
   const emojify = async (root) => {
@@ -76,79 +79,7 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => emojify(document.body));
   else emojify(document.body);
-  window.addEventListener('f0ck:emojis_updated', () => {
-    document.querySelectorAll('.fg-emoji-box').forEach(box => box.replaceChildren());
-    emojify(document.body);
-  });
-
-  // the emoji picker under a comment field (the comment form, a comment being edited): inserts
-  // :name: at the cursor of the field of its form
-  document.addEventListener('click', async e => {
-    const btn = e.target.closest('.fg-emoji-btn');
-    const box = btn && document.getElementById(btn.getAttribute('aria-controls'));
-    if (!btn || !box) return;
-    const ta = btn.closest('form')?.querySelector('textarea');
-    if (!box.childElementCount) {
-      const map = (await window.f0ckLoadEmojis?.()) || {};
-      const names = Object.keys(map).sort();
-      if (!names.length) {
-        const p = document.createElement('span');
-        p.className = 'fg-emoji-empty';
-        p.textContent = 'No emojis yet';
-        box.append(p);
-      }
-      names.forEach(name => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.title = `:${name}:`;
-        const img = document.createElement('img');
-        img.src = map[name];
-        img.alt = `:${name}:`;
-        img.loading = 'lazy';
-        b.append(img);
-        b.addEventListener('click', () => {
-          if (!ta) return;
-          const before = ta.value.slice(0, ta.selectionStart);
-          const pad = before && !/\s$/.test(before) ? ' ' : '';
-          ta.setRangeText(`${pad}:${name}: `, ta.selectionStart, ta.selectionEnd, 'end');
-          ta.focus();
-        });
-        box.append(b);
-      });
-    }
-    box.hidden = !box.hidden;
-    btn.setAttribute('aria-expanded', String(!box.hidden));
-  });
-
-  // ── mods edit a comment in place, as in f0ckm (snippets/comments.html): Edit swaps the text for
-  //    the field with the emoji picker, Cancel brings the text back, Save (the .fg-ajax form) sends
-  //    it and the list is swapped in. The links work without JavaScript too (#edit-c<id>). ──
-  const endEdit = (form, restore = true) => {
-    const ta = form.elements.content;
-    if (restore) ta.value = ta.defaultValue;
-    const box = form.querySelector('.fg-emoji-box');
-    if (box) box.hidden = true;
-    form.querySelector('.fg-emoji-btn')?.setAttribute('aria-expanded', 'false');
-    form.closest('.fg-comment')?.classList.remove('fg-editing');
-  };
-  document.addEventListener('click', e => {
-    const open = e.target.closest('.fg-edit-link');
-    const cancel = !open && e.target.closest('.fg-edit-cancel');
-    if (!open && !cancel) return;
-    e.preventDefault();
-    if (cancel) {
-      endEdit(cancel.closest('form'));
-      return;
-    }
-    const form = document.getElementById(`edit-c${open.dataset.edit}`);
-    if (!form) return;
-    // one at a time
-    document.querySelectorAll('.fg-comment.fg-editing .fg-comment-edit').forEach(f => { if (f !== form) endEdit(f); });
-    form.closest('.fg-comment').classList.add('fg-editing');
-    const ta = form.elements.content;
-    ta.focus({ preventScroll: true });
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  });
+  window.addEventListener('f0ck:emojis_updated', () => emojify(document.body));
 
   // ── live regions: swap [data-fg-live="name"] in from a fresh render of this page ──
   const pageUrl = () => {
@@ -172,16 +103,9 @@
         const next = doc.querySelector(`[data-fg-live="${n}"]`);
         if (cur && next) {
           const el = document.importNode(next, true);
-          // a comment being edited stays in edit: its field (text, cursor, emoji picker) goes along
-          cur.querySelectorAll('.fg-comment.fg-editing').forEach(c => {
-            const form = c.querySelector(':scope > .fg-comment-edit');
-            const twin = el.querySelector(`#${c.id} > .fg-comment-edit`);
-            if (!form || !twin) return;
-            twin.replaceWith(form);
-            form.closest('.fg-comment').classList.add('fg-editing');
-          });
           cur.replaceWith(el);
           emojify(el);
+          window.f0ckComments?.init(el);
         }
       });
     }).catch(err => console.error('[f0ckgle] refresh', err));
@@ -215,58 +139,27 @@
     return data;
   };
 
-  const replyBar = (form) => form.querySelector('.fg-reply-to');
-  const setReply = (form, id, name) => {
-    form.elements.parent_id.value = id || '';
-    const bar = replyBar(form);
-    if (!bar) return;
-    bar.hidden = !id;
-    bar.querySelector('span').textContent = id ? `${name ? name + ' ' : ''}#${id}` : '';
-  };
-
   document.addEventListener('submit', async e => {
     const form = e.target;
     if (!(form instanceof HTMLFormElement) || !form.classList.contains('fg-ajax')) return;
     e.preventDefault();
     if (form.dataset.fgConfirm && !confirm(form.dataset.fgConfirm)) return;
-    const isComment = 'fgComment' in form.dataset;
     let body = formBody(form);
     // a file upload (a hall's picture): the form as it is, without the no-JS return address
     if (form.enctype === 'multipart/form-data') {
       body = new FormData(form);
       body.delete('back');
     }
-    if (isComment) {
-      body.content = String(body.content || '').trim();
-      // a comment may be just a poll (its fields: snippets/comment-poll-builder.html, sent as they
-      // are; an invalid poll comes back as an error and the comment is not posted)
-      if (!body.content && !String(body.poll_question || '').trim()) return;
-      body.parent_id = body.parent_id || null;
-      if (window.f0ckCaptchaGate) {
-        try { await window.f0ckCaptchaGate('comment'); } catch { return; }
-      }
-    }
     const buttons = [...form.querySelectorAll('button[type="submit"]'), ...(form.id ? document.querySelectorAll(`button[form="${form.id}"]`) : [])];
     buttons.forEach(b => { b.disabled = true; });
     try {
       // getAttribute: an input named "action" (the fav form) shadows form.action
-      const data = await send(form.getAttribute('action'), body);
+      await send(form.getAttribute('action'), body);
       if ('fgGo' in form.dataset) {
         location.href = form.elements.back?.value || '/';
         return;
       }
-      if (isComment) {
-        form.elements.content.value = '';
-        setReply(form, '', '');
-        // the poll fields: empty again (anonymous checked, as rendered) and folded away
-        form.querySelectorAll('.poll-builder-nojs').forEach(d => {
-          d.querySelectorAll('input, textarea').forEach(f => {
-            if (f.type === 'checkbox') f.checked = f.defaultChecked;
-            else f.value = '';
-          });
-          d.open = false;
-        });
-      } else if (form.elements.tagname) {
+      if (form.elements.tagname) {
         form.elements.tagname.value = '';
       }
       if ('fgClose' in form.dataset) {
@@ -277,8 +170,6 @@
       // a tag suggestion that is a tag now: checked, no second click
       if ('fgAdded' in form.dataset) form.classList.add('is-added');
       if (form.dataset.fgOk) flash(form.dataset.fgOk, 'success');
-      // an edited comment: back to its (new) text
-      if ('fgEdit' in form.dataset) endEdit(form, false);
       await refresh((form.dataset.fgRefresh || '').split(/\s+/).filter(Boolean));
       // a hall's new picture has the same address: load it again
       if (form.dataset.fgBust) {
@@ -289,12 +180,6 @@
           u.searchParams.set('v', v);
           img.src = u.href;
         });
-      }
-      const id = data?.comment?.id;
-      const el = id && document.getElementById(`c${id}`);
-      if (el) {
-        el.classList.add('fg-comment-target');
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       }
     } catch (err) {
       flash(err.message || 'Something went wrong', 'error');
@@ -341,29 +226,10 @@
     }
   }, true);
 
-  // reply: fill the form's parent_id in place (without JavaScript the link reloads with ?reply=<id>)
-  document.addEventListener('click', e => {
-    const reply = e.target.closest('[data-reply]');
-    const cancel = e.target.closest('.fg-reply-cancel');
-    const form = document.getElementById('comment-form');
-    if (!form || !(reply || cancel)) return;
-    e.preventDefault();
-    if (cancel) return setReply(form, '', '');
-    setReply(form, reply.dataset.reply, reply.dataset.name);
-    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    form.elements.content.focus();
-  });
-  // Ctrl/Cmd+Enter posts a comment
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest?.('#comment-form textarea')) {
-      e.preventDefault();
-      document.getElementById('comment-form').requestSubmit();
-    }
-  });
-
   window.f0ckFrontend = {
     itemId: page.itemId || null,
-    flash,
+    // f0ck-core.js passes a type ('success', 'error', 'info'), comments-shared.js ok = true / false
+    flash: (message, type) => flash(message, type === true ? 'success' : type === false ? 'error' : type),
     // plain text; `[label](#bad-apple)` becomes the link that starts Bad Apple!! (f0ck-core.js)
     motd(text) {
       document.querySelectorAll('.fg-motd').forEach(el => {
@@ -372,10 +238,6 @@
         window.f0ckMotdLinks?.(t);
         el.hidden = !String(text || '').trim();
       });
-    },
-    comments(data) {
-      if (!page.itemId || String(data?.item_id) !== String(page.itemId)) return;
-      refresh(['comments', 'comments-head']);
     },
     notify() {
       flash('You have a new notification', 'info');
@@ -391,17 +253,20 @@
       badge.textContent = String((parseInt(badge.textContent, 10) || 0) + 1);
       badge.classList.add('fg-on');
     },
+    // the comments refresh themselves (comments-shared.js wraps this hook)
     reconnected() {
-      if (page.itemId) refresh(['comments', 'comments-head', 'actions', 'kp']);
+      if (page.itemId) refresh(['actions', 'kp']);
     },
   };
   document.querySelectorAll('.fg-motd-text').forEach(el => window.f0ckMotdLinks?.(el));
 
-  // ── menus ──
-  const menus = () => [...document.querySelectorAll('details.fg-menu')];
-  menus().forEach(d => d.addEventListener('toggle', () => {
-    if (d.open) menus().forEach(o => { if (o !== d) o.open = false; });
-  }));
+  // ── menus (also the comments' report / delete menus, which come and go with the list) ──
+  const menus = () => [...document.querySelectorAll('details.fg-menu, details.cm-pop')];
+  // toggle doesn't bubble: caught on the way down
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (d instanceof HTMLDetailsElement && d.open && d.matches('.fg-menu, .cm-pop')) menus().forEach(o => { if (o !== d) o.open = false; });
+  }, true);
   document.addEventListener('click', e => {
     menus().forEach(d => { if (d.open && !d.contains(e.target)) d.open = false; });
   });
