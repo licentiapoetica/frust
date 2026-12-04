@@ -53,13 +53,12 @@ scraper_guard:
   block_hours: 6
   status: 200            # HTTP status of the check page (API calls get 429)
 websrv:
-  # The feature switches, the upload rules, the comment settings, registration (email or invite,
-  # invites, the inactivity ban), what guests and anonymous accounts see, storing IPs and how long
-  # data is kept, the appearance (frontend, theme, font, language, ...), the media types, the captcha,
-  # the remote mirror's behaviour, the forgot-password link and the private society are set in the
-  # admin panel
-  # (dashboard → Tools → Site settings; opening registration: the dashboard; what anonymous accounts
-  # may do: Permissions). Keys of them still in config.yaml are ignored.
+  # Set in the admin panel (dashboard → Tools → Site settings), no longer here: the feature switches,
+  # the upload rules, comments, registration (email or invite, invites, the inactivity ban, the
+  # forgot-password link), guests and anonymous accounts, the private society, storing IPs and how
+  # long data is kept, the appearance (frontend, theme, font, language, ...), the media types, the
+  # captcha and the remote mirror's behaviour. Opening registration is on the dashboard, what
+  # anonymous accounts may do under Permissions. Keys of them still in config.yaml are ignored.
   port: "1337"
   # Stored IPs (Site settings → Privacy) are hashed with the IP hash secret (IP_HASH_SECRET or
   # main.ip_hash_secret). Changing it later breaks matching the IPs stored before.
