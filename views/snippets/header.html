@@ -66,14 +66,7 @@
   {% if (not private_society or session) %}
   {% if enable_comments %}
   <script src="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}" defer></script>
-  {#- comment-style text in the browser (direct messages); the comments themselves come rendered from the
-      server (snippets/comments/) and comments-shared.js makes them live; comments-f0ckm.js is f0ckm's
-      page around them (show / hide, the subscribe bell) -#}
-  <script src="/s/js/comment-text.js?v={{ mtime("/public/s/js/comment-text.js") }}" defer></script>
-  <script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}" defer></script>
-  <script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}" defer></script>
-  <script src="/s/js/comments-f0ckm.js?v={{ mtime("/public/s/js/comments-f0ckm.js") }}" defer></script>
-  <link rel="stylesheet" href="/s/css/comments.css?v={{ mtime("/public/s/css/comments.css") }}">
+  <script src="/s/js/comments.js?v={{ ts|safe }}" defer></script>
   {% endif %}
   {% endif %}
   <meta charset="utf-8" />

@@ -269,16 +269,17 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
   - Frontends never copy it and never open their own socket.
   - When f0ckm.js gets a helper that shared scripts call, move it to `f0ck-core.js` or give it a
     fallback there.
-- **Comments under an item are one shared part** in every frontend; only the look and the wording
-  are the frontend's own.
+- **Comments under an item are one shared part** in every alternative frontend; only the look and
+  the wording are the frontend's own. (f0ckm keeps its own: public/s/js/comments.js renders and
+  runs them with JavaScript, `views/snippets/comments-static.html` and `comment-input.html` are its
+  server copies for visitors without it, from the same `comment_section`.)
   - Data: `comment_section` (server/src/routes/comments.rs `comment_section`), the text already
     rendered to HTML on the server (server/src/comment_render.rs: Markdown-ish text, greentext,
     `>>id`, mentions, play times, embeds, spoilers, effects).
   - Template: the frontend's own snippet sets `cm` (wording, `class`, and layout options: `avatars`,
     `icons`, `banners`, `form_first`, `collapsible`, `flat`, `replied_by`, `text_class`) and includes
     `views/snippets/comments/section.html`. Its CSS styles the `cm-*` classes; `/s/css/comments.css`
-    has only how they work. Examples: `views/snippets/comments.html` (f0ckm) and
-    `views/frontends/*/snippets/comments.html`.
+    has only how they work. Examples: `views/frontends/*/snippets/comments.html`.
   - `comments-fragment.html` in the frontend's folder includes that snippet: the script swaps parts
     in from `GET /api/comments/<id>/html`, rendered by it.
   - Script: `/s/js/comments-shared.js` (with `/s/js/emoji-picker.js` for the picker) does everything

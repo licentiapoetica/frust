@@ -1,0 +1,49 @@
+{# Server copy of the main comment input: must match comments.js renderInput() + setupEmojiPicker() (users) or renderGuestInput() (guests) exactly, so the client re-render swaps in an identical box without any layout shift #}
+{% if session %}
+<div class="comment-input main-input">
+    <textarea placeholder="{{ t("comments.write_comment") }}"{% if (comment_max_length != none and comment_max_length != none) %} maxlength="{{ comment_max_length }}"{% endif %} required></textarea>
+    <div class="comment-file-preview"></div>
+    <div class="input-actions">
+        {% if (comment_max_length != none and comment_max_length != none) %}<span class="char-counter" data-max="{{ comment_max_length }}">0 / {{ comment_max_length }}</span>{% endif %}
+        {% if ((allow_fileupload_comments and not session.is_anon) or (allow_fileupload_comments and anon_permissions.comment_attachments != false)) %}<button class="comment-attach-btn" title="{{ t("comments.attach_file") }}" type="button"><i class="fa-solid fa-paperclip"></i></button>{% endif %}
+        {% if enable_comment_polls %}<button class="comment-poll-btn" title="{{ (t("comments.poll_btn_title") or "Create poll") }}" type="button"><i class="fa-solid fa-chart-bar"></i></button>{% endif %}
+        {% if is_mod_or_admin %}<button id="lock-thread-btn" class="admin-lock-btn" title="{{ ("Unlock Thread" if item.is_comments_locked else "Lock Thread") }}">{% if item.is_comments_locked %}<i class="fa-solid fa-lock"></i>{% else %}<i class="fa-solid fa-lock-open"></i>{% endif %}</button>{% endif %}
+        <button class="emoji-trigger"><i class="fa-regular fa-face-smile"></i></button>
+        <button class="submit-comment"><span class="submit-label">{{ t("comments.post") }}</span><i class="fa-solid fa-spinner fa-spin submit-spinner"></i></button>
+    </div>
+</div>
+{#- Without JavaScript (the box above needs it and is hidden then): a plain form to the same endpoint,
+    which redirects back to the new comment (server/src/nojs.rs). No .main-input: comments.js finds
+    its box by that class. #}
+<form method="post" action="/api/comments" class="comment-input comment-form-nojs">
+    <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+    <input type="hidden" name="item_id" value="{{ item.id }}">
+    <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}#comments-container">
+    <textarea name="content" placeholder="{{ t("comments.write_comment") }}"{% if (comment_max_length != none and comment_max_length != none) %} maxlength="{{ comment_max_length }}"{% endif %}></textarea>
+    {% if enable_comment_polls %}{% include "snippets/comment-poll-builder.html" %}{% endif %}
+    {% if "comment" in captcha_scopes %}{% include "snippets/cap-image.html" %}{% endif %}
+    <div class="input-actions">
+        {% if is_mod_or_admin %}<button type="submit" form="comment-lock-nojs" id="lock-thread-btn-nojs" class="admin-lock-btn" title="{{ ("Unlock Thread" if item.is_comments_locked else "Lock Thread") }}">{% if item.is_comments_locked %}<i class="fa-solid fa-lock"></i>{% else %}<i class="fa-solid fa-lock-open"></i>{% endif %}</button>{% endif %}
+        <button type="submit" class="submit-comment"><span class="submit-label">{{ t("comments.post") }}</span></button>
+    </div>
+</form>
+{% if is_mod_or_admin %}
+{#- the lock button above: its own form (forms can't nest) -#}
+<form method="post" action="/api/comments/{{ item.id }}/lock" id="comment-lock-nojs" hidden>
+    <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+    <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{% else %}/{{ item.id }}{% endif %}#comments-container">
+    <input type="hidden" name="locked" value="{{ "0" if item.is_comments_locked else "1" }}">
+</form>
+{% endif %}
+{% else %}
+<div class="comment-input main-input is-guest" aria-disabled="true" title="Log in to comment" data-on="click:comments-guest-login">
+    {#- Without JavaScript the whole box links to the login modal (opened by :target, f0ckm.css) #}
+    <a href="#login-modal" class="comment-guest-login-nojs" aria-label="Log in to comment"></a>
+    <textarea placeholder="Log in to comment" readonly tabindex="-1" aria-disabled="true"></textarea>
+    <div class="comment-file-preview"></div>
+    <div class="input-actions">
+        <button class="submit-comment" type="button" tabindex="-1" aria-disabled="true"><span class="submit-label">{{ t("comments.post") }}</span><i class="fa-solid fa-spinner fa-spin submit-spinner"></i></button>
+    </div>
+</div>
+<script src="/s/js/views/snippets/comment-input.js?v={{ mtime("/public/s/js/views/snippets/comment-input.js") }}"></script>
+{% endif %}
