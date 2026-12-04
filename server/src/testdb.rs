@@ -681,6 +681,23 @@ mod tests {
         t.finish().await;
     }
 
+    /// Remote: config.yaml's redact_src (true / admins / false) is taken over as the matching choice,
+    /// and the choice reaches the source policy.
+    #[tokio::test]
+    async fn site_settings_remote() {
+        use crate::remote::{SrcPolicy, src_policy};
+        let Some(t) = open(|c| c["remote"]["redact_src"] = true.into()).await else { return };
+        assert_eq!(src_policy(&t.st.cfg()), SrcPolicy::Drop, "true taken over");
+        let ck = format!("session={}", t.login(12).await);
+        let form = |v: &'static str| vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#remote"), ("section", "remote"), ("set:remote.redact_src", v)];
+        for (v, want) in [("admins", SrcPolicy::Admins), ("false", SrcPolicy::Keep), ("true", SrcPolicy::Drop)] {
+            let p = t.post("/api/v2/admin/settings", &form(v), &ck, true).await;
+            assert!(p.body.contains("\"success\":true"), "{v}: {}", p.body);
+            assert_eq!(src_policy(&t.st.cfg()), want, "{v}");
+        }
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

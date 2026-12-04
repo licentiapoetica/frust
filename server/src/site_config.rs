@@ -145,6 +145,11 @@ pub const SECTIONS: &[Section] = &[
         title: "Captcha",
         intro: "Cap, the proof-of-work captcha (the browser solves small puzzles, nothing is sent to anyone else). Without JavaScript an image captcha stands in.",
     },
+    Section {
+        id: "remote",
+        title: "Remote site",
+        intro: "Mirror another f0ck site's items here. Its address and the login (or token) stay in config.yaml (remote.url, remote.token or remote.username and remote.password).",
+    },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -216,6 +221,17 @@ fn pick_thumb_sizes(_: &AppState) -> Vec<(String, String)> {
 
 fn pick_bad_apple(_: &AppState) -> Vec<(String, String)> {
     [("win10", "Windows 10"), ("classic", "Classic"), ("xp", "XP"), ("breeze", "Breeze")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_remote_types(_: &AppState) -> Vec<(String, String)> {
+    [("video", "Videos"), ("image", "Images"), ("audio", "Audio")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_remote_src(_: &AppState) -> Vec<(String, String)> {
+    [("false", "Keep them"), ("admins", "Keep them, only admins see them"), ("true", "Don't keep them")]
+        .iter()
+        .map(|(v, l)| (v.to_string(), l.to_string()))
+        .collect()
 }
 
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
@@ -470,6 +486,14 @@ pub const SETTINGS: &[Setting] = &[
         "",
         "Email or invite needed",
         "With registration open, a new account needs a confirmed email (activation link) or an invite token. Off: a name and a password are enough.",
+        false,
+    ),
+    toggle(
+        "smtp.mail_reset_password",
+        "registration",
+        "",
+        "Forgot password",
+        "Members can reset a forgotten password by mail. Needs the mail server in config.yaml (smtp).",
         false,
     ),
     Setting {
@@ -899,6 +923,84 @@ pub const SETTINGS: &[Setting] = &[
         description: "0: the puzzle size above.",
         kind: Kind::Int { min: 0, max: 8 },
         default: "0",
+        restart: false,
+    },
+    // Remote site
+    toggle("remote.enabled", "remote", "", "Mirror", "Items of the remote site are mirrored here (needs its address and a login in config.yaml).", false),
+    Setting {
+        key: "remote.mode",
+        section: "remote",
+        group: "",
+        label: "What it shows",
+        description: "The content mode the remote is read in.",
+        kind: Kind::Choice(&[(0, "SFW"), (1, "NSFW"), (2, "Untagged"), (3, "All")]),
+        default: r#"3"#,
+        restart: false,
+    },
+    Setting {
+        key: "remote.types",
+        section: "remote",
+        group: "",
+        label: "Kinds",
+        description: "Only these kinds are mirrored; none ticked: all. A kind dropped later: f0ckm remote-sync --prune deletes its mirrored items.",
+        kind: Kind::Pick { options: pick_remote_types, many: true },
+        default: r#"[]"#,
+        restart: false,
+    },
+    toggle(
+        "remote.keep_ids",
+        "remote",
+        "",
+        "Same numbers",
+        "Items get the remote's numbers where those are free here, so /123 is the same item on both sites.",
+        true,
+    ),
+    Setting {
+        key: "remote.interval",
+        section: "remote",
+        group: "When",
+        label: "Sync every",
+        description: "Minutes between syncs while the server runs. 0: only f0ckm remote-sync.",
+        kind: Kind::Int { min: 0, max: 10080 },
+        default: r#"0"#,
+        restart: false,
+    },
+    Setting {
+        key: "remote.watch",
+        section: "remote",
+        group: "When",
+        label: "Look for new items every",
+        description: "Seconds between checks for new remote items, which are mirrored and shown at once. 0: off, else at least 10.",
+        kind: Kind::Int { min: 0, max: 86400 },
+        default: r#"0"#,
+        restart: false,
+    },
+    Setting {
+        key: "remote.redact_src",
+        section: "remote",
+        group: "Media",
+        label: "Source links",
+        description: "The mirrored items' source URLs. Not keeping them also blanks the ones synced before.",
+        kind: Kind::Pick { options: pick_remote_src, many: false },
+        default: r#""false""#,
+        restart: false,
+    },
+    toggle(
+        "remote.store_media",
+        "remote",
+        "Media",
+        "Keep media",
+        "Viewed files are kept here (faster after the first view, but fills the disk). Off: streamed from the remote every time.",
+        false,
+    ),
+    Setting {
+        key: "remote.max_media_mb",
+        section: "remote",
+        group: "Media",
+        label: "Largest kept file",
+        description: "In MB; larger files are always streamed.",
+        kind: Kind::Int { min: 1, max: 1048576 },
+        default: r#"1024"#,
         restart: false,
     },
 ];
