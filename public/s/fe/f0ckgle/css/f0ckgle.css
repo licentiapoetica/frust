@@ -1718,11 +1718,9 @@ video.fg-media-el {
   color: var(--fg-dim);
 }
 
-/* ── comments: "Discussions and forums" ── */
-.fg-comments {
-  margin-top: 2rem;
-}
-
+/* ── comments: "Discussions and forums" — the shared comment part (views/snippets/comments/section.html,
+   wording in snippets/comments.html) in f0ckgle's look. /s/css/comments.css (loaded before this file)
+   does how it works: what shows with and without JavaScript, the edit form, menus, previews. ── */
 .fg-section-head {
   display: flex;
   align-items: baseline;
@@ -1737,55 +1735,911 @@ video.fg-media-el {
   font-size: .875rem;
 }
 
-.fg-comment {
+.cm-f0ckgle {
+  margin-top: 2rem;
+}
+
+/* the head: "Discussions and forums (3)", closed, the sort links, the moderators' lock */
+.cm-f0ckgle .cm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .5rem;
+  margin: 0 0 1rem;
+}
+
+.cm-f0ckgle .cm-title {
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+
+.cm-f0ckgle .cm-count {
+  color: var(--fg-dim);
+}
+
+.cm-f0ckgle .cm-locked-badge,
+.cm-f0ckgle .cm-pin-badge {
+  display: inline-block;
+  padding: 0 .375rem;
+  border: 1px solid var(--fg-border);
+  color: var(--fg-muted);
+  font-size: .75rem;
+  line-height: 1.25rem;
+  vertical-align: middle;
+}
+
+.cm-f0ckgle .cm-locked-badge {
+  border-color: var(--fg-warn-text);
+  color: var(--fg-warn-text);
+}
+
+.cm-f0ckgle .cm-sort {
+  margin-left: auto;
+  color: var(--fg-dim);
+  font-size: .875rem;
+}
+
+.cm-f0ckgle .cm-sort a {
+  color: var(--fg-link);
+}
+
+.cm-f0ckgle .cm-sort a[aria-current] {
+  color: var(--fg-text);
+}
+
+/* buttons that read as links: the comment actions, the lock, the reply bar's cancel */
+.cm-f0ckgle .cm-act,
+.cm-f0ckgle .cm-reply-cancel {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .cm-act:hover,
+.cm-f0ckgle .cm-act:focus-visible,
+.cm-f0ckgle .cm-reply-cancel:hover {
+  color: var(--fg-link);
+  text-decoration: underline;
+}
+
+.cm-f0ckgle .cm-lock .cm-act {
+  color: var(--fg-link);
+}
+
+/* one comment: the avatar, then the name line and the text in line with the name */
+.cm-f0ckgle .cm-comment {
+  display: flex;
+  gap: .375rem;
   padding: .75rem 0;
   border-bottom: 1px solid var(--fg-line);
 }
 
-.fg-comment.pinned {
-  background: var(--fg-warn-soft);
+.cm-f0ckgle .cm-comment.cm-pinned {
   padding: .75rem;
+  background: var(--fg-warn-soft);
 }
 
-.fg-comment-target,
-.fg-comment:target {
+.cm-f0ckgle .cm-comment:target,
+.cm-f0ckgle .cm-comment.cm-target {
   background: var(--fg-blue-soft);
 }
 
-.fg-comment-replies {
+/* a comment jumped to or just posted (comments-shared.js .cm-flash): a blue tint that fades */
+.cm-f0ckgle .cm-comment.cm-flash {
+  animation: fg-cm-flash 2s ease-out;
+}
+
+@keyframes fg-cm-flash {
+  from { background-color: var(--fg-blue-soft); }
+  to { background-color: transparent; }
+}
+
+.cm-f0ckgle .cm-replies {
   margin-left: 2.75rem;
 }
 
-.fg-comment-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .375rem;
+.cm-f0ckgle .cm-ava {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
 }
 
-.fg-comment-ava {
+.cm-f0ckgle .cm-ava img {
+  display: block;
   width: 2rem;
   height: 2rem;
   object-fit: cover;
 }
 
-.fg-comment-name {
+.cm-f0ckgle .cm-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm-f0ckgle .cm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  min-height: 2rem;
+}
+
+.cm-f0ckgle .cm-author {
   color: var(--fg-text);
   font-weight: 700;
 }
 
-.fg-comment-name.fg-namecolor {
+.cm-f0ckgle .cm-author.cm-colored {
   color: var(--user-color);
 }
 
-.fg-quote {
-  font-size: .8125rem;
-}
-
-.fg-comment-head .fg-dim a {
+.cm-f0ckgle .cm-time,
+.cm-f0ckgle .cm-id {
   color: var(--fg-dim);
 }
 
+/* "al · 2 hours ago" (inline-block: the dot isn't underlined with the link) */
+.cm-f0ckgle .cm-time::before {
+  content: "\00b7";
+  display: inline-block;
+  margin-right: .375rem;
+}
+
+.cm-f0ckgle .cm-id {
+  font-size: .75rem;
+}
+
+/* the top comment label after the time, then the >>id of the comments that quote it */
+.cm-f0ckgle .cm-pin-badge {
+  order: 1;
+}
+
+.cm-f0ckgle .cm-backlinks {
+  order: 2;
+  font-size: .8125rem;
+}
+
+.cm-f0ckgle .cm-replied-by {
+  color: var(--fg-dim);
+  font-size: .8125rem;
+}
+
+/* the text (rendered on the server: comment_render.rs) */
+.cm-f0ckgle .cm-text {
+  margin: .25rem 0 .375rem;
+  line-height: 1.5;
+}
+
+.cm-f0ckgle .cm-text img,
+.cm-f0ckgle .cm-text video,
+.cm-f0ckgle .comment-attachments img,
+.cm-f0ckgle .comment-attachments video {
+  max-width: 100%;
+  max-height: 20rem;
+}
+
+/* custom emojis stay emoji-sized (the rule above is for pictures; comment-fx.css' size again) */
+.cm-f0ckgle .cm-text img.f0ck-emoji,
+.cm-f0ckgle .cm-text video.f0ck-emoji {
+  max-width: 4em;
+  max-height: 2em;
+  vertical-align: middle;
+}
+
+.cm-f0ckgle .cm-text .greentext {
+  color: var(--fg-ok-text);
+}
+
+.cm-f0ckgle .cm-text .mention,
+.cm-f0ckgle .comment-context-link,
+.cm-f0ckgle .comment-timestamp {
+  color: var(--fg-link);
+}
+
+.cm-f0ckgle .comment-timestamp {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-f0ckgle .cm-text code,
+.cm-f0ckgle .cm-text pre {
+  padding: 0 .25rem;
+  background: var(--fg-surface-2);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: .875em;
+}
+
+.cm-f0ckgle .cm-text pre {
+  padding: .5rem .75rem;
+}
+
+/* no Font Awesome here: the icons the text links carry stay out */
+.cm-f0ckgle .cm-text i.fa-solid {
+  display: none;
+}
+
+/* [spoiler]: blacked out in the text colour until hovered */
+.cm-f0ckgle .spoiler {
+  background: var(--fg-text);
+  color: var(--fg-text);
+  cursor: pointer;
+}
+
+.cm-f0ckgle .spoiler :is(img, video, iframe, audio, a) {
+  filter: brightness(0);
+}
+
+.cm-f0ckgle .spoiler:is(:hover, :focus-within, .revealed) {
+  background: none;
+  color: inherit;
+}
+
+.cm-f0ckgle .spoiler:is(:hover, :focus-within, .revealed) :is(img, video, iframe, audio, a) {
+  filter: none;
+}
+
+/* [blur]: blurred until hovered */
+.cm-f0ckgle .blur-text {
+  display: inline-block;
+  max-width: 100%;
+  filter: blur(.5rem);
+  cursor: pointer;
+  transition: filter .2s ease;
+}
+
+.cm-f0ckgle .blur-text:is(:hover, .revealed) {
+  filter: none;
+}
+
+/* the files under a comment, and the moderators' [x] on one */
+.cm-f0ckgle .comment-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: .25rem 0 .375rem;
+}
+
+.cm-f0ckgle .cf-attachment {
+  display: block;
+  max-width: 100%;
+}
+
+.cm-f0ckgle .image-embed-wrap {
+  display: inline-block;
+  position: relative;
+}
+
+.cm-f0ckgle .cm-att-delete button {
+  padding: 0 .25rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  color: var(--fg-danger);
+  font-size: .75rem;
+  cursor: pointer;
+}
+
+/* long comments: "Show more" under the cut text */
+.cm-f0ckgle .cm-more {
+  margin-bottom: .375rem;
+  color: var(--fg-link);
+  font-size: .8125rem;
+}
+
+.cm-f0ckgle .cm-more:hover {
+  text-decoration: underline;
+}
+
+.cm-f0ckgle .cm-poll .comment-poll {
+  max-width: 32rem;
+}
+
+/* the actions: Reply, Quote, Edit, Pin, Delete, Report as small grey links */
+.cm-f0ckgle .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+  font-size: .8125rem;
+}
+
+/* the small menus (delete with a reason, report): a box under the link */
+.cm-f0ckgle .cm-pop[open] > summary {
+  color: var(--fg-link);
+}
+
+.cm-f0ckgle .cm-pop-body {
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  font-size: .875rem;
+}
+
+.cm-f0ckgle .cm-pop-body :is(input[type="text"], select) {
+  padding: .375rem .5rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-field);
+}
+
+.cm-f0ckgle .cm-pop-body :is(input[type="text"], select):focus {
+  border-color: var(--fg-blue);
+  outline: 0;
+}
+
+.cm-f0ckgle .cm-pop-body button {
+  align-self: flex-end;
+  padding: 0 1rem;
+  height: 2rem;
+  border: 0;
+  background: var(--fg-blue);
+  color: var(--fg-on-blue);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .cm-delete .cm-pop-body button {
+  background: var(--fg-danger);
+}
+
+/* the moderators' edit form: the field in the text's place, Cancel and Save under it */
+.cm-f0ckgle .cm-edit {
+  margin: .25rem 0 .5rem;
+}
+
+.cm-f0ckgle .cm-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+
+.cm-f0ckgle .cm-edit-buttons .cm-edit-cancel {
+  display: inline-block;
+  height: 2.25rem;
+  padding: 0 1rem;
+  line-height: 2.25rem;
+  color: var(--fg-blue);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.cm-f0ckgle .cm-edit-buttons .cm-edit-cancel:hover {
+  background: var(--fg-blue-tint);
+  text-decoration: none;
+}
+
+/* while editing, the actions go too */
+.cm-f0ckgle .cm-editing > .cm-main > .cm-actions,
+.cm-f0ckgle .cm-main:has(> .cm-edit:target) > :is(.cm-text, .cm-more, .cm-actions) {
+  display: none;
+}
+
+.cm-f0ckgle .cm-empty,
+.cm-f0ckgle .cm-login,
+.cm-f0ckgle .cm-notice {
+  color: var(--fg-dim);
+}
+
+.cm-f0ckgle .cm-notice {
+  margin-top: 1rem;
+}
+
+/* the comment form: the field, then the tools in one line with Post on the right */
+.cm-f0ckgle .cm-form {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+/* a reply: the form moves right under the comment (comments-shared.js), in line with its text */
+.cm-f0ckgle .cm-form.cm-form-inline {
+  margin: .5rem 0 .75rem 2.375rem;
+}
+
+.cm-f0ckgle .cm-replying {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: .875rem;
+}
+
+.cm-f0ckgle .cm-replying-to {
+  color: var(--fg-link);
+}
+
+.cm-f0ckgle .cm-reply-cancel {
+  margin-left: .5rem;
+  color: var(--fg-link);
+}
+
+.cm-f0ckgle .cm-form textarea,
+.cm-f0ckgle .cm-edit textarea {
+  display: block;
+  padding: .625rem .75rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-field);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.cm-f0ckgle .cm-form textarea:focus,
+.cm-f0ckgle .cm-edit textarea:focus {
+  border-color: var(--fg-blue);
+  outline: 0;
+}
+
+.cm-f0ckgle .cm-form-tools {
+  gap: .5rem;
+}
+
+/* Add files, Emojis: small chips */
+.cm-f0ckgle .cm-tool {
+  display: inline-block;
+  height: 1.625rem;
+  padding: 0 .625rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  color: var(--fg-text);
+  font-size: .75rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .cm-tool:hover,
+.cm-f0ckgle .cm-tool.is-active {
+  background: var(--fg-hover);
+}
+
+.cm-f0ckgle .cm-tool.is-active {
+  border-color: var(--fg-blue-soft-line);
+  background: var(--fg-blue-soft);
+  color: var(--fg-blue-soft-text);
+}
+
+.cm-f0ckgle .cm-counter {
+  color: var(--fg-dim);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-f0ckgle .cm-counter.cm-over {
+  color: var(--fg-danger);
+}
+
+.cm-f0ckgle .cm-submit,
+.cm-f0ckgle .cm-edit-buttons button[type="submit"] {
+  height: 2.25rem;
+  padding: 0 1.5rem;
+  border: 0;
+  background: var(--fg-blue);
+  color: var(--fg-on-blue);
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .cm-submit:hover,
+.cm-f0ckgle .cm-edit-buttons button[type="submit"]:hover {
+  background: var(--fg-blue-hover);
+}
+
+.cm-f0ckgle .cm-submit:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+/* the picked files before posting: small cards with spoiler and remove */
+.cm-f0ckgle .cm-file {
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-surface);
+  font-size: .75rem;
+}
+
+.cm-f0ckgle .cm-file > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-f0ckgle .cm-file-spoil {
+  padding: 0 .25rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  color: var(--fg-muted);
+  font-size: .6875rem;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .cm-file-remove {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: var(--fg-toast-bg);
+  color: var(--fg-toast-text);
+  line-height: 1.25rem;
+  cursor: pointer;
+}
+
+/* the image captcha without JavaScript (snippets/comments/cap-image.html) */
+.cm-f0ckgle .cm-imgcap {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+}
+
+.cm-f0ckgle .cm-imgcap-frame {
+  width: 100%;
+  max-width: 20rem;
+  height: 5.5rem;
+  border: 1px solid var(--fg-border);
+}
+
+.cm-f0ckgle .cm-imgcap-answer {
+  max-width: 20rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-field);
+}
+
+/* the hover preview of a >>id: the quoted comment in a box next to the link */
+.cm-f0ckgle .cm-preview {
+  padding: 0 .75rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  color: var(--fg-text);
+  font-size: .875rem;
+}
+
+.cm-f0ckgle .cm-preview .cm-comment {
+  border-bottom: 0;
+}
+
+/* the poll fields of the comment form (snippets/comment-poll-builder.html): a link-like "Create
+   poll" that unfolds into fields like the comment field */
+.cm-f0ckgle .poll-builder-nojs {
+  margin: 0;
+}
+
+.cm-f0ckgle .poll-builder-nojs > summary {
+  width: max-content;
+  color: var(--fg-link);
+  font-size: .8125rem;
+}
+
+.cm-f0ckgle .poll-builder-nojs > summary:hover {
+  text-decoration: underline;
+}
+
+.cm-f0ckgle .poll-builder-nojs input[type="text"],
+.cm-f0ckgle .poll-builder-nojs textarea {
+  max-width: none;
+  margin: 0 0 .5rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-field);
+  color: inherit;
+}
+
+.cm-f0ckgle .poll-builder-nojs input[type="text"]:focus,
+.cm-f0ckgle .poll-builder-nojs textarea:focus {
+  border-color: var(--fg-blue);
+  outline: 0;
+}
+
+.cm-f0ckgle .poll-builder-nojs .poll-anon-toggle {
+  color: var(--fg-muted);
+  font-size: .8125rem;
+}
+
+.cm-f0ckgle .poll-builder-nojs .poll-anon-toggle input {
+  accent-color: var(--fg-blue);
+}
+
+/* ── the custom emoji picker under the comment field (/s/js/emoji-picker.js, attached by
+   comments-shared.js); in the text the emojis are .f0ck-emoji (comment-fx.css) ── */
+.cm-f0ckgle .f0ck-ep-field {
+  position: relative;
+}
+
+.cm-f0ckgle .f0ck-ep {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 15rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  transform-origin: top center;
+}
+
+.cm-f0ckgle .f0ck-ep.is-opening {
+  animation: fg-ep-in .2s ease forwards;
+}
+
+.cm-f0ckgle .f0ck-ep.is-closing {
+  overflow: hidden;
+  pointer-events: none;
+  animation: fg-ep-out .18s ease forwards;
+}
+
+@keyframes fg-ep-in {
+  from { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes fg-ep-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+}
+
+.cm-f0ckgle .f0ck-ep.is-empty {
+  height: auto;
+}
+
+.cm-f0ckgle .f0ck-ep-notice {
+  padding: .75rem 1rem;
+  color: var(--fg-dim);
+}
+
+.cm-f0ckgle .f0ck-ep-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--fg-line);
+  scrollbar-width: none;
+}
+
+.cm-f0ckgle .f0ck-ep-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: .3rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--fg-text);
+  cursor: pointer;
+  opacity: .6;
+  user-select: none;
+}
+
+.cm-f0ckgle .f0ck-ep-tab:hover,
+.cm-f0ckgle .f0ck-ep-tab:focus-visible,
+.cm-f0ckgle .f0ck-ep-tab.is-active {
+  background: var(--fg-hover);
+  opacity: 1;
+}
+
+.cm-f0ckgle .f0ck-ep-tab.is-active {
+  border-bottom-color: var(--fg-blue);
+}
+
+.cm-f0ckgle .f0ck-ep-tab-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cm-f0ckgle .f0ck-ep-tab-star,
+.cm-f0ckgle .f0ck-ep-badge,
+.cm-f0ckgle .f0ck-ep-menu-star {
+  color: var(--fg-g3);
+}
+
+.cm-f0ckgle .f0ck-ep-tab-star {
+  font-size: 1.25rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* Favorites opens by default: a small square under the star */
+.cm-f0ckgle .f0ck-ep-tab.is-default::after {
+  content: "";
+  position: absolute;
+  bottom: .2rem;
+  left: 50%;
+  width: .3rem;
+  height: .3rem;
+  background: var(--fg-g3);
+  transform: translateX(-50%);
+}
+
+.cm-f0ckgle .f0ck-ep-tab.is-default.is-active::after {
+  display: none;
+}
+
+.cm-f0ckgle .f0ck-ep-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem;
+  scrollbar-width: thin;
+}
+
+.cm-f0ckgle .f0ck-ep-grid-empty {
+  grid-column: 1 / -1;
+  padding: 1.75rem .75rem;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.cm-f0ckgle .f0ck-ep-sticker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: .25rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-f0ckgle .f0ck-ep-sticker:hover,
+.cm-f0ckgle .f0ck-ep-sticker:focus-visible {
+  background: var(--fg-hover);
+}
+
+.cm-f0ckgle .f0ck-ep-sticker .f0ck-ep-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cm-f0ckgle .f0ck-ep-badge {
+  position: absolute;
+  top: .1rem;
+  right: .2rem;
+  font-size: .7rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.cm-f0ckgle .f0ck-ep-grid.is-favs .f0ck-ep-badge {
+  display: none;
+}
+
+/* right-click on a sticker: add to / remove from Favorites */
+.cm-f0ckgle .f0ck-ep-menu {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  z-index: 2;
+  padding: .25rem 0;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+}
+
+.cm-f0ckgle .f0ck-ep-menu-item {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  padding: .5rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--fg-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cm-f0ckgle .f0ck-ep-menu-item:hover,
+.cm-f0ckgle .f0ck-ep-menu-item:focus-visible {
+  background: var(--fg-hover);
+}
+
+.cm-f0ckgle .f0ck-ep-menu-item .f0ck-ep-media {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+}
+
+/* typing :na… in the field: the matching emojis, right under it */
+.cm-f0ckgle .f0ck-ep-ac {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem 0;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+}
+
+.cm-f0ckgle .f0ck-ep-ac-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .75rem;
+  padding: .35rem 1rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-f0ckgle .f0ck-ep-ac-item:hover,
+.cm-f0ckgle .f0ck-ep-ac-item.is-active {
+  background: var(--fg-hover);
+}
+
+.cm-f0ckgle .f0ck-ep-ac-item .f0ck-ep-media {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+
+.cm-f0ckgle .f0ck-ep-ac-item span {
+  color: var(--fg-dim);
+  font-family: ui-monospace, monospace;
+}
+
+/* hold a sticker: the big preview (on <body>, so not under .cm-f0ckgle) */
+.f0ck-ep-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fg-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+.f0ck-ep-preview.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.f0ck-ep-preview .f0ck-ep-media {
+  max-width: min(85vw, 26rem);
+  max-height: min(85vh, 26rem);
+  object-fit: contain;
+}
+
+.f0ck-ep-preview-fav {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--fg-border);
+  background: var(--fg-bg);
+  color: var(--fg-dim);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.f0ck-ep-preview-fav:hover,
+.f0ck-ep-preview-fav.is-fav {
+  border-color: var(--fg-g3);
+  color: var(--fg-g3);
+}
+
+/* a user's comments (comments_user.html: the comment as a result's snippet) */
 .fg-comment-body {
   margin: .25rem 0 0 2.375rem;
   overflow-wrap: anywhere;
@@ -1808,79 +2662,6 @@ video.fg-media-el {
   vertical-align: middle;
 }
 
-.fg-comment-actions {
-  display: flex;
-  gap: 1rem;
-  margin-left: 2.375rem;
-  font-size: .8125rem;
-}
-
-.fg-comment-actions a,
-.fg-comment-actions .fg-linkbtn {
-  color: var(--fg-dim);
-}
-
-/* mods edit a comment in place, as in f0ckm: the field takes the text's place (and the actions
-   go) while .fg-editing is on the comment (f0ckgle.js), or without JavaScript while the form is
-   the :target (#edit-c<id>) */
-.fg-comment-edit {
-  display: none;
-}
-
-.fg-comment-edit:target,
-.fg-comment.fg-editing .fg-comment-edit {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: .5rem;
-  margin: .25rem 0 .5rem 2.375rem;
-}
-
-.fg-comment:has(> .fg-comment-edit:target) > :is(.fg-comment-body, .fg-comment-actions),
-.fg-comment.fg-editing > :is(.fg-comment-body, .fg-comment-actions) {
-  display: none;
-}
-
-.fg-comment-edit textarea {
-  width: 100%;
-  padding: .625rem .75rem;
-  border: 1px solid var(--fg-border);
-  background: var(--fg-field);
-  color: inherit;
-  font: inherit;
-  resize: vertical;
-}
-
-.fg-comment-edit textarea:focus {
-  border-color: var(--fg-blue);
-  outline: 0;
-}
-
-.fg-edit-buttons {
-  display: flex;
-  gap: .5rem;
-  margin-left: auto;
-}
-
-.fg-edit-cancel {
-  background: none;
-  color: var(--fg-link);
-}
-
-.fg-edit-cancel:hover {
-  background: var(--fg-surface);
-  text-decoration: none;
-}
-
-.fg-comment-form {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: .5rem;
-  margin-top: 1rem;
-}
-
-.fg-comment-form textarea,
 .fg-modal-box textarea,
 .fg-modal-box input[type="text"] {
   width: 100%;
@@ -1890,69 +2671,10 @@ video.fg-media-el {
   resize: vertical;
 }
 
-.fg-comment-form textarea:focus,
 .fg-modal-box textarea:focus,
 .fg-modal-box input[type="text"]:focus {
   border-color: var(--fg-blue);
   outline: 0;
-}
-
-.fg-comment-form > p {
-  align-self: flex-start;
-  margin: 0;
-}
-
-/* custom emojis: the picker under the comment field (f0ckgle.js); in the text they are .f0ck-emoji
-   (comment-fx.css) */
-.fg-comment-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
-  width: 100%;
-}
-
-html.no-js .fg-comment-tools {
-  justify-content: flex-end;
-}
-
-.fg-emoji-box {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem;
-  width: 100%;
-  max-height: 14rem;
-  overflow-y: auto;
-  padding: .5rem;
-  border: 1px solid var(--fg-border);
-  background: var(--fg-bg);
-  box-shadow: var(--fg-shadow-menu);
-}
-
-.fg-emoji-box button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  padding: .25rem;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.fg-emoji-box button:hover,
-.fg-emoji-box button:focus-visible {
-  background: var(--fg-hover);
-}
-
-.fg-emoji-box img {
-  max-width: 100%;
-  max-height: 100%;
-}
-
-.fg-emoji-empty {
-  color: var(--fg-dim);
 }
 
 /* ── comment polls: the shared markup and layout (/s/css/comment-poll.css, loaded before this file
@@ -1973,115 +2695,65 @@ html.fg-user-font body {
   --poll-font: inherit;
 }
 
-/* under the comment text, in line with it (the item page); a result's snippet on comments_user */
-.fg-comment-poll {
-  margin-left: 2.375rem;
-}
+/* a result's snippet on comments_user (.fg-comment-poll); in the item's comments (.cm-poll) */
 
-.fg-result-text > .fg-comment-poll {
-  margin-left: 0;
-}
-
-.fg-comment-poll .comment-poll {
+:is(.fg-comment-poll, .cm-poll) .comment-poll {
   padding: .75rem 1rem;
-  box-shadow: var(--fg-shadow);
-  border-color: transparent;
+  border-color: var(--fg-border);
 }
 
-.fg-comment-poll .poll-question {
+:is(.fg-comment-poll, .cm-poll) .poll-question {
   color: var(--fg-text);
   font-size: 1rem;
   font-weight: 400;
 }
 
-.fg-comment-poll .poll-option-btn {
+:is(.fg-comment-poll, .cm-poll) .poll-option-btn {
   min-height: 2.25rem;
   padding: .375rem .75rem;
   color: var(--fg-text);
 }
 
-.fg-comment-poll button.poll-option-btn:hover {
+:is(.fg-comment-poll, .cm-poll) button.poll-option-btn:hover {
   background: var(--fg-hover);
 }
 
-.fg-comment-poll .poll-option-voted .poll-option-btn {
+:is(.fg-comment-poll, .cm-poll) .poll-option-voted .poll-option-btn {
   color: var(--fg-blue-soft-text);
   font-weight: 700;
 }
 
-.fg-comment-poll .poll-option-pct {
+:is(.fg-comment-poll, .cm-poll) .poll-option-pct {
   color: var(--fg-muted);
 }
 
-.fg-comment-poll .poll-footer {
+:is(.fg-comment-poll, .cm-poll) .poll-footer {
   font-size: .75rem;
 }
 
-.fg-comment-poll .poll-public-badge,
-.fg-comment-poll .poll-anon-badge {
+:is(.fg-comment-poll, .cm-poll) .poll-public-badge,
+:is(.fg-comment-poll, .cm-poll) .poll-anon-badge {
   color: var(--fg-dim);
 }
 
-.fg-comment-poll .poll-expired-badge {
+:is(.fg-comment-poll, .cm-poll) .poll-expired-badge {
   border-color: var(--fg-border);
   background: var(--fg-surface-2);
   color: var(--fg-muted);
 }
 
-.fg-comment-poll .poll-delete-btn {
+:is(.fg-comment-poll, .cm-poll) .poll-delete-btn {
   color: var(--fg-link);
   text-decoration: none;
 }
 
-.fg-comment-poll .poll-delete-btn:hover,
-.fg-comment-poll .poll-delete-btn:focus-visible {
+:is(.fg-comment-poll, .cm-poll) .poll-delete-btn:hover,
+:is(.fg-comment-poll, .cm-poll) .poll-delete-btn:focus-visible {
   text-decoration: underline;
 }
 
-.fg-comment-poll .is-closed .poll-option-btn {
+:is(.fg-comment-poll, .cm-poll) .is-closed .poll-option-btn {
   color: var(--fg-muted);
-}
-
-/* the poll fields of the comment form (snippets/comment-poll-builder.html): a link-like "Create
-   poll" that unfolds into fields like the comment field (the form lines its children up right) */
-.fg-comment-form .poll-builder-nojs {
-  align-self: stretch;
-  margin: 0;
-}
-
-.fg-comment-form .poll-builder-nojs > summary {
-  width: max-content;
-  color: var(--fg-link);
-  font-size: .8125rem;
-}
-
-.fg-comment-form .poll-builder-nojs > summary:hover {
-  text-decoration: underline;
-}
-
-.fg-comment-form .poll-builder-nojs input[type="text"],
-.fg-comment-form .poll-builder-nojs textarea {
-  max-width: none;
-  margin: 0 0 .5rem;
-  padding: .625rem .75rem;
-  border: 1px solid var(--fg-border);
-  background: var(--fg-field);
-  color: inherit;
-}
-
-.fg-comment-form .poll-builder-nojs input[type="text"]:focus,
-.fg-comment-form .poll-builder-nojs textarea:focus {
-  border-color: var(--fg-blue);
-  outline: 0;
-}
-
-.fg-comment-form .poll-builder-nojs .poll-anon-toggle {
-  color: var(--fg-muted);
-  font-size: .8125rem;
-}
-
-.fg-comment-form .poll-builder-nojs .poll-anon-toggle input {
-  accent-color: var(--fg-blue);
 }
 
 /* ── image captcha (no JavaScript) ── */

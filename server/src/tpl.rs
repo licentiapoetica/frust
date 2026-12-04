@@ -1779,10 +1779,13 @@ mod tests {
         // a comment with a poll, and a reply with a closed one (results only)
         let mut closed_poll = sample_poll(false, true);
         closed_poll["id"] = serde_json::json!(8);
-        let reply = serde_json::json!({ "id": 4, "username": "bob", "name": "bob", "avatar_src": "/t/5.webp", "content": "yes", "content_html": "yes", "attachments_html": "", "timeago": "now", "iso": "x",
-            "poll": closed_poll });
+        let reply = serde_json::json!({ "id": 4, "username": "bob", "name": "bob", "avatar_src": "/t/5.webp", "content": "yes >>3", "content_html": "yes", "attachments_html": "", "timeago": "now", "iso": "x",
+            "poll": closed_poll, "own": true, "can_delete": true, "can_report": false, "backlinks": [], "replied_by": [], "replies": [] });
         let comment = serde_json::json!({ "id": 3, "username": "al", "name": "al", "avatar_src": "/t/5.webp", "content": "hi <b>", "content_html": "hi", "attachments_html": "", "timeago": "now", "iso": "x",
-            "poll": sample_poll(true, false), "replies": [reply] });
+            "poll": sample_poll(true, false), "is_pinned": true, "can_delete": true, "can_report": true, "backlinks": [4], "replied_by": [4], "replies": [reply.clone()] });
+        // the shared comment part's data (routes/comments.rs comment_section)
+        let section = serde_json::json!({ "item_id": 7, "comments": [comment], "flat": [comment, reply], "count": 2, "sort": "new", "linear": false, "locked": false,
+            "can_post": true, "can_mod": true, "can_attach": true, "signed_in": true, "back": "/tag/cat/7" });
         // in a search (/search/<f0ck>?q=…, routes/search.rs nav): prev/next walk its results, the box
         // keeps the search (and its strict mode), a chip leads back to the results
         let searched = render(
@@ -1803,48 +1806,86 @@ mod tests {
             &fe("item"),
             serde_json::json!({ "url": url("/tag/cat/7", serde_json::json!({})), "tmp": { "tag": "cat" }, "session": session, "item": it,
             "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/tag/cat/", "suffix": "" }, "is_mod_or_admin": true, "can_manage_item": true, "can_extract_meta": true,
-            "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "static_comments": [comment], "phrase": "nice", "enable_comment_polls": true }),
+            "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "comment_section": section, "phrase": "nice", "enable_comment_polls": true,
+            "comment_max_length": 2000 }),
         );
         dump("item", &page);
+        // the comments: the shared part (snippets/comments/section.html) in f0ckgle's wording and
+        // class, its CSS and script (after f0ckgle.js, which sets f0ckFrontend)
+        assert!(page.contains(r#"<section class="cm cm-f0ckgle" id="comments" data-cm data-item-id="7" data-sort="new" data-back="/tag/cat/7">"#), "{page}");
+        assert!(page.contains(r#"<span class="cm-title">Discussions and forums <span class="cm-count">(2)</span></span>"#));
+        assert!(page.contains(r#"<article class="cm-comment cm-pinned" id="c3""#) && page.contains(r#"<article class="cm-comment cm-reply cm-own" id="c4""#));
+        assert!(page.contains(r#"<span class="cm-pin-badge" title="Top comment">Top comment</span>"#));
+        assert!(page.contains(r##"<a href="#c4" class="comment-context-link cm-backlink" data-id="4">&gt;&gt;4</a>"##));
+        assert_eq!(page.matches(r#"data-cm-region="list""#).count(), 1);
+        assert_eq!(page.matches(r#"data-cm-region="head""#).count(), 1);
+        let css = page.find("/s/css/comments.css?v=").expect("comments.css");
+        assert!(css < page.find("/s/fe/f0ckgle/css/f0ckgle.css?v=").unwrap(), "the look after how it works");
+        let script = page.find("/s/js/comments-shared.js?v=").expect("comments-shared.js");
+        assert!(script > page.find("/s/fe/f0ckgle/js/f0ckgle.js?v=").unwrap() && page.contains("/s/js/emoji-picker.js?v="));
+        assert!(!page.contains("fg-comment"), "no old comment markup");
+        // the fragment the script swaps in: f0ckgle's wrapper again
+        let frag = env
+            .get_template("frontends/f0ckgle/comments-fragment.html")
+            .unwrap()
+            .render(to_jvalue(serde_json::json!({ "comment_section": section, "csrf_token": "tok" })))
+            .unwrap();
+        assert!(frag.contains(r#"<section class="cm cm-f0ckgle" id="comments" data-cm"#) && frag.contains(r#"data-cm-region="list""#), "{frag}");
         // comment polls: the shared markup after the comment's text (plain vote forms back to the
         // comment), results only on the closed one, the poll fields in the comment form, the CSS
-        assert!(
-            page.contains(r#"<div class="fg-comment-poll"><div class="comment-poll has-voted" id="poll-7" data-poll-id="7" data-comment-id="2">"#),
-            "{page}"
-        );
+        assert!(page.contains(r#"<div class="cm-poll"><div class="comment-poll has-voted" id="poll-7" data-poll-id="7" data-comment-id="2">"#), "{page}");
         assert!(page.contains(r#"<form class="poll-form" method="post" action="/api/polls/7/vote"><input type="hidden" name="csrf_token" value="tok"><input type="hidden" name="back" value="/tag/cat/7#c3">"#), "{page}");
         assert!(page.contains(r#"<form class="poll-delete-form" method="post" action="/api/polls/7/delete">"#));
         assert!(page.contains(r#"<div class="comment-poll is-closed has-voted" id="poll-8""#) && !page.contains("/api/polls/8/vote"));
         assert!(page.contains(r#"<details class="poll-builder-nojs">"#) && page.contains(r#"name="poll_question""#) && page.contains(r#"name="poll_options""#));
         assert!(
-            page.contains(r#"<textarea name="content" rows="3" placeholder="Join the discussion" maxlength"#)
-                || page.contains(r#"<textarea name="content" rows="3" placeholder="Join the discussion">"#),
-            "a comment may be just a poll"
+            page.contains(
+                r#"<textarea name="content" rows="3" placeholder="Join the discussion" maxlength="2000" aria-label="Join the discussion"></textarea>"#
+            ),
+            "a comment may be just a poll: {page}"
         );
         assert!(page.contains("/s/css/comment-poll.css?v="));
-        assert!(!home.contains("/s/css/comment-poll.css"), "no comments, no poll CSS");
+        assert!(!home.contains("/s/css/comment-poll.css") && !home.contains("/s/js/comments-shared.js"), "no comments, no comment CSS / JS");
         assert!(page.contains("<a class=\"fg-chip\" id=\"fg-prev\" href=\"/tag/cat/8\""));
-        // mods edit comments in place (as in f0ckm): Edit opens the form in the text's place (#edit-c3,
-        // :target without JavaScript), the text escaped in the field, with the emoji picker
-        assert!(page.contains(
-            "<form method=\"post\" action=\"/api/comments/3/edit\" class=\"fg-comment-edit fg-ajax\" id=\"edit-c3\" data-fg-refresh=\"comments\" data-fg-edit>"
-        ));
-        assert!(page.contains("aria-label=\"Edit comment #3\">hi &lt;b&gt;</textarea>"));
-        assert!(page.contains("<a href=\"#edit-c3\" class=\"fg-edit-link\" data-edit=\"3\">Edit</a>"));
-        assert!(page.contains("fg-emoji-btn\" aria-expanded=\"false\" aria-controls=\"fg-emoji-box-e3\""));
-        assert!(page.contains("fg-edit-cancel\" href=\"#c3\">Cancel</a>"));
+        // mods edit comments in place: Edit opens the form in the text's place (#edit-c3, :target
+        // without JavaScript), the text escaped in the field; they pin, delete with a reason, lock
+        assert!(page.contains(r#"<form method="post" action="/api/comments/3/edit" class="cm-edit" id="edit-c3" data-cm-action>"#));
+        assert!(page.contains(r#"aria-label="Edit #3" maxlength="2000">hi &lt;b&gt;</textarea>"#), "{page}");
+        assert!(page.contains(r##"<a class="cm-act cm-act-edit" href="#edit-c3" data-cm-edit="3">Edit</a>"##));
+        assert!(page.contains(r##"<a class="cm-act cm-edit-cancel" href="#c3">Cancel</a>"##));
+        assert!(page.contains(r#"<button type="submit" class="cm-act cm-act-pin">Unpin</button>"#));
+        assert!(page.contains(r#"<summary class="cm-act cm-act-delete">Delete</summary>"#) && page.contains(r#"placeholder="Reason (optional)""#));
+        assert!(page.contains(r#"<button type="submit" class="cm-act">Close discussion</button>"#));
+        assert!(page.contains(r#"<summary class="cm-act cm-act-report">Report</summary>"#));
+        // their own reply: a plain delete form with a confirmation
+        assert!(page.contains(r#"data-cm-action data-cm-confirm="Delete this comment?">"#));
         assert!(page.contains("<input type=\"hidden\" name=\"action\" value=\"remove\">"));
         assert!(page.contains("<form method=\"post\" action=\"/api/v2/item/7/rating\" class=\"fg-inline fg-ajax\" data-fg-refresh=\"kp\">"));
         assert!(page.contains("class=\"f0ck-exclude-form is-excluded\" data-tag-id=\"9\""));
-        assert!(page.contains("<form method=\"post\" action=\"/api/comments\" class=\"fg-comment-form fg-ajax\" id=\"comment-form\" data-fg-refresh=\"comments comments-head\" data-fg-comment>"));
+        assert!(page.contains(r#"<form method="post" action="/api/comments" class="cm-form" id="comment-form" data-cm-form data-max-files="5">"#), "{page}");
         // with JavaScript the forms go through fetch and these regions are swapped in (f0ckgle.js)
-        for live in ["actions", "kp", "comments", "comments-head"] {
+        for live in ["actions", "kp"] {
             assert_eq!(page.matches(&format!("data-fg-live=\"{live}\"")).count(), 1, "{live}");
         }
-        assert!(page.contains("data-reply=\"3\" data-name=\"al\""));
-        // custom emojis: the picker (JavaScript) under the comment field
-        assert!(page.contains("class=\"fg-chip fg-chip-small js-only fg-emoji-btn\""));
-        assert!(page.contains("<div class=\"fg-emoji-box\" id=\"fg-emoji-box\" hidden></div>"));
+        // reply: a link without JavaScript (?reply=3), in place with it
+        assert!(page.contains(r#"<a class="cm-act cm-act-reply" href="/tag/cat/7?reply=3#comment-form" data-cm-reply="3">Reply</a>"#));
+        // custom emojis and files: JavaScript tools under the comment field (the picker: emoji-picker.js)
+        assert!(page.contains(r#"<button type="button" class="cm-tool cm-emoji-btn cm-js" aria-expanded="false" title="Emojis">&#9786; Emojis</button>"#));
+        assert!(page.contains(r#"<div class="cm-emoji-box cm-js" hidden></div>"#));
+        assert!(page.contains(r#"<label class="cm-tool cm-attach cm-js" title="Add files">"#));
+        // a guest: the sign-in link instead of the form
+        let mut guest_section = section.clone();
+        guest_section["can_post"] = serde_json::json!(false);
+        guest_section["can_mod"] = serde_json::json!(false);
+        guest_section["signed_in"] = serde_json::json!(false);
+        let guest_item = render(
+            &fe("item"),
+            serde_json::json!({ "url": url("/7", serde_json::json!({})), "tmp": {}, "item": it.clone(), "pagination": {}, "link": { "main": "/", "suffix": "" },
+            "comment_section": guest_section }),
+        );
+        dump("item-guest", &guest_item);
+        assert!(guest_item.contains(r#"<p class="cm-login"><a href="/?login=1">Sign in to join the discussion</a></p>"#));
+        assert!(!guest_item.contains("data-cm-form") && !guest_item.contains("cm-act-edit"));
         assert!(page.contains("<div id=\"report\" class=\"fg-modal\">"));
         assert!(page.contains("<div id=\"delete\" class=\"fg-modal\">"));
         assert!(page.contains("\"itemId\": 7"));

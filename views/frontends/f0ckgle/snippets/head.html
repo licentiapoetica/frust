@@ -46,6 +46,8 @@
   {#- comment polls (shared markup, coloured by f0ckgle.css' --poll-* variables, which load after it
       and win): the pages that show comments -#}
   {% if (fg_item_ref or (static_comments is defined and static_comments)) %}<link rel="stylesheet" href="/s/css/comment-poll.css?v={{ mtime("/public/s/css/comment-poll.css") }}">{% endif %}
+  {#- the shared comment part (snippets/comments.html): how it works; f0ckgle.css, after it, the look -#}
+  {% if (comment_section is defined and comment_section) %}<link rel="stylesheet" href="/s/css/comments.css?v={{ mtime("/public/s/css/comments.css") }}">{% endif %}
   <link rel="stylesheet" href="/s/fe/f0ckgle/css/f0ckgle.css?v={{ mtime("/public/s/fe/f0ckgle/css/f0ckgle.css") }}">
   {#- comment effects [rb] [reich] [krebs] [glitch] [badapple], shared with the other frontends -#}
   <link rel="stylesheet" href="/s/css/comment-fx.css?v={{ mtime("/public/s/css/comment-fx.css") }}">
