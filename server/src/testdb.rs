@@ -655,6 +655,32 @@ mod tests {
         t.finish().await;
     }
 
+    /// Captcha: the old recaptcha.enabled is taken over; the scopes take only off / anon / all.
+    #[tokio::test]
+    async fn site_settings_captcha() {
+        let Some(t) = open(|c| {
+            c.as_object_mut().unwrap().remove("cap");
+            c["recaptcha"] = serde_json::json!({ "enabled": false });
+        })
+        .await
+        else {
+            return;
+        };
+        assert!(!crate::cap::enabled(&t.st.cfg()), "recaptcha.enabled: false taken over");
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#captcha"), ("section", "captcha")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:cap.enabled", "on"), ("set:cap.comments", "all")]), &ck, true).await;
+        assert!(p.body.contains("2 settings saved."), "{}", p.body);
+        assert!(crate::cap::enabled(&t.st.cfg()));
+        let p = t.post("/api/v2/admin/settings", &form(&[("set:cap.uploads", "sometimes")]), &ck, true).await;
+        assert!(p.body.contains("Uploads: has to be one of the listed ones"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

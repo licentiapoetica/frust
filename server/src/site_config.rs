@@ -140,6 +140,11 @@ pub const SECTIONS: &[Section] = &[
         title: "Media types",
         intro: "Which files the site takes and how it stores them. PDF, archive and Flash uploads have their own switches under Uploads and bring their types along.",
     },
+    Section {
+        id: "captcha",
+        title: "Captcha",
+        intro: "Cap, the proof-of-work captcha (the browser solves small puzzles, nothing is sent to anyone else). Without JavaScript an image captcha stands in.",
+    },
 ];
 
 const fn sw(key: &'static str, group: &'static str, label: &'static str, description: &'static str, default: bool) -> Setting {
@@ -211,6 +216,10 @@ fn pick_thumb_sizes(_: &AppState) -> Vec<(String, String)> {
 
 fn pick_bad_apple(_: &AppState) -> Vec<(String, String)> {
     [("win10", "Windows 10"), ("classic", "Classic"), ("xp", "XP"), ("breeze", "Breeze")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
+    [("off", "Nobody"), ("anon", "Anonymous accounts"), ("all", "Everyone")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
 
 const fn pick(
@@ -809,6 +818,89 @@ pub const SETTINGS: &[Setting] = &[
     },
     toggle("enable_nsfl", "media", "Ratings", "NSFL", "The NSFL rating and mode. Off: NSFL uploads are refused and the mode is hidden.", false),
     toggle("enable_item_slugs", "media", "Addresses", "Item slugs", "Items are addressed by a random 11-character slug instead of their number.", true),
+    // Captcha
+    toggle("cap.enabled", "captcha", "", "Captcha", "Registration, failed logins, reports and the choices below ask for a captcha.", true),
+    toggle("cap.skip_onion", "captcha", "", "Not on .onion", "Visitors over Tor (.onion) aren't asked (Tor Browser on \"Safest\" runs no JavaScript).", false),
+    Setting {
+        key: "cap.uploads",
+        section: "captcha",
+        group: "Before uploads and comments",
+        label: "Uploads",
+        description: "Who solves one before uploading. Admins, moderators and API-key uploads never do.",
+        kind: Kind::Pick { options: pick_cap_scope, many: false },
+        default: r#""anon""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.comments",
+        section: "captcha",
+        group: "Before uploads and comments",
+        label: "Comments",
+        description: "Who solves one before commenting.",
+        kind: Kind::Pick { options: pick_cap_scope, many: false },
+        default: r#""anon""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.pass_minutes",
+        section: "captcha",
+        group: "Before uploads and comments",
+        label: "One captcha covers",
+        description: "Minutes one solved captcha covers that action, so a multi-file upload or a few comments need only one. 0: every upload (per file) and every comment.",
+        kind: Kind::Int { min: 0, max: 1440 },
+        default: "10",
+        restart: false,
+    },
+    Setting {
+        key: "cap.pass_minutes_anon",
+        section: "captcha",
+        group: "Before uploads and comments",
+        label: "One captcha covers (anonymous accounts)",
+        description: "The same for anonymous accounts.",
+        kind: Kind::Int { min: 0, max: 1440 },
+        default: "0",
+        restart: false,
+    },
+    Setting {
+        key: "cap.challenge_count",
+        section: "captcha",
+        group: "Difficulty",
+        label: "Puzzles",
+        description: "Puzzles per captcha.",
+        kind: Kind::Int { min: 1, max: 500 },
+        default: "50",
+        restart: false,
+    },
+    Setting {
+        key: "cap.difficulty",
+        section: "captcha",
+        group: "Difficulty",
+        label: "Puzzle size",
+        description: "Hex digits per puzzle; each one more is 16 times the work.",
+        kind: Kind::Int { min: 1, max: 8 },
+        default: "4",
+        restart: false,
+    },
+    Setting {
+        key: "cap.hard_challenge_count",
+        section: "captcha",
+        group: "Difficulty",
+        label: "Puzzles after failed logins",
+        description: "For an IP with repeated failed logins or registrations. 0: four times the puzzles above.",
+        kind: Kind::Int { min: 0, max: 2000 },
+        default: "0",
+        restart: false,
+    },
+    Setting {
+        key: "cap.hard_difficulty",
+        section: "captcha",
+        group: "Difficulty",
+        label: "Puzzle size after failed logins",
+        description: "0: the puzzle size above.",
+        kind: Kind::Int { min: 0, max: 8 },
+        default: "0",
+        restart: false,
+    },
 ];
 
 /// The `site_settings` key of a setting.
@@ -1018,6 +1110,7 @@ pub const ALIASES: &[(&str, &[&str])] = &[
     ("main.guest_anonymize", &["guest_anonymize"]),
     ("onara", &["websrv.onara"]),
     ("enable_item_slugs", &["websrv.enable_item_slugs"]),
+    ("cap.enabled", &["recaptcha.enabled"]),
     ("anonymous_permissions.filter", &["websrv.anonymous_permissions.filter"]),
     (
         "anonymous_permissions.exclude_tags",
