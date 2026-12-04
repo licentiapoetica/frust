@@ -12,6 +12,8 @@
 //!   `/abyss/<n>` links
 //! * `[spoiler]`, `[blur]`, the text effects and the Bad Apple link (shared with the sidebar frame)
 //!
+//! * `~~struck through~~`
+//!
 //! `*` and `_` are no Markdown here (they weren't in the browser either: it escaped them).
 //! Custom emojis (`:name:`) stay text; the shared script shows them as pictures.
 //! Everything is escaped; the only HTML is the tags built here.
@@ -72,6 +74,7 @@ static BLOCK_MARK: Lazy<Regex> = Lazy::new(|| Regex::new("\u{2}BLOCK(\\d+)\u{3}"
 static TOKEN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
         r"`(?P<code>[^`\n]+)`",
+        r"|~~(?P<del>[^~\n]+)~~",
         r"|!\[(?P<img_alt>[^\]\n]*)\]\((?P<img_url>[^)\s]+)\)",
         r"|\[(?P<link_text>[^\]\n]*)\]\((?P<link_url>[^)\s]+)\)",
         r"|\[@(?P<bmention>[^\]\n]+)\]",
@@ -126,6 +129,9 @@ fn token_html(c: &regex::Captures, before: Option<char>, after: Option<char>, o:
     let word_before = before.is_some_and(|b| b.is_alphanumeric() || b == '_');
     if let Some(code) = c.name("code") {
         return Some((format!("<code>{}</code>", esc(code.as_str())), 0));
+    }
+    if let Some(del) = c.name("del") {
+        return Some((format!("<del>{}</del>", esc(del.as_str())), 0));
     }
     if let (Some(alt), Some(url)) = (c.name("img_alt"), c.name("img_url")) {
         let url = url.as_str();
@@ -356,6 +362,7 @@ mod tests {
     #[test]
     fn text_is_escaped_and_markdown_emphasis_stays_text() {
         assert_eq!(r("<b>hi</b> *x* _y_"), "&lt;b&gt;hi&lt;/b&gt; *x* _y_");
+        assert_eq!(r("~~gone~~ ~x"), "<del>gone</del> ~x");
         assert_eq!(r("a\n\nb"), "a\n&nbsp;\nb");
     }
 

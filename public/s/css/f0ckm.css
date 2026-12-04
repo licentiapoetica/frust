@@ -13588,6 +13588,18 @@ body.layout-legacy .cm-f0ckm .cm-form {
   display: none;
 }
 
+.cm-f0ckm .cm-preview .cm-comment {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* each comment is its own layer (the banner): the one with an open menu or a preview goes on top,
+   so the comments after it don't cover them */
+.cm-f0ckm .cm-comment:has(.cm-pop[open], .cm-preview) {
+  z-index: 30;
+}
+
 /* a comment jumped to (>>id, #c<id>, just posted): the accent line on its left, as before */
 .cm-f0ckm .cm-flash,
 .cm-f0ckm .cm-target,

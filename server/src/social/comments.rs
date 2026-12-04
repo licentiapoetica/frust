@@ -44,7 +44,8 @@ pub async fn get_comments(st: &AppState, item: &str, sort: Sort, process: bool) 
 }
 
 async fn fetch_comments(st: &AppState, item_id: i64, sort: Sort) -> anyhow::Result<Vec<Row>> {
-    let order = if sort == Sort::New { "c.created_at DESC" } else { "c.created_at ASC" };
+    // the id breaks ties (comments made in the same moment, e.g. imported)
+    let order = if sort == Sort::New { "c.created_at DESC, c.id DESC" } else { "c.created_at ASC, c.id ASC" };
     let mut q = sql!(
         r#"SELECT
                 c.id, c.parent_id, c.content, c.created_at, c.vote_score, c.is_deleted,

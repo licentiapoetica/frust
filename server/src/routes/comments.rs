@@ -1615,7 +1615,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         }
         for r in roots.iter_mut() {
             if let Some(mut list) = r["id"].as_i64().and_then(|id| replies.remove(&id)) {
-                list.sort_by(|a, b| a.0.cmp(&b.0));
+                list.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1["id"].as_i64().cmp(&b.1["id"].as_i64())));
                 r["replies"] = Value::Array(list.into_iter().map(|(_, v)| v).collect());
             }
         }
