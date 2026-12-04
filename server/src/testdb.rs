@@ -720,6 +720,64 @@ mod tests {
         t.finish().await;
     }
 
+    /// The shared comment part (views/snippets/comments/section.html): the fragment the shared script
+    /// swaps in shows the rendered text, threads and only the actions the viewer may take; pin and
+    /// lock take the explicit state the no-JavaScript forms send.
+    #[tokio::test]
+    async fn comment_section_fragment() {
+        let Some(t) = open(|_| {}).await else { return };
+        let add = |user: i32, parent: Option<i32>, text: &'static str| {
+            let db = t.db().clone();
+            async move {
+                sqlx::query_scalar::<_, i32>("INSERT INTO comments (item_id, user_id, parent_id, content) VALUES (2, $1, $2, $3) RETURNING id")
+                    .bind(user)
+                    .bind(parent)
+                    .bind(text)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap()
+            }
+        };
+        let first = add(10, None, "hello <b> at 1:23 https://example.com/x").await;
+        let reply = add(11, Some(first), "yes [spoiler]really[/spoiler]").await;
+        // tree layout (a member's own choice wins; new accounts start linear)
+        sqlx::query("UPDATE user_options SET comment_display_mode = 0 WHERE user_id IN (10, 12)").execute(t.db()).await.unwrap();
+        let alice = format!("session={}", t.login(10).await);
+        let root = format!("session={}", t.login(12).await);
+
+        let p = t.get("/api/comments/2/html?back=/2", Some(&alice)).await;
+        assert_eq!(p.status, 200, "{}", p.body);
+        let b = &p.body;
+        assert!(b.contains("data-cm ") && b.contains("data-cm-region=\"list\""), "{b}");
+        assert!(b.contains(&format!("id=\"c{first}\"")) && b.contains("class=\"cm-replies\""), "the reply sits under its thread");
+        assert!(b.contains("hello &lt;b&gt; at <a href=\"#\" class=\"comment-timestamp\" data-time=\"83\">1:23</a>"), "rendered on the server");
+        assert!(b.contains("<span class=\"spoiler\">really</span>"));
+        assert!(b.contains(&format!("href=\"/2?reply={first}#comment-form\"")), "reply without JavaScript");
+        assert!(b.contains(&format!("name=\"comment_id\" value=\"{reply}\"")), "alice may report bob's comment");
+        assert!(!b.contains(&format!("name=\"comment_id\" value=\"{first}\"")), "not her own");
+        assert!(!b.contains("id=\"edit-c") && !b.contains("/lock\""), "no moderator tools");
+        assert!(b.contains("id=\"comment-form\""), "she may post");
+
+        let p = t.get("/api/comments/2/html?back=/2", Some(&root)).await;
+        assert!(p.body.contains(&format!("id=\"edit-c{first}\"")) && p.body.contains("action=\"/api/comments/2/lock\""), "moderator tools");
+        let guest = t.get("/api/comments/2/html", None).await;
+        assert!(guest.body.contains("class=\"cm-login\"") && !guest.body.contains("id=\"comment-form\""));
+
+        // explicit states: pinning twice keeps it pinned
+        for _ in 0..2 {
+            let p = t.post(&format!("/api/comments/{first}/pin"), &[("csrf_token", "testcsrf"), ("pinned", "1")], &root, true).await;
+            assert!(p.body.contains("\"is_pinned\":true"), "{}", p.body);
+        }
+        let p = t.post("/api/comments/2/lock", &[("csrf_token", "testcsrf"), ("locked", "1")], &root, true).await;
+        assert!(p.body.contains("\"is_locked\":true"), "{}", p.body);
+        let p = t.get("/api/comments/2/html", Some(&alice)).await;
+        assert!(p.body.contains("cm-pinned") && p.body.contains("class=\"cm-locked-badge\""));
+        assert!(!p.body.contains("id=\"comment-form\""), "locked: members can't post");
+        let p = t.get("/api/comments/2/html", Some(&root)).await;
+        assert!(p.body.contains("id=\"comment-form\""), "moderators still can");
+        t.finish().await;
+    }
+
     /// Admin notifications without an item are read once the admin opens their page.
     #[tokio::test]
     async fn admin_pages_mark_their_notifications_read() {

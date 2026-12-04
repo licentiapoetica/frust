@@ -1,0 +1,17 @@
+{#- f0ckm's comments: the shared comment part (snippets/comments/section.html) in f0ckm's wording
+    (locales: comments.*) with its icons and the authors' banners; the look is in f0ckm.css (.cm-f0ckm).
+    The modern layout puts the form above the list (cm_form_first, set by item-partial-modern.html). -#}
+{%- set cm = {
+  "class": "cm-f0ckm", "icons": true, "avatars": true,
+  "banners": (comment_banner_enabled if comment_banner_enabled is defined else false),
+  "form_first": (cm_form_first if cm_form_first is defined else false),
+  "title": t("comments.title"), "empty": t("comments.empty"), "reply": t("comments.reply"), "quote": t("comments.quote"),
+  "edit": t("comments.edit"), "delete": t("comments.delete"), "delete_confirm": t("comments.delete_confirm"), "reason": t("comments.reason"),
+  "pin": t("comments.pin"), "unpin": t("comments.unpin"), "pinned": t("comments.pinned"), "report": t("comments.report"),
+  "report_reason": t("comments.report_reason"), "save": t("comments.save"), "cancel": t("comments.cancel"), "post": t("comments.post"),
+  "placeholder": t("comments.write_comment"), "replying_to": t("comments.replying_to"), "login": t("comments.login"), "login_href": "#login-modal",
+  "locked": t("comments.locked"), "no_permission": t("comments.no_permission"), "lock": t("comments.lock"), "unlock": t("comments.unlock"),
+  "show_more": t("comments.show_more"), "show_less": t("comments.show_less"), "newest": t("comments.newest"), "oldest": t("comments.oldest"),
+  "attach": t("comments.attach_file"), "emojis": t("comments.emojis"), "anonymous": t("comments.anonymous"),
+} -%}
+{% if comment_section is defined and comment_section %}{% include "snippets/comments/section.html" %}{% endif %}

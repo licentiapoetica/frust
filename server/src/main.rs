@@ -11,6 +11,7 @@ mod cap;
 mod cap_image;
 mod chan_http;
 mod cli;
+mod comment_render;
 mod config;
 mod config_write;
 mod csp;

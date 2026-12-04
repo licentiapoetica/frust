@@ -1,0 +1,62 @@
+/* The comment part of every frontend (views/snippets/comments/section.html): only how it works,
+   not how it looks. Each frontend styles the cm-* classes in its own CSS. No rounded corners, no
+   shadows (CLAUDE.md). */
+
+/* JavaScript-only controls, and stand-ins for visitors without it */
+html.no-js .cm-js { display: none !important; }
+html:not(.no-js) .cm-nojs { display: none !important; }
+.cm [hidden] { display: none !important; }
+
+/* the moderators' edit form: opened by #edit-c<id> (:target) without JavaScript, .cm-editing with it */
+.cm-edit { display: none; }
+.cm-edit:target, .cm-editing .cm-edit { display: block; }
+.cm-editing > .cm-main > .cm-text, .cm-editing > .cm-main > .cm-more { display: none; }
+.cm-edit textarea { width: 100%; box-sizing: border-box; }
+
+/* long comments: cut short until "show the whole comment" (a checkbox, works without JavaScript) */
+.cm-text.cm-long { max-height: 9.5em; overflow: hidden; }
+.cm-more-toggle:checked + .cm-text.cm-long { max-height: none; }
+.cm-more { cursor: pointer; display: inline-block; }
+.cm-more .cm-more-close, .cm-more-toggle:checked ~ .cm-more .cm-more-open { display: none; }
+.cm-more-toggle:checked ~ .cm-more .cm-more-close { display: inline; }
+
+/* small menus (delete with a reason, report): <details> */
+.cm-pop { display: inline-block; position: relative; }
+.cm-pop > summary { list-style: none; cursor: pointer; }
+.cm-pop > summary::-webkit-details-marker { display: none; }
+.cm-pop[open] > .cm-pop-body { position: absolute; z-index: 20; top: 100%; left: 0; display: flex; flex-direction: column; gap: .3em; min-width: 14em; padding: .5em; }
+.cm-inline { display: inline; margin: 0; }
+.cm-actions button.cm-act, .cm-pop > summary.cm-act { font: inherit; }
+
+.cm-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.cm-text img, .cm-text video { max-width: 100%; height: auto; }
+.cm-text .yt-embed-wrap iframe { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; height: auto; border: 0; }
+.cm-text .vocaroo-embed-wrap iframe { border: 0; }
+.cm-text pre { white-space: pre; overflow-x: auto; }
+.cm-att-delete { display: inline; }
+
+/* hover previews of >>id, next to the link */
+.cm-meta, .cm-text, .cm-replied-by { position: relative; }
+.cm-preview { position: absolute; z-index: 40; left: 0; width: min(32em, 90vw); white-space: normal; pointer-events: none; }
+.cm-preview-right { left: auto; right: 0; }
+.cm-preview-below { top: 100%; }
+.cm-preview-above { bottom: 100%; }
+
+/* a comment jumped to (>>id, #c<id>, just posted) */
+@keyframes cm-flash { from { outline-color: currentColor; } to { outline-color: transparent; } }
+.cm-flash, .cm-comment:target, .cm-target { outline: 2px solid transparent; outline-offset: 2px; animation: cm-flash 2s ease-out; }
+
+.cm-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.cm-form-tools { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+.cm-submit { margin-left: auto; }
+.cm-counter.cm-over { color: #e44; }
+.cm-sending { opacity: .6; pointer-events: none; }
+.cm-files { display: flex; flex-wrap: wrap; gap: .4em; }
+.cm-file { position: relative; display: flex; flex-direction: column; align-items: center; width: 6em; }
+.cm-file img, .cm-file video { width: 6em; height: 4.5em; object-fit: cover; }
+.cm-file-spoiler img, .cm-file-spoiler video { filter: blur(6px); }
+.cm-file-remove { position: absolute; top: 0; right: 0; }
+.cm-attach { cursor: pointer; }
+.cm-sort a[aria-current] { font-weight: bold; text-decoration: none; }
+.cm-imgcap-frame { border: 0; width: 220px; height: 80px; display: block; }
+summary.cm-summary { cursor: pointer; }

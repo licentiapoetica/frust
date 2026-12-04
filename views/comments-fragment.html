@@ -1,0 +1,4 @@
+{#- The comment part alone (GET /api/comments/<id>/html, routes/comments.rs item_comments_html): the
+    shared script swaps its [data-cm-region] parts into the page. A frontend with its own comment
+    wrapper has its own copy of this file pointing at it. -#}
+{% include "snippets/comments.html" %}
