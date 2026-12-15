@@ -4702,6 +4702,27 @@ html.w0bm-nojs .cm-w0bm .cm-js {
 .f0ck-ep.is-empty {
     height: auto;
 }
+/* opening / closing (emoji-picker.js adds .is-opening / .is-closing and waits for the animation's
+   end to hide it: without one it popped open and stayed a moment after closing) */
+.f0ck-ep {
+    transform-origin: top center;
+}
+.f0ck-ep.is-opening {
+    animation: w0bm-ep-in .2s ease forwards;
+}
+.f0ck-ep.is-closing {
+    overflow: hidden;
+    pointer-events: none;
+    animation: w0bm-ep-out .18s ease forwards;
+}
+@keyframes w0bm-ep-in {
+    from { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes w0bm-ep-out {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+}
 .f0ck-ep-notice {
     padding: 8px 10px;
     color: #888;
