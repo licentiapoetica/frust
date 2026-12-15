@@ -385,7 +385,8 @@ fn parse_for(st: &AppState, req: &Req, input: &str, strict: bool) -> query::Quer
 /// `related:<id or slug>` as an item id: Ok(None) without one, Err(()) (and a note) when it names no f0ck.
 async fn related_id(st: &AppState, q: &mut query::Query) -> anyhow::Result<Result<Option<i64>, ()>> {
     let Some(r) = q.related.clone() else { return Ok(Ok(None)) };
-    let id: Option<i64> = sql!("SELECT id FROM items WHERE id::text = ", r.as_str(), " OR slug = ", r.as_str(), " LIMIT 1").fetch_scalar(&st.db).await?;
+    // items.id is an integer: as int8 for the i64 it's read into
+    let id: Option<i64> = sql!("SELECT id::int8 FROM items WHERE id::text = ", r.as_str(), " OR slug = ", r.as_str(), " LIMIT 1").fetch_scalar(&st.db).await?;
     Ok(match id {
         Some(id) => Ok(Some(id)),
         None => {
