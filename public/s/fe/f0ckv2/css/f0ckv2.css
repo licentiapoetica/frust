@@ -229,6 +229,11 @@ a.v2-iconlink {
   padding: 2px 5px;
 }
 
+/* empty (no OC, list, expiry, visibility): the attribute alone loses to display: flex */
+.v2-extra[hidden] {
+  display: none;
+}
+
 @media(max-width: 555px) {
   .v2-extra {
     grid-column: 1/3;
