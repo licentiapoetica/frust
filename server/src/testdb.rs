@@ -993,6 +993,28 @@ mod tests {
         t.finish().await;
     }
 
+    /// `related:<id or slug>` finds the item and searches by it. Reading its id once failed ("Rust type
+    /// Option<i64> is not compatible with SQL type INT4": items.id is an integer), so every
+    /// `related:` naming an existing f0ck was an internal error, on the page and in the preview.
+    #[tokio::test]
+    async fn related_search_names_an_item() {
+        let Some(t) = open(|_| {}).await else { return };
+        let root = format!("session={}", t.login(12).await);
+        for q in ["related:2", "related:edgeItem002"] {
+            let p = t.get(&format!("/search?q={}", crate::util::encode_uri_component(q)), Some(&root)).await;
+            assert_eq!(p.status, 200, "{q}: {}", p.body);
+            assert!(!p.body.contains("Internal Error") && !p.body.contains("there is no f0ck"), "{q}");
+            let p = t.get(&format!("/api/v2/search/preview?q={}", crate::util::encode_uri_component(q)), Some(&root)).await;
+            assert_eq!(p.status, 200, "preview {q}: {}", p.body);
+            assert!(!p.body.contains("Internal Error") && !p.body.contains("there is no f0ck"), "preview {q}: {}", p.body);
+        }
+        // one that names no f0ck: a note, no error
+        let p = t.get("/api/v2/search/preview?q=related%3A99999", Some(&root)).await;
+        assert_eq!(p.status, 200, "{}", p.body);
+        assert!(p.body.contains("there is no f0ck"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// A private item for its owner only, an admin-only one for admins only.
     #[tokio::test]
     async fn private_and_admin_only_items() {
