@@ -1,9 +1,8 @@
 {#- partials/comments.blade.php + commentform.blade.php: the message of the day, then the comments
     in the sidebar: the shared comment part in w0bm's wording (partials/comment-section.html; data
     comment_section, routes/comments.rs), one flat list with the form above it. Its look is the
-    .cm-w0bm block in w0bm-fe.css; /s/js/comments-shared.js makes it live, w0bm.js adds the
-    [rb] … [spoiler] buttons to the form (from the template below) and keeps the count on the
-    comments button (item.html) current. -#}
+    .cm-w0bm block in w0bm-fe.css; /s/js/comments-shared.js makes it live (typing "[" lists the
+    text effects, f0ck-core.js), w0bm.js keeps the count on the comments button (item.html) current. -#}
 {#- Message of the day above the comment form (hidden when empty or turned off in the settings);
     w0bm.js renders it like f0ckm (inline Markdown) and updates it live -#}
 {%- set w0bm_motd_off = (session and session.show_motd == false) %}
@@ -13,6 +12,3 @@
 <div id="comment_container_scrollable" class="comments hidden-xs">
 {% include "frontends/w0bm/partials/comment-section.html" %}
 </div>
-{#- w0bm's text effect buttons: w0bm.js puts them into the comment form's tool row (they insert
-    [tag]…[/tag] at the cursor, so they need JavaScript) -#}
-<template id="w0bm-cm-fmt-tpl"><span class="w0bm-cm-fmt"><a class="rainbow w0bm-fmt" href="#" data-fmt="rb">[rb]</a><a class="reich w0bm-fmt" href="#" data-fmt="reich">[reich]</a><a class="anim w0bm-fmt" href="#" data-fmt="krebs">[krebs]</a><a class="cfx-glitch w0bm-fmt" href="#" data-fmt="glitch" data-glitch="0.5">[glitch]</a><a class="spoiler w0bm-fmt w0bm-white" href="#" data-fmt="spoiler">[spoiler]</a></span></template>

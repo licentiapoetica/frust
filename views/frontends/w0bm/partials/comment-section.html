@@ -1,6 +1,7 @@
 {#- The shared comment part (snippets/comments/section.html) in w0bm's wording and layout: one flat
     list (pinned first, then by number) with the ↳ >>id line, the form above it, the action icons
-    from w0bm-fe.css (.cm-w0bm), no avatars. Used by partials/comments.html (the sidebar) and
+    from w0bm-fe.css (.cm-w0bm), no avatars, w0bm's 😂 as the emoji button
+    (on the very right of the tool row), the moderators' lock and the poll in that row. Used by partials/comments.html (the sidebar) and
     comments-fragment.html (what comments-shared.js swaps in). -#}
 {%- set cm = {
   "class": "cm-w0bm", "flat": true, "replied_by": true, "icons": true, "avatars": false, "form_first": true,
@@ -12,5 +13,6 @@
   "locked": "Comments are disabled on this upload.", "no_permission": "You don't have permission to comment.", "lock": t("comments.lock"), "unlock": t("comments.unlock"),
   "show_more": t("comments.show_more"), "show_less": t("comments.show_less"), "newest": t("comments.newest"), "oldest": t("comments.oldest"),
   "attach": t("comments.attach_file"), "emojis": t("comments.emojis"), "anonymous": "anonymous",
+  "lock_in_tools": true, "emoji_icon": "😂", "poll_in_tools": true, "poll": t("comments.poll_btn_title"),
 } -%}
 {% if comment_section is defined and comment_section %}{% include "snippets/comments/section.html" %}{% endif %}

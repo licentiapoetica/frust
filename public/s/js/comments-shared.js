@@ -422,6 +422,12 @@
     } else if (t.matches('.cm-edit-cancel') && root) {
       e.preventDefault();
       t.closest('.cm-comment')?.classList.remove('cm-editing');
+    } else if (t.matches('.cm-poll-btn') && root) {
+      // the poll fields from the tool row (poll_in_tools): their <details> opened / closed
+      const d = t.closest('form')?.querySelector('.poll-builder-nojs');
+      if (!d) return;
+      d.open = !d.open;
+      if (d.open) d.querySelector('[name="poll_question"]')?.focus();
     } else if (t.matches('[data-cm-sort]') && root) {
       e.preventDefault();
       root.dataset.sort = t.dataset.cmSort;

@@ -2170,31 +2170,21 @@
   // ── Comments ──────────────────────────────────────────────────────────────────────────
   // The item's comments are the shared comment part (partials/comment-section.html): the server
   // renders them, /s/js/comments-shared.js (loaded after f0ck-core.js) posts, replies, edits, pins,
-  // deletes, reports, refreshes them live and runs the emoji picker. w0bm only adds its effect
-  // buttons to the form and keeps the count on the comments button (#commentAmount) current: the
-  // part's head carries the count and is swapped in after every change.
+  // deletes, reports, refreshes them live and runs the emoji picker; typing "[" lists the text
+  // effects (f0ck-core.js). w0bm only keeps the count on the comments button (#commentAmount)
+  // current: the part's head carries the count and is swapped in after every change.
   const cmRoot = $('#comments.cm-w0bm');
   if (cmRoot) {
-    const fmtTpl = $('#w0bm-cm-fmt-tpl');
     const dress = () => {
-      const tools = cmRoot.querySelector('#comment-form .cm-form-tools');
-      if (fmtTpl && tools && !tools.querySelector('.w0bm-cm-fmt')) tools.prepend(fmtTpl.content.cloneNode(true));
       const n = (cmRoot.querySelector('.cm-head .cm-count')?.textContent || '').match(/\d+/);
       const amount = $('#commentAmount');
       if (n && amount) amount.textContent = n[0];
     };
     dress();
-    // the head swapped in, the form back after the thread was unlocked
+    // the head swapped in
     const mo = new MutationObserver(dress);
     mo.observe(cmRoot, { childList: true });
     onLeave(() => mo.disconnect());
-    on(cmRoot, 'click', (e) => {
-      const a = e.target.closest('.w0bm-cm-fmt .w0bm-fmt');
-      const ta = a && a.closest('form')?.elements.content;
-      if (!ta) return;
-      e.preventDefault();
-      formatText(ta, a.dataset.fmt);
-    });
     // a page swapped in: comments-shared.js sets the new part up (on a first load it does by itself)
     window.f0ckComments?.init(cmRoot);
   }

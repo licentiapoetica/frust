@@ -4157,7 +4157,7 @@ html[data-w0bm-theme="Glitch"] .cm-w0bm {
     margin: 0 2px 5px;
 }
 
-/* ── the form: the field, then the tool bar (Post left, the effect buttons, the emojis) ── */
+/* ── the form: the field, then the tool bar (Post left; attach, the emojis, lock on the right) ── */
 .cm-w0bm .cm-form {
     display: flex;
     flex-direction: column;
@@ -4226,6 +4226,11 @@ html[data-w0bm-theme="Glitch"] .cm-w0bm {
     background: var(--w0bm-cm-tools);
     border: 1px solid #000;
 }
+/* right under the field, no gap and no line of its own on top (w0bm's .commbordersoos: margin-top -5px) */
+.cm-w0bm .cm-form > .cm-form-tools {
+    margin-top: -5px;
+    border-top: 0;
+}
 .cm-w0bm .cm-form-tools > .cm-submit {
     order: -1;
     margin: 0 auto 0 0;
@@ -4252,28 +4257,39 @@ html[data-w0bm-theme="Glitch"] .cm-w0bm {
     color: #1fb2b0;
     outline: 0;
 }
-/* w0bm's effect buttons (partials/comments.html, put in by w0bm.js), at text size */
-.cm-w0bm .w0bm-cm-fmt {
-    display: flex;
-    flex-wrap: wrap;
+/* the tools after Post, on the right, one size, centred on the row: attach, the poll, the
+   moderators' lock, and the 😂 emoji button always last */
+.cm-w0bm .cm-form-tools {
     align-items: center;
-    gap: 2px 8px;
-    min-width: 0;
 }
-.cm-w0bm .w0bm-cm-fmt > a {
-    white-space: nowrap;
-    line-height: 1.5;
-    text-decoration: none;
+.cm-w0bm .cm-form-tools > .cm-tool,
+.cm-w0bm .cm-lock-tool > .cm-tool {
+    margin: 0; /* the attach <label>: bootstrap's label margin */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    font-size: 14px;
 }
-.cm-w0bm .w0bm-cm-fmt > .rainbow {
-    font-size: 1em;
-    letter-spacing: 0.08em;
+.cm-w0bm .cm-emoji-btn {
+    order: 1;
 }
-.cm-w0bm .w0bm-cm-fmt > .reich {
-    font-size: 1.1em;
+.cm-w0bm .cm-poll-btn[aria-pressed="true"],
+.cm-w0bm .cm-form:has(.poll-builder-nojs[open]) .cm-poll-btn {
+    color: #1fb2b0;
 }
-.cm-w0bm .w0bm-cm-fmt > .spoiler {
-    padding: 0 4px;
+/* with JavaScript the poll icon in the tool row opens the poll fields: no "Create poll" line */
+html:not(.w0bm-nojs) .cm-w0bm .poll-builder-nojs:not([open]),
+html:not(.w0bm-nojs) .cm-w0bm .poll-builder-nojs > summary {
+    display: none;
+}
+.cm-w0bm .cm-lock-tool {
+    display: contents;
+}
+.cm-w0bm .cm-lock-btn.cm-is-locked {
+    color: #1fb2b0;
 }
 
 /* buttons: w0bm's btn-primary (dark, accent border) */
@@ -4308,6 +4324,9 @@ html[data-w0bm-theme="Glitch"] .cm-w0bm {
 }
 
 /* the poll fields (snippets/comment-poll-builder.html), closed until opened */
+.cm-w0bm .poll-builder-nojs {
+    margin: 0;
+}
 .cm-w0bm .poll-builder-nojs > summary {
     display: inline-block;
     font-size: 12px;
