@@ -2867,8 +2867,13 @@
     const frag = document.createDocumentFragment();
     for (const n of Array.from(doc.body.childNodes)) { if (n === nextAnchor) break; frag.appendChild(document.adoptNode(n)); }
     const scripts = Array.from(frag.querySelectorAll('script'));
+    // its videos and audio tried to load in the fetched document, where they can't (no window:
+    // Chromium rejects them, "Media load rejected by URL safety check", without a console error) if
+    // that happened before they moved, as while the new page's stylesheets load: they load again here
+    const media = Array.from(frag.querySelectorAll('video, audio'));
     old.forEach((n) => n.remove());
     anchor.before(frag);
+    media.forEach((m) => { if (m.getAttribute('src') || m.querySelector('source')) { try { m.load(); } catch { /* gone */ } } });
     document.documentElement.classList.toggle('f0ck-shell', doc.documentElement.classList.contains('f0ck-shell'));
     // flash messages of the new page join the box
     const box = anchor.querySelector('.flash-inner');

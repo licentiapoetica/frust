@@ -910,8 +910,13 @@ window.v2Page.onPage(() => {
     const frag = document.createDocumentFragment();
     for(const n of [...doc.body.childNodes]) { if(n === nextAnchor) break; frag.appendChild(document.adoptNode(n)); }
     const scripts = [...frag.querySelectorAll('script')];
+    // its videos and audio tried to load in the fetched document, where they can't (no window:
+    // Chromium rejects them, "Media load rejected by URL safety check", without a console error) if
+    // that happened before they moved, as while the new page's stylesheets load: they load again here
+    const media = [...frag.querySelectorAll('video, audio')];
     old.forEach(n => n.remove());
     anchor.before(frag);
+    media.forEach(m => { if(m.getAttribute('src') || m.querySelector('source')) { try { m.load(); } catch { /* gone */ } } });
     [...document.body.attributes].forEach(a => document.body.removeAttribute(a.name));
     [...doc.body.attributes].forEach(a => document.body.setAttribute(a.name, a.value));
     ['v2-onara-open', 'f0ck-shell'].forEach(c => html.classList.toggle(c, doc.documentElement.classList.contains(c)));
