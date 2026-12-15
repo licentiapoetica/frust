@@ -3166,10 +3166,12 @@ mod tests {
         assert!(!part.contains("class=\"cm-ava\""), "w0bm shows no avatars");
         assert!(part.contains("placeholder=\"Write something\"") && part.contains("<button type=\"submit\" class=\"cm-submit\">Post</button>"));
         assert!(!part.contains("<p class=\"cm-empty\">") && part.contains("cm-pin-badge"));
-        // the count on the comments button, the effect buttons for the form, the message of the day
+        // the count on the comments button, w0bm's 😂 emoji button (no effect buttons: typing "[" lists
+        // them), the message of the day
         assert!(user.contains("<span id=\"commentAmount\">4</span>"));
         assert!(
-            user.contains("<template id=\"w0bm-cm-fmt-tpl\"><span class=\"w0bm-cm-fmt\"><a class=\"rainbow w0bm-fmt\" href=\"#\" data-fmt=\"rb\">[rb]</a>")
+            user.contains("class=\"cm-tool cm-emoji-btn cm-js\" aria-expanded=\"false\" title=\"Emojis\">😂</button>") && !user.contains("w0bm-fmt"),
+            "{user}"
         );
         assert!(user.contains("id=\"w0bm-motd\"") && user.find("id=\"w0bm-motd\"").unwrap() < user.find("id=\"comments\"").unwrap());
         // the old list and form are gone

@@ -4,7 +4,10 @@
     The frontend's own snippet sets `cm` (its wording and a few layout choices, see the defaults
     below) and includes this file; its CSS gives the cm-* classes its look.
     Layout choices: avatars, icons, banners, form_first, collapsible, flat, replied_by, text_class (an
-    extra class on each comment's text, for a frontend whose CSS already styles rendered text).
+    extra class on each comment's text, for a frontend whose CSS already styles rendered text),
+    lock_in_tools (moderators' lock / unlock as an icon in the form's tool row instead of the head),
+    emoji_icon (the emoji button's own character), poll_in_tools (with JavaScript the poll fields open
+    from an icon in the tool row instead of their "Create poll" line).
 
     Without JavaScript everything is a plain form or link: posting, ?reply=<id>, edit (#edit-c<id>,
     :target), delete, pin, lock, report, poll votes, the sort links, "show the whole comment" (a
@@ -48,6 +51,7 @@
   "oldest": (cm.oldest or "oldest"),
   "attach": (cm.attach or "Attach files"),
   "emojis": (cm.emojis or "Emojis"),
+  "poll": (cm.poll or "Create poll"),
   "anonymous": (cm.anonymous or "anonymous"),
 } -%}
 {#- where the no-JS forms come back to (x.ret): the page, opened again when the section is collapsible -#}
@@ -132,7 +136,8 @@
   "can_post": s.can_post, "can_mod": s.can_mod, "max_length": (comment_max_length if comment_max_length is defined else none),
   "avatars": (cm.avatars if cm.avatars is defined else true), "icons": (cm.icons or false),
   "replied_by": (cm.replied_by or false), "banners": (cm.banners or false),
-  "text_class": (cm.text_class or ""),
+  "text_class": (cm.text_class or ""), "emoji_icon": (cm.emoji_icon or ""), "poll_in_tools": (cm.poll_in_tools or false),
+  "lock_in_tools": ((cm.lock_in_tools or false) and s.can_mod and s.can_post),
   "captcha": (captcha_enabled if captcha_enabled is defined else false),
   "polls": (enable_comment_polls if enable_comment_polls is defined else false),
   "attachments": s.can_attach, "max_files": (fileupload_comments_max if fileupload_comments_max is defined else 5),
@@ -144,9 +149,10 @@
   {% if s.locked %}<span class="cm-locked-badge">{{ w.locked }}</span>{% endif %}
   {% if s.count > 1 and not s.linear and not cm.flat %}<span class="cm-sort"><a href="{{ x.here }}?csort=new#comments" data-cm-sort="new"{% if s.sort == "new" %} aria-current="true"{% endif %}>{{ w.newest }}</a> / <a href="{{ x.here }}?csort=old#comments" data-cm-sort="old"{% if s.sort == "old" %} aria-current="true"{% endif %}>{{ w.oldest }}</a></span>{% endif %}
   {% if s.can_mod %}
-  <form method="post" action="/api/comments/{{ s.item_id }}/lock" class="cm-inline cm-lock" data-cm-action>
+  {#- with lock_in_tools its button sits in the form's tool row (form="cm-lock-form") -#}
+  <form method="post" action="/api/comments/{{ s.item_id }}/lock" class="cm-inline cm-lock" id="cm-lock-form" data-cm-action{% if x.lock_in_tools %} hidden{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ x.csrf }}"><input type="hidden" name="back" value="{{ x.ret }}#comments"><input type="hidden" name="locked" value="{{ "0" if s.locked else "1" }}">
-    <button type="submit" class="cm-act">{{ w.unlock if s.locked else w.lock }}</button>
+    {% if not x.lock_in_tools %}<button type="submit" class="cm-act">{{ w.unlock if s.locked else w.lock }}</button>{% endif %}
   </form>
   {% endif %}
 </div>
@@ -167,7 +173,9 @@
   <div class="cm-form-tools">
     {% if x.max_length %}<span class="cm-counter cm-js" data-max="{{ x.max_length }}">0 / {{ x.max_length }}</span>{% endif %}
     {% if x.attachments %}<label class="cm-tool cm-attach cm-js" title="{{ w.attach }}"><input type="file" class="cm-file-input"{% if x.multifile %} multiple{% endif %} hidden>{% if x.icons %}<i class="fa-solid fa-paperclip"></i>{% else %}{{ w.attach }}{% endif %}</label>{% endif %}
-    <button type="button" class="cm-tool cm-emoji-btn cm-js" aria-expanded="false" title="{{ w.emojis }}">{% if x.icons %}<i class="fa-regular fa-face-smile"></i>{% else %}&#9786; {{ w.emojis }}{% endif %}</button>
+    <button type="button" class="cm-tool cm-emoji-btn cm-js" aria-expanded="false" title="{{ w.emojis }}">{% if x.emoji_icon %}{{ x.emoji_icon }}{% elif x.icons %}<i class="fa-regular fa-face-smile"></i>{% else %}&#9786; {{ w.emojis }}{% endif %}</button>
+    {% if x.polls and x.poll_in_tools %}<button type="button" class="cm-tool cm-poll-btn cm-js" aria-pressed="false" title="{{ w.poll }}" aria-label="{{ w.poll }}">{% if x.icons %}<i class="fa-solid fa-chart-bar"></i>{% else %}{{ w.poll }}{% endif %}</button>{% endif %}
+    {% if x.lock_in_tools %}<span class="cm-lock-tool" data-cm-region="lock"><button type="submit" form="cm-lock-form" class="cm-tool cm-lock-btn{% if s.locked %} cm-is-locked{% endif %}" title="{{ w.unlock if s.locked else w.lock }}" aria-label="{{ w.unlock if s.locked else w.lock }}"><i class="fa-solid {{ "fa-lock" if s.locked else "fa-lock-open" }}"></i></button></span>{% endif %}
     <button type="submit" class="cm-submit">{{ w.post }}</button>
   </div>
 </form>
