@@ -11416,6 +11416,13 @@ video {
   animation: 0.35s ease-out 0s 1 both fadeInFX;
 }
 
+/* In the item's window the media fades with the window (.content's own animation: page load, slide
+   to the next / previous item, fade-zoom), not a second time on its own: both together it lagged
+   behind the title bar, still dark while the bar was already there. */
+.content :is(img#f0ck-image, video) {
+  animation: none;
+}
+
 .settings {
   display: grid;
   justify-content: center;
