@@ -249,6 +249,12 @@ html.f0ck-shell[theme="paper"] {
     align-items: normal !important;
   }
 
+  /* only an image: centred, as in f0ckv2.css */
+  html.f0ck-shell .f0ck-shell-chrome .navbar-brand:has(> [data-brand-text][hidden]) {
+    display: flex !important;
+    align-items: center !important;
+  }
+
   html.f0ck-shell .f0ck-shell-chrome .pagination {
     justify-content: space-around !important;
   }

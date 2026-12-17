@@ -2292,6 +2292,12 @@ html[theme="paper"] :is(#privacy-consent-modal, #tos-consent-modal) .pc-content 
 .navbar-brand.v2-brand > .v2-brand-img + span.f0ck:not([hidden]) {
   margin-left: 6px;
 }
+/* only an image: without the text's line it sat on the link's baseline, off the navbar's middle */
+.navbar-brand.v2-brand:has(> [data-brand-text][hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .navbar-brand.v2-brand > span.f0ck {
   display: inline-block;
   vertical-align: middle;
@@ -2449,6 +2455,7 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
     overflow: hidden;
     white-space: nowrap;
     line-height: 30px;
+    min-height: 30px;
   }
   .navbar.navbar-expand-lg > .navbar-brand > .v2-brand-img {
     max-height: 26px;
