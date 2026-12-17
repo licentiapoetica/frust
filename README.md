@@ -160,6 +160,11 @@ UnifrakturCook (`public/s/fonts-ui/UnifrakturCook.woff2`, the `[reich]` comment 
 and Peter Wiegel, under the SIL Open Font License 1.1; the license text is in
 `public/s/fonts-ui/LICENSE-UnifrakturCook-OFL.txt` (source: https://fonts.google.com/specimen/UnifrakturCook/license).
 
+### Cloudflare gate page
+
+The data centre cities (`server/src/cf-colos.json`, code → city) are from
+[Netrvin/cloudflare-colo-list](https://github.com/Netrvin/cloudflare-colo-list) (MIT License, Copyright (c) 2022 131).
+
 ### Browser security
 
 - **Content-Security-Policy** (`server/src/csp.rs`): scripts run only from this site or with the
