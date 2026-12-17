@@ -725,6 +725,40 @@ mod tests {
         t.finish().await;
     }
 
+    /// The Cloudflare gate page's editor: presets, the preview of unsaved fields, and the page guests get.
+    #[tokio::test]
+    async fn cloudflare_gate_editor() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let form = |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#gate"), ("section", "gate")];
+            f.extend_from_slice(fields);
+            f
+        };
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("id=\"adm-gate-preview\"") && page.contains("<option value=\"teapot\">Teapot</option>"));
+        // typed, not saved
+        let p = t.post("/api/v2/admin/settings/gate-preview", &form(&[("set:websrv.cloudflare_gate.title", "Gone fishing")]), &ck, true).await;
+        assert!(p.body.contains("Gone fishing"), "{}", p.body);
+        assert!(t.get("/admin/settings/gate-preview", Some(&ck)).await.body.contains("Bad Gateway"));
+        let p = t.post("/api/v2/admin/settings/gate-preview", &form(&[("set:websrv.cloudflare_gate.visit_link", "javascript:alert(1)")]), &ck, true).await;
+        assert!(p.body.contains("\"field\":\"websrv.cloudflare_gate.visit_link\""), "{}", p.body);
+        // a preset, also as a plain form
+        let p = t.post("/api/v2/admin/settings/gate-preset", &form(&[("preset", "teapot")]), &ck, false).await;
+        assert!(p.location.as_deref().is_some_and(|l| l.starts_with("/admin/settings")), "{:?}", p.location);
+        assert!(t.post("/api/v2/admin/settings/gate-preset", &form(&[("preset", "nope")]), &ck, true).await.body.contains("Unknown preset"));
+        // what a guest gets
+        let on = vec![("csrf_token", "testcsrf"), ("section", "private"), ("set:websrv.private_society", "on")];
+        assert!(t.post("/api/v2/admin/settings", &on, &ck, true).await.body.contains("\"success\":true"));
+        let guest = t.get("/", None).await.body;
+        assert!(guest.contains("I'm a Te") || guest.contains("I&#39;m a Te"), "{guest}");
+        assert!(guest.contains("Error code 418") && guest.contains("id=\"gate-modal\""));
+        assert_ne!(t.get("/admin/settings/gate-preview", None).await.body, t.get("/admin/settings/gate-preview", Some(&ck)).await.body);
+        let alice = format!("session={}", t.login(10).await);
+        assert_ne!(t.get("/admin/settings/gate-preview", Some(&alice)).await.status, 200, "admins only");
+        t.finish().await;
+    }
+
     /// The shared comment part (views/snippets/comments/section.html): the fragment the shared script
     /// swaps in shows the rendered text, threads and only the actions the viewer may take; pin and
     /// lock take the explicit state the no-JavaScript forms send.

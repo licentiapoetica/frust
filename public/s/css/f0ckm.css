@@ -25577,6 +25577,101 @@ html.no-js :where(.adm) .adm-site-search {
   display: none;
 }
 
+/* The Cloudflare gate page's editor (snippets/gate-editor.html): its fields on the left, presets and
+   the preview on the right, in view while the fields scroll by */
+:where(.adm) .adm-site-gate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 482px;
+  gap: 0 16px;
+  align-items: start;
+}
+
+:where(.adm) .adm-site-gate > .adm-section-title,
+:where(.adm) .adm-site-gate > .adm-site-intro {
+  grid-column: 1 / -1;
+}
+
+:where(.adm) .adm-site-gate > .adm-site-form {
+  grid-column: 1;
+  grid-row: 3;
+  min-width: 0;
+}
+
+:where(.adm) .adm-gate-side {
+  grid-column: 2;
+  grid-row: 3;
+  position: sticky;
+  top: calc(var(--navbar-h, 50px) + 8px);
+  min-width: 0;
+}
+
+:where(.adm) .adm-gate-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+:where(.adm) .adm-gate-presets .adm-select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* the page at 1200px wide, shown at 40% */
+:where(.adm) .adm-gate-frame {
+  width: 482px;
+  max-width: 100%;
+  height: 362px;
+  overflow: hidden;
+  border: 1px solid var(--adm-border);
+  background: #fff;
+}
+
+:where(.adm) .adm-gate-frame iframe {
+  display: block;
+  width: 1200px;
+  height: 900px;
+  border: 0;
+  transform: scale(0.4);
+  transform-origin: 0 0;
+}
+
+/* the fields' column is narrow: the text above the field */
+:where(.adm) .adm-site-gate .adm-row {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+:where(.adm) .adm-site-gate .adm-row-text {
+  flex-basis: 200px;
+}
+
+@media (max-width: 1020px) {
+  :where(.adm) .adm-site-gate {
+    display: block;
+  }
+
+  :where(.adm) .adm-gate-side {
+    position: static;
+    margin-bottom: 12px;
+  }
+}
+
+/* phones: the page's own phone layout, at full size */
+@media (max-width: 540px) {
+  :where(.adm) .adm-gate-frame {
+    width: auto;
+    height: 420px;
+  }
+
+  :where(.adm) .adm-gate-frame iframe {
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+}
+
 /* a value that didn't fit (site-settings.js) */
 :where(.adm) .adm-site-row-error {
   outline: 1px solid #ff6b6b;

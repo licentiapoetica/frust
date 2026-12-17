@@ -1,12 +1,13 @@
-{#- Cloudflare-style 502 page of the private society gate (port of the cloudflare-error-page npm
-    package as configured in index.mjs `gateOptions`). Rendered by server/src/gate.rs. -#}
+{#- Cloudflare-style error page of the private society gate (port of the cloudflare-error-page npm
+    package). What it says: /admin/settings, "Cloudflare gate page". Rendered by server/src/gate.rs;
+    `preview` there (the editor's preview) leaves the sign-in out. -#}
 <!DOCTYPE html>
 <!--[if lt IE 7]> <html class="no-js ie6 oldie gate-cloudflare" lang="en-US"> <![endif]-->
 <!--[if IE 7]>    <html class="no-js ie7 oldie gate-cloudflare" lang="en-US"> <![endif]-->
 <!--[if IE 8]>    <html class="no-js ie8 oldie gate-cloudflare" lang="en-US"> <![endif]-->
 <!--[if gt IE 8]><!--> <html class="no-js gate-cloudflare" lang="en-US"> <!--<![endif]-->
 <head>
-<title>{{ host }} | 502: Bad gateway</title>
+<title>{{ tab_title }}</title>
 <meta charset="UTF-8" />
 <script src="/s/js/csp-actions.js?v={{ mtime("/public/s/js/csp-actions.js") }}"></script>
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
@@ -20,26 +21,28 @@
     <div id="cf-error-details" class="p-0">
         <header class="mx-auto pt-10 lg:pt-6 lg:px-8 w-240 lg:w-full mb-8">
             <h1 class="inline-block sm:block sm:mb-2 font-light text-60 lg:text-4xl text-black-dark leading-tight mr-2">
-                <span class="inline-block">Bad Gatew<span id="secret-letter" data-on="click:openLoginGate" data-arg="login">a</span>y</span>
-                <span class="code-label">Error code 502</span>
+                <span class="inline-block">{{ title[0] }}{% if preview %}{{ title[1] }}{% else %}<span id="secret-letter" data-on="click:openLoginGate" data-arg="login">{{ title[1] }}</span>{% endif %}{{ title[2] }}</span>
+                <span class="code-label">Error code {{ error_code }}</span>
             </h1>
+            {%- if visit %}
             <div>
-                Visit <a href="https://www.cloudflare.com/" target="_blank" rel="noopener noreferrer">cloudflare.com</a> for more information.
+                Visit <a href="{{ visit.link }}" target="_blank" rel="noopener noreferrer">{{ visit.text }}</a> for {{ visit.for }}.
             </div>
+            {%- endif %}
             <div class="mt-3">{{ time }}</div>
         </header>
         <div class="my-8 bg-gradient-gray">
           <div class="w-240 lg:w-full mx-auto">
                 <div class="clearfix md:px-8">
                 {%- for s in statuses %}
-                    <div id="cf-{{ s.id }}-status" class="{{ 'cf-error-source' if s.id == 'host' else '' }} relative w-1/3 md:w-full py-15 md:p-0 md:py-8 md:text-left md:border-solid md:border-0 md:border-b md:border-gray-400 overflow-hidden float-left md:float-none text-center">
+                    <div id="cf-{{ s.id }}-status" class="{{ 'cf-error-source' if s.source else '' }} relative w-1/3 md:w-full py-15 md:p-0 md:py-8 md:text-left md:border-solid md:border-0 md:border-b md:border-gray-400 overflow-hidden float-left md:float-none text-center">
                         <div class="relative mb-10 md:m-0">
                             <span class="cf-icon-{{ s.icon }} block md:hidden h-20 bg-center bg-no-repeat"></span>
                             <span class="cf-icon-{{ s.status }} w-12 h-12 absolute left-1/2 md:left-auto md:right-0 md:top-0 -ml-6 -bottom-4"></span>
                         </div>
                         <span class="md:block w-full truncate">{{ s.location }}</span>
                         <h3 class="md:inline-block mt-3 md:mt-0 text-2xl text-gray-600 font-light leading-1.3{% if s.name == 'Cloudflare' %} gate-cf-brand-name{% endif %}">{{ s.name }}</h3>
-                        <span class="leading-1.3 text-2xl {{ 'text-green-success' if s.status == 'ok' else 'text-red-error' }}">{{ 'Working' if s.status == 'ok' else 'Error' }}</span>
+                        <span class="leading-1.3 text-2xl {{ 'text-green-success' if s.status == 'ok' else 'text-red-error' }}">{{ s.text }}</span>
                     </div>
                 {%- endfor %}
                 </div>
@@ -50,11 +53,11 @@
             <div class="clearfix">
                 <div class="w-1/2 md:w-full float-left pr-6 md:pb-10 md:pr-0 leading-relaxed">
                     <h2 class="text-3xl font-normal leading-1.3 mb-4">What happened?</h2>
-                    There is an internal server error on Cloudflare&#39;s network.
+                    <div class="gate-cf-text">{{ what_happened }}</div>
                 </div>
                 <div class="w-1/2 md:w-full float-left leading-relaxed">
                     <h2 class="text-3xl font-normal leading-1.3 mb-4">What can I do?</h2>
-                    You know what to do.
+                    <div class="gate-cf-text">{{ what_can_i_do }}</div>
                 </div>
             </div>
         </div>
@@ -69,12 +72,12 @@
                     <span class="hidden" id="cf-footer-ip">{{ client_ip }}</span>
                     <span class="cf-footer-separator sm:hidden">&bull;</span>
                 </span>
-                <span class="cf-footer-item sm:block sm:mb-1"><span>Performance &amp; security by</span> <a rel="noopener noreferrer" href="https://www.cloudflare.com/" id="brand_link" target="_blank">Cloudflare</a></span>
+                <span class="cf-footer-item sm:block sm:mb-1"><span>Performance &amp; security by</span> <a rel="noopener noreferrer" href="{{ footer.link }}" id="brand_link" target="_blank">{{ footer.text }}</a></span>
             </p>
         </div><!-- /.error-footer -->
     </div>
 </div>
 <script src="/s/js/views/gate/cloudflare.js?v={{ mtime("/public/s/js/views/gate/cloudflare.js") }}"></script>
-{% include "gate/login_injection.html" %}
+{% if not preview %}{% include "gate/login_injection.html" %}{% endif %}
 </body>
 </html>

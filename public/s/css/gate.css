@@ -758,6 +758,12 @@ html:where(.gate-cloudflare),
   color: #2f7bbf;
 }
 
+/* the two explanations, with the line breaks they were typed with */
+:where(.gate-cloudflare) .gate-cf-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* ---- gate/login_injection.html: hidden login/register modal ---- */
 /* Opened by openLoginGate() (style.display = 'flex') */
 #gate-modal {

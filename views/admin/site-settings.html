@@ -27,9 +27,10 @@
         <p class="adm-site-none adm-muted" id="adm-site-none" hidden>No setting matches.</p>
 
         {% for sec in sections %}
-        <section class="adm-section adm-site-section" id="{{ sec.id }}">
+        <section class="adm-section adm-site-section{% if sec.id == "gate" %} adm-site-gate{% endif %}" id="{{ sec.id }}">
             <h3 class="adm-section-title">{{ sec.title }}</h3>
             <p class="adm-site-intro">{{ sec.intro }}</p>
+            {% if sec.id == "gate" %}{% include "snippets/gate-editor.html" %}{% endif %}
             <form method="post" action="/api/v2/admin/settings" class="adm-site-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
@@ -57,6 +58,10 @@
                         </select>
                         {% elif s.kind == "text" %}
                         <input type="text" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}">
+                        {% elif s.kind == "link" %}
+                        <input type="url" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}" pattern="https?://.+" title="A web address starting with https:// or http://">
+                        {% elif s.kind == "area" %}
+                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="3" maxlength="{{ s.max }}">{{ s.value }}</textarea>
                         {% elif s.kind == "image" %}
                         {#- the file field and buttons belong to this setting's own forms below (form=""),
                             outside the section's form: a form can't hold another -#}
