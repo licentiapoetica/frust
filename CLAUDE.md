@@ -49,6 +49,11 @@ So the site can grow from one server to several ([Scaling](https://github.com/li
   - Don't rely on `<noscript>` wrappers (script blockers rewrite them); use plain elements hidden by the CSS above.
   - Check new UI in a browser with JavaScript off.
 - **With JavaScript, everything is live (AJAX).** In every frontend, actions happen in place with `fetch`, never by a page reload: posting, replying to and deleting comments, favs, subscriptions, ratings, adding/removing/excluding tags, reports, mod actions, settings. The plain forms above are only the no-JS fallback; the frontend's JS intercepts them and updates the page itself (only leaving the page when it is gone, e.g. after deleting the item). Live events (new comments, uploads, notifications, ...) update the page in place too. Check new UI with JavaScript on as well: nothing may reload.
+- **Admin pages work the moment they are opened, without F5**, when clicked through from `/admin`, on the first and every later visit (the same goes for mod and the other shared pages). Pages change in place: f0ckm swaps only `#main` and runs only the scripts inside it; f0ckv2 and w0bm run the page's scripts again on every visit. So:
+  - The page's `<script src="/s/js/views/admin/….js">` goes inside `<div id="main">`, not after it.
+  - The script must be able to run again in the same global scope: wrap it in a function (IIFE) or use `var`; no top-level `let`, `const` or `class`. Run the setup directly, not on `DOMContentLoaded` (long past by then).
+  - Listeners go on the page's own root element. What has to hang on `document` / `window`, and every interval, is removed once that root has left the page (see `left()` in `public/s/js/views/admin/errors.js`).
+  - `tpl::tests::admin_page_scripts_are_inside_main` and `admin_page_scripts_can_run_twice` check the first two for `views/admin/`. Check the rest in a browser: open `/admin`, click to the page, use it, go back, do it again, in f0ckm, f0ckv2 and w0bm. Opening the page's address directly hides these bugs.
 - **Never edit `bundle.css` by hand.** It is built from `f0ckm.css` + `privacy.css` + `v0ck.css` by `f0ckm build-css` (also at server start). Edit the source files instead.
 
 ## Alternative frontends (keep them working)
