@@ -23,5 +23,5 @@
         {% if userhalls_enabled %}<span id="halls-user"><a href="/user/{{ user.user|lower }}/lists"><i class="fa fa-clone"></i> <span class="w0bm-stat-n">{{ (count.halls or 0) }}</span> <span class="w0bm-stat-l">Lists</span></a></span>{% endif %}
         {% endif %}
     </div>
-    {% if user.description %}<div class="w0bm-userdesc">{{ user.description|braille_art }}</div>{% endif %}
+    {% if user.description %}<div class="w0bm-userdesc">{{ user.description|text_html }}</div>{% endif %}
 </div>
