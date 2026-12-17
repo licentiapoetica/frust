@@ -1326,6 +1326,19 @@ mod tests {
         assert!(checked > 10, "{checked}");
     }
 
+    /// Page scripts run again on every in-place visit, in the same global scope: a top-level let,
+    /// const or class is then declared twice, which stops the whole script (use var, or a function).
+    #[test]
+    fn admin_page_scripts_can_run_twice() {
+        let js = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../public/s/js/views");
+        let files = std::fs::read_dir(js.join("admin")).unwrap().flatten().map(|e| e.path()).chain([js.join("admin.js")]);
+        for p in files.filter(|p| p.extension().is_some_and(|x| x == "js")) {
+            for (n, line) in std::fs::read_to_string(&p).unwrap().lines().enumerate() {
+                assert!(!["let ", "const ", "class "].iter().any(|k| line.starts_with(k)), "{}:{}: {line}", p.display(), n + 1);
+            }
+        }
+    }
+
     #[test]
     fn frontends_can_be_handpicked() {
         let all = || ["f0ckm", "f0ckgle", "f0ckv2", "w0bm"].map(String::from).to_vec();

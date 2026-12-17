@@ -113,7 +113,9 @@ async function regenerateTagImages() {
 // ── Branding: brand text, brand image, favicon ──────────────────────────────────────────
 // The forms post to the same endpoints without JavaScript; here they save in place.
 
-let brandStatusTimer = null;
+// (var: this runs again on every visit, pages change without reloading, and a second top-level
+// let / const of the same name stops the whole script)
+var brandStatusTimer = null;
 function brandStatus(text, kind, id = 'brand-status') {
   const status = document.getElementById(id);
   if (!status) return;
@@ -232,7 +234,7 @@ async function removeBrandImage(form) {
 
 // ── f0ckYou brand: the f0ckyou frontend's own logo (open f0ckYou pages change on the live event
 //    fy_brand, this one too when it is shown in f0ckYou) ──
-const fyStatus = (text, kind) => brandStatus(text, kind, 'fy-brand-status');
+var fyStatus = (text, kind) => brandStatus(text, kind, 'fy-brand-status');
 
 async function saveFyBrand(form) {
   fyStatus('Saving…', 'busy');
