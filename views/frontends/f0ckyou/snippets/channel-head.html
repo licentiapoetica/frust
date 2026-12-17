@@ -24,7 +24,7 @@
         {% if (ch_user.timestamp and ch_user.timestamp.timeago) %}<span>joined <time title="{{ ch_user.timestamp.timefull }}">{{ ch_user.timestamp.timeago }}</time></span>{% endif %}
         {% if ch_user.is_ghost %}<span>legacy uploader</span>{% endif %}
       </p>
-      {% if (enable_profile_description and ch_user.description) %}<p class="fy-channel-desc">{{ ch_user.description|braille_art }}</p>{% endif %}
+      {% if (enable_profile_description and ch_user.description) %}<p class="fy-channel-desc">{{ ch_user.description|text_html }}</p>{% endif %}
       {% if ch_user.banned %}<p><span class="fy-label fy-label-danger" title="{{ ch_user.ban_duration }}">banned</span></p>{% endif %}
       {% if not ch_user.is_ghost %}
       <div class="fy-channel-btns">

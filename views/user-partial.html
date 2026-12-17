@@ -89,7 +89,7 @@
             {% if (enable_profile_description and not user.is_ghost) %}
             <div class="profile_description user-profile-description">
                 <div id="profile-desc-display" class="user-profile-desc-display">
-                    <span class="desc-text user-profile-desc-text">{% if user.description %}{{ user.description|braille_art }}{% else %}<em class="user-profile-desc-empty">No description</em>{% endif %}</span>
+                    <span class="desc-text user-profile-desc-text">{% if user.description %}{{ user.description|text_html }}{% else %}<em class="user-profile-desc-empty">No description</em>{% endif %}</span>
                     {% if ((session and session.id == user.user_id) and not session.is_anon) %}
                     <button id="inline-desc-edit-btn" class="user-profile-inline-edit-btn user-profile-desc-edit-btn" title="Edit Description">
                         <i class="fa-solid fa-pen"></i>

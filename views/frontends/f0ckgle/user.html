@@ -20,7 +20,7 @@
         {% if user.banned %}<span class="fg-label fg-label-danger" title="{{ user.ban_duration }}">banned</span>{% endif %}
       </div>
     </div>
-    {% if (enable_profile_description and user.description) %}<p class="fg-kp-desc">{{ user.description|braille_art }}</p>{% endif %}
+    {% if (enable_profile_description and user.description) %}<p class="fg-kp-desc">{{ user.description|text_html }}</p>{% endif %}
     <dl class="fg-kp-facts">
       {% if user.user_id or user.id %}<div><dt>ID</dt><dd>{{ (user.user_id or user.id) }}</dd></div>{% endif %}
       <div><dt>Joined</dt><dd><time title="{{ user.timestamp.timefull }}">{{ (user.created_at|locale_date if user.created_at else "") }}</time> ({{ user.timestamp.timeago }})</dd></div>

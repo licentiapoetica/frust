@@ -314,8 +314,8 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
         crate::util::expires_in(&j).unwrap_or_default()
     });
     // JS string literal (for inline scripts)
-    // plain text (profile descriptions) with its braille art kept in shape (crate::comment_render)
-    env.add_filter("braille_art", |v: JValue| JValue::from_safe_string(crate::comment_render::plain_text(&js_to_string(&v))));
+    // plain text (profile descriptions) as HTML: line breaks and braille art kept (crate::comment_render)
+    env.add_filter("text_html", |v: JValue| JValue::from_safe_string(crate::comment_render::text_html(&js_to_string(&v))));
     env.add_filter("js", |v: JValue| JValue::from_safe_string(crate::util::json_for_script(&Value::String(js_to_string(&v)))));
     env.add_filter("b64", |v: JValue| {
         use base64::Engine;

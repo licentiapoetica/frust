@@ -191,8 +191,8 @@
                         if (description.trim() === '') {
                             descTextDiv.innerHTML = '<em class="user-profile-desc-empty">No description</em>';
                         } else {
-                            // braille art kept in shape (braille-art.js), like the server's braille_art filter
-                            const html = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+                            // line breaks and braille art kept (braille-art.js), like the server's text_html filter
+                            const html = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML.replace(/\n/g, '<br>'); };
                             descTextDiv.innerHTML = window.f0ckBrailleArt ? window.f0ckBrailleArt(description, html) : html(description);
                         }
                     } else {
