@@ -39628,3 +39628,431 @@ html:not(.no-js) .uh-nojs-only {
   --f0ck-ac-accent: var(--accent, #9f0);
   --f0ck-ac-muted: color-mix(in srgb, var(--white, #fff) 55%, transparent);
 }
+
+/* ---- Share menu (snippets/share-modal.html, share-menu.js) and the public links list
+   (snippets/share-row.html, also on /admin/shares) ---- */
+.sm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.85);
+}
+
+/* share-menu.js opens it with a class; without JavaScript the link to #share-modal does */
+.sm-overlay.sm-open,
+html.no-js .sm-overlay:target {
+  display: flex;
+}
+
+html.no-js:has(.sm-overlay:target) body,
+body.sm-modal-open {
+  overflow: hidden;
+}
+
+.sm-box {
+  position: relative;
+  width: 92%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  color: var(--white);
+  text-align: left;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+.sm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sm-head h3 {
+  margin: 0;
+  font-size: 1.15em;
+  color: var(--white);
+}
+
+.sm-head h3 i {
+  color: var(--accent);
+  margin-right: 6px;
+}
+
+.sm-close {
+  display: flex;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: rgba(255, 255, 255, 0.6);
+  border: 1px solid transparent;
+  text-decoration: none;
+}
+
+.sm-close:hover {
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.sm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 18px 20px 20px;
+}
+
+.sm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sm-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.72em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.sm-section-title i {
+  color: var(--accent);
+}
+
+.sm-section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sm-hint {
+  margin: 0;
+  font-size: 0.82em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.sm-copy-row,
+.sm-link-top {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.sm-url,
+.sm-input {
+  min-width: 0;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--white);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.85em;
+  outline: none;
+}
+
+.sm-url {
+  flex: 1;
+  font-family: var(--font, monospace);
+}
+
+.sm-url:focus,
+.sm-input:focus {
+  border-color: var(--accent);
+}
+
+.sm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--white);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.85em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sm-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sm-btn-primary {
+  align-self: flex-start;
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sm-btn-primary:hover {
+  background: var(--accent);
+  color: var(--black);
+}
+
+.sm-btn-danger:hover {
+  border-color: #ff4444;
+  color: #ff4444;
+}
+
+.sm-btn.sm-copied {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Shown by share-menu.js where the browser can share (navigator.share) */
+.sm-native {
+  display: none;
+}
+
+.sm-native.sm-native-on {
+  display: inline-flex;
+}
+
+/* Script-driven buttons: no JavaScript, no use (!important beats .iconset) */
+html.no-js :is(#share-modal, .sm-admin) .js-only,
+html.no-js .share-open-btn,
+html.no-js #share-modal button.sm-close {
+  display: none !important;
+}
+
+.sm-create {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sm-field {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9em;
+}
+
+.sm-field > label {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.sm-field-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sm-views-custom,
+.sm-expiry-amount {
+  width: 90px;
+}
+
+/* The custom amounts only while "Custom…" is picked */
+.sm-views-custom,
+.sm-expiry-custom {
+  display: none;
+}
+
+.sm-create:has(.sm-views option[value="custom"]:checked) .sm-views-custom {
+  display: inline-block;
+}
+
+.sm-create:has(.sm-expiry option[value="custom"]:checked) .sm-expiry-custom {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.sm-status {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--accent);
+}
+
+.sm-status:empty {
+  display: none;
+}
+
+.sm-status.sm-status-error {
+  color: #ff4444;
+}
+
+.sm-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sm-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 3px solid var(--accent);
+}
+
+.sm-link:not(.sm-link-active) {
+  border-left-color: rgba(255, 255, 255, 0.2);
+  opacity: 0.7;
+}
+
+.sm-link-item {
+  align-self: center;
+  color: var(--accent);
+  font-family: var(--font, monospace);
+  text-decoration: none;
+}
+
+.sm-revoke {
+  display: flex;
+  margin: 0;
+}
+
+.sm-link-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.78em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.sm-state {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sm-state-active {
+  color: var(--accent);
+}
+
+.sm-note {
+  color: var(--white);
+  font-style: italic;
+}
+
+.sm-empty {
+  margin: 0;
+  font-size: 0.85em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.sm-hidden {
+  display: none;
+}
+
+.sm-all {
+  align-self: flex-end;
+  font-size: 0.82em;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sm-prune {
+  margin: 0 0 12px;
+}
+
+/* The admin skin paints every submit button as the solid primary one; the list's delete stays a
+   small icon button as in the share menu */
+.sm-admin button.sm-btn {
+  min-height: 0;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--white);
+  font-size: 0.85em;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.sm-admin button.sm-btn-danger:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: #ff4444;
+  color: #ff4444;
+}
+
+.sm-admin .sm-status {
+  margin-bottom: 10px;
+}
+
+@media (max-width: 520px) {
+  .sm-field {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .sm-link-top {
+    flex-wrap: wrap;
+  }
+
+  .sm-link-top .sm-url {
+    flex-basis: 100%;
+  }
+}
+
+/* Light themes: the colours of their other modals (.modal-content above) */
+html:is([theme='light'], [theme='paper']) .sm-overlay {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+html:is([theme='light'], [theme='paper']) .sm-box {
+  background: #fff;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+
+html:is([theme='light'], [theme='paper']) :is(.sm-head h3, .sm-close, .sm-btn, .sm-url, .sm-input, .sm-note) {
+  color: #0f172a;
+}
+
+html:is([theme='light'], [theme='paper']) :is(.sm-head, .sm-link, .sm-create, .sm-btn, .sm-url, .sm-input) {
+  border-color: #e2e8f0;
+}
+
+html:is([theme='light'], [theme='paper']) :is(.sm-url, .sm-input, .sm-btn, .sm-create) {
+  background: #f8fafc;
+}
+
+html:is([theme='light'], [theme='paper']) :is(.sm-hint, .sm-section-title, .sm-link-meta, .sm-field > label, .sm-empty) {
+  color: #64748b;
+}
+
+/* A public link's page (crate::share, views/item.html): only the item, in the middle of the page,
+   in either layout and whatever the (absent) sidebars' state */
+body .item-layout-container.item-share-view {
+  display: block;
+  width: 100%;
+}
+
+body .item-layout-container.item-share-view .item-main-content {
+  width: 100%;
+}

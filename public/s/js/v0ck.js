@@ -1,4 +1,6 @@
 (function() {
+// a public link's page (crate::share): the settings only offer the background
+const shareView = () => !!(window.f0ckSession && window.f0ckSession.share_view);
 const tpl_player = (svg, size) => `<div class="v0ck_player_controls">
   <div class="v0ck_progress">
     <div class="v0ck_progress_buffered"></div>
@@ -35,7 +37,7 @@ const tpl_player = (svg, size) => `<div class="v0ck_player_controls">
               <span class="v0ck_switch_label">Background</span>
               <div id="togglebg" class="v0ck_cool_switch" title="Toggle Background"></div>
           </div>
-          <div class="v0ck_menu_item v0ck_bg_row">
+          ${shareView() ? '' : `<div class="v0ck_menu_item v0ck_bg_row">
               <span class="v0ck_switch_label">Autonext</span>
               <div id="toggleautoplay" class="v0ck_cool_switch" title="Toggle Autonext"></div>
           </div>
@@ -43,7 +45,7 @@ const tpl_player = (svg, size) => `<div class="v0ck_player_controls">
               <span class="v0ck_switch_label">Danmaku</span>
               <div id="toggledanmaku" class="v0ck_cool_switch" title="Toggle Danmaku comments"></div>
           </div>
-          <button id="v0ck_download" class="v0ck_menu_item" title="Download File" tabindex="-1">Download${size ? ` (${size})` : ''}</button>
+          <button id="v0ck_download" class="v0ck_menu_item" title="Download File" tabindex="-1">Download${size ? ` (${size})` : ''}</button>`}
       </div>
   </div>
 

@@ -1,0 +1,73 @@
+{#- A public link's page (crate::share): standalone, with its own CSS (share.css) and no site
+    CSS, chrome or names, so it tells nothing about the site (also on a private society).
+    share_state: show (the files), bot (a link preview: nothing), gone (used up, expired, deleted),
+    password (the link's password form, posting to the link; share_error after a wrong one).
+    A link with a frontend layout shows that frontend's item page instead (crate::share::item_page).
+    share_preview: an admin or its maker looking at it (takes no view). share: crate::share::row_value. -#}
+<!DOCTYPE html>
+<html lang="{{ (lang or "en") }}">
+<head>
+  <meta charset="utf-8">
+  <title>{% if share_state == "gone" %}Link expired{% elif share_state == "password" %}Password required{% else %}Shared file{% endif %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <meta name="theme-color" content="#111">
+  <link rel="stylesheet" href="/s/css/share.css?v={{ mtime("/public/s/css/share.css") }}">
+</head>
+<body class="sh-page sh-page-{{ share_state }}">
+{% if share_preview %}
+<div class="sh-preview">
+  <strong>Preview</strong> — your visit takes no view.
+  Link: {% if share_link_state == "active" %}active{% elif share_link_state == "used" %}used up{% elif share_link_state == "expired" %}expired{% else %}the post is gone{% endif %},
+  {% if share.max_views %}{{ share.views }}/{{ share.max_views }} views{% else %}{{ share.views }} views, no limit{% endif %},
+  {% if share.expires_at %}{% if share_link_state == "expired" %}expired{% else %}expires {{ share.expires_in }}{% endif %}{% else %}never expires{% endif %}.
+  {% if share.note %}<span class="sh-note">{{ share.note }}</span>{% endif %}
+  <a href="/admin/shares">All links</a>
+</div>
+{% endif %}
+<main class="sh-main">
+{% if share_state == "show" %}
+  {% for f in files %}
+  <figure class="sh-file sh-file-{{ f.kind }}">
+    {% if f.kind == "image" %}
+    <a href="{{ f.src }}" target="_blank" rel="noopener"><img src="{{ f.src }}" alt=""{% if f.width and f.height %} width="{{ f.width }}" height="{{ f.height }}"{% endif %}></a>
+    {% elif f.kind == "video" %}
+    <video src="{{ f.src }}" controls loop playsinline preload="metadata"{% if f.width and f.height %} width="{{ f.width }}" height="{{ f.height }}"{% endif %}></video>
+    {% elif f.kind == "audio" %}
+    <audio src="{{ f.src }}" controls loop preload="metadata"></audio>
+    {% elif f.kind == "youtube" %}
+    <iframe class="sh-yt" src="https://www.youtube-nocookie.com/embed/{{ f.yt }}" width="640" height="360" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen title="Video"></iframe>
+    {% else %}
+    <a class="sh-download" href="{{ f.src }}" download>Download {{ f.name }}</a>
+    {% endif %}
+  </figure>
+  {% endfor %}
+{% elif share_state == "gone" %}
+  <p class="sh-gone">This link has expired.</p>
+{% elif share_state == "password" %}
+  <form class="sh-lock" method="post" action="/{{ share.token }}">
+    <label for="sh-password">This link is protected by a password.</label>
+    {% if share_error %}<p class="sh-error" role="alert">{{ share_error }}</p>{% endif %}
+    <span class="sh-lock-row">
+      <input type="password" id="sh-password" name="password" maxlength="200" autocomplete="current-password" required autofocus>
+      <button type="submit">Open</button>
+    </span>
+  </form>
+{% endif %}
+</main>
+{% if share_state == "show" %}
+{#- the file's facts (crate::share::file_facts) -#}
+<p class="sh-facts">{{ share_file.type }} · {{ share_file.mime }}{% if share_file.size %} · {{ share_file.size }}{% endif %}{% if share_file.dimensions %} · {{ share_file.dimensions }}{% endif %}{% if share_file.files %} · {{ share_file.files }} files{% endif %}</p>
+{% endif %}
+{% if share_state == "show" and not share_preview %}
+<footer class="sh-foot">
+  {%- if share.max_views == 1 %}This link was for one view only: once you leave or reload this page, it's gone.
+  {%- elif share.max_views and share.views_left == 0 %}You had the last view of this link: it works for you for a while, then it's gone.
+  {%- elif share.max_views %}{{ share.views_left }} more {{ ("view" if share.views_left == 1 else "views") }} on this link.
+  {%- endif %}
+  {% if share_file.expires_at %} {{ share_file.visible }}.{% endif %}
+</footer>
+{% endif %}
+</body>
+</html>

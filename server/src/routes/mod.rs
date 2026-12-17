@@ -90,6 +90,7 @@ pub fn build() -> Router {
     crate::cap::register(&mut r);
     crate::cap_image::register(&mut r);
     crate::csp::register(&mut r);
+    crate::share::register(&mut r);
     r.finalize();
     r
 }

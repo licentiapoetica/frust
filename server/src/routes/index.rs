@@ -556,6 +556,7 @@ async fn generic(st: AppState, req: Req) -> Res {
             }
         }
         add_hall_choices(&st, &req, &mut data, page_session).await;
+        data["share_menu"] = crate::share::item_menu(&st, page_session, &data["item"]).await;
         add_recommendations(&st, &req, &mut data).await;
         // The comments (views/snippets/comments/), rendered here for every frontend, with and without
         // JavaScript; the shared script swaps in updates from /api/comments/<id>/html
@@ -616,7 +617,7 @@ pub(crate) async fn apply_search_nav(st: &AppState, req: &Req, data: &mut Value,
 
 /// The template renderer reads the session from the request; use the one with this request's
 /// strict-mode update.
-fn req_with_session(req: &Req, session: Option<Session>) -> Req {
+pub(crate) fn req_with_session(req: &Req, session: Option<Session>) -> Req {
     let mut r = Req::new(
         req.method.clone(),
         &req.original_url.parse().unwrap_or_else(|_| axum::http::Uri::from_static("/")),

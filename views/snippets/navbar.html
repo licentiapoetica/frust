@@ -1,15 +1,18 @@
 {# Settings → Hide Navbar leaves the navbar invisible; this faint corner button brings it back.
    [hidden] keeps it out of pages without the site CSS (private-society gate). #}
 <button type="button" id="navbar-unhide-btn" hidden title="{{ t("nav.show_navbar") }}" aria-label="{{ t("nav.show_navbar") }}"><i class="fa-regular fa-square-plus"></i></button>
+{% if share_view is defined and share_view %}
+{#- a public link's page (crate::share): the bare navbar, only the brand -#}
+<nav class="navbar navbar-expand-lg navbar-share">
+  {% include "snippets/navbar-brand.html" %}
+</nav>
+{% else %}
 {% if session %}
 <!-- logged in -->
 <nav class="navbar navbar-expand-lg">
 
   <!-- Brand: always visible, flush left -->
-  <a class="navbar-brand" href="/">
-    {#- image and text from the admin panel (both, either, or the site name); f0ck-core.js updates them live -#}
-    <img id="navbar-logo" class="navbar-logo-img" data-brand-img{% if brand_glitch_image %} data-glitch="0.6"{% endif %} alt="{{ (custom_navbar_brand_text or domain) }}" data-on="load:sync-navbar"{% if custom_brand_image %} src="{{ custom_brand_image }}"{% else %} hidden{% endif %}><span class="f0ck{% if brand_case %} brand-case-{{ brand_case }}{% endif %}{% if brand_font %} brand-font{% endif %}{% if brand_weight %} brand-weight-{{ brand_weight }}{% endif %}{% if brand_size %} brand-size-{{ brand_size }}{% endif %}" data-brand-text{% if brand_glitch_text %} data-glitch="0.6"{% endif %} data-text="{{ (custom_navbar_brand_text or "") }}" data-fallback="{{ domain }}"{% if (custom_brand_image and not custom_navbar_brand_text) %} hidden{% endif %}>{{ (custom_navbar_brand_text or ("" if custom_brand_image else domain)) }}</span>
-  </a>
+  {% include "snippets/navbar-brand.html" %}
 
   <!-- Nav links: desktop always-on, mobile hidden until toggled -->
   <div class="nav-collapse" id="navbarContent">
@@ -237,10 +240,7 @@
 {% if not private_society %}
 <nav class="navbar navbar-expand-lg">
 
-  <a class="navbar-brand" href="/">
-    {#- image and text from the admin panel (both, either, or the site name); f0ck-core.js updates them live -#}
-    <img id="navbar-logo" class="navbar-logo-img" data-brand-img{% if brand_glitch_image %} data-glitch="0.6"{% endif %} alt="{{ (custom_navbar_brand_text or domain) }}" data-on="load:sync-navbar"{% if custom_brand_image %} src="{{ custom_brand_image }}"{% else %} hidden{% endif %}><span class="f0ck{% if brand_case %} brand-case-{{ brand_case }}{% endif %}{% if brand_font %} brand-font{% endif %}{% if brand_weight %} brand-weight-{{ brand_weight }}{% endif %}{% if brand_size %} brand-size-{{ brand_size }}{% endif %}" data-brand-text{% if brand_glitch_text %} data-glitch="0.6"{% endif %} data-text="{{ (custom_navbar_brand_text or "") }}" data-fallback="{{ domain }}"{% if (custom_brand_image and not custom_navbar_brand_text) %} hidden{% endif %}>{{ (custom_navbar_brand_text or ("" if custom_brand_image else domain)) }}</span>
-  </a>
+  {% include "snippets/navbar-brand.html" %}
 
   <div class="nav-collapse nav-collapse-guest" id="navbarContent">
     <div class="nav-links">
@@ -668,4 +668,5 @@
 {% if (session and ((session.admin or session._is_impersonating) or session._preview_role)) %}
 
 <script src="/s/js/views/snippets/navbar.admin-bar.js?v={{ mtime("/public/s/js/views/snippets/navbar.admin-bar.js") }}"></script>
+{% endif %}
 {% endif %}

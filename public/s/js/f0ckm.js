@@ -170,6 +170,8 @@ window.cancelAnimFrame = (function () {
   };
 
   window.fetchRandomPool = (forceRefresh = false) => {
+    // a public link's page (crate::share) shows its item only: nothing else of the site is fetched
+    if (window.f0ckSession?.share_view) return;
     const params = new URLSearchParams();
     const loc = window.location.href;
 
@@ -5583,7 +5585,9 @@ window.cancelAnimFrame = (function () {
         const drawOnce = () => {
             if (!background || !context) return;
             syncCanvasDimensions();
-            const itemId = window.getCurrentItemId();
+            // a public link's page (crate::share) names its item's thumbnail itself: no post id there
+            const shareThumb = document.querySelector('.item-share-view[data-bg-thumb]')?.dataset.bgThumb || null;
+            const itemId = window.getCurrentItemId() || (shareThumb ? 'share' : null);
             const isDrawable = elem && elem.tagName === 'IMG';
 
             // Album image slides: the /t/ thumb belongs to the whole album, so draw the slide itself
@@ -5631,8 +5635,8 @@ window.cancelAnimFrame = (function () {
                     onLoaded(elem);
                   }
                 };
-                let newSrc = `/t/${itemId}.webp`;
-                if (window.applyThumbCacheBust) newSrc = window.applyThumbCacheBust(newSrc);
+                let newSrc = shareThumb || `/t/${itemId}.webp`;
+                if (window.applyThumbCacheBust && !shareThumb) newSrc = window.applyThumbCacheBust(newSrc);
                 thumb.src = newSrc;
             } else if (isDrawable) {
                 if (elem.complete && elem.naturalWidth > 0) {
@@ -6487,6 +6491,8 @@ window.cancelAnimFrame = (function () {
   requestAnimationFrame(updateEyeTracking);
 
   const initAudioTunerUI = () => {
+    // a public link's page (crate::share) shows its item only: no tuner
+    if (window.f0ckSession?.share_view) return;
     if (document.getElementById('f0ck-audio-tuner-panel')) return;
 
     const sidebarContainer = document.getElementById('sidebar-tuner-container');

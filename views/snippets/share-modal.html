@@ -1,0 +1,107 @@
+{#- The item's share menu (crate::share::item_menu → share_menu): the post's link for everyone and,
+    on a private society for those with the share_links permission (share_menu.public; by default
+    only admins), its public links (/<token>, crate::share), which work for anyone. Without JavaScript the menu opens through :target (#share-modal: the item's
+    .nojs-modal-link) and the forms post with `back`; share-menu.js opens it with a class from the
+    item's [data-share-open] icon and sends the forms with fetch. -#}
+{% if share_menu %}
+{%- set share_back = ((url.pathname ~ (url.search or "")) if (url is defined and url and url.pathname) else ("/" ~ item.id)) ~ "#share-modal" -%}
+<div id="share-modal" class="sm-overlay" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <a href="#_" class="lm-nojs-backdrop sm-backdrop" tabindex="-1" aria-hidden="true"></a>
+    <div class="sm-box">
+        <div class="sm-head">
+            <h3 id="share-modal-title"><i class="fa-solid fa-share-nodes"></i> Share</h3>
+            <button type="button" class="sm-close" data-share-close title="{{ (t("common.close") or "Close") }}"><i class="fa-solid fa-xmark"></i></button>
+            <a href="#_" class="sm-close nojs-close-link" title="{{ (t("common.close") or "Close") }}"><i class="fa-solid fa-xmark"></i></a>
+        </div>
+        <div class="sm-body">
+            <section class="sm-section">
+                <h4 class="sm-section-title"><i class="fa-solid fa-link"></i> Link to this post</h4>
+                <div class="sm-copy-row">
+                    <input type="text" readonly class="sm-url" id="share-item-url" value="{{ share_menu.item_url }}" aria-label="Link to this post">
+                    <button type="button" class="sm-btn js-only" data-share-copy="#share-item-url">Copy</button>
+                    <button type="button" class="sm-btn sm-native" data-share-native="{{ share_menu.item_url }}">Share…</button>
+                </div>
+            </section>
+            {% if share_menu.public %}
+            <section class="sm-section sm-public">
+                <h4 class="sm-section-title"><i class="fa-solid fa-globe"></i> Public links</h4>
+                <p class="sm-hint">A public link shows this post to anyone who has it, also without an account: only its file on a page of its own, or the post's page in one of the site's layouts as a guest would see it (without comments). One view is one visitor; reloading costs them nothing for a while. With 1 view (burn after read) the page shows once and its file loads once: no reload.</p>
+                {% if share_menu.can_share %}
+                <form class="sm-create" method="post" action="/api/v2/admin/shares">
+                    <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+                    <input type="hidden" name="back" value="{{ share_back }}">
+                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                    <div class="sm-field">
+                        <label for="share-views">Views</label>
+                        <span class="sm-field-controls">
+                            <select id="share-views" name="views" class="sm-input sm-views">
+                                <option value="1" selected>1 (burn after read)</option>
+                                <option value="2">2</option>
+                                <option value="3">3</option>
+                                <option value="5">5</option>
+                                <option value="10">10</option>
+                                <option value="unlimited">No limit</option>
+                                <option value="custom">Custom…</option>
+                            </select>
+                            {#- shown by CSS while "Custom…" is picked -#}
+                            <input type="number" name="views_custom" class="sm-input sm-views-custom" min="1" step="1" placeholder="e.g. 25" aria-label="Number of views">
+                        </span>
+                    </div>
+                    <div class="sm-field">
+                        <label for="share-expiry">Expires</label>
+                        <span class="sm-field-controls">
+                            <select id="share-expiry" name="expiry" class="sm-input sm-expiry">
+                                <option value="permanent">Never</option>
+                                <option value="30minutes">30 Minutes</option>
+                                <option value="1hour">1 Hour</option>
+                                <option value="24hours">24 Hours</option>
+                                <option value="1week" selected>1 Week</option>
+                                <option value="1month">1 Month</option>
+                                <option value="custom">Custom…</option>
+                            </select>
+                            <span class="sm-expiry-custom">
+                                <input type="number" name="expiry_amount" class="sm-input sm-expiry-amount" min="0" step="any" placeholder="5" aria-label="Custom expiration">
+                                <select name="expiry_unit" class="sm-input" aria-label="Custom expiration unit">
+                                    <option value="minutes" selected>Minutes</option>
+                                    <option value="hours">Hours</option>
+                                    <option value="days">Days</option>
+                                    <option value="weeks">Weeks</option>
+                                </select>
+                            </span>
+                        </span>
+                    </div>
+                    <div class="sm-field">
+                        <label for="share-layout">Layout</label>
+                        <select id="share-layout" name="layout" class="sm-input sm-layout">
+                            {%- for lay in share_menu.layouts %}
+                            <option value="{{ lay }}"{% if loop.first %} selected{% endif %}>{% if lay == "plain" %}Only the file{% else %}{{ lay }} post page{% endif %}</option>
+                            {%- endfor %}
+                        </select>
+                    </div>
+                    <div class="sm-field">
+                        <label for="share-password">Password</label>
+                        <input type="password" id="share-password" name="password" class="sm-input sm-password-input" maxlength="200" autocomplete="new-password" placeholder="None">
+                    </div>
+                    <div class="sm-field">
+                        <label for="share-note">Note</label>
+                        <input type="text" id="share-note" name="note" class="sm-input sm-note-input" maxlength="200" placeholder="Who it's for (visitors don't see it)">
+                    </div>
+                    <button type="submit" class="sm-btn sm-btn-primary"><i class="fa-solid fa-plus"></i> Make public link</button>
+                </form>
+                {% else %}
+                <p class="sm-hint">You can't make a public link to this post (burn after read, unavailable, or someone else's unlisted post).</p>
+                {% endif %}
+                <p class="sm-status" aria-live="polite"></p>
+                <ul class="sm-links">
+                    {%- for l in share_menu.links %}
+                    {% include "snippets/share-row.html" %}
+                    {%- endfor %}
+                </ul>
+                <p class="sm-empty{% if share_menu.links %} sm-hidden{% endif %}">No public links to this post yet.</p>
+                <a href="/admin/shares" class="sm-all">{% if session and session.admin %}All public links{% else %}Your public links{% endif %} <i class="fa-solid fa-arrow-right"></i></a>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}

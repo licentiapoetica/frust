@@ -67,7 +67,8 @@
     "allow_comment_deletion": {% if allow_comment_deletion %} true {% else %} false {% endif %},
     "enable_comment_polls": {% if enable_comment_polls %} true {% else %} false {% endif %},
     "hide_sidebar_default": {% if hide_sidebar_default %} true {% else %} false {% endif %},
-    "mode": {{ (mode if mode is defined else 0)|safe }}
+    "mode": {{ (mode if mode is defined else 0)|safe }},
+    "share_view": {% if share_view %} true {% else %} false {% endif %}
   },
   "default_thumb_size": {{ default_thumb_size|string|tojson }},
   "i18n": {

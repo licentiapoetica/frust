@@ -17,6 +17,10 @@
 
         <div class=" collapse navbar-collapse" id="bs-example-navbar-collapse-1">
             <ul class="nav navbar-nav navbar-left">
+                {#- a public link's page (crate::share): only the theme -#}
+                {% if share_view %}
+                {% include "frontends/w0bm/partials/themechanger.html" %}
+                {% else %}
                 <li><a href="/tags"><i class="fa fa-tags"></i><span class="hidden-sm"> Tags</span></a></li>
                 {% if halls_enabled %}
                 <li><a href="/lists"><i class="fa fa-clone"></i><span class="hidden-sm"> Lists</span></a></li>
@@ -27,8 +31,10 @@
                 {% include "frontends/w0bm/partials/layoutchanger.html" %}
                 {% endif %}
                 <li><a href="#searchmodal" data-toggle="modal" data-target="#searchmodal"><i class="fa fa-search"></i><span class="hidden-sm"> Find shit</span></a></li>
+                {% endif %}
             </ul>
-            {% if session %}
+            {% if share_view %}
+            {% elif session %}
             <ul class="nav navbar-nav navbar-right">
                 {#- The bell: notifications, plus the unread DM count (#dm-badge, kept up to date by messages.js);
                     the notifications page links to the direct messages -#}
@@ -76,8 +82,10 @@
         </div>
     </div>
 </nav>
+{% if not share_view %}
 {% include "frontends/w0bm/partials/searchmodal.html" %}
-{% if not session %}
+{% endif %}
+{% if not session and not share_view %}
 {% include "frontends/w0bm/partials/loginmodal.html" %}
 {% include "frontends/w0bm/partials/registermodal.html" %}
 {#- the rules and terms have to be read before the register form's checkbox gets ticked -#}

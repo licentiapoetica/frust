@@ -28,15 +28,19 @@
 {%- set fg_strict = (fg_insearch and search_ctx.strict) -%}
 {%- set fg_tab_base = (link.main if (link and link.main) else "/") -%}
 {%- set fg_tab = "" -%}
+{#- a public link's page (crate::share): only the item -#}
+{%- set fg_share = (share_view is defined and share_view) -%}
 {% include "frontends/f0ckgle/snippets/head.html" %}
 {% include "frontends/f0ckgle/snippets/topbar.html" %}
-<main class="fg-main fg-item" data-item-id="{{ item.id }}">
+<main class="fg-main fg-item{% if fg_share %} fg-share-view{% endif %}" data-item-id="{{ item.id }}">
   <div class="fg-item-col">
+    {% if not fg_share %}
     <div class="fg-result-site">
       <span class="fg-fav fg-fav-letter">{{ ((uploader_name or domain)[:1])|upper }}</span>
       <span class="fg-result-who">{% if (uploader and not is_anonymized) %}<a class="fg-result-name" href="/user/{{ uploader|lower|encode_uri_component }}">{{ uploader_name }}</a>{% else %}<span class="fg-result-name">{{ (uploader_name or domain) }}</span>{% endif %}<cite>https://{{ domain }}{% if fg_insearch %} &rsaquo; search &rsaquo; {{ search_ctx.q }}{% elif (tmp and tmp.tag) %} &rsaquo; tag &rsaquo; {{ tmp.tag|lower }}{% endif %} &rsaquo; {{ item_ref }}</cite></span>
     </div>
     <h1 class="fg-item-title" data-fg-live="title">{% if (enable_oc and item.is_oc) %}<span class="fg-label">OC</span> {% endif %}{{ fg_item_title }}</h1>
+    {% endif %}
 
     {#- fg-player: a video, which f0ckgle.js hands to f0ckm's player (v0ck) -#}
     <div class="fg-media{% if (item.mime != "video/youtube" and item.mime.startswith("video")) %} fg-player{% endif %}">
@@ -76,6 +80,7 @@
     </div>
     {% endif %}
 
+    {% if not fg_share %}
     <div class="fg-chips" data-fg-live="actions">
       {#- newest first, like f0ckm: previous is newer (pagination.next), next is older (pagination.prev) #}
       {% if pagination.next %}<a class="fg-chip" id="fg-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">&lsaquo; Previous</a>{% endif %}
@@ -111,8 +116,10 @@
     {% if enable_comments and (session or not hide_comments_from_public) %}
     {% include "frontends/f0ckgle/snippets/comments.html" %}
     {% endif %}
+    {% endif %}
   </div>
 
+  {% if not fg_share %}
   <aside class="fg-kp" data-fg-live="kp">
     <dl class="fg-kp-facts">
       {% if uploader %}<div><dt>Uploaded by</dt><dd>{% if is_anonymized %}{{ uploader }}{% else %}<a href="/user/{{ uploader|lower|encode_uri_component }}/uploads{% if tmp and tmp.mime %}/{{ tmp.mime }}{% endif %}">{{ uploader_name }}</a>{% endif %}</dd></div>{% endif %}
@@ -168,7 +175,21 @@
     {% endif %}
     <p class="fg-kp-feedback"><a href="#report">Feedback</a></p>
   </aside>
+  {% else %}
+  {#- a public link's page: the file's facts (crate::share::file_facts) in the knowledge panel -#}
+  <aside class="fg-kp">
+    <dl class="fg-kp-facts">
+      <div><dt>File</dt><dd>{{ share_file.type }} ({{ share_file.mime }})</dd></div>
+      {% if share_file.size %}<div><dt>Size</dt><dd>{{ share_file.size }}</dd></div>{% endif %}
+      {% if share_file.dimensions %}<div><dt>Dimensions</dt><dd>{{ share_file.dimensions }}</dd></div>{% endif %}
+      {% if share_file.files %}<div><dt>Files</dt><dd>{{ share_file.files }}</dd></div>{% endif %}
+      <div><dt>Expires</dt><dd>{{ (share_file.expires_in or "never") }}</dd></div>
+      {% if share_file.views_left is number %}<div><dt>Views left</dt><dd>{{ share_file.views_left }}</dd></div>{% endif %}
+    </dl>
+  </aside>
+  {% endif %}
 </main>
+{% if not fg_share %}
 
 <div id="report" class="fg-modal">
   <a href="#_" class="fg-modal-bg" aria-label="close"></a>
@@ -434,5 +455,6 @@
 {% endif %}
 {% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
 <script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
+{% endif %}
 {% include "frontends/f0ckgle/snippets/footer.html" %}
 {% endif %}

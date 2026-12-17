@@ -143,6 +143,12 @@ pub async fn run_retention(st: &AppState) {
     let views_window = crate::routes::apiv2::index::views::WINDOW_MINUTES;
     step!("item_view_marks", sql!("delete from item_view_marks where seen_at < now() - make_interval(mins => ", views_window, ")"));
 
+    // Share links (share.rs): closed claims, links dead for a month
+    let shares = crate::share::cleanup(st).await;
+    if shares > 0 {
+        counts.push(("item_shares", shares));
+    }
+
     // Comment uploads nobody posted (not personal data as such, but storage anyone could fill)
     let unattached = crate::routes::comment_upload::purge_unattached(st).await;
     if unattached > 0 {

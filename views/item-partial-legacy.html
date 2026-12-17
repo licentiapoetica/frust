@@ -149,6 +149,7 @@
                                     {% with fav_slot = "a" %}{% include "snippets/fav-nojs.html" %}{% endwith %}
                                     <i class="iconset fa-solid fa-circle-info" id="a_info" data-item-id="{{ item.id }}" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></i>
                                     <a href="#info-modal" class="iconset fa-solid fa-circle-info nojs-modal-link" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></a>
+                                    {% if share_menu %}<i class="iconset fa-solid fa-share-nodes share-open-btn" data-share-open title="Share"></i><a href="#share-modal" class="iconset fa-solid fa-share-nodes nojs-modal-link" title="Share"></a>{% endif %}
                                     {% if enable_comments %}
                                     <i class="iconset {{ ("fa-solid active" if isSubscribed else "fa-regular") }} fa-bell" id="subscribe-btn" data-item-id="{{ item.id }}" title="{{ ("Subscribed" if isSubscribed else "Subscribe") }}"></i>
                                     {% with sub_slot = "l1" %}{% include "snippets/subscribe-nojs.html" %}{% endwith %}
@@ -174,6 +175,7 @@
                                     {% else %}
                                     <i class="iconset fa-solid fa-circle-info" id="a_info" data-item-id="{{ item.id }}" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></i>
                                     <a href="#info-modal" class="iconset fa-solid fa-circle-info nojs-modal-link" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></a>
+                                    {% if share_menu %}<i class="iconset fa-solid fa-share-nodes share-open-btn" data-share-open title="Share"></i><a href="#share-modal" class="iconset fa-solid fa-share-nodes nojs-modal-link" title="Share"></a>{% endif %}
                                     <i class="iconset fa-solid fa-triangle-exclamation report-item-btn" data-item-id="{{ item.id }}" title="Report this post"></i>
                                     <a href="#report-modal" class="iconset fa-solid fa-triangle-exclamation nojs-modal-link" title="Report this post"></a>
                                     {% endif %}
@@ -226,6 +228,7 @@
                     {% with fav_slot = "b" %}{% include "snippets/fav-nojs.html" %}{% endwith %}
                     <i class="iconset fa-solid fa-circle-info" id="a_info" data-item-id="{{ item.id }}" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></i>
                     <a href="#info-modal" class="iconset fa-solid fa-circle-info nojs-modal-link" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></a>
+                    {% if share_menu %}<i class="iconset fa-solid fa-share-nodes share-open-btn" data-share-open title="Share"></i><a href="#share-modal" class="iconset fa-solid fa-share-nodes nojs-modal-link" title="Share"></a>{% endif %}
                     {% if enable_comments %}
                     <i class="iconset {{ ("fa-solid active" if isSubscribed else "fa-regular") }} fa-bell" id="subscribe-btn" data-item-id="{{ item.id }}" title="{{ ("Subscribed" if isSubscribed else "Subscribe") }}"></i>
                     {% with sub_slot = "l2" %}{% include "snippets/subscribe-nojs.html" %}{% endwith %}
@@ -251,6 +254,7 @@
                     {% else %}
                     <i class="iconset fa-solid fa-circle-info" id="a_info" data-item-id="{{ item.id }}" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></i>
                     <a href="#info-modal" class="iconset fa-solid fa-circle-info nojs-modal-link" title="{{ (t("info_modal.button_title") or "Post & File Info") }}"></a>
+                    {% if share_menu %}<i class="iconset fa-solid fa-share-nodes share-open-btn" data-share-open title="Share"></i><a href="#share-modal" class="iconset fa-solid fa-share-nodes nojs-modal-link" title="Share"></a>{% endif %}
                     <i class="iconset fa-solid fa-triangle-exclamation report-item-btn" data-item-id="{{ item.id }}" title="Report this post"></i>
                     <a href="#report-modal" class="iconset fa-solid fa-triangle-exclamation nojs-modal-link" title="Report this post"></a>
                     {% endif %}
@@ -332,6 +336,7 @@
 </div>
 
 {% include "snippets/info-modal.html" %}
+{% include "snippets/share-modal.html" %}
 
 
 {% include "snippets/visibility-modal.html" %}

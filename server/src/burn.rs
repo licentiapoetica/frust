@@ -291,7 +291,7 @@ fn bump(st: &AppState, id: i64) {
 }
 
 /// Add `[from, to)` to the merged ranges.
-fn add_range(ranges: &mut Vec<(u64, u64)>, from: u64, to: u64) {
+pub(crate) fn add_range(ranges: &mut Vec<(u64, u64)>, from: u64, to: u64) {
     if to <= from {
         return;
     }
@@ -307,7 +307,7 @@ fn add_range(ranges: &mut Vec<(u64, u64)>, from: u64, to: u64) {
     *ranges = merged;
 }
 
-fn complete(size: u64, ranges: &[(u64, u64)]) -> bool {
+pub(crate) fn complete(size: u64, ranges: &[(u64, u64)]) -> bool {
     size == 0 || ranges.first().is_some_and(|&(a, b)| a == 0 && b >= size)
 }
 
@@ -348,7 +348,7 @@ fn burn_now(st: &AppState, id: i64) {
 }
 
 /// Start offset and total size of a file response (200: the whole file, 206: its Content-Range).
-fn span(resp: &Response) -> Option<(u64, u64)> {
+pub(crate) fn span(resp: &Response) -> Option<(u64, u64)> {
     let h = resp.headers();
     match resp.status().as_u16() {
         200 => h.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok().map(|n| (0, n)),

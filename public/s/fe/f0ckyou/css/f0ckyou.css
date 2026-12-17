@@ -807,6 +807,11 @@ html:not(.no-js):not(.fy-scrolled) .fy-mast {
   .fy-mast-end {
     justify-self: end;
   }
+
+  /* A public link's page (crate::share): no search box, the logo left, the appearance right */
+  .fy-mast.fy-mast-share {
+    grid-template-columns: 1fr auto;
+  }
 }
 
 .fy-mast-logo {
@@ -1938,6 +1943,16 @@ html.fy-navigating .fy-mast::after {
   container: fy-main / inline-size;
 }
 
+/* A public link's page (crate::share): only the player, in one column, with nothing below it */
+.fy-watch.fy-share-view {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 90rem;
+}
+
+.fy-share-view .fy-player {
+  --fy-below: 7rem;
+}
+
 .fy-player {
   --fy-below: 13.5rem;
   --fy-above: 0rem;
@@ -2231,6 +2246,11 @@ body.fy-page-watch {
   margin: 0;
   list-style: none;
   cursor: pointer;
+}
+
+/* a public link's page (crate::share): the file's facts, nothing to open */
+.fy-desc-share {
+  cursor: default;
 }
 
 .fy-desc-top::-webkit-details-marker {

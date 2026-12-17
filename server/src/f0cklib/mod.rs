@@ -71,6 +71,9 @@ pub struct FeedOpts<'a> {
     /// getItemPage
     pub target_item_id: Option<String>,
     pub target_item_pinned: Option<bool>,
+    /// getf0ck: a public link's page (crate::share): the item opens whatever its visibility and
+    /// rating, like for its owner; everything else is as for the session (a guest's).
+    pub shared: bool,
 }
 
 impl FeedOpts<'_> {

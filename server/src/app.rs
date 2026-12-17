@@ -42,6 +42,11 @@ pub async fn handle(State(st): State<AppState>, ConnectInfo(addr): ConnectInfo<S
         Some((id, file)) => crate::burn::track(&st, id, file, resp),
         None => resp,
     };
+    let share_sent = out.lock().share_sent.take();
+    let resp = match share_sent {
+        Some((token, claim, file)) => crate::share::track(&st, token, claim, file, resp),
+        None => resp,
+    };
     tracing::info!("{:<15}{:<15}{:<15}{}", format!("{:.2}ms", start.elapsed().as_secs_f64() * 1000.0), method.as_str(), resp.status().as_u16(), path);
     resp
 }
@@ -781,7 +786,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
     }
 
     // Private society: login required for everything else
-    if cfg.truthy("websrv.private_society") && req.session.is_none() {
+    // (share links, crate::share: public by design, answered like any unknown page when unknown)
+    if cfg.truthy("websrv.private_society") && req.session.is_none() && !crate::share::is_share_path(&path) && !crate::share::is_look_switch_from_link(req) {
         // api/v2/settings/passkeys/login: the gate's "Sign in with Passkey" (login_begin/login_finish)
         static PUBLIC: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
             regex::Regex::new(r"^/(s|login|logout|register|api/cap|api/csp-report|flash-frame|activate|forgot-password|reset-password|banned|api/v2/auth|api/v2/upload|api/v2/settings/passkeys/login|manifest\.json|sw\.js|robots\.txt|favicon\.(ico|png|gif)|s/img/duck-icon-(192|512)\.png)(/.*)?$").unwrap()
@@ -975,7 +981,8 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
         return Ok(None);
     }
     let p = req.path.as_str();
-    if CSRF_EXEMPT.contains(&p) {
+    // a share link's password form (crate::share): posted by visitors without a session
+    if CSRF_EXEMPT.contains(&p) || crate::share::is_page_path(p) {
         // No session token to check (login, register, anon sessions, ...), but a browser always sends
         // Origin on a cross-site POST: refuse other sites, so they can't log a visitor into an
         // account of theirs (login CSRF) or start sessions. The sandboxed Flash frame posts with

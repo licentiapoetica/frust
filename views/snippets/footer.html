@@ -1,5 +1,5 @@
 {% include "snippets/maintenance-strip.html" %}
-{% include "snippets/mod-action-modal.html" %}
+{% if not share_view %}{% include "snippets/mod-action-modal.html" %}{% endif %}
 
 
 {% if session %}
@@ -34,7 +34,8 @@
   </div>
 </div>
 {% endif %}
-{% if (not private_society or session) %}
+{#- (not on a public link's page, crate::share: only the item) -#}
+{% if (not private_society or session) and not share_view %}
 {#- Two report dialogs with their own reasons: #report-modal for posts, #report-comment-modal for
     comments (server/src/routes/reports.rs keeps the same two lists). `p` prefixes the ids.
     Without JavaScript: #report-modal opens through :target (the report link on item pages) and
@@ -116,6 +117,9 @@
     </div>
   </div>
 </div>
+{% endif %}
+{#- the picture's expanded view: also on a public link's page (the item's own "+") -#}
+{% if (not private_society or session) %}
 <div id="image-modal" class="modal-overlay image-modal-overlay">
   <div class="image-modal-container">
     <img id="image-modal-img" src="" alt="Expanded View">
@@ -137,7 +141,8 @@
 {% if session %}
 {% include "snippets/metadata-modal.html" %}
 {% endif %}
-{% if (not private_society or session) %}
+{#- not on a public link's page (crate::share): the site's activity isn't part of the item -#}
+{% if (not private_society or session) and not (share_view is defined and share_view) %}
 <div class="global-sidebar-right">
   <div class="sidebar-activity">
     <div class="sidebar-tabs">
@@ -286,15 +291,22 @@
 <script src="/s/js/views/snippets/footer.private.js?v={{ mtime("/public/s/js/views/snippets/footer.private.js") }}"></script>
 {% else %}
 <script src="/s/js/v0ck.js?v={{ ts|safe }}"></script>
-<script src="/s/js/danmaku.js?v={{ ts|safe }}"></script>
+{% if not share_view %}<script src="/s/js/danmaku.js?v={{ ts|safe }}"></script>{% endif %}
 {% include "snippets/footer-data.html" %}
+{% if not share_view %}
 <script src="/s/js/passkey.js?v={{ ts|safe }}"></script>
+{% endif %}
 <script src="/s/js/glitchfx.js?v={{ mtime("/public/s/js/glitchfx.js") }}"></script>
-{#- the item's view: counted without JavaScript by this image, with it by f0ck-core.js -#}
+{#- the item's view: counted without JavaScript by this image, with it by f0ck-core.js; not for a
+    public link's page (crate::share), and no site activity there either -#}
+{% if not share_view %}
 {% include "snippets/view-beacon.html" %}
+{% endif %}
 {% include "snippets/f0ck-core-script.html" %}
 <script src="/s/js/f0ckm.js?v={{ ts|safe }}"></script>
+{% if not share_view %}
 <script src="/s/js/sidebar-activity.js?v={{ ts|safe }}"></script>
+{% endif %}
 <script src="/s/js/flash_yank.js?v={{ ts|safe }}"></script>
 <script src="/s/js/laser-cursor.js?v={{ ts|safe }}"></script>
 {% if (show_koepfe and not (session and session.hide_koepfe)) %}

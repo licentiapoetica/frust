@@ -511,11 +511,20 @@ pub fn remember_frontend_query(st: &AppState, req: &Req) {
     }
 }
 
+/// A request extension that renders the page in this frontend whatever the visitor picked (a
+/// public link's page, crate::share). Ignored when it isn't one of [`frontend_names`].
+#[derive(Clone)]
+pub struct ForcedFrontend(pub String);
+
 /// The frontend of this request: `?frontend=<name>` or the visitor's `frontend` cookie when
 /// switching is allowed, else `websrv.frontend`, else the default one.
 pub fn frontend_for(st: &AppState, cfg: &Config, req: Option<&Req>) -> String {
     let names = frontend_names(st, cfg);
     let valid = |n: &str| names.iter().any(|x| x == n);
+    // a public link's page in the frontend its admin picked (crate::share), switching allowed or not
+    if let Some(ForcedFrontend(f)) = req.and_then(|r| r.extensions.get::<ForcedFrontend>()).filter(|f| valid(&f.0)) {
+        return f.clone();
+    }
     if frontend_switch_enabled(cfg) {
         if let Some(r) = req {
             if let Some(f) = r.query("frontend").or_else(|| r.cookie("frontend")).filter(|f| valid(f)) {
@@ -580,7 +589,7 @@ pub fn shared_views(views: &std::path::Path) -> Vec<String> {
 /// The own pages every alternative frontend has to provide itself (views/frontends/<fe>/<page>.html):
 /// the visitor-facing full pages the routes render that aren't shared pages. A frontend without one
 /// would show f0ckm's layout there. Standalone pages with their own look (scroller, maintenance,
-/// forgot-password, the 4chan proxy, the meme creator) aren't in it. views/frontends/README.md
+/// forgot-password, the 4chan proxy, the meme creator, a public link's page) aren't in it. views/frontends/README.md
 pub const FRONTEND_OWN_PAGES: [&str; 19] = [
     "about",
     "comments_user",
@@ -1096,6 +1105,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
         && data.get("session").is_some_and(|sv| sv["user"].as_str().is_some_and(|u| !u.is_empty()) && !crate::config::truthy(&sv["is_anon"]))
         && session.is_none_or(|s| crate::perms::can(st, Some(s), crate::perms::P::Report));
     let session_value = data.get("session").cloned();
+    // a public link's page (crate::share::bare_context): its own data stays, the site's values go
+    let share_page: Option<std::collections::HashSet<String>> = (data.get("share_view") == Some(&Value::Bool(true))).then(|| data.keys().cloned().collect());
     for (k, v) in data {
         ctx.insert(k, v);
     }
@@ -1266,6 +1277,9 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
         ctx.insert("mime_filter".into(), json!(mime));
     }
 
+    if let Some(page) = &share_page {
+        crate::share::bare_context(&mut ctx, page);
+    }
     st.tpl.render(view, &Value::Object(ctx))
 }
 

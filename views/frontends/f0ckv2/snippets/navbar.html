@@ -16,7 +16,14 @@
   <a class="navbar-brand v2-brand" href="/">
     <img class="v2-brand-img" data-brand-img{% if brand_glitch_image %} data-glitch="0.6"{% endif %} alt="{{ (custom_navbar_brand_text or domain) }}"{% if custom_brand_image %} src="{{ custom_brand_image }}"{% else %} hidden{% endif %}><span class="f0ck{% if brand_case %} brand-case-{{ brand_case }}{% endif %}{% if brand_font %} brand-font{% endif %}{% if brand_weight %} brand-weight-{{ brand_weight }}{% endif %}{% if brand_size %} brand-size-{{ brand_size }}{% endif %}" data-brand-text{% if brand_glitch_text %} data-glitch="0.6"{% endif %} data-text="{{ (custom_navbar_brand_text or "") }}" data-fallback="F0CK"{% if (custom_brand_image and not custom_navbar_brand_text) %} hidden{% endif %}>{{ (custom_navbar_brand_text or ("" if custom_brand_image else "F0CK")) }}</span>
   </a>
-  {% if session %}
+  {% if share_view %}
+  {#- a public link's page (crate::share): only the view settings (the theme) -#}
+  <div class="navigation-links-guest">
+    <ul class="navbar-nav-guests">
+      {% include "frontends/f0ckv2/snippets/nav-common.html" %}
+    </ul>
+  </div>
+  {% elif session %}
   <div class="navigation-links">
     <ul class="navbar-nav">
       <li class="nav-item dropdown">
@@ -83,6 +90,7 @@
     </ul>
   </div>
   {% endif %}
+  {% if not share_view %}
   <div class="collapse navbar-collapse show" id="navbarSupportedContent">
     <div class="pagination-container-fluid">
       <div class="pagination-wrapper">
@@ -90,4 +98,5 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </nav>
