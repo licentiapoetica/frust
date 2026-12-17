@@ -40,6 +40,10 @@ pub enum Kind {
     Choice(&'static [(i64, &'static str)]),
     /// one line of text, at most `max` characters
     Text { max: usize },
+    /// a few lines of plain text, at most `max` characters
+    Area { max: usize },
+    /// a web address (http or https), or empty
+    Link,
     /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters, each
     /// checked as `item` says)
     Lines { max_items: usize, max_len: usize, item: Item },
@@ -129,6 +133,11 @@ pub const SECTIONS: &[Section] = &[
         id: "private",
         title: "Private society",
         intro: "The whole site behind a login: visitors without one see a made-up error page instead (the gate); logging in and registering still work.",
+    },
+    Section {
+        id: "gate",
+        title: "Cloudflare gate page",
+        intro: "What the made-up Cloudflare error says. Visitors see it while Private society is on and its gate is the Cloudflare error. The sign-in opens from a letter of the title (the last \"a\", or the last letter) or the window's bottom left corner.",
     },
     Section {
         id: "privacy",
@@ -244,6 +253,14 @@ fn pick_gate(_: &AppState) -> Vec<(String, String)> {
         .iter()
         .map(|(v, l)| (v.to_string(), l.to_string()))
         .collect()
+}
+
+fn pick_gate_status(_: &AppState) -> Vec<(String, String)> {
+    [("ok", "Ok"), ("error", "Error")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_gate_source(_: &AppState) -> Vec<(String, String)> {
+    [("browser", "Browser"), ("cloudflare", "Cloudflare"), ("host", "Host")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
 
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
@@ -1037,16 +1054,6 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     Setting {
-        key: "websrv.private_society_gate_location",
-        section: "private",
-        group: "",
-        label: "Cloudflare location",
-        description: "The data centre city the Cloudflare gate names when the site isn't behind Cloudflare. Behind it, every visitor sees the one closest to them.",
-        kind: Kind::Text { max: 60 },
-        default: r#""Frankfurt""#,
-        restart: false,
-    },
-    Setting {
         key: "websrv.private_society_gate_template",
         section: "private",
         group: "",
@@ -1054,6 +1061,237 @@ pub const SETTINGS: &[Setting] = &[
         description: "For the own template: its file name in views/ (letters, digits, - and _), without .html.",
         kind: Kind::Text { max: 100 },
         default: r#""_gate_template""#,
+        restart: false,
+    },
+    // The Cloudflare gate page (crate::gate): the fields of the editor at
+    // https://github.com/donlon/cloudflare-error-page; the defaults are the page as it always was
+    Setting {
+        key: "websrv.cloudflare_gate.title",
+        section: "gate",
+        group: "Heading",
+        label: "Title",
+        description: "The big heading.",
+        kind: Kind::Text { max: 100 },
+        default: r#""Bad Gateway""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.error_code",
+        section: "gate",
+        group: "Heading",
+        label: "Error code",
+        description: "The label next to it, usually a number.",
+        kind: Kind::Text { max: 20 },
+        default: r#""502""#,
+        restart: false,
+    },
+    toggle("websrv.cloudflare_gate.visit", "gate", "Heading", "\"Visit ...\" line", "The line under the heading: Visit (text) for (what).", true),
+    Setting {
+        key: "websrv.cloudflare_gate.visit_text",
+        section: "gate",
+        group: "Heading",
+        label: "Visit: text",
+        description: "The words of the link.",
+        kind: Kind::Text { max: 100 },
+        default: r#""cloudflare.com""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.visit_link",
+        section: "gate",
+        group: "Heading",
+        label: "Visit: link",
+        description: "Where it goes.",
+        kind: Kind::Link,
+        default: r#""https://www.cloudflare.com/""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.visit_for",
+        section: "gate",
+        group: "Heading",
+        label: "Visit: for",
+        description: "What to visit it for.",
+        kind: Kind::Text { max: 100 },
+        default: r#""more information""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.error_source",
+        section: "gate",
+        group: "Status",
+        label: "Error here",
+        description: "Which of the three the arrow points at.",
+        kind: Kind::Pick { options: pick_gate_source, many: false },
+        default: r#""host""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.browser_status",
+        section: "gate",
+        group: "Browser",
+        label: "Status",
+        description: "Its mark, and the colour of its text.",
+        kind: Kind::Pick { options: pick_gate_status, many: false },
+        default: r#""ok""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.browser_location",
+        section: "gate",
+        group: "Browser",
+        label: "Location",
+        description: "The line under the picture.",
+        kind: Kind::Text { max: 60 },
+        default: r#""You""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.browser_name",
+        section: "gate",
+        group: "Browser",
+        label: "Name",
+        description: "The grey name under it.",
+        kind: Kind::Text { max: 40 },
+        default: r#""Browser""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.browser_text",
+        section: "gate",
+        group: "Browser",
+        label: "Status text",
+        description: "Empty: Working or Error, as the status says.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.cloudflare_status",
+        section: "gate",
+        group: "Cloudflare",
+        label: "Status",
+        description: "Its mark, and the colour of its text.",
+        kind: Kind::Pick { options: pick_gate_status, many: false },
+        default: r#""ok""#,
+        restart: false,
+    },
+    toggle(
+        "websrv.cloudflare_gate.real_location",
+        "gate",
+        "Cloudflare",
+        "Visitor's own data centre",
+        "Behind Cloudflare, name the city of the data centre closest to the visitor. Off: always the location below.",
+        true,
+    ),
+    Setting {
+        key: "websrv.private_society_gate_location",
+        section: "gate",
+        group: "Cloudflare",
+        label: "Location",
+        description: "The data centre city when the visitor's own isn't known (the site isn't behind Cloudflare) or is switched off.",
+        kind: Kind::Text { max: 60 },
+        default: r#""Frankfurt""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.cloudflare_name",
+        section: "gate",
+        group: "Cloudflare",
+        label: "Name",
+        description: "The name under it (\"Cloudflare\" is blue, as on the real page).",
+        kind: Kind::Text { max: 40 },
+        default: r#""Cloudflare""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.cloudflare_text",
+        section: "gate",
+        group: "Cloudflare",
+        label: "Status text",
+        description: "Empty: Working or Error, as the status says.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.host_status",
+        section: "gate",
+        group: "Host",
+        label: "Status",
+        description: "Its mark, and the colour of its text.",
+        kind: Kind::Pick { options: pick_gate_status, many: false },
+        default: r#""error""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.host_location",
+        section: "gate",
+        group: "Host",
+        label: "Location",
+        description: "Empty: the site's address.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.host_name",
+        section: "gate",
+        group: "Host",
+        label: "Name",
+        description: "The grey name under it.",
+        kind: Kind::Text { max: 40 },
+        default: r#""Host""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.host_text",
+        section: "gate",
+        group: "Host",
+        label: "Status text",
+        description: "Empty: Working or Error, as the status says.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.what_happened",
+        section: "gate",
+        group: "Explanation",
+        label: "What happened?",
+        description: "Plain text; line breaks are kept.",
+        kind: Kind::Area { max: 1000 },
+        default: r#""There is an internal server error on Cloudflare's network.""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.what_can_i_do",
+        section: "gate",
+        group: "Explanation",
+        label: "What can I do?",
+        description: "Plain text; line breaks are kept.",
+        kind: Kind::Area { max: 1000 },
+        default: r#""You know what to do.""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.footer_text",
+        section: "gate",
+        group: "Performance & security by",
+        label: "Text",
+        description: "The name at the end of the footer.",
+        kind: Kind::Text { max: 100 },
+        default: r#""Cloudflare""#,
+        restart: false,
+    },
+    Setting {
+        key: "websrv.cloudflare_gate.footer_link",
+        section: "gate",
+        group: "Performance & security by",
+        label: "Link",
+        description: "Where it goes.",
+        kind: Kind::Link,
+        default: r#""https://www.cloudflare.com/""#,
         restart: false,
     },
 ];
@@ -1140,6 +1378,17 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(t) if t.chars().count() <= max => Ok(json!(t)),
             Some(_) => Err(format!("at most {max} characters")),
             None => Err("a text".into()),
+        },
+        Kind::Area { max } => match text(v).map(|t| t.replace("\r\n", "\n")) {
+            Some(t) if t.chars().count() <= max => Ok(json!(t)),
+            Some(_) => Err(format!("at most {max} characters")),
+            None => Err("a text".into()),
+        },
+        // it ends up in a href: nothing but http(s), so no javascript: links
+        Kind::Link => match text(v) {
+            Some(t) if t.is_empty() => Ok(json!(t)),
+            Some(t) if t.chars().count() <= 300 && url::Url::parse(&t).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) => Ok(json!(t)),
+            _ => Err("a web address starting with https:// or http://".into()),
         },
         Kind::TypeMap { max_items } => {
             let pairs: Vec<(String, String)> = match v {
@@ -1658,6 +1907,8 @@ pub fn page(st: &AppState) -> Value {
                             ("choice", Value::Null, Value::Null, json!(o.iter().map(|(v, l)| json!({ "value": v, "label": l })).collect::<Vec<_>>()))
                         }
                         Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
+                        Kind::Area { max } => ("area", Value::Null, json!(max), json!([])),
+                        Kind::Link => ("link", Value::Null, json!(300), json!([])),
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
                         Kind::Megabytes { max_mb } => ("megabytes", Value::Null, json!(max_mb), json!([])),
                         Kind::TypeMap { max_items } => ("lines", Value::Null, json!(max_items), json!([])),
@@ -1697,7 +1948,8 @@ pub fn page(st: &AppState) -> Value {
         })
         .collect();
     let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
-    json!({ "sections": sections, "ignored": ignored })
+    let gate_presets: Vec<Value> = crate::gate::PRESETS.iter().map(|p| json!({ "value": p.id, "label": p.label })).collect();
+    json!({ "sections": sections, "ignored": ignored, "gate_presets": gate_presets })
 }
 
 /// The changes a section's form sends (`set:<path>` fields), checked: the values that differ from
@@ -1789,6 +2041,13 @@ mod tests {
         assert_eq!(normalize(ch, &json!(1)).unwrap_err(), "one of: Public, Private");
         assert_eq!(normalize(Kind::Text { max: 3 }, &json!(" ab ")), Ok(json!("ab")));
         assert!(normalize(Kind::Text { max: 3 }, &json!("abcd")).is_err());
+        assert_eq!(normalize(Kind::Area { max: 5 }, &json!("a\r\nb ")), Ok(json!("a\nb")));
+        assert!(normalize(Kind::Area { max: 2 }, &json!("abc")).is_err());
+        assert_eq!(normalize(Kind::Link, &json!("")), Ok(json!("")));
+        assert_eq!(normalize(Kind::Link, &json!("https://example.org/a?b=c")), Ok(json!("https://example.org/a?b=c")));
+        for bad in ["javascript:alert(1)", "data:text/html,x", "//example.org", "example.org", "/about"] {
+            assert!(normalize(Kind::Link, &json!(bad)).is_err(), "{bad}");
+        }
         assert_eq!(normalize(Kind::Image, &json!("/s/img/x.png")), Ok(json!("/s/img/x.png")));
         assert!(normalize(Kind::Image, &json!("https://evil.example/x.png")).is_err(), "only our own paths");
         assert!(normalize(Kind::Image, &json!("/s/../../etc/passwd")).is_err());

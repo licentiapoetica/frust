@@ -5,6 +5,8 @@
 //   named and its field marked;
 // - the "changed from the default" marks and the section counts follow (from the page as the
 //   server has it now);
+// - the Cloudflare gate page's preview shows what is typed, before it is saved, and a preset loads
+//   in place (views/snippets/gate-editor.html);
 // - the search box shows only the settings whose name, description or key match.
 (function () {
   'use strict';
@@ -135,6 +137,86 @@
     if (!form) return;
     e.preventDefault();
     save(form, document.activeElement);
+  });
+
+  // ── the Cloudflare gate page's editor ──
+  function gateForm() { return root.querySelector('#gate form.adm-site-form'); }
+
+  function gateNote(msg) {
+    var note = document.getElementById('adm-gate-note');
+    if (note) note.textContent = msg || '';
+  }
+
+  // The preview's page part for the fields as they are now. Only that part is swapped (no reload of
+  // the frame, so nothing flickers); the frame has the page's CSS from its first load.
+  var gateSeq = 0;
+  function gatePreview() {
+    var form = gateForm();
+    var frame = document.getElementById('adm-gate-preview');
+    if (!form || !frame) return;
+    var mine = ++gateSeq;
+    fetch('/api/v2/admin/settings/gate-preview', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(form), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(new FormData(form))
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return (r.headers.get('content-type') || '').indexOf('text/html') === 0 ? r.text() : r.json();
+      })
+      .then(function (page) {
+        if (mine !== gateSeq) return;
+        if (typeof page !== 'string') { gateNote(page.msg); return; }
+        gateNote('');
+        var doc = frame.contentDocument;
+        var cur = doc && doc.getElementById('cf-wrapper');
+        var next = new DOMParser().parseFromString(page, 'text/html').getElementById('cf-wrapper');
+        if (!cur || !next) return;
+        next = doc.importNode(next, true);
+        // the page's script shows "Your IP" on load
+        var ip = next.querySelector('#cf-footer-item-ip');
+        if (ip) ip.classList.remove('hidden');
+        cur.replaceWith(next);
+      })
+      .catch(function () { if (mine === gateSeq) gateNote('The preview could not be loaded.'); });
+  }
+  var gateTimer = null;
+  root.addEventListener('input', function (e) {
+    if (!gateForm() || !gateForm().contains(e.target)) return;
+    clearTimeout(gateTimer);
+    gateTimer = setTimeout(gatePreview, 250);
+  });
+
+  // A preset: saved by the server, then the fields as the server has them now
+  root.addEventListener('submit', function (e) {
+    var presets = e.target.closest('#adm-gate-presets');
+    if (!presets) return;
+    e.preventDefault();
+    if (root.querySelector('#gate .adm-feature-changed') &&
+      !confirm('Load this preset? It replaces what the gate page says now.')) return;
+    fetch(presets.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(presets), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(new FormData(presets))
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (data) {
+        if (!data.success) { flash(data.msg || 'Loading failed', 'error'); return; }
+        return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('#gate form.adm-site-form');
+            var form = gateForm();
+            if (!fresh || !form) return;
+            form.replaceWith(document.importNode(fresh, true));
+            gatePreview();
+            flash('Preset loaded', 'success');
+            return refreshMarks();
+          });
+      })
+      .catch(function () { flash('Network error', 'error'); });
   });
 
   // Find a setting: only matching rows (and their section and group headings) stay
