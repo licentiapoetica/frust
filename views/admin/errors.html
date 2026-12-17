@@ -115,7 +115,8 @@
             </div>
         </section>
     </div>
+    {#- inside #main: in-page navigation swaps only that -#}
+    <script src="/s/js/views/admin/errors.js?v={{ mtime("/public/s/js/views/admin/errors.js") }}"></script>
 </div>
 </div>
-<script src="/s/js/views/admin/errors.js?v={{ mtime("/public/s/js/views/admin/errors.js") }}"></script>
 {% include (shell_footer or "snippets/footer.html") %}

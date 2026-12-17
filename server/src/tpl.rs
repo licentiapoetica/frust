@@ -1301,6 +1301,31 @@ mod tests {
         assert!(problems.is_empty(), "frontend contract (views/frontends/README.md):\n{}", problems.join("\n"));
     }
 
+    /// f0ckm changes pages in place by swapping #main and runs only the scripts inside it: an admin
+    /// page's script after #main works on a full load but not when coming from the dashboard.
+    #[test]
+    fn admin_page_scripts_are_inside_main() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../views/admin");
+        let tag = regex::Regex::new(r#"<div\b|</div>|<script\b[^>]*\bsrc="/s/js/views/"#).unwrap();
+        let mut checked = 0;
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let text = std::fs::read_to_string(e.path()).unwrap();
+            let Some(main) = text.find("<div id=\"main\"") else { continue };
+            let mut depth = 0;
+            for m in tag.find_iter(&text[main..]) {
+                match m.as_str() {
+                    "</div>" => depth -= 1,
+                    t if t.starts_with("<div") => depth += 1,
+                    _ => {
+                        assert!(depth > 0, "{}: its script is outside #main", e.path().display());
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 10, "{checked}");
+    }
+
     #[test]
     fn frontends_can_be_handpicked() {
         let all = || ["f0ckm", "f0ckgle", "f0ckv2", "w0bm"].map(String::from).to_vec();
