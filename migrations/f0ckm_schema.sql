@@ -24,6 +24,9 @@ ALTER TABLE IF EXISTS ONLY public.scraper_activity DROP CONSTRAINT IF EXISTS scr
 ALTER TABLE IF EXISTS ONLY public.remote_users DROP CONSTRAINT IF EXISTS remote_users_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_token_fkey;
+ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_created_by_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_video_views DROP CONSTRAINT IF EXISTS user_video_views_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_sessions DROP CONSTRAINT IF EXISTS user_sessions_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_user_id_fkey;
@@ -93,6 +96,7 @@ DROP INDEX IF EXISTS public.idx_user_video_views_video_id;
 DROP INDEX IF EXISTS public.idx_scraper_blocks_expires_at;
 DROP INDEX IF EXISTS public.idx_scraper_activity_client;
 DROP INDEX IF EXISTS public.idx_item_view_marks_seen_at;
+DROP INDEX IF EXISTS public.idx_item_shares_item_id;
 DROP INDEX IF EXISTS public.idx_user_warnings_user_status;
 DROP INDEX IF EXISTS public.idx_user_last_seen;
 DROP INDEX IF EXISTS public.idx_user_ips_user_id;
@@ -154,6 +158,8 @@ ALTER TABLE IF EXISTS ONLY public.remote_users DROP CONSTRAINT IF EXISTS remote_
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_source_remote_id_key;
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_pkey;
+ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_pkey;
+ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id;
 ALTER TABLE IF EXISTS ONLY public."user" DROP CONSTRAINT IF EXISTS user_name_unique;
@@ -251,6 +257,8 @@ DROP TABLE IF EXISTS public.user_video_views;
 DROP TABLE IF EXISTS public.remote_users;
 DROP TABLE IF EXISTS public.remote_items;
 DROP TABLE IF EXISTS public.item_view_marks;
+DROP TABLE IF EXISTS public.item_share_claims;
+DROP TABLE IF EXISTS public.item_shares;
 DROP TABLE IF EXISTS public.user_sessions;
 DROP SEQUENCE IF EXISTS public.user_sessions_id_seq;
 DROP TABLE IF EXISTS public.user_pubkeys;
@@ -1755,6 +1763,50 @@ CREATE TABLE public.item_view_marks (
 
 
 --
+-- Name: item_shares; Type: TABLE; Schema: public; Owner: -
+-- Public links to one item, made by an admin (server/src/share.rs): /<token> shows the item to
+-- anyone, also on a private society, until max_views visitors opened it (NULL: no limit) or
+-- expires_at (unix seconds, NULL: never) passed. layout: 'plain' (only the media, views/share.html)
+-- or a frontend whose item page it shows. password_hash: argon2, NULL for none; pw_fails counts the
+-- wrong passwords since pw_fails_at (a link refuses more for a while).
+--
+
+CREATE TABLE public.item_shares (
+    token character varying(32) NOT NULL,
+    item_id integer NOT NULL,
+    created_by integer,
+    created_at bigint NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    max_views integer,
+    views integer DEFAULT 0 NOT NULL,
+    expires_at bigint,
+    last_viewed_at bigint,
+    layout character varying(32) DEFAULT 'plain'::character varying NOT NULL,
+    password_hash text,
+    pw_fails integer DEFAULT 0 NOT NULL,
+    pw_fails_at bigint
+);
+
+
+--
+-- Name: item_share_claims; Type: TABLE; Schema: public; Owner: -
+-- The visitors who took one of a share's views (sha256 of their f0ck_share cookie). A claim stays
+-- open while they use it (open_until is moved on with every request). A one-view link (burn after
+-- read) shows its page once (shown_at) and closes the claim once every file went out completely
+-- (sent: JSON, the byte ranges sent per file).
+--
+
+CREATE TABLE public.item_share_claims (
+    token character varying(32) NOT NULL,
+    claim character varying(64) NOT NULL,
+    claimed_at bigint NOT NULL,
+    open_until bigint NOT NULL,
+    shown_at bigint,
+    sent text DEFAULT ''::text NOT NULL
+);
+
+
+--
 -- Name: remote_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2572,6 +2624,22 @@ ALTER TABLE ONLY public.item_view_marks
 
 
 --
+-- Name: item_shares item_shares_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.item_shares
+    ADD CONSTRAINT item_shares_pkey PRIMARY KEY (token);
+
+
+--
+-- Name: item_share_claims item_share_claims_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.item_share_claims
+    ADD CONSTRAINT item_share_claims_pkey PRIMARY KEY (token, claim);
+
+
+--
 -- Name: remote_items remote_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2992,6 +3060,13 @@ CREATE INDEX idx_user_last_seen ON public."user" USING btree (last_seen);
 --
 
 CREATE INDEX idx_item_view_marks_seen_at ON public.item_view_marks USING btree (seen_at);
+
+
+--
+-- Name: idx_item_shares_item_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_item_shares_item_id ON public.item_shares USING btree (item_id);
 
 
 --
@@ -3522,6 +3597,30 @@ ALTER TABLE ONLY public.user_sessions
 
 ALTER TABLE ONLY public.item_view_marks
     ADD CONSTRAINT item_view_marks_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: item_shares item_shares_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.item_shares
+    ADD CONSTRAINT item_shares_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: item_shares item_shares_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.item_shares
+    ADD CONSTRAINT item_shares_created_by_fkey FOREIGN KEY (created_by) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: item_share_claims item_share_claims_token_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.item_share_claims
+    ADD CONSTRAINT item_share_claims_token_fkey FOREIGN KEY (token) REFERENCES public.item_shares(token) ON DELETE CASCADE;
 
 
 --
