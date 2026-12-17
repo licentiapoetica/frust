@@ -133,6 +133,11 @@ pub fn preset_values(id: &str) -> Option<Vec<(&'static str, Value)>> {
     )
 }
 
+/// The preset these settings are, if they are one (`None`: something was changed by hand).
+pub fn current_preset(value: impl Fn(&str) -> Value) -> Option<&'static str> {
+    PRESETS.iter().map(|p| p.id).find(|id| preset_values(id).is_some_and(|v| v.iter().all(|(k, v)| value(k) == *v)))
+}
+
 const KEYS: &str = "websrv.cloudflare_gate.";
 const LOCATION: &str = "websrv.private_society_gate_location";
 
@@ -286,6 +291,10 @@ mod tests {
             let fields: serde_json::Map<String, Value> = serde_json::from_str(p.fields).unwrap();
             let changed = values.iter().filter(|(k, v)| *v != crate::site_config::default_value(crate::site_config::find(k).unwrap())).count();
             assert_eq!(changed, fields.len(), "{}: a field that isn't a setting, or is the default", p.id);
+            let mut now: HashMap<&str, Value> = values.into_iter().collect();
+            assert_eq!(current_preset(|k| now[k].clone()), Some(p.id));
+            now.insert("websrv.cloudflare_gate.title", json!("My own"));
+            assert_eq!(current_preset(|k| now[k].clone()), None);
         }
         assert!(preset_values("nope").is_none());
     }

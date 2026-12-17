@@ -35,12 +35,14 @@
         var nav = root.querySelector('[data-site-live="nav"]');
         var freshNav = doc.querySelector('[data-site-live="nav"]');
         if (nav && freshNav) nav.innerHTML = freshNav.innerHTML;
+        syncPreset(doc);
       })
       .catch(function () { /* the marks catch up on the next load */ });
   }
 
   function save(form, field) {
     var row = field && field.closest('.adm-site-row');
+    var sent = new URLSearchParams(new FormData(form));
     fetch(form.getAttribute('action'), {
       method: 'POST',
       credentials: 'same-origin',
@@ -50,7 +52,7 @@
         'X-CSRF-Token': csrf(form),
         'Content-Type': 'application/x-www-form-urlencoded'
       },
-      body: new URLSearchParams(new FormData(form))
+      body: sent
     })
       .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
       .then(function (data) {
@@ -65,7 +67,10 @@
           }
           return;
         }
-        if (data.msg !== 'Nothing changed.') flash(data.msg || 'Saved', 'success');
+        if (data.msg !== 'Nothing changed.') {
+          flash(data.msg || 'Saved', 'success');
+          if (form.closest('#gate')) gateOwn = sent;
+        }
         return refreshMarks();
       })
       .catch(function () {
@@ -188,35 +193,73 @@
     gateTimer = setTimeout(gatePreview, 250);
   });
 
-  // A preset: saved by the server, then the fields as the server has them now
-  root.addEventListener('submit', function (e) {
-    var presets = e.target.closest('#adm-gate-presets');
-    if (!presets) return;
-    e.preventDefault();
-    if (root.querySelector('#gate .adm-feature-changed') &&
-      !confirm('Load this preset? It replaces what the gate page says now.')) return;
-    fetch(presets.getAttribute('action'), {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(presets), 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(new FormData(presets))
-    })
-      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
-      .then(function (data) {
-        if (!data.success) { flash(data.msg || 'Loading failed', 'error'); return; }
-        return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
-          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-          .then(function (html) {
-            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('#gate form.adm-site-form');
-            var form = gateForm();
-            if (!fresh || !form) return;
-            form.replaceWith(document.importNode(fresh, true));
-            gatePreview();
-            flash('Preset loaded', 'success');
-            return refreshMarks();
-          });
+  // What was last written by hand, so "Your own" can be picked again after trying a preset
+  var gateOwn = null;
+  var gateLoads = 0;
+
+  // The preset box as the server has it now: the loaded preset, or "Your own" after a change by
+  // hand. Changed in place, so it keeps the focus.
+  function syncPreset(doc) {
+    var cur = document.getElementById('adm-gate-preset');
+    var fresh = doc.getElementById('adm-gate-preset');
+    if (!cur || !fresh || gateLoads) return;
+    cur.innerHTML = fresh.innerHTML;
+    if (gateOwn && !cur.querySelector('option[value=""]')) cur.add(new Option('Your own', ''), 0);
+    cur.dataset.current = fresh.dataset.current;
+    cur.value = fresh.dataset.current;
+  }
+
+  // A preset (or "Your own" again), loaded when it is picked: saved by the server, then the fields
+  // as it has them now. One after the other; of several picked quickly, only the last one counts.
+  var gateQueue = Promise.resolve();
+  function loadPreset(presets) {
+    var select = presets.querySelector('select');
+    var own = !select.value;
+    if (own && !gateOwn) return;
+    var url = own ? gateForm().getAttribute('action') : presets.getAttribute('action');
+    var body = own ? gateOwn : new URLSearchParams(new FormData(presets));
+    gateLoads++;
+    gateQueue = gateQueue.then(function () {
+      if (gateLoads > 1) { gateLoads--; return; }
+      return fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(presets), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body
       })
-      .catch(function () { flash('Network error', 'error'); });
+        .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+        .then(function (data) {
+          if (!data.success) throw new Error(data.msg || 'Loading failed');
+          return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' });
+        })
+        .then(function (r) { if (!r.ok) throw new Error('Error ' + r.status); return r.text(); })
+        .then(function (html) {
+          gateLoads--;
+          var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('#gate form.adm-site-form');
+          var form = gateForm();
+          if (!fresh || !form) return;
+          form.replaceWith(document.importNode(fresh, true));
+          gatePreview();
+          return refreshMarks();
+        })
+        .catch(function (e) {
+          gateLoads--;
+          if (!gateLoads) select.value = select.dataset.current;
+          flash(e instanceof TypeError ? 'Network error' : e.message, 'error');
+        });
+    });
+  }
+  (function () {
+    var select = document.getElementById('adm-gate-preset');
+    if (select && !select.dataset.current && gateForm()) gateOwn = new URLSearchParams(new FormData(gateForm()));
+  })();
+  root.addEventListener('change', function (e) {
+    if (e.target.id === 'adm-gate-preset') loadPreset(e.target.form);
+  });
+  root.addEventListener('submit', function (e) {
+    if (e.target.id !== 'adm-gate-presets') return;
+    e.preventDefault();
+    loadPreset(e.target);
   });
 
   // Find a setting: only matching rows (and their section and group headings) stay

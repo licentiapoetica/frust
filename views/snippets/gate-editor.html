@@ -1,16 +1,18 @@
 {#- The Cloudflare gate page's presets and preview (admin/site-settings.html, section "gate"; the
     fields themselves are the section's form). Without JavaScript the preset is a plain form and the
-    preview shows the saved page; site-settings.js shows what is typed, before it is saved.
+    preview shows the saved page; site-settings.js loads a preset the moment it is picked and shows
+    what is typed, before it is saved.
     crate::gate, routes/admin/site_settings.rs -#}
 <div class="adm-gate-side">
   <form method="post" action="/api/v2/admin/settings/gate-preset" class="adm-gate-presets" id="adm-gate-presets">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="/admin/settings#gate">
     <label for="adm-gate-preset">Preset</label>
-    <select id="adm-gate-preset" name="preset" class="adm-text adm-select">
-      {% for p in gate_presets %}<option value="{{ p.value }}">{{ p.label }}</option>{% endfor %}
+    <select id="adm-gate-preset" name="preset" class="adm-text adm-select" data-current="{{ gate_preset or "" }}">
+      {% if not gate_preset %}<option value="" selected>Your own</option>{% endif %}
+      {% for p in gate_presets %}<option value="{{ p.value }}"{% if p.value == gate_preset %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
     </select>
-    <button type="submit" class="adm-btn">Load</button>
+    <button type="submit" class="adm-btn adm-nojs-only">Load</button>
     <a class="adm-btn adm-btn-ghost" href="/admin/settings/gate-preview" target="_blank" rel="noopener" title="The saved page, in a new tab">Open</a>
   </form>
   <div class="adm-gate-frame">

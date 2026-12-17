@@ -737,6 +737,7 @@ mod tests {
         };
         let page = t.get("/admin/settings", Some(&ck)).await.body;
         assert!(page.contains("id=\"adm-gate-preview\"") && page.contains("<option value=\"teapot\">Teapot</option>"));
+        assert!(page.contains("<option value=\"default\" selected>"));
         // typed, not saved
         let p = t.post("/api/v2/admin/settings/gate-preview", &form(&[("set:websrv.cloudflare_gate.title", "Gone fishing")]), &ck, true).await;
         assert!(p.body.contains("Gone fishing"), "{}", p.body);
@@ -746,6 +747,9 @@ mod tests {
         // a preset, also as a plain form
         let p = t.post("/api/v2/admin/settings/gate-preset", &form(&[("preset", "teapot")]), &ck, false).await;
         assert!(p.location.as_deref().is_some_and(|l| l.starts_with("/admin/settings")), "{:?}", p.location);
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(page.contains("<option value=\"teapot\" selected>") && !page.contains(">Your own</option>"));
+        assert!(t.get("/admin/settings/gate-preview", Some(&ck)).await.body.contains("Error code 418"), "what was loaded is what shows");
         assert!(t.post("/api/v2/admin/settings/gate-preset", &form(&[("preset", "nope")]), &ck, true).await.body.contains("Unknown preset"));
         // what a guest gets
         let on = vec![("csrf_token", "testcsrf"), ("section", "private"), ("set:websrv.private_society", "on")];

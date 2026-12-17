@@ -1949,7 +1949,8 @@ pub fn page(st: &AppState) -> Value {
         .collect();
     let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
     let gate_presets: Vec<Value> = crate::gate::PRESETS.iter().map(|p| json!({ "value": p.id, "label": p.label })).collect();
-    json!({ "sections": sections, "ignored": ignored, "gate_presets": gate_presets })
+    let gate_preset = crate::gate::current_preset(|k| value(st, k));
+    json!({ "sections": sections, "ignored": ignored, "gate_presets": gate_presets, "gate_preset": gate_preset })
 }
 
 /// The changes a section's form sends (`set:<path>` fields), checked: the values that differ from
