@@ -1041,7 +1041,7 @@ pub const SETTINGS: &[Setting] = &[
         section: "private",
         group: "",
         label: "Cloudflare location",
-        description: "The data centre city the Cloudflare gate names.",
+        description: "The data centre city the Cloudflare gate names when the site isn't behind Cloudflare. Behind it, every visitor sees the one closest to them.",
         kind: Kind::Text { max: 60 },
         default: r#""Frankfurt""#,
         restart: false,
