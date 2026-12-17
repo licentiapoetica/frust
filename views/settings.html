@@ -600,7 +600,7 @@
       <h2 id="profile"><i class="fa-solid fa-user-pen"></i> {{ t("settings.profile") }}</h2>
       
       <p class="text-muted settings-profile-hint">
-        <i class="fa-solid fa-wand-magic-sparkles"></i> Click directly on your profile card below to edit your avatar, banner, name, color, or bio.
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Click directly on your profile card below to edit your avatar, {% if user_banner_enabled %}banner, {% endif %}name{% if enable_profile_description %}, color, or bio{% else %} or color{% endif %}.
       </p>
 
       <div class="direct-edit-profile-card-wrapper settings-profile-wrap">
@@ -674,12 +674,19 @@
               
               <!-- Editable Description -->
               <div class="inline-edit-description-wrapper">
+                {#- only while profile descriptions are on (websrv.enable_profile_description): without them
+                    there is nothing to save, the banner buttons stay -#}
+                {% if enable_profile_description %}
                 <div class="user-infobox-description" id="live-preview-description" contenteditable="true" spellcheck="false" title="Click to edit description" data-placeholder="Click to write a bio...">
                   {{ (session.description or "") }}
                 </div>
+                {% endif %}
+                {% if (enable_profile_description or user_banner_enabled) %}
                 <div class="description-edit-controls settings-desc-controls" id="desc-edit-controls">
+                  {% if enable_profile_description %}
                   <button type="button" id="btn-save-description" class="button button-sm"><i class="fa-solid fa-floppy-disk"></i> {{ t("settings.save_description") }}</button>
                   <button type="button" id="btn-clear-description" class="button button-danger button-sm"><i class="fa-solid fa-trash"></i> {{ t("settings.clear") }}</button>
+                  {% endif %}
                   {% if user_banner_enabled %}
                   <button type="button" id="banner-choose-btn" class="button button-sm"><i class="fa-solid fa-camera"></i> Change Banner</button>
                   {% if banner_file %}
@@ -688,6 +695,7 @@
                   {% endif %}
                   {% endif %}
                 </div>
+                {% endif %}
               </div>
 
               <div class="user-infobox-actions">
