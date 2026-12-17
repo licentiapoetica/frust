@@ -179,6 +179,12 @@ if (!window.UserCommentSystem) {
     }
 
     renderCommentContent(content, itemId = null) {
+        // braille art is set aside around the renderer (braille-art.js)
+        const render = text => this.renderCommentText(text, itemId);
+        return window.f0ckBrailleArt ? window.f0ckBrailleArt(content, render) : render(content);
+    }
+
+    renderCommentText(content, itemId = null) {
         if (!content) return '';
 
         // Anti-recursion / Performance safeguard for extremely long comments

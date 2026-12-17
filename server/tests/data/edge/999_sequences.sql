@@ -2,3 +2,4 @@
 SELECT setval('public.items_id_seq', (SELECT max(id) FROM items));
 SELECT setval('public.user_id_seq', (SELECT max(id) FROM "user"));
 SELECT setval('public.tags_id_seq', (SELECT max(id) FROM tags));
+SELECT setval('public.comments_id_seq', (SELECT max(id) FROM comments));

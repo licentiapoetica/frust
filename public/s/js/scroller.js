@@ -2776,7 +2776,12 @@
    * Render comment text: escapes HTML then replaces :emoji_name: with <img> tags
    * for any custom (site) emoji that's loaded. Unknown shortcodes stay as text.
    */
+  // braille art is set aside around the renderer (braille-art.js)
   function renderCommentContent(text) {
+    return window.f0ckBrailleArt ? window.f0ckBrailleArt(text, renderCommentText) : renderCommentText(text);
+  }
+
+  function renderCommentText(text) {
     if (!text) return '';
 
     // Build allowed-image host regex (same origin + f0ckAllowedImages list)

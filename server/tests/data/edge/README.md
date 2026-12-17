@@ -18,6 +18,7 @@ and then gets these files **in name order**.
 | `090_nsfw.sql` | an NSFW item (13) |
 | `100_favs.sql` | favs on item 2: alice, bob (hidden badge), the anonymous account |
 | `110_tags.sql` | the tag `cats` (items 2, 3) and `lonely` (no items) |
+| `120_braille_art.sql` | comment 1 on item 2 (alice): braille art pasted as one line, rows separated by spaces |
 | `999_sequences.sql` | moves the id sequences past the ids above (keep it last) |
 
 Slugs on / off are a config switch, not data: `testdb::open(|c| c["enable_item_slugs"] = false.into())`.

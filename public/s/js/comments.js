@@ -1730,6 +1730,12 @@ class CommentSystem {
     static get ITEM_VIEW_MAX_LINES() { return 6; }
 
     renderCommentContent(content, commentId = null, bypassTruncation = false) {
+        // braille art is set aside around the renderer (braille-art.js)
+        const render = text => this.renderCommentText(text, commentId, bypassTruncation);
+        return window.f0ckBrailleArt ? window.f0ckBrailleArt(content, render) : render(content);
+    }
+
+    renderCommentText(content, commentId = null, bypassTruncation = false) {
         if (!content) return '';
 
         // Truncate long comments before any processing
