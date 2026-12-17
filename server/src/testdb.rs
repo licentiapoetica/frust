@@ -440,7 +440,8 @@ mod tests {
         t.finish().await;
     }
 
-    /// Braille art pasted as one line (edge case 120) comes out as its rows, in a block of its own.
+    /// Braille art pasted as one line (edge case 120) comes out as its rows, in a block of its own,
+    /// in a comment and as a profile description.
     #[tokio::test]
     async fn braille_art_comments_keep_their_rows() {
         let Some(t) = open(|_| {}).await else { return };
@@ -450,6 +451,14 @@ mod tests {
         let rows: Vec<&str> = art.split('\n').collect();
         assert_eq!(rows.len(), 7, "{art}");
         assert!(rows.iter().all(|r| r.chars().count() == 32), "{art}");
+        // the same art as a profile description
+        let content: String = sqlx::query_scalar("SELECT content FROM comments WHERE id = 1").fetch_one(t.db()).await.unwrap();
+        sqlx::query("UPDATE user_options SET description = $1 WHERE user_id = 10").bind(&content).execute(t.db()).await.unwrap();
+        for fe in ["f0ckm", "f0ckv2"] {
+            let p = t.get("/user/alice", Some(&format!("frontend={fe}"))).await;
+            let art = p.body.split("<span class=\"braille-art\">").nth(1).and_then(|s| s.split("</span>").next()).unwrap_or_default();
+            assert_eq!(art.split('\n').count(), 7, "{fe} profile: {art}");
+        }
         t.finish().await;
     }
 
