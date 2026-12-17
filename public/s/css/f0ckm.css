@@ -7763,7 +7763,18 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   will-change: transform, opacity;
 }
 
+/* The item's window (title bar, title, media) moves as one piece in all these animations (slide,
+   fade-zoom): the media scales from its top edge, so it stays right under the title instead of pulling
+   away from it; the bars above only narrow (--item-anim-sy: 0, the keyframes' height scale), so all
+   three keep the same width and centre and stay joined. */
+._204863,
+.item_title,
+.item-title {
+  --item-anim-sy: 0;
+}
+
 .content {
+  transform-origin: 50% 0;
   display: grid;
   justify-content: space-around;
   grid-template-columns: 0fr 1fr 0fr;
@@ -7841,7 +7852,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
 @keyframes contentFadeInZoom {
   0% {
     opacity: 0;
-    transform: scale(1.03);
+    transform: scale(1.03, calc(1 + 0.03 * var(--item-anim-sy, 1)));
   }
   100% {
     opacity: 1;
@@ -7856,14 +7867,14 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   }
   100% {
     opacity: 0;
-    transform: scale(0.97);
+    transform: scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
 }
 
 @keyframes contentSlideIn {
   0% {
     opacity: 0;
-    transform: translateY(20px) scale(0.97);
+    transform: translateY(20px) scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
   100% {
     opacity: 1;
@@ -7874,7 +7885,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
 @keyframes contentSlideInRight {
   0% {
     opacity: 0;
-    transform: translateX(70px) scale(0.97);
+    transform: translateX(70px) scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
   100% {
     opacity: 1;
@@ -7885,7 +7896,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
 @keyframes contentSlideInLeft {
   0% {
     opacity: 0;
-    transform: translateX(-70px) scale(0.97);
+    transform: translateX(-70px) scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
   100% {
     opacity: 1;
@@ -7900,7 +7911,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   }
   100% {
     opacity: 0;
-    transform: translateX(-70px) scale(0.97);
+    transform: translateX(-70px) scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
 }
 
@@ -7911,7 +7922,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   }
   100% {
     opacity: 0;
-    transform: translateX(70px) scale(0.97);
+    transform: translateX(70px) scale(0.97, calc(1 - 0.03 * var(--item-anim-sy, 1)));
   }
 }
 
