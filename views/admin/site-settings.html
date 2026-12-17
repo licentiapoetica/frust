@@ -100,7 +100,8 @@
         </section>
         {% endfor %}
     </div>
+    {#- inside #main: in-page navigation swaps only that -#}
+    <script src="/s/js/views/admin/site-settings.js?v={{ mtime("/public/s/js/views/admin/site-settings.js") }}"></script>
 </div>
 </div>
-<script src="/s/js/views/admin/site-settings.js?v={{ mtime("/public/s/js/views/admin/site-settings.js") }}"></script>
 {% include (shell_footer or "snippets/footer.html") %}

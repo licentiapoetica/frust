@@ -106,9 +106,9 @@
   }
 
   // the image forms sit outside the sections (their fields are tied to them with form="")
-  document.addEventListener('submit', function (e) {
-    var form = e.target.closest && e.target.closest('form.adm-site-image-form');
-    if (!form || !root.contains(form)) return;
+  root.addEventListener('submit', function (e) {
+    var form = e.target.closest('form.adm-site-image-form');
+    if (!form) return;
     e.preventDefault();
     sendImage(form, form.dataset.siteImageForm);
   });

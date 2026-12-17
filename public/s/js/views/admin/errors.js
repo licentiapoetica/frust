@@ -51,7 +51,16 @@
     history.pushState({ errs: 1 }, '', url);
     refresh(true);
   }
-  window.addEventListener('popstate', function () { refresh(true); });
+  // This runs again on every visit (pages change without reloading): what hangs on window goes once
+  // the page it belongs to is gone
+  function left() {
+    if (root.isConnected) return false;
+    window.removeEventListener('popstate', onPop);
+    clearInterval(timer);
+    return true;
+  }
+  function onPop() { if (!left()) refresh(true); }
+  window.addEventListener('popstate', onPop);
 
   root.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-errs-nav]');
@@ -96,5 +105,5 @@
       .then(function () { if (button && button.isConnected) button.disabled = false; });
   });
 
-  setInterval(function () { if (!document.hidden) refresh(false); }, 30000);
+  var timer = setInterval(function () { if (!left() && !document.hidden) refresh(false); }, 30000);
 })();
