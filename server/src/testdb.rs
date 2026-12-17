@@ -463,6 +463,22 @@ mod tests {
         t.finish().await;
     }
 
+    /// With profile descriptions switched off the settings page offers no description: no editor (its
+    /// Save button did nothing there), and the hint doesn't mention it; with them on it does.
+    #[tokio::test]
+    async fn settings_show_the_description_editor_only_when_descriptions_are_on() {
+        for on in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["enable_profile_description"] = on.into()).await else { return };
+            let page = t.get("/settings", Some(&format!("session={}", t.login(10).await))).await;
+            assert_eq!(page.status, 200);
+            for id in ["live-preview-description", "btn-save-description", "profile_description"] {
+                assert_eq!(page.body.contains(&format!("id=\"{id}\"")), on, "{id} with descriptions {on}");
+            }
+            assert_eq!(page.body.contains("or bio"), on, "the hint offers the bio only with descriptions");
+            t.finish().await;
+        }
+    }
+
     /// Feature switches (crate::features): config.yaml's value is imported once; then the panel
     /// wins, also over a reloaded config.yaml and a second start; the dashboard shows them in a
     /// closed block and names the config.yaml keys that are ignored now.
