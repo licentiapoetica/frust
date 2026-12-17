@@ -317,6 +317,14 @@ fn watch_config(st: &state::AppState) -> Option<notify::RecommendedWatcher> {
     Some(w)
 }
 
+/// The crypto behind every TLS connection. rustls 0.23.48 deprecates ring's provider because it has
+/// no post-quantum key exchange; the alternative, aws-lc-rs, is a large C library in the static musl
+/// build (Dockerfile), so ring stays.
+#[allow(deprecated)]
+pub fn tls_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// Translations directory.
 pub fn locales_dir(base: &std::path::Path) -> std::path::PathBuf {
     base.join("locales")
@@ -405,7 +413,7 @@ async fn main() -> Result<()> {
             .with(error_layer)
             .init();
     }
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = tls_provider().install_default();
 
     let base = std::env::var("F0CKM_BASE").map(std::path::PathBuf::from).unwrap_or(std::env::current_dir()?);
     if command.is_some() {
