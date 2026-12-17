@@ -169,6 +169,9 @@ async fn drop_stale(admin: &PgPool) {
     }
 }
 
+/// The User-Agent of [`TestDb::get`] / [`TestDb::post`]: a browser's (none at all counts as a bot).
+const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
 impl TestDb {
     pub fn db(&self) -> &PgPool {
         &self.st.db
@@ -192,7 +195,7 @@ impl TestDb {
     /// GET `path` through the whole request pipeline (sessions, mode, cookies, routes), as a
     /// browser would: `cookies` is a Cookie header, e.g. "frontend=w0bm; session=…".
     pub async fn get(&self, path: &str, cookies: Option<&str>) -> Page {
-        let mut b = axum::http::Request::builder().uri(path).header("accept", "text/html");
+        let mut b = axum::http::Request::builder().uri(path).header("accept", "text/html").header("user-agent", BROWSER_UA);
         if let Some(c) = cookies {
             b = b.header("cookie", c);
         }
@@ -218,7 +221,9 @@ impl TestDb {
             .uri(path)
             .header("cookie", cookies)
             .header("content-type", "application/x-www-form-urlencoded")
-            .header("origin", "http://localhost");
+            .header("host", "localhost")
+            .header("origin", "http://localhost")
+            .header("user-agent", BROWSER_UA);
         if json {
             b = b.header("accept", "application/json").header("x-requested-with", "XMLHttpRequest");
         } else {
