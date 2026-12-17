@@ -22,9 +22,13 @@
 <header class="fg-top f0ck-shell-chrome">
   <div class="fg-top-row">
     <a class="fg-top-logo" href="/" title="Go to f0ckgle Home">{% include "frontends/f0ckgle/snippets/logo.html" %}</a>
+    {#- a public link's page (crate::share): only the logo -#}
+    {% if not share_view %}
     {% include "frontends/f0ckgle/snippets/searchbox.html" %}
     {% include "frontends/f0ckgle/snippets/userarea.html" %}
+    {% endif %}
   </div>
+  {% if not share_view %}
   <nav class="fg-tabs" aria-label="Search tabs">
     <a href="{{ fg_all }}"{% if fg_active == "all" %} class="active" aria-current="page"{% endif %}>All</a>
     {% if fg_types|length > 1 %}{% for ty in fg_types %}
@@ -43,4 +47,5 @@
       </div>
     </details>
   </nav>
+  {% endif %}
 </header>

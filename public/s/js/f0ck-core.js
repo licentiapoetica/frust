@@ -1385,7 +1385,8 @@ window.F0ckPageSwap = (() => {
     },
 
     recordInteraction: ({ itemId, tags = [], creator = '', duration = 0, percent = 0, type = 'dwell' }) => {
-      if (!itemId) return;
+      // not on a public link's page (crate::share): it isn't a visit of the site
+      if (!itemId || window.f0ckSession?.share_view) return;
 
       // Behavioral weighting: time spent is a primary signal
       let delta = 1.0;

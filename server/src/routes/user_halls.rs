@@ -436,6 +436,7 @@ async fn hall_item(st: AppState, req: Req) -> Res {
 
     let mut data = Value::Object(data);
     crate::routes::index::add_hall_choices(&st, &req, &mut data, req.session().filter(|s| !s.user.is_empty())).await;
+    data["share_menu"] = crate::share::item_menu(&st, req.session().filter(|s| !s.user.is_empty()), &data["item"]).await;
     crate::routes::index::add_recommendations(&st, &req, &mut data).await;
     Ok(html(crate::tpl::render(&st, Some(&req), "item", data)))
 }

@@ -17,7 +17,15 @@
 {% endif %}
 {% endblock %}
 
+{#- a public link's page (crate::share): only the item -#}
+{%- set w0bm_share = (share_view is defined and share_view) %}
 {% block modals %}
+{% if w0bm_share %}
+{#- a link's page: the picture's zoom only -#}
+{% if ((item.mime is string and item.mime.startswith("image")) or (item.is_album and item.album)) %}
+{% include "frontends/w0bm/partials/zoom.html" %}
+{% endif %}
+{% else %}
 {% include "frontends/w0bm/partials/report.html" %}
 {% if ((item.mime is string and item.mime.startswith("image")) or (item.is_album and item.album)) %}
 {% include "frontends/w0bm/partials/zoom.html" %}
@@ -31,9 +39,11 @@
 {% if ((hall_choices is defined) or (my_hall_choices is defined)) %}
 {% include "frontends/w0bm/partials/hallmodal.html" %}
 {% endif %}
+{% endif %}
 {% endblock %}
 
 {% block aside %}
+{% if not w0bm_share %}
 <aside id="sidebar" class="aside panel hidden-xs{% if not (enable_comments and (session or not hide_comments_from_public)) %} w0bm-sidebar-nocomments{% endif %}">
     {% include "frontends/w0bm/partials/flash.html" %}
     {% if (enable_comments and (session or not hide_comments_from_public)) %}
@@ -41,18 +51,29 @@
     {% endif %}
     {% include "frontends/w0bm/partials/tags.html" %}
 </aside>
+{% endif %}
 {% endblock %}
 
 {% block content %}
 {% set iid = (item.slug if (enable_item_slugs and item.slug) else item.id) %}
-<div class="vertical-align">
+<div class="vertical-align{% if w0bm_share %} w0bm-share-view{% endif %}">
     <div class="wrapper">
+        {% if not w0bm_share %}
         <div class="videotitle-div">
             <h5 class="w0bm-title-h5" id="w0bm-item-title">{% if (enable_item_title and item.title) %}{{ item.title }}{% endif %}</h5>
         </div>
+        {% endif %}
         <div class="embed-responsive embed-responsive-16by9 w0bm-media" data-mime="{{ item.mime }}" data-mode="{% if item.is_nsfl %}nsfl{% elif item.is_nsfw %}nsfw{% elif item.is_sfw %}sfw{% else %}untagged{% endif %}">
             {% include "frontends/w0bm/partials/media.html" %}
         </div>
+        {% if w0bm_share %}
+        {#- the file's facts (crate::share::file_facts) in the item's info row -#}
+        <div class="vidinfo">
+            <span class="videoinfo">
+                {{ share_file.type }} · {{ share_file.mime }}{% if share_file.size %} · {{ share_file.size }}{% endif %}{% if share_file.dimensions %} · {{ share_file.dimensions }}{% endif %}{% if share_file.files %} · {{ share_file.files }} files{% endif %} · {{ share_file.visible }}{% if share_file.views %}, {{ share_file.views }}{% endif %}
+            </span>
+        </div>
+        {% else %}
         <div class="text-center w0bm-itemnav">
             {#- prev / next go newest first, like f0ckm and the grid: ← prev is the newer item
                 (pagination.next), next → the older one (pagination.prev). ← first is the very first
@@ -141,6 +162,7 @@
             </span>
         </div>
         {% include "frontends/w0bm/partials/infobox-nojs.html" %}
+        {% endif %}
     </div>
 </div>
 <script type="application/json" id="w0bm-item-data">{{ {

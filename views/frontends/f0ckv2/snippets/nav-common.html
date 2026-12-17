@@ -2,7 +2,7 @@
           choice of each marked .active; and random as an icon. Opens on :hover / :focus-within. -#}
       {%- set cur_mode = (mode if mode is number else 0) -%}
       <li class="nav-item dropdown" id="view-settings">
-        <a class="nav-link v2-nav-iconlink" href="/settings" data-toggle="dropdown" title="theme, filter, mode, frontend"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cog"></use></svg><span class="v2-sr">view</span></a>
+        <a class="nav-link v2-nav-iconlink" href="{{ ("#" if share_view else "/settings") }}" data-toggle="dropdown" title="theme, filter, mode, frontend"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cog"></use></svg><span class="v2-sr">view</span></a>
         <ul class="dropdown-menu v2-megamenu">
           {% if nav_themes %}
           <li class="v2-mm-col" id="themes">
@@ -62,6 +62,8 @@
           {% endif %}
         </ul>
       </li>
+      {% if not share_view %}
       <li class="nav-item">
         <a id="random" class="nav-link v2-nav-iconlink" href="/random" title="random (r)"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#random"></use></svg><span class="v2-sr">random</span></a>
       </li>
+      {% endif %}

@@ -1,9 +1,14 @@
-{# Back-to-dashboard bar for admin/mod subpages: /mod… pages (and non-admins) go to /mod, /admin… pages to /admin. Include right after #main opens (AJAX nav only swaps #main). #}
+{# Back-to-dashboard bar for admin/mod subpages: /mod… pages (and non-admins) go to /mod, /admin… pages to /admin; members without a dashboard (a page opened to them by a permission) to the site. Include right after #main opens (AJAX nav only swaps #main). #}
 <nav class="adm-back" aria-label="Breadcrumb">
   {% if ((session and session.admin) and not is_mod_area) %}
   <a href="/admin" class="adm-back-link">
     <span class="adm-back-arrow"><i class="fa-solid fa-arrow-left"></i></span>
     <span class="adm-back-text"><small>Back to</small>Admin dashboard</span>
+  </a>
+  {% elif session and not session.is_moderator %}
+  <a href="/" class="adm-back-link">
+    <span class="adm-back-arrow"><i class="fa-solid fa-arrow-left"></i></span>
+    <span class="adm-back-text"><small>Back to</small>The site</span>
   </a>
   {% else %}
   <a href="/mod" class="adm-back-link">

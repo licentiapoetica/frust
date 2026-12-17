@@ -1,0 +1,33 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-shares">
+        <h2>{% if own_only %}Your public links{% else %}Public links{% endif %}</h2>
+        <p class="adm-page-intro">Links to single posts that work for anyone, also without an account. Make them in a post's share menu. A link shows only the post's file, until its views are used up (one view per visitor) or it expires.</p>
+
+        <section class="adm-section">
+            <h2 class="adm-section-title"><i class="fa-solid fa-share-nodes"></i> Links <span class="adm-count">{{ active_count }}</span></h2>
+            {% if dead_count %}
+            <form class="sm-prune" method="post" action="/api/v2/admin/shares/prune">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/shares#shares">
+                <button type="submit" class="adm-btn adm-btn-danger">Delete the {{ dead_count }} dead {{ ("link" if dead_count == 1 else "links") }}</button>
+            </form>
+            {% endif %}
+            <div class="adm-panel sm-admin" id="shares">
+                <p class="sm-status" aria-live="polite"></p>
+                {%- set share_row_item = true %}
+                {%- set share_back = "/admin/shares#shares" %}
+                <ul class="sm-links">
+                    {%- for l in links %}
+                    {% include "snippets/share-row.html" %}
+                    {%- endfor %}
+                </ul>
+                <p class="sm-empty adm-muted{% if links %} sm-hidden{% endif %}">No public links. Make one in a post's share menu.</p>
+            </div>
+        </section>
+    </div>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

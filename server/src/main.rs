@@ -40,6 +40,7 @@ mod scraper_guard;
 mod security;
 mod session;
 mod settings;
+mod share;
 mod site_config;
 mod smtp;
 mod social;

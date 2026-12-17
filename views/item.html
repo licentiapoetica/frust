@@ -1,7 +1,27 @@
 {% include "snippets/header.html" %}
 <div class="pagewrapper">
   <div id="main" class="item-view">
-    {% if session %}
+    {% if share_view is defined and share_view %}
+    {#- a public link's page (crate::share): only the item -#}
+    <div class="item-layout-container item-share-view" data-item-id="{{ item.id }}" data-bg-thumb="{{ item.thumbnail }}">
+      <div class="item-main-content">
+        {#- the file's facts (crate::share::file_facts) in the place of the post's location and title -#}
+        {%- set sf = share_file %}
+        <div class="_204863">
+          <div class="location">{{ sf.type }} · {{ sf.mime }}{% if sf.size %} · {{ sf.size }}{% endif %}{% if sf.dimensions %} · {{ sf.dimensions }}{% endif %}{% if sf.files %} · {{ sf.files }} files{% endif %}</div>
+          <div class="gapLeft"></div>
+        </div>
+        <div class="item_title item-title">
+          <span class="item_title_text">{{ sf.visible }}{% if sf.views %}, {{ sf.views }}{% endif %}</span>
+        </div>
+        <div class="content">
+          <div class="media-object" data-mode="{% if item.is_nsfl %}nsfl{% elif item.is_nsfw %}nsfw{% elif item.is_sfw %}sfw{% else %}untagged{% endif %}">
+            {% include "snippets/item-media.html" %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% elif session %}
       {% if session.use_new_layout %}
         {% include "item-partial-modern.html" %}
       {% else %}

@@ -317,9 +317,10 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
 
     let owner_name = session_owner_name(session);
     let item_user = actitem.string("username");
-    let is_owner_or_admin = session
-        .map(|s| owner_name.as_deref().map(|n| n.to_lowercase() == item_user.to_lowercase()).unwrap_or(false) || s.admin || s.is_moderator)
-        .unwrap_or(false);
+    let is_owner_or_admin = o.shared
+        || session
+            .map(|s| owner_name.as_deref().map(|n| n.to_lowercase() == item_user.to_lowercase()).unwrap_or(false) || s.admin || s.is_moderator)
+            .unwrap_or(false);
     if visibility == 2 && !is_owner_or_admin {
         return Ok(json!({ "success": false, "is_private": true, "message": "403 - private upload" }));
     }

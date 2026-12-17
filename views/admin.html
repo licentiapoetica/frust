@@ -93,6 +93,12 @@
           <i class="fa-solid fa-list"></i>
           <span class="adm-tool-text"><strong>Lists</strong><span>Curated collections</span></span>
         </a>
+        {% if private_society %}
+        <a href="/admin/shares" class="adm-tool">
+          <i class="fa-solid fa-share-nodes"></i>
+          <span class="adm-tool-text"><strong>Public links</strong><span>Links to single posts that work for guests</span></span>
+        </a>
+        {% endif %}
         <a href="/admin/emojis" class="adm-tool">
           <i class="fa-solid fa-face-smile"></i>
           <span class="adm-tool-text"><strong>Emojis</strong><span>Custom emojis and sticker packs</span></span>

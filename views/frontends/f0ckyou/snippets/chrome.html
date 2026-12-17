@@ -39,6 +39,21 @@
   {% endfor %}
 </ul>
 {%- endmacro -%}
+{% if share_view %}
+{#- a public link's page (crate::share): the logo and the appearance, no guide, search or account -#}
+<header class="fy-mast fy-mast-share f0ck-shell-chrome">
+  <div class="fy-mast-start">
+    <a class="fy-mast-logo" href="/" title="f0ckYou Home">{% include "frontends/f0ckyou/snippets/logo.html" %}</a>
+  </div>
+  <div class="fy-mast-end">
+    <details class="fy-menu fy-more-menu">
+      <summary class="fy-iconbtn" title="Appearance">{{ fy.ico("theme") }}<span class="fy-sr">Appearance</span></summary>
+      <div class="fy-menu-box">{% include "frontends/f0ckyou/snippets/scheme-switch.html" %}</div>
+    </details>
+  </div>
+</header>
+<div class="fy-app fy-app-share">
+{% else %}
 <input type="checkbox" id="fy-guide-toggle" class="fy-guide-toggle f0ck-shell-chrome" aria-label="Show the guide" autocomplete="off">
 <header class="fy-mast f0ck-shell-chrome">
   <div class="fy-mast-start">
@@ -101,4 +116,5 @@
     {% if session %}<a href="{{ fy_ulink }}"{% if fy_cur in ["channel", "uploads", "favs", "comments", "tags_user", "halls_user"] %} class="active"{% endif %}>{{ fy.ico("user") }}<span>You</span></a>{% endif %}
   </nav>
   <label for="fy-guide-toggle" class="fy-scrim f0ck-shell-chrome" aria-hidden="true"></label>
+{% endif %}
   <div class="fy-content">

@@ -103,7 +103,7 @@
   <canvas class="hidden-xs" id="bg"></canvas>
   {% endif %}
   {% include "snippets/navbar.html" %}
-  {% if (not private_society or session) %}
+  {% if (not private_society or session) and not share_view %}
   {% include "snippets/excluded-tags-modal.html" %}
   {% endif %}
 

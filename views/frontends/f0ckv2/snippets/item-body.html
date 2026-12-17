@@ -3,7 +3,10 @@
 {%- set item_ref = (item.slug if (enable_item_slugs and item.slug) else item.id) -%}
 {%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else ("/" ~ item_ref)) -%}
 {%- set uploader = ("anonymous" if is_anonymized else (item.username or user.name or "")) -%}
-<div class="container" data-item-id="{{ item.id }}">
+{#- a public link's page (crate::share): only the item -#}
+{%- set v2_share = (share_view is defined and share_view) -%}
+<div class="container{% if v2_share %} v2-share-view{% endif %}" data-item-id="{{ item.id }}">
+  {% if not v2_share %}
   <div class="_204863">
     <div class="imageDoor">
       <img src="{{ (item.thumbnail or ("/t/" ~ item.id ~ ".webp")) }}" alt="" />
@@ -35,13 +38,15 @@
       {% if is_mod_or_admin %}<svg class="iconset js-only" id="a_delete"><title>delete</title><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cross"></use></svg><a href="#delete" class="v2-iconlink nojs-only" title="delete"><svg class="iconset" id="a_delete_nojs"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cross"></use></svg></a>{% endif %}
     </div>
   </div>
+  {% endif %}
   <div class="content">
     {#- newest first, like f0ckm: #prev on the left is newer (pagination.next), #next on the right is
         older (pagination.prev; v0ck.js's autonext clicks #next). In f0ck.css .arrow-next is the left
         side and .arrow-prev the right one; f0ckv2.css turns the « » of the two links around -#}
     <div class="next-post">
       <div class="arrow-next">
-        {% if pagination.next %}
+        {% if v2_share %}
+        {% elif pagination.next %}
         <a id="prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}"></a>
         {% else %}
         <a id="prev" class="v2-arrow-off" href="#"></a>
@@ -90,9 +95,11 @@
       <h1>404 - Not f0cked</h1>
       {% endif %}
     </div>
+    {#- a public link's page: the arrows' places stay empty (the grid keeps its columns) -#}
     <div class="previous-post">
       <div class="arrow-prev">
-        {% if pagination.prev %}
+        {% if v2_share %}
+        {% elif pagination.prev %}
         <a id="next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}"></a>
         {% else %}
         <a id="next" class="v2-arrow-off" href="#"></a>
@@ -107,6 +114,16 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if v2_share %}
+  {#- a public link's page: the file's facts (crate::share::file_facts) as the metadata row -#}
+  <div class="metadata">
+    <span class="badge badge-dark">{{ share_file.type }} / {{ share_file.mime }}</span>
+    {% if share_file.size %}<span class="badge badge-dark">{{ share_file.size }}</span>{% endif %}
+    {% if share_file.dimensions %}<span class="badge badge-dark">{{ share_file.dimensions }}</span>{% endif %}
+    {% if share_file.files %}<span class="badge badge-dark">{{ share_file.files }} files</span>{% endif %}
+    <span class="badge badge-dark">{{ share_file.visible }}{% if share_file.views %}, {{ share_file.views }}{% endif %}</span>
+  </div>
+  {% else %}
   {#- MOTD between the player and the metadata (f0ck.js fe.motd keeps it live; hidden while empty) -#}
   {% if not (session and session.show_motd == false) %}<div class="v2-motd v2-motd-item badge badge-dark"{% if not ((motd or "")|trim) %} hidden{% endif %}><span class="v2-motd-tie" aria-hidden="true"></span><span class="v2-motd-text">{{ (motd or "") }}</span></div>{% endif %}
   <div class="metadata">
@@ -277,8 +294,9 @@
   {% if enable_comments and (session or not hide_comments_from_public) %}
   {% include "frontends/f0ckv2/snippets/comments.html" %}
   {% endif %}
+  {% endif %}
 </div>
 {% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
 <script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
 {#- danmaku (comments flying over the player, f0ckm's), fed by /s/js/comments-shared.js (snippets/footer.html) -#}
-<script src="/s/js/danmaku.js?v={{ mtime("/public/s/js/danmaku.js") }}"></script>
+{% if not v2_share %}<script src="/s/js/danmaku.js?v={{ mtime("/public/s/js/danmaku.js") }}"></script>{% endif %}

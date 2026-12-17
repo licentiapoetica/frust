@@ -1,0 +1,158 @@
+/* A public link's page (views/share.html, crate::share): standalone, no site CSS. Neutral on
+   purpose: nothing on it says which site it comes from. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #111;
+  color: #ddd;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+a {
+  color: #8cf;
+}
+
+.sh-preview {
+  padding: 8px 14px;
+  background: #1c1c1c;
+  border-bottom: 1px solid #333;
+  font-size: 0.85em;
+  color: #bbb;
+}
+
+.sh-preview strong {
+  color: #fff;
+}
+
+.sh-note {
+  font-style: italic;
+  color: #fff;
+}
+
+.sh-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.sh-file {
+  margin: 0;
+  max-width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.sh-file img,
+.sh-file video {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 80px);
+  width: auto;
+  height: auto;
+  background: #000;
+}
+
+.sh-file audio {
+  width: min(560px, 90vw);
+}
+
+.sh-yt {
+  width: min(960px, 92vw);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.sh-download {
+  padding: 10px 16px;
+  border: 1px solid #444;
+  text-decoration: none;
+}
+
+.sh-gone {
+  margin: 0;
+  font-size: 1.1em;
+  color: #888;
+}
+
+.sh-facts {
+  margin: 0;
+  padding: 0 14px 4px;
+  text-align: center;
+  font-size: 0.85em;
+  color: #999;
+}
+
+.sh-foot {
+  padding: 10px 14px;
+  text-align: center;
+  font-size: 0.8em;
+  color: #777;
+}
+
+.sh-foot:empty {
+  display: none;
+}
+
+/* The link's password form */
+.sh-lock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 92vw);
+}
+
+.sh-lock-row {
+  display: flex;
+  gap: 8px;
+}
+
+.sh-lock input,
+.sh-lock button {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #444;
+  background: #1a1a1a;
+  color: #eee;
+}
+
+.sh-lock input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sh-lock input:focus {
+  outline: none;
+  border-color: #8cf;
+}
+
+.sh-lock button {
+  cursor: pointer;
+  background: #222;
+}
+
+.sh-lock button:hover {
+  border-color: #8cf;
+}
+
+.sh-error {
+  margin: 0;
+  color: #f88;
+}

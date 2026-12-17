@@ -5,6 +5,11 @@
 {% include "snippets/footer-data.html" %}
 {% include "snippets/maintenance-strip.html" %}
 <script src="/s/js/sanitizer.js?v={{ mtime("/public/s/js/sanitizer.js") }}"></script>
+{% if share_view %}
+{#- a public link's page (crate::share): the client core for the player, nothing of the site's
+    live side (events, chat, uploads, sign-in, views) -#}
+{% include "snippets/f0ck-core-script.html" %}
+{% else %}
 <script src="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}" defer></script>
 {#- the item's view: counted without JavaScript by this image, with it by f0ck-core.js -#}
 {% include "snippets/view-beacon.html" %}
@@ -22,3 +27,4 @@
 <script src="/s/js/f0ck-frontend.js?v={{ mtime("/public/s/js/f0ck-frontend.js") }}"></script>
 {#- the site chat, skinned by the frontend's CSS (snippets/globalchat-head.html in its <head>) -#}
 {% include "snippets/globalchat.html" %}
+{% endif %}

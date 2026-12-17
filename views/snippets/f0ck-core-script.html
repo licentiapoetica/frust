@@ -2,3 +2,5 @@
     (websrv.bad_apple: the theme; data-bad-apple-silent without sound; data-bad-apple-v: the player's
     version, so a new one isn't hidden by the browser cache), left out when it's switched off -#}
 <script src="/s/js/f0ck-core.js?v={{ mtime("/public/s/js/f0ck-core.js") }}"{% if bad_apple is defined and bad_apple %} data-bad-apple="{{ bad_apple.theme }}" data-bad-apple-v="{{ mtime("/public/s/bad-apple/bad-apple.js") }}"{% if not bad_apple.sound %} data-bad-apple-silent{% endif %}{% endif %}></script>
+{#- the share menu of the item pages and /admin/shares (snippets/share-modal.html, crate::share) -#}
+<script src="/s/js/share-menu.js?v={{ mtime("/public/s/js/share-menu.js") }}"></script>

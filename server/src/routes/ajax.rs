@@ -179,6 +179,9 @@ async fn prepare_item(st: &AppState, req: &Req, data: &mut Value, itemid: &str, 
         data["item"]["primaryHall"] = Value::Null;
         data["item"]["otherHalls"] = json!([]);
     }
+    if data["item"].is_object() && !crate::config::truthy(&data["item"]["is_chan"]) {
+        data["share_menu"] = crate::share::item_menu(st, session.filter(|s| !s.user.is_empty()), &data["item"]).await;
+    }
     if data["item"].is_object() {
         // getf0ck already computed item.show_repost_row; keep its value
         let repost = data["item"].get("show_repost_row").cloned();

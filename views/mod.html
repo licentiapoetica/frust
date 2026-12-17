@@ -82,6 +82,12 @@
           <span class="adm-tool-text"><strong>Lists</strong><span>Curated collections</span></span>
         </a>
         {% endif %}
+        {% if private_society and mod_can and mod_can.share_links %}
+        <a href="/admin/shares" class="adm-tool">
+          <i class="fa-solid fa-share-nodes"></i>
+          <span class="adm-tool-text"><strong>Public links</strong><span>Links to single posts that work for guests</span></span>
+        </a>
+        {% endif %}
       </div>
     </section>
   </div>

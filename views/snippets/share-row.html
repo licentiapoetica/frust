@@ -1,0 +1,31 @@
+{#- One public link (crate::share::row_value, `l`) in the item's share menu (snippets/share-modal.html)
+    and on /admin/shares (share_row_item: with the post it links to). share_back: where the
+    delete form returns to without JavaScript. -#}
+<li class="sm-link sm-link-{{ l.state }}" data-share-token="{{ l.token }}">
+    <div class="sm-link-top">
+        {% if share_row_item is defined and share_row_item %}<a class="sm-link-item" href="/{{ l.item_ref }}">#{{ l.item_id }}</a>{% endif %}
+        <input type="text" readonly class="sm-url" id="share-url-{{ l.token }}" value="{{ l.url }}" aria-label="Public link">
+        <button type="button" class="sm-btn js-only" data-share-copy="#share-url-{{ l.token }}" title="Copy link"><i class="fa-regular fa-copy"></i></button>
+        <a class="sm-btn" href="/{{ l.token }}" target="_blank" rel="noopener" title="Open it (your own visit takes no view)"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+        <form class="sm-revoke" method="post" action="/api/v2/admin/shares/revoke">
+            <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+            <input type="hidden" name="back" value="{{ (share_back if share_back is defined and share_back else "/admin/shares") }}">
+            <input type="hidden" name="token" value="{{ l.token }}">
+            <button type="submit" class="sm-btn sm-btn-danger" title="Delete link"><i class="fa-solid fa-trash"></i></button>
+        </form>
+    </div>
+    <div class="sm-link-meta">
+        <span class="sm-state sm-state-{{ l.state }}">
+            {%- if l.state == "active" %}active
+            {%- elif l.state == "used" %}{{ ("burned" if l.max_views == 1 else "used up") }}
+            {%- elif l.state == "expired" %}expired
+            {%- else %}post gone{% endif -%}
+        </span>
+        <span>{% if l.max_views %}{{ l.views }}/{{ l.max_views }} {{ ("view" if l.max_views == 1 else "views") }}{% else %}{{ l.views }} {{ ("view" if l.views == 1 else "views") }}, no limit{% endif %}</span>
+        <span>{% if not l.expires_at %}never expires{% elif l.state == "expired" %}expired{% else %}expires <span data-local-time="{{ l.expires_at }}" title="{{ ((l.expires_at|int) * 1000)|locale_string }}">{{ l.expires_in }}</span>{% endif %}</span>
+        <span>{% if l.layout == "plain" %}only the file{% else %}{{ l.layout }} page{% endif %}</span>
+        {% if l.has_password %}<span class="sm-locked"><i class="fa-solid fa-lock"></i> password</span>{% endif %}
+        {% if l.created_by_name %}<span>by {{ l.created_by_name }}</span>{% endif %}
+        {% if l.note %}<span class="sm-note">{{ l.note }}</span>{% endif %}
+    </div>
+</li>

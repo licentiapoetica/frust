@@ -4,6 +4,11 @@
 <footer class="fg-foot f0ck-shell-chrome">
   <div class="fg-foot-country">f0ckland</div>
   <div class="fg-foot-links">
+    {#- a public link's page (crate::share): only the appearance -#}
+    {% if share_view %}
+    <div></div>
+    <div>{% set fg_scheme_class = "fg-foot-scheme" %}{% include "frontends/f0ckgle/snippets/scheme-switch.html" %}</div>
+    {% else %}
     <div>
       <a href="/about">About</a>
       <a href="/rules">Rules</a>
@@ -16,6 +21,7 @@
       <a href="/terms">Terms</a>
       <a href="/settings">Settings</a>
     </div>
+    {% endif %}
   </div>
 </footer>
 {#- what f0ckgle.js needs to know about the page (prev: the newer item, next: the older one) -#}
