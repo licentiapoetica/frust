@@ -6,7 +6,8 @@ F0ckActions.define({
 window.f0ckDebug = window.f0ckDebug || (() => {});
 
 // Invite requests are written by visitors: everything from them goes into innerHTML escaped
-const escHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+// (var: this runs again on every visit; a second top-level const would stop the whole script)
+var escHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 // ═══════════════════ Invite Requests ═══════════════════
 window.loadInviteRequests = async () => {
