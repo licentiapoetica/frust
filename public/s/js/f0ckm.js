@@ -19160,6 +19160,16 @@ class NotificationSystem {
       }
     };
 
+    // A description as HTML: escaped, line breaks kept, braille art in its block (braille-art.js)
+    const descriptionHtml = (description) => {
+      const html = (t) => {
+        const d = document.createElement('div');
+        d.textContent = t;
+        return d.innerHTML.replace(/\n/g, '<br>');
+      };
+      return window.f0ckBrailleArt ? window.f0ckBrailleArt(description, html) : html(description);
+    };
+
     // Helper: apply description update to relevant DOM nodes
     this.applyDescriptionUpdate = (description, user) => {
       const userName = user || window.f0ckSession?.user;
@@ -19180,9 +19190,7 @@ class NotificationSystem {
           if (!description || description.trim() === '') {
             descDisplay.innerHTML = '<em style="color:var(--text-muted);">No description</em>';
           } else {
-            const tempDiv = document.createElement('div');
-            tempDiv.textContent = description;
-            descDisplay.innerHTML = tempDiv.innerHTML.replace(/\n/g, '<br>');
+            descDisplay.innerHTML = descriptionHtml(description);
           }
         }
         // Also update the edit input if it exists (for the logged in user)
@@ -19202,9 +19210,7 @@ class NotificationSystem {
             if (!description || description.trim() === '') {
               infoboxDesc.innerHTML = '';
             } else {
-              const tempDiv = document.createElement('div');
-              tempDiv.textContent = description;
-              infoboxDesc.innerHTML = tempDiv.innerHTML.replace(/\n/g, '<br>');
+              infoboxDesc.innerHTML = descriptionHtml(description);
             }
         }
       });
@@ -19218,9 +19224,7 @@ class NotificationSystem {
             if (!description || description.trim() === '') {
               previewDesc.innerHTML = 'Welcome to my profile! This is a live preview.';
             } else {
-              const tempDiv = document.createElement('div');
-              tempDiv.textContent = description;
-              previewDesc.innerHTML = tempDiv.innerHTML.replace(/\n/g, '<br>');
+              previewDesc.innerHTML = descriptionHtml(description);
             }
           }
         }

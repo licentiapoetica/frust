@@ -18,7 +18,7 @@
         {% if user.user_id or user.id %}ID: {{ (user.user_id or user.id) }} – {% endif %}Joined: <time class="timeago" tooltip="{{ user.timestamp.timefull }}" data-full="{{ user.timestamp.timefull }}">{{ (user.created_at|locale_date if user.created_at else "") }}</time> ({{ user.timestamp.timeago }})
       </div>
       {% if (enable_profile_description and user.description) %}
-      <div class="profile_head_user_stats v2-profile-desc">{{ user.description }}</div>
+      <div class="profile_head_user_stats v2-profile-desc">{{ user.description|braille_art }}</div>
       {% endif %}
       <div class="v2-profile-links">
         <a class="badge badge-dark" href="{{ ulink }}/uploads">f0cks: {{ (count.f0cks or 0) }}</a>

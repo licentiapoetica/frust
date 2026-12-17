@@ -64,6 +64,17 @@ pub fn render(content: &str, o: &Opts) -> String {
     BLOCK_MARK.replace_all(&html, |c: &regex::Captures| c[1].parse::<usize>().ok().and_then(|i| blocks.get(i)).cloned().unwrap_or_default()).into_owned()
 }
 
+/// Plain text (a profile description) as HTML: escaped, its braille art in a block as in comments.
+/// The templates' `braille_art` filter (crate::tpl).
+pub fn plain_text(text: &str) -> String {
+    let mut blocks: Vec<String> = Vec::new();
+    let text = braille_art(text, &mut blocks);
+    if blocks.is_empty() {
+        return esc(&text);
+    }
+    BLOCK_MARK.replace_all(&esc(&text), |c: &regex::Captures| c[1].parse::<usize>().ok().and_then(|i| blocks.get(i)).cloned().unwrap_or_default()).into_owned()
+}
+
 /// Rows of braille art are at least this many characters wide (art pasted as one line).
 const BRAILLE_ROW: usize = 8;
 
@@ -475,6 +486,8 @@ mod tests {
         assert_eq!(r(&a), a, "one row is text");
         assert_eq!(r(&format!("{a} hi\n{a}")), format!("{a} hi\n{a}"), "other characters: text");
         assert_eq!(r(&format!("```\n{a} {b}\n```")), format!("<pre><code>{a} {b}</code></pre>"), "code stays code");
+        assert_eq!(plain_text(&format!("<b>me</b>\n{a} {b}")), format!("&lt;b&gt;me&lt;/b&gt;\n<span class=\"braille-art\">{a}\n{b}</span>"), "descriptions");
+        assert_eq!(plain_text("a & b"), "a &amp; b");
     }
 
     #[test]

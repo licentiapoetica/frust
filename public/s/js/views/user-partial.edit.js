@@ -191,9 +191,9 @@
                         if (description.trim() === '') {
                             descTextDiv.innerHTML = '<em class="user-profile-desc-empty">No description</em>';
                         } else {
-                            const tempDiv = document.createElement('div');
-                            tempDiv.textContent = description;
-                            descTextDiv.innerHTML = tempDiv.innerHTML.replace(new RegExp('\\\\n', 'g'), '<br>');
+                            // braille art kept in shape (braille-art.js), like the server's braille_art filter
+                            const html = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+                            descTextDiv.innerHTML = window.f0ckBrailleArt ? window.f0ckBrailleArt(description, html) : html(description);
                         }
                     } else {
                         alert(data.msg || 'Failed to update description');
