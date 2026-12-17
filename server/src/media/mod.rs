@@ -171,13 +171,9 @@ pub fn calculate_expires_at(cfg: &Config, expiry: Option<&str>, base: i64) -> Op
         return None;
     }
     let v = raw.trim().to_lowercase();
-    let add = match v.as_str() {
-        "30minutes" | "30m" | "1800" => 1800,
-        "1hour" | "1h" | "3600" => 3600,
-        "24hours" | "24h" | "1day" | "86400" => 86400,
-        "1week" | "1w" | "7days" | "604800" => 604800,
-        "1month" | "1m" | "30days" | "2592000" => 2592000,
-        _ => {
+    let add = match expiry_preset_secs(&v) {
+        Some(add) => add,
+        None => {
             let n = crate::config::as_int(&serde_json::Value::String(v.clone()))?;
             if n <= 0 {
                 return None;
@@ -186,6 +182,18 @@ pub fn calculate_expires_at(cfg: &Config, expiry: Option<&str>, base: i64) -> Op
         }
     };
     Some(base + add)
+}
+
+/// Seconds of the expiry forms' fixed choices (`30minutes`, `1hour`, ...); None for anything else.
+pub fn expiry_preset_secs(v: &str) -> Option<i64> {
+    Some(match v.trim().to_lowercase().as_str() {
+        "30minutes" | "30m" | "1800" => 1800,
+        "1hour" | "1h" | "3600" => 3600,
+        "24hours" | "24h" | "1day" | "86400" => 86400,
+        "1week" | "1w" | "7days" | "604800" => 604800,
+        "1month" | "1m" | "30days" | "2592000" => 2592000,
+        _ => return None,
+    })
 }
 
 /// Shortest expiration in seconds (the purger runs every 30 s).
