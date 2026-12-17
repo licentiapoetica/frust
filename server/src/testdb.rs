@@ -440,6 +440,19 @@ mod tests {
         t.finish().await;
     }
 
+    /// Braille art pasted as one line (edge case 120) comes out as its rows, in a block of its own.
+    #[tokio::test]
+    async fn braille_art_comments_keep_their_rows() {
+        let Some(t) = open(|_| {}).await else { return };
+        let p = t.get("/api/comments/2/html", Some("frontend=f0ckv2")).await;
+        assert_eq!(p.status, 200);
+        let art = p.body.split("<span class=\"braille-art\">").nth(1).and_then(|s| s.split("</span>").next()).expect("an art block");
+        let rows: Vec<&str> = art.split('\n').collect();
+        assert_eq!(rows.len(), 7, "{art}");
+        assert!(rows.iter().all(|r| r.chars().count() == 32), "{art}");
+        t.finish().await;
+    }
+
     /// Feature switches (crate::features): config.yaml's value is imported once; then the panel
     /// wins, also over a reloaded config.yaml and a second start; the dashboard shows them in a
     /// closed block and names the config.yaml keys that are ignored now.

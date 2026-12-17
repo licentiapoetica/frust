@@ -163,7 +163,13 @@
     // Maximum characters to render in the sidebar per comment
     const SIDEBAR_CONTENT_TRUNCATE = 200;
 
+    // braille art is set aside around the renderer (braille-art.js)
     const renderCommentContent = (content, commentId = null, itemId = null) => {
+        const render = text => renderCommentText(text, commentId, itemId);
+        return window.f0ckBrailleArt ? window.f0ckBrailleArt(content, render) : render(content);
+    };
+
+    const renderCommentText = (content, commentId = null, itemId = null) => {
         if (!content) return '';
 
         if (typeof marked === 'undefined') {

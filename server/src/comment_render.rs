@@ -13,6 +13,8 @@
 //! * `[spoiler]`, `[blur]`, the text effects and the Bad Apple link (shared with the sidebar frame)
 //!
 //! * `~~struck through~~`
+//! * braille art (rows of U+2800–U+28FF) in a block of its own that keeps every row on one line
+//!   (`.braille-art`, comment-fx.css; the browser's copy is public/s/js/braille-art.js)
 //!
 //! `*` and `_` are no Markdown here (they weren't in the browser either: it escaped them).
 //! Custom emojis (`:name:`) stay text; the shared script shows them as pictures.
@@ -56,9 +58,60 @@ pub fn render(content: &str, o: &Opts) -> String {
         blocks.push(format!("<pre><code>{}</code></pre>", esc(body.trim_end_matches('\n'))));
         format!("\u{2}BLOCK{}\u{3}", blocks.len() - 1)
     });
+    let text = braille_art(&text, &mut blocks);
     let html = text.split('\n').map(|line| render_line(line.trim_end_matches('\r'), o)).collect::<Vec<_>>().join("\n");
     let html = super_tags(&html);
     BLOCK_MARK.replace_all(&html, |c: &regex::Captures| c[1].parse::<usize>().ok().and_then(|i| blocks.get(i)).cloned().unwrap_or_default()).into_owned()
+}
+
+/// Rows of braille art are at least this many characters wide (art pasted as one line).
+const BRAILLE_ROW: usize = 8;
+
+fn is_braille(c: char) -> bool {
+    ('\u{2800}'..='\u{28FF}').contains(&c)
+}
+
+/// Braille art: lines of nothing but braille characters (and spaces), two rows or more, become a
+/// block that keeps every row whole and the rows close together. Art pasted as one line with its
+/// rows separated by spaces (chat copypasta, made for a box exactly one row wide) is split into its
+/// rows again; spaces inside a row become blank braille cells, which are as wide as the others.
+/// Same rules as public/s/js/braille-art.js.
+fn braille_art(text: &str, blocks: &mut Vec<String>) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let mut rows: Vec<String> = Vec::new();
+        let mut end = i;
+        while let Some(r) = lines.get(end).and_then(|l| art_rows(l)) {
+            rows.extend(r);
+            end += 1;
+        }
+        if rows.len() >= 2 {
+            blocks.push(format!("<span class=\"braille-art\">{}</span>", esc(&rows.join("\n"))));
+            out.push(format!("\u{2}BLOCK{}\u{3}", blocks.len() - 1));
+            i = end;
+        } else {
+            out.push(lines[i].to_string());
+            i += 1;
+        }
+    }
+    out.join("\n")
+}
+
+/// The rows of one line of braille art, or None when the line is something else.
+fn art_rows(line: &str) -> Option<Vec<String>> {
+    let line = line.trim_end();
+    if !line.chars().any(is_braille) || !line.chars().all(|c| is_braille(c) || c == ' ' || c == '\t') {
+        return None;
+    }
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let widths: Vec<usize> = words.iter().map(|w| w.chars().count()).collect();
+    let (narrow, wide) = (widths.iter().min().copied().unwrap_or(0), widths.iter().max().copied().unwrap_or(0));
+    if words.len() >= 2 && narrow >= BRAILLE_ROW && wide - narrow <= 2 {
+        return Some(words.into_iter().map(String::from).collect());
+    }
+    Some(vec![line.replace([' ', '\t'], "\u{2800}")])
 }
 
 /// [spoiler], [blur], the text effects and the Bad Apple link, on the finished HTML
@@ -408,6 +461,20 @@ mod tests {
         assert_eq!(r("```rust\nlet a = 1:23;\n```"), "<pre><code>let a = 1:23;</code></pre>");
         assert_eq!(r("[spoiler]x[/spoiler]"), "<span class=\"spoiler\">x</span>");
         assert!(r("[rb]x[/rb]").contains("cfx-rb"));
+    }
+
+    #[test]
+    fn braille_art() {
+        let row = |c: char| c.to_string().repeat(10);
+        let (a, b) = (row('⣿'), row('⠄'));
+        let block = format!("<span class=\"braille-art\">{a}\n{b}\n{a}</span>");
+        assert_eq!(r(&format!("{a} {b} {a}")), block, "one line, rows separated by spaces");
+        assert_eq!(r(&format!("{a}\r\n{b}\n{a}\n")), format!("{block}\n&nbsp;"), "one row a line");
+        assert_eq!(r(&format!("look:\n{a} {b}\n{a}\nnice")), format!("look:\n<span class=\"braille-art\">{a}\n{b}\n{a}</span>\nnice"));
+        assert_eq!(r("⣿⣿ ⣿⣿⣿⣿\n⣿⣿⣿⣿⣿⣿⣿"), "<span class=\"braille-art\">⣿⣿\u{2800}⣿⣿⣿⣿\n⣿⣿⣿⣿⣿⣿⣿</span>", "short words are one row");
+        assert_eq!(r(&a), a, "one row is text");
+        assert_eq!(r(&format!("{a} hi\n{a}")), format!("{a} hi\n{a}"), "other characters: text");
+        assert_eq!(r(&format!("```\n{a} {b}\n```")), format!("<pre><code>{a} {b}</code></pre>"), "code stays code");
     }
 
     #[test]

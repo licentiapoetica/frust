@@ -193,3 +193,17 @@ html.f0ck-bad-apple .cfx-badapple:focus-visible {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* Braille art (braille_art in server/src/comment_render.rs, public/s/js/braille-art.js): every row
+   stays one line, close to the next, so the dots line up; wider than the comment scrolls */
+.braille-art {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden; /* the dots reach past the close lines: no scrollbar for that */
+  vertical-align: top;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.15;
+}

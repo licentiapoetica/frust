@@ -3551,3 +3551,16 @@ body.left-hand-mode .topbar-right #chan-gallery-btn {
   text-align: center;
   outline: none;
 }
+
+/* Braille art in comments (braille-art.js; the same as comment-fx.css, which this page doesn't load) */
+.braille-art {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: top;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.15;
+}
