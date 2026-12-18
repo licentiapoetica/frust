@@ -16,7 +16,9 @@
  *   el.remove()                             // stops everything
  *
  * Events on the element: loadedmetadata, flash-error {message}, flash-state {playing, volume},
- * flash-touch {phase, clientX, clientY} (touches inside the frame, in page coordinates).
+ * flash-touch {phase, clientX, clientY, screenX, screenY} (touches inside the frame: phase start, move,
+ * end or cancel; clientX / clientY in page coordinates as long as the frame isn't transformed, screenX /
+ * screenY where the finger is on the screen, null when the frame didn't say).
  *
  * Messages from the frame are treated as untrusted: only known types with checked values are used.
  */
@@ -118,10 +120,14 @@
           }
           break;
         case 'touch': {
-          if (!['start', 'move', 'end'].includes(m.phase)) break;
+          if (!['start', 'move', 'end', 'cancel'].includes(m.phase)) break;
           const r = this._frame.getBoundingClientRect();
+          const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
           this.dispatchEvent(new CustomEvent('flash-touch', {
-            detail: { phase: m.phase, clientX: r.left + (Number(m.x) || 0), clientY: r.top + (Number(m.y) || 0) },
+            detail: {
+              phase: m.phase, clientX: r.left + (Number(m.x) || 0), clientY: r.top + (Number(m.y) || 0),
+              screenX: num(m.sx), screenY: num(m.sy),
+            },
           }));
           break;
         }

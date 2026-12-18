@@ -149,25 +149,35 @@
     }, 125);
   };
 
-  // Touch gestures happen inside this frame; the parent draws the volume HUD. A vertical drag that
-  // starts on the right half is the volume gesture, so it must not scroll here.
+  // Touch gestures happen inside this frame; the parent draws the volume HUD and drags the post
+  // sideways to the previous / next one. A vertical drag that starts on the right half is the volume
+  // gesture, a sideways one (decided once it has moved 8px) the post's drag: neither scrolls here.
+  // sx / sy: where the finger is on the screen, which stays right when the parent turns this frame
+  // along with the drag (x / y are in the frame's own, turned, coordinates).
   let touchStart = null;
   const touchPos = (e) => e.touches[0] || e.changedTouches[0];
   document.addEventListener('touchstart', (e) => {
     const t = touchPos(e);
-    touchStart = { x: t.clientX, y: t.clientY, right: t.clientX > window.innerWidth / 2 };
-    send({ type: 'touch', phase: 'start', x: t.clientX, y: t.clientY });
+    touchStart = { x: t.clientX, y: t.clientY, right: t.clientX > window.innerWidth / 2, sideways: null };
+    send({ type: 'touch', phase: 'start', x: t.clientX, y: t.clientY, sx: t.screenX, sy: t.screenY });
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     const t = touchPos(e);
-    if (touchStart && touchStart.right && Math.abs(t.clientY - touchStart.y) > Math.abs(t.clientX - touchStart.x)) {
-      e.preventDefault();
+    if (touchStart) {
+      const dx = Math.abs(t.clientX - touchStart.x);
+      const dy = Math.abs(t.clientY - touchStart.y);
+      if (touchStart.sideways === null && (dx >= 8 || dy >= 8)) touchStart.sideways = dx > dy * 1.2;
+      if (touchStart.sideways || (touchStart.right && dy > dx)) e.preventDefault();
     }
-    send({ type: 'touch', phase: 'move', x: t.clientX, y: t.clientY });
+    send({ type: 'touch', phase: 'move', x: t.clientX, y: t.clientY, sx: t.screenX, sy: t.screenY });
   }, { passive: false });
   document.addEventListener('touchend', () => {
     touchStart = null;
     send({ type: 'touch', phase: 'end', x: 0, y: 0 });
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    touchStart = null;
+    send({ type: 'touch', phase: 'cancel', x: 0, y: 0 });
   }, { passive: true });
 
   window.addEventListener('message', (e) => {
