@@ -4979,7 +4979,7 @@ body.layout-legacy .comment-input {
 }
 
 .comment-input {
-  background: var(--bg);
+  background: var(--nav-bg);
   padding: 5px;
   border-bottom: 1px solid var(--nav-border-color);
   border-radius: 0;
