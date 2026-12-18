@@ -17641,6 +17641,9 @@ window.cancelAnimFrame = (function () {
   // Right-edge drag-zone cursor indicator — desktop only
   // A thin invisible overlay on the right edge that shows a grab cursor
   // when the sidebar is hidden, hinting that it can be dragged open.
+  // A public link's page (crate::share) has no sidebars: the handle is made (the sidebar code here uses
+  // it) but never goes into the page, and nothing keeps it in sync.
+  const sidebarsOff = !!window.f0ckSession?.share_view;
   const edgeZone = document.createElement('div');
   edgeZone.id = 'sidebar-drag-zone';
   edgeZone.style.cssText = [
@@ -17653,7 +17656,7 @@ window.cancelAnimFrame = (function () {
     'cursor: pointer',
     'pointer-events: none',
   ].join(';');
-  document.body.appendChild(edgeZone);
+  if (!sidebarsOff) document.body.appendChild(edgeZone);
 
   const syncEdgeZone = () => {
     // While the sidebar slides or is dragged (sidebarSlideStart, sidebarDragFollow) that moves the handle;
@@ -17676,13 +17679,15 @@ window.cancelAnimFrame = (function () {
     }
   };
 
-  syncEdgeZone();
+  if (!sidebarsOff) {
+    syncEdgeZone();
 
-  // Keep in sync when sidebar state changes
-  new MutationObserver(syncEdgeZone).observe(document.body, {
-    attributes: true, attributeFilter: ['class']
-  });
-  window.addEventListener('resize', syncEdgeZone, { passive: true });
+    // Keep in sync when sidebar state changes
+    new MutationObserver(syncEdgeZone).observe(document.body, {
+      attributes: true, attributeFilter: ['class']
+    });
+    window.addEventListener('resize', syncEdgeZone, { passive: true });
+  }
 
   // Returns true if (clientX, clientY) is within the pill's hit area.
   // The pill is #sidebar-drag-zone::after — 5×40px, right-aligned at the zone's edge
@@ -18125,6 +18130,8 @@ window.cancelAnimFrame = (function () {
   // During drag the sidebar is promoted to position:fixed so translateX works cleanly
   // independent of the CSS grid. On settle the class toggle collapses/expands the grid.
   (() => {
+    // a public link's page has no sidebars (see the right one's handle)
+    if (sidebarsOff) return;
     const leftEdgeZone = document.createElement('div');
     leftEdgeZone.id = 'sidebar-left-drag-zone';
     leftEdgeZone.style.cssText = 'position:fixed;top:0;bottom:0;width:25px;z-index:899;cursor:pointer;pointer-events:none';
