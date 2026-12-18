@@ -13070,7 +13070,7 @@ window.cancelAnimFrame = (function () {
   const itemCube = (() => {
     const PIECE = '._204863, .item_title, .item-title, .content';
     const ANIM_CLASSES = ['slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom'];
-    const CUBE_CLASSES = ['item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-flung', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
+    const CUBE_CLASSES = ['item-cube-done', 'item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-flung', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
     const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink', 'itemCubeFlat'];
     // The column's sizes the window is laid out with (the player's height...): the old window keeps
     // its own instead of taking the new column's
@@ -13189,6 +13189,7 @@ window.cancelAnimFrame = (function () {
       el.style.setProperty('--cube-left', `${left}px`);
       el.style.setProperty('--cube-top', `${top}px`);
       el.style.setProperty('--cube-w', `${width}px`);
+      el.classList.remove('item-cube-done');
       el.classList.add('item-cube-ghost', ...classes);
       col.appendChild(el);
       return el;
@@ -13540,6 +13541,14 @@ window.cancelAnimFrame = (function () {
         running = null;
         clearTimeout(timer);
         added.forEach(el => el.remove());
+        // the new window's turn goes with the stage: kept, its finished animation would run again once
+        // the stage's --cube-t / --cube-start are gone (a thrown turn shorter than the 0.3s fallback
+        // turned the last bit once more, the window jumping aside and back). No other animation takes
+        // its place (.item-cube-done): the turn was its way in, .content's own slide-in must not follow.
+        fresh.forEach(el => {
+          el.classList.remove(...CUBE_CLASSES);
+          el.classList.add('item-cube-done');
+        });
         unstage(col);
         resolveDone();
       };
