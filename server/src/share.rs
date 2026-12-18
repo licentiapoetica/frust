@@ -27,8 +27,8 @@
 //!   `/<token>/t|c/<alias>.webp` ([`alias`]: no post id in the page), only to an open claim (and
 //!   to [`previews`]). The site's own media URLs (`/b/`, `/t/`, ...) keep their gates.
 //! - A one-view link is burn after read: its page shows once (a reload or a later visit gets the
-//!   expired page) and each of its files only until it went out completely once ([`track`]; the
-//!   browser keeps it to loop a video), then that file is refused to the visitor.
+//!   expired page). Its files work while the visitor's claim is open, like any link's, so a video
+//!   plays, seeks and loops (the player asks for it in several ranges).
 //! - Bots and link previews get the page without the media, and never take a view.
 //! - Admins, and whoever made the link while it's active, see the page as a preview that takes no
 //!   view ([`previews`]).
@@ -888,108 +888,16 @@ async fn file(st: AppState, req: Req) -> Res {
     if !own || name.starts_with("yt:") {
         return Ok(crate::burn::gone());
     }
-    // The visitor's browser may keep it (to loop a video), shared caches never
+    // The visitor's browser may keep it (to loop a video), shared caches never. A one-view link's
+    // files work like any link's while the visitor's claim is open: a video player asks for them
+    // in several ranges (metadata first, more on play, seek and loop), and a proxy or the socket's
+    // buffer takes a whole file long before the browser has played it, so "sent completely once"
+    // can't tell when it was seen.
     req.set_header("cache-control", "private, max-age=3600");
-    // burn after read: once a file went out completely it's gone for the visitor; until then,
-    // count what goes out to them (app.rs → track)
-    if is_burn(&r) && !previews(&st, &req, &r, now) {
-        if let Some(t) = visitor_token(&req) {
-            let claim = crate::util::sha256(&t);
-            if already_sent(&st, &token, &claim, &name).await {
-                return Ok(crate::burn::gone());
-            }
-            req.out.lock().share_sent = Some((token.clone(), claim, name.clone()));
-        }
-    }
     if let Some(resp) = crate::remote::serve_file(&st, &req, &name).await {
         return Ok(resp);
     }
     Ok(crate::http::files::serve_file(&req, &st.cfg().paths.b.join(&name), None).await)
-}
-
-/// A one-view link's file response to its visitor (app.rs, `OutExtras::share_sent`): the bytes that
-/// actually go out are recorded when the response ends ([`record_sent`]).
-pub fn track(st: &AppState, token: String, claim: String, file: String, resp: Response) -> Response {
-    use futures::StreamExt;
-    let Some((start, size)) = crate::burn::span(&resp) else { return resp };
-    let (parts, body) = resp.into_parts();
-    let mut sent = Sent { st: st.clone(), token, claim, file, size, from: start, to: start };
-    let stream = http_body_util::BodyExt::into_data_stream(body).map(move |chunk| {
-        // the whole guard moves into the stream (not just the field), so it's dropped with it
-        let sent: &mut Sent = &mut sent;
-        if let Ok(b) = &chunk {
-            sent.to += b.len() as u64;
-        }
-        chunk
-    });
-    Response::from_parts(parts, axum::body::Body::from_stream(stream))
-}
-
-/// What one response sent; recorded when it's dropped (finished or broken off).
-struct Sent {
-    st: AppState,
-    token: String,
-    claim: String,
-    file: String,
-    size: u64,
-    from: u64,
-    to: u64,
-}
-
-impl Drop for Sent {
-    fn drop(&mut self) {
-        if self.to <= self.from {
-            return;
-        }
-        let (st, token, claim, file, size, from, to) =
-            (self.st.clone(), std::mem::take(&mut self.token), std::mem::take(&mut self.claim), std::mem::take(&mut self.file), self.size, self.from, self.to);
-        tokio::spawn(async move {
-            if let Err(e) = record_sent(&st, &token, &claim, &file, size, from, to).await {
-                tracing::warn!("[SHARE] Recording what a link sent failed: {e}");
-            }
-        });
-    }
-}
-
-/// What went out of each file to a claim's visitor: file → (size, merged byte ranges).
-type SentFiles = std::collections::BTreeMap<String, (u64, Vec<(u64, u64)>)>;
-
-/// Bytes `[from, to)` of `file` (`size` bytes) went out to the visitor holding `claim` on a
-/// one-view link. True when that file is now out completely: from then on it's refused to them
-/// ([`already_sent`]). In Postgres (one row lock per claim), so the range requests of one video
-/// may go to any server.
-async fn record_sent(st: &AppState, token: &str, claim: &str, file: &str, size: u64, from: u64, to: u64) -> anyhow::Result<bool> {
-    let mut tx = st.db.begin().await?;
-    let row: Option<(String,)> = sqlx::query_as("SELECT sent FROM item_share_claims WHERE token = $1 AND claim = $2 FOR UPDATE")
-        .bind(token)
-        .bind(claim)
-        .fetch_optional(&mut *tx)
-        .await?;
-    let Some((sent,)) = row else { return Ok(false) };
-    let mut files: SentFiles = serde_json::from_str(&sent).unwrap_or_default();
-    let e = files.entry(file.to_string()).or_insert_with(|| (size, Vec::new()));
-    e.0 = size;
-    crate::burn::add_range(&mut e.1, from, to);
-    let done = crate::burn::complete(e.0, &e.1);
-    sqlx::query("UPDATE item_share_claims SET sent = $3 WHERE token = $1 AND claim = $2")
-        .bind(token)
-        .bind(claim)
-        .bind(serde_json::to_string(&files)?)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    if done {
-        tracing::info!("[SHARE] A file of link {}… went out to its visitor: burned for them", &token[..4.min(token.len())]);
-    }
-    Ok(done)
-}
-
-/// Did `file` of a one-view link already go out completely to the visitor holding `claim`?
-async fn already_sent(st: &AppState, token: &str, claim: &str, file: &str) -> bool {
-    let row = sql!("SELECT sent FROM item_share_claims WHERE token = ", token, " AND claim = ", claim).fetch_optional(&st.db).await;
-    let Ok(Some(row)) = row else { return false };
-    let files: SentFiles = serde_json::from_str(row.str("sent").unwrap_or("")).unwrap_or_default();
-    files.get(file).is_some_and(|(size, ranges)| crate::burn::complete(*size, ranges))
 }
 
 // ── Make, list, revoke (the `share_links` permission) ───────────────────────
@@ -1641,8 +1549,8 @@ mod tests {
 
     /// A one-view link is burn after read: loading its page takes no view (a link preview with a
     /// browser's User-Agent, like the test client's), clicking Open does; then its page shows once,
-    /// its file only until it went out completely once (in two ranges here, as a video player
-    /// asks), then it's refused.
+    /// and its files stay the visitor's while their claim is open (a video player comes back for
+    /// more ranges), nobody else's.
     #[tokio::test]
     async fn one_view_burns() {
         let Some(t) = crate::testdb::open(|c| c["websrv"]["private_society"] = json!(true)).await else { return };
@@ -1667,20 +1575,21 @@ mod tests {
         assert!(first.body.contains(&format!("/{tok}/f/")), "the visit after Open shows it: {}", first.body);
         let again = t.get(&page, Some(&cookie)).await;
         assert!(again.body.contains("This link has expired."), "a reload doesn't: {}", again.body);
+        let req_with = |cookie: &str| {
+            let mut r = Req::new(Method::GET, &"/".parse().unwrap(), Default::default(), axum::body::Body::empty(), None);
+            r.cookies.insert(COOKIE.into(), cookie.into());
+            r
+        };
+        let row = load(st, &tok).await.unwrap().unwrap();
+        for later in [now, now + 60, now + IDLE_SECS - 1] {
+            assert!(files_allowed(st, &req_with(&me), &row, later).await, "the video plays on at +{}s", later - now);
+        }
+        assert!(!files_allowed(st, &req_with(&"12".repeat(24)), &row, now).await);
         // someone else's Open gets them the expired page
         let late = format!("{COOKIE}={}", "34".repeat(24));
         assert_eq!(t.post(&page, &[], &late, false).await.status, 303);
         assert!(t.get(&page, Some(&late)).await.body.contains("This link has expired."));
         assert_eq!(views(tok.clone()).await, Some(1));
-
-        let hash = crate::util::sha256(&me);
-        let dest = load(st, &tok).await.unwrap().unwrap().string("dest");
-        assert!(!already_sent(st, &tok, &hash, &dest).await, "the file loads for the page");
-        assert!(!record_sent(st, &tok, &hash, &dest, 1000, 0, 600).await.unwrap());
-        assert!(!already_sent(st, &tok, &hash, &dest).await, "part of it is out");
-        assert!(record_sent(st, &tok, &hash, &dest, 1000, 600, 1000).await.unwrap());
-        assert!(already_sent(st, &tok, &hash, &dest).await, "all of it is out: burned");
-        assert!(!already_sent(st, &tok, &crate::util::sha256("someone else"), &dest).await);
 
         // with a password: the visit after it shows the page, the next one doesn't
         let hashed = crate::util::hash_password("pw".into()).await;
