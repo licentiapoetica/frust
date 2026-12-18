@@ -300,6 +300,13 @@ pub fn user_upload_visibility(cfg: &Config) -> bool {
     private_uploads(cfg) && !cfg.is_false("allow_user_upload_visibility")
 }
 
+/// May `session` pick its uploads' visibility (on the upload page, through the API) and keep its own
+/// default: admins always (like changing an item's visibility afterwards), members while
+/// [`user_upload_visibility`].
+pub fn may_choose_upload_visibility(cfg: &Config, session: Option<&crate::session::Session>) -> bool {
+    session.is_some_and(|s| s.admin) || user_upload_visibility(cfg)
+}
+
 /// Site settings → Uploads → Default visibility (0 public, 1 unlisted, 2 private).
 pub fn default_upload_visibility(cfg: &Config) -> i64 {
     cfg.int("default_upload_visibility").filter(|v| (0..=2).contains(v)).unwrap_or(0)

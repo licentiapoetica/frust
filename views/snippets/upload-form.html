@@ -104,7 +104,7 @@
         </div>
     </div>
 
-    {% if (enable_private_uploads != false and allow_user_upload_visibility != false) %}
+    {% if allow_user_upload_visibility %}
     <div class="form-section global-visibility-section upload-await-file">
         <label>{{ t("visibility.label") }}</label>
         <div class="visibility-options rating-options">

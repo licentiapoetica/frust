@@ -379,7 +379,7 @@ pub const SETTINGS: &[Setting] = &[
         "uploads",
         "",
         "Members choose visibility",
-        "Members pick the visibility of each upload and set their own default (needs unlisted and private uploads).",
+        "Members pick the visibility of each upload and set their own default (needs unlisted and private uploads). Admins always can.",
         false,
     ),
     toggle(

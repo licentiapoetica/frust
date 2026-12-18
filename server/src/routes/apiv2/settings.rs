@@ -452,7 +452,7 @@ async fn bool_pref(st: AppState, mut req: Req, column: &'static str, key: &'stat
 
 async fn default_upload_visibility(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
-    if !crate::settings::user_upload_visibility(&cfg) {
+    if !crate::settings::may_choose_upload_visibility(&cfg, req.session()) {
         return fail("Custom upload visibility is disabled by the administrator", 403);
     }
     let body = req.post_value().await;
