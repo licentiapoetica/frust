@@ -797,14 +797,18 @@
         </div>
 
         {% if not password_disabled %}
-        <!-- A new passkey needs the current password (a stolen session alone can't add one) -->
-        <input type="password" id="settings-passkey-current-password" class="input settings-reauth-input"
+        <!-- A new passkey is confirmed with one the account has, the first one with the current password
+             (a stolen session alone can't add one); settings.passkeys.js shows what's needed -->
+        <input type="password" id="settings-passkey-current-password" class="input settings-reauth-input{% if has_passkeys %} settings-hidden{% endif %}"
           placeholder="{{ t("settings.current_password") }}" autocomplete="current-password">
         {% endif %}
         <div class="settings-button-row">
           <button type="button" class="button button-primary" id="settings-passkey-add-btn" data-on="click:settingsPasskeyAdd">
             <i class="fa-solid fa-plus"></i> Add a passkey
           </button>
+          {% if not password_disabled %}
+          <button type="button" class="button settings-hidden" id="settings-passkey-use-password" data-on="click:settingsPasskeyUsePassword">Confirm with password instead</button>
+          {% endif %}
         </div>
         <div id="settings-passkey-status" class="settings-pk-status"></div>
       </div>
