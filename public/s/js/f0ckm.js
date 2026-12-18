@@ -13250,10 +13250,120 @@ window.cancelAnimFrame = (function () {
         media.appendChild(img);
       }
     };
-    // A side's peek once its post has come in (it showed the thumbnail until then)
+    // The post's window as it will show, for the cube's side: its own pieces (location, title, player)
+    // from its cached HTML (pv.html), in its own sizes, with its real file in the player: the image, the
+    // video loaded ahead (peekPool; its thumbnail as the poster until the first frame is there), a box
+    // with the thumbnail for what plays in a frame (Flash, YouTube, PDF). Let go into it, the real post
+    // comes in exactly where and as it was: nothing jumps. null: nothing to build it from.
+    const PEEK_IDS = ['image-scroll', 'elfe', 'f0ck-image', 'ruffle-container']; // ids the media is styled by
+    const PEEK_FRAMES = 'iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object';
+    const peekTemplates = new WeakMap(); // pv.entry -> <template> of its HTML (parsed once)
+    const peekWindow = (pv) => {
+      if (!pv || !pv.html) return null;
+      let tpl = peekTemplates.get(pv.entry);
+      if (!tpl) {
+        tpl = document.createElement('template');
+        tpl.innerHTML = pv.html;
+        peekTemplates.set(pv.entry, tpl);
+      }
+      // made ready in the inert template's document (nothing in it loads), then taken into this one:
+      // a video moved between documents starts loading over, so the loaded one goes in only after
+      const frag = tpl.content.cloneNode(true);
+      const inert = pieces(frag.querySelector('.item-main-content'));
+      if (!inert.some(el => el.classList.contains('content'))) return null;
+      let video = null;
+      const thumb = () => {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.className = 'item-cube-peek-fill';
+        if (pv.thumb) img.src = pv.thumb;
+        return img;
+      };
+      inert.forEach(face => {
+        // the page's #next, #my-video... stay the live post's; the copy keeps only what styles its media
+        if (face.id) face.removeAttribute('id');
+        face.querySelectorAll('[id]').forEach(n => { if (!PEEK_IDS.includes(n.id)) n.removeAttribute('id'); });
+        face.querySelectorAll('audio, script').forEach(n => n.remove());
+        face.querySelectorAll('img').forEach(n => n.removeAttribute('loading'));
+        face.querySelectorAll(PEEK_FRAMES).forEach(n => {
+          const box = document.createElement('div');
+          box.className = `${typeof n.className === 'string' ? n.className : ''} item-cube-blank`;
+          box.appendChild(thumb());
+          n.replaceWith(box);
+        });
+        face.querySelectorAll('#ruffle-container').forEach(n => { if (!n.firstElementChild) n.appendChild(thumb()); });
+        face.querySelectorAll('video').forEach(n => {
+          const src = n.getAttribute('src');
+          n.removeAttribute('src');
+          n.removeAttribute('autoplay');
+          if (src && !src.startsWith('blob:') && pv.video && pv.video.src === src) n.setAttribute('data-peek-video', '');
+        });
+      });
+      const got = inert.map(el => document.importNode(el, true));
+      got.forEach(face => face.querySelectorAll('video[data-peek-video]').forEach(n => {
+        const v = peekPool.get(pv.video.src) || peekVideoEl(pv);
+        v.className = n.className;
+        // the thumbnail until its first frame is there (a poster stays up while paused: taken off then)
+        if (pv.thumb && v.readyState < 2) {
+          v.poster = pv.thumb;
+          v.addEventListener('loadeddata', () => v.removeAttribute('poster'), { once: true });
+        } else {
+          v.removeAttribute('poster');
+        }
+        video = v;
+        n.replaceWith(v);
+      }));
+      return { faces: got, video };
+    };
+    // A side of the cube while the window is held: the post's window (peekWindow) where this one's
+    // pieces are, or, before its post has come in, its thumbnail where this one's player is
+    const poseSide = (p, side, pv) => {
+      (p.sides[side] || []).forEach(el => { el.querySelectorAll('video').forEach(peekUnload); el.remove(); });
+      p.sides[side] = [];
+      p.video[side] = null;
+      p.href[side] = pv ? pv.href : null;
+      const g = p.geo;
+      const win = peekWindow(pv);
+      if (win) {
+        // stacked from where this window starts, each as wide and as far left as this one's same piece
+        const kind = (el) => (el.classList.contains('content') ? 'content' : el.classList.contains('_204863') ? 'loc' : 'title');
+        let y = g.top;
+        win.faces.forEach(el => {
+          const like = p.pieces.find(f => kind(f) === kind(el)) || g.content;
+          el.style.setProperty('--cube-left', `${like.offsetLeft}px`);
+          el.style.setProperty('--cube-top', `${y}px`);
+          el.style.setProperty('--cube-w', `${like.offsetWidth}px`);
+          el.classList.add('item-cube-peek-face', `item-cube-peek-${side}`);
+          p.col.appendChild(el);
+          const cs = getComputedStyle(like);
+          y += el.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+          p.sides[side].push(el);
+        });
+        p.video[side] = win.video;
+        return;
+      }
+      const peek = document.createElement('div');
+      peek.className = `item-cube-peek item-cube-peek-${side}`;
+      peek.style.setProperty('--peek-left', `${g.content.offsetLeft}px`);
+      peek.style.setProperty('--peek-top', `${g.top}px`);
+      peek.style.setProperty('--peek-w', `${g.content.offsetWidth}px`);
+      peek.style.setProperty('--peek-h', `${g.height}px`);
+      const media = document.createElement('div');
+      media.className = 'item-cube-peek-media';
+      media.style.setProperty('--peek-box-left', `${g.bx}px`);
+      media.style.setProperty('--peek-box-top', `${g.by}px`);
+      media.style.setProperty('--peek-box-w', `${g.bw}px`);
+      media.style.setProperty('--peek-box-h', `${g.bh}px`);
+      peekFill(media, pv);
+      peek.appendChild(media);
+      p.col.appendChild(peek);
+      p.sides[side].push(peek);
+      p.video[side] = media.querySelector('video');
+    };
+    // A side once its post has come in (it showed the thumbnail until then)
     const posePeek = (side, pv) => {
-      if (!pose || !pose.media[side] || !pv || pose.href[side] !== pv.href) return;
-      peekFill(pose.media[side], pv);
+      if (!pose || pose.slide || !pv || pose.href[side] !== pv.href) return;
+      poseSide(pose, side, pv);
     };
     const poseClear = () => {
       if (!pose) return;
@@ -13261,13 +13371,12 @@ window.cancelAnimFrame = (function () {
       pose = null;
       clearTimeout(p.timer);
       p.pieces.forEach(el => el.classList.remove('item-drag'));
-      p.peeks.forEach(el => { el.querySelectorAll('video').forEach(peekUnload); el.remove(); });
+      Object.values(p.sides).flat().forEach(el => { el.querySelectorAll('video').forEach(peekUnload); el.remove(); });
       p.col.classList.remove('item-drag-stage', 'item-drag-slide', 'item-drag-back', 'item-drag-out');
       ['--drag-angle', '--drag-x', '--drag-shade', '--drag-t'].forEach(n => p.col.style.removeProperty(n));
       if (!running || running.col !== p.col) unstage(p.col);
     };
-    // previews: { next, prev } of the posts on either side ({ src, fit }), shown as the cube's side in
-    // the box the media will have there (the same player box in this layout)
+    // previews: { next, prev } of the posts on either side (itemDrag's previewOf), as the cube's sides
     const poseBegin = (slide, previews) => {
       poseClear();
       if (running) return false;
@@ -13278,41 +13387,22 @@ window.cancelAnimFrame = (function () {
       col.classList.add('item-drag-stage');
       if (slide) col.classList.add('item-drag-slide');
       fresh.forEach(el => el.classList.add('item-drag'));
-      const peeks = [];
-      const boxes = {}; // side -> the peek's media box
-      const hrefs = {}; // side -> the post it shows
+      const p = { col, pieces: fresh, slide, w: content.offsetWidth, value: 0, timer: 0, sides: {}, video: {}, href: {} };
       if (!slide) {
-        // the cube's sides: as high as the window; in them the neighbour's media where this one's box is
+        // where this window is, and its player box (for a side that only has the thumbnail yet)
         const top = fresh[0].offsetTop;
-        const height = content.offsetTop + content.offsetHeight - top;
         const box = content.querySelector('.embed-responsive') || content.querySelector('.media-object') || content;
         const cr = col.getBoundingClientRect();
         const br = box.getBoundingClientRect();
-        const bx = br.left - (cr.left + col.clientLeft) + col.scrollLeft - content.offsetLeft;
-        const by = br.top - (cr.top + col.clientTop) + col.scrollTop - top;
-        ['next', 'prev'].forEach(side => {
-          const peek = document.createElement('div');
-          peek.className = `item-cube-peek item-cube-peek-${side}`;
-          peek.style.setProperty('--peek-left', `${content.offsetLeft}px`);
-          peek.style.setProperty('--peek-top', `${top}px`);
-          peek.style.setProperty('--peek-w', `${content.offsetWidth}px`);
-          peek.style.setProperty('--peek-h', `${height}px`);
-          const media = document.createElement('div');
-          media.className = 'item-cube-peek-media';
-          media.style.setProperty('--peek-box-left', `${bx}px`);
-          media.style.setProperty('--peek-box-top', `${by}px`);
-          media.style.setProperty('--peek-box-w', `${br.width}px`);
-          media.style.setProperty('--peek-box-h', `${br.height}px`);
-          const pv = previews && previews[side];
-          peekFill(media, pv);
-          boxes[side] = media;
-          hrefs[side] = pv ? pv.href : null;
-          peek.appendChild(media);
-          col.appendChild(peek);
-          peeks.push(peek);
-        });
+        p.geo = {
+          content, top, height: content.offsetTop + content.offsetHeight - top,
+          bx: br.left - (cr.left + col.clientLeft) + col.scrollLeft - content.offsetLeft,
+          by: br.top - (cr.top + col.clientTop) + col.scrollTop - top,
+          bw: br.width, bh: br.height,
+        };
+        ['next', 'prev'].forEach(side => poseSide(p, side, previews && previews[side]));
       }
-      pose = { col, pieces: fresh, peeks, slide, w: content.offsetWidth, value: 0, timer: 0, media: boxes, href: hrefs };
+      pose = p;
       return true;
     };
     // f: -1 (a whole quarter turn / width toward next) ... 1 (toward previous)
@@ -13329,7 +13419,7 @@ window.cancelAnimFrame = (function () {
       const p = pose;
       clearTimeout(p.timer);
       // no step after all: the peek's video handed to it (poseLeave) is not needed
-      p.peeks.forEach(el => el.querySelectorAll('video').forEach(v => { if (isWarmVideo(v)) releaseWarmVideo(); }));
+      Object.values(p.video).forEach(v => { if (v && isWarmVideo(v)) releaseWarmVideo(); });
       p.col.classList.add('item-drag-back');
       poseSet(0);
       p.timer = setTimeout(() => { if (pose === p) poseClear(); }, 320);
@@ -13343,7 +13433,7 @@ window.cancelAnimFrame = (function () {
       p.vx = Math.abs(vx);
       dragNav = dir;
       // the post it turns to plays the video its side already loads, not a second download of it
-      const peekVideo = !p.slide && p.media[dir] && p.media[dir].querySelector('video.item-cube-peek-real');
+      const peekVideo = !p.slide && p.video[dir];
       if (peekVideo) {
         if (peekPool.get(peekVideo.getAttribute('src')) === peekVideo) peekPool.delete(peekVideo.getAttribute('src'));
         handWarmVideo(peekVideo);
@@ -13469,9 +13559,9 @@ window.cancelAnimFrame = (function () {
     const link = (dir) => document.querySelector(dir === 'next'
       ? ".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])"
       : ".steuerung .nav-prev:not([href='#']), .nav-prev:not([href='#']), #prev:not([href='#'])");
-    // What the cube's side shows of the post a link goes to: its real file, as the post will show it
-    // (read from its cached HTML: the image, an album's first image, the video, a song's cover), over
-    // its thumbnail. Not cached yet: the thumbnail, and pending (itemDrag fetches it, then posePeek).
+    // What the cube's side shows of the post a link goes to: its window as it will show (its cached
+    // HTML, itemCube's peekWindow), with its real file (read from that HTML: the image, the video, a
+    // song's cover). Not cached yet: its thumbnail, and pending (itemDrag fetches it, then posePeek).
     const SKIP_ATTRS = ['id', 'src', 'autoplay', 'controls', 'class', 'style', 'poster'];
     const parsed = new WeakMap(); // cache entry -> what its HTML shows
     const mediaOf = (entry) => {
@@ -13503,7 +13593,7 @@ window.cancelAnimFrame = (function () {
       try { entry = itemCacheMap.get(buildItemRequest(a.href, true, {}).ajaxUrl) || null; } catch (_) {}
       const m = new URL(a.href, window.location.origin).pathname.match(/\/(\d+)\/?$/);
       const pv = { href: a.href, thumb: (entry && entry.thumb) || (m ? `/t/${m[1]}.webp` : null), pending: !entry };
-      if (entry && entry.html) Object.assign(pv, mediaOf(entry));
+      if (entry && entry.html) Object.assign(pv, mediaOf(entry), { html: entry.html, entry });
       return pv;
     };
     // Is this touch a possible drag of the post (also asked by the page's swipe, which then leaves it)
