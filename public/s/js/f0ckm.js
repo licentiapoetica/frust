@@ -13149,6 +13149,7 @@ window.cancelAnimFrame = (function () {
       if (!running) return;
       const { col, done } = running;
       try {
+        running.hurried = true;
         col.getAnimations({ subtree: true })
           .filter(a => CUBE_ANIMS.includes(a.animationName))
           .forEach(a => a.updatePlaybackRate(4));
@@ -13589,6 +13590,56 @@ window.cancelAnimFrame = (function () {
         sides.forEach(s => { if (!s.done) unshow(s); });
       };
     };
+    // Random's spin: what plays in the new window (video, audio) waits for the landing. Whatever starts
+    // while it whirls (the autoplay attribute, the player's own start, an album's) is stopped at once;
+    // once the cube has landed it starts from the beginning, its sound coming up with the light. Not
+    // when the player itself chose not to play (.v0ck_initial: autoplay off, blurred, blocked), nor
+    // after a spin hurried on by the next step. Gives the release: release(true) at the landing.
+    const hold = (fresh, run) => {
+      const boxes = fresh.filter(el => el.classList.contains('content'));
+      const wants = new Set();
+      const stop = (m) => {
+        wants.add(m);
+        try { m.pause(); } catch (_) {}
+      };
+      const onPlay = (e) => { if (e.target instanceof HTMLMediaElement) stop(e.target); };
+      boxes.forEach(el => {
+        el.addEventListener('play', onPlay, true);
+        // the autoplay attribute is taken off before it starts anything (the player's own start, which
+        // asks it to play where it would, comes later and is held like any other)
+        el.querySelectorAll('video, audio').forEach(m => {
+          if (m.autoplay) m.autoplay = false;
+          if (!m.paused) stop(m);
+        });
+      });
+      let held = true;
+      return (start) => {
+        if (!held) return;
+        held = false;
+        boxes.forEach(el => el.removeEventListener('play', onPlay, true));
+        if (!start || run.hurried) return;
+        wants.forEach(m => {
+          if (!m.isConnected || m.closest('.v0ck_initial')) return;
+          try { m.currentTime = 0; } catch (_) {}
+          const vol = m.volume;
+          if (m.muted || !vol) {
+            m.play().catch(() => {});
+            return;
+          }
+          // the sound comes up over half a second (a volume set by code isn't saved by the player)
+          m.volume = 0;
+          let set = 0;
+          const t0 = performance.now();
+          const up = (now) => {
+            if (m.volume !== set) return; // turned by hand meanwhile: theirs
+            const k = Math.min(1, (now - t0) / 550);
+            set = m.volume = vol * k * k;
+            if (k < 1) requestAnimationFrame(up);
+          };
+          m.play().then(() => requestAnimationFrame(up), () => { m.volume = vol; });
+        });
+      };
+    };
     // After the swap (new item in, scroll reset): turn from the old window to the new one (spin: random)
     const play = (faces, root, direction, spin = false) => {
       if (!faces) return;
@@ -13626,6 +13677,8 @@ window.cancelAnimFrame = (function () {
       // the spin's other side: the new window once more, where the new one is
       if (spin) fresh.forEach(el => added.push(place(col, copy(el, true), el.offsetLeft, el.offsetTop, el.offsetWidth, ['item-cube-side', ...kind])));
       const unshot = spin ? shoot(fresh, added, [faces.id, root.querySelector('.item-layout-container')?.dataset.itemId]) : () => {};
+      const run = {};
+      const release = spin ? hold(fresh, run) : () => {};
       let timer = 0;
       let resolveDone;
       const done = new Promise(r => { resolveDone = r; });
@@ -13634,6 +13687,7 @@ window.cancelAnimFrame = (function () {
         running = null;
         clearTimeout(timer);
         unshot();
+        release(!landing);
         added.forEach(el => el.remove());
         // the new window's turn goes with the stage: kept, its finished animation would run again once
         // the stage's --cube-t / --cube-start are gone (a thrown turn shorter than the 0.3s fallback
@@ -13646,7 +13700,13 @@ window.cancelAnimFrame = (function () {
         unstage(col);
         resolveDone();
       };
-      running = { end, col, done };
+      running = Object.assign(run, { end, col, done });
+      // the media starts the moment the new window has landed (its turn is over; the light still fading
+      // up), or at the end where there was no turn to wait for
+      const landing = spin && fresh.filter(el => el.classList.contains('content'))
+        .flatMap(el => (el.getAnimations ? el.getAnimations() : []))
+        .find(a => a.animationName === 'itemCubeTurn');
+      if (landing) landing.finished.then(() => release(true), () => {});
       // over when every side's animation is (their own clocks: also right when sped up or slowed down;
       // random's landing fade outlasts the turn); a timer only when none runs (CSS not loaded)
       const anims = [...fresh, ...added].flatMap(el => (el.getAnimations ? el.getAnimations() : []))
