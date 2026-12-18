@@ -19,6 +19,7 @@
   --sidebar-open-w: 300px;
   --emoji-fav-color: #f5c518;
   --nav-bg: #2b2b2b;
+  --motd-bg: var(--nav-bg);   /* the navbar's colour in every theme */
   --nav-brand-border: inset 1px #242424;
   --nav-brand-bg: #171717;
   --navigation-links-bg: #2b2b2b;
@@ -111,7 +112,6 @@ html[theme='f0ck'] {
   /* appearance */
   background: black;
    --comment-bg: black;
-   --motd-bg: var(--gray);
 }
 
 html[theme="f0ck"] .admin-search button {
@@ -173,7 +173,6 @@ html[theme='p1nk'] {
   --bg-gradient: linear-gradient(0deg, rgba(0, 0, 0, 0.94) 0%, rgb(6, 6, 6) 10%, rgb(43, 43, 43) 100%);
   /* appearance */
   background: black;
-  --motd-bg: #111;
   --comment-bg: #201f1f;
 }
 
@@ -231,7 +230,6 @@ html[theme='orange'] {
   --bg-gradient: linear-gradient(0deg, rgba(0, 0, 0, 0.94) 0%, rgb(6, 6, 6) 10%, rgb(43, 43, 43) 100%);
   /* appearance */
   background: black;
-  --motd-bg: #111;
   --comment-bg: #2b2b2b;
 }
 
@@ -287,7 +285,6 @@ html[theme='amoled'] {
   --img-border-color: #363636;
   --maximize_button: #fff;
   --bg-gradient: linear-gradient(0deg, rgb(0, 0, 0) 0%, rgb(0, 0, 0) 10%, rgb(0, 0, 0) 100%);
-  --motd-bg: #000;
   --comment-bg: black;
 }
 
@@ -389,7 +386,6 @@ html[theme='paper'],
   --bg-gradient: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
   background: #f6f8fa;
   --comment-bg: #ffffff;
-  --motd-bg: #ffffff;
   color: black;
 }
 
@@ -1541,7 +1537,6 @@ html[theme="atmos"] {
   --bg-gradient: linear-gradient(0deg, rgba(0, 0, 0, 0.94) 0%, rgb(6, 6, 6) 10%, rgb(43, 43, 43) 100%);
   /* appearance */
   background: black;
-  --motd-bg: #111;
   --comment-bg: #202020;
 }
 
@@ -1890,7 +1885,6 @@ html[theme="4d"] {
   --nav-bg: #171717;
   --nav-brand-border: inset 1px #242424;
   --nav-brand-bg: #171717;
-  --motd-bg: #252424;
   --navigation-links-bg: rgb(32, 32, 32);
   --navigation-links-background-linear-gradient: rgba(0, 0, 0, .12), rgba(0, 0, 0, 0);
   --navigation-links-border-color: rgba(0, 0, 0, .8) rgba(0, 0, 0, .65) rgba(0, 0, 0, .5);
@@ -1942,7 +1936,6 @@ html[theme="xd"] {
   --nav-bg: #101010;
   --nav-brand-border: inset 1px #242424;
   --nav-brand-bg: #171717;
-  --motd-bg: #101010;
   --navigation-links-bg: rgb(32, 32, 32);
   --navigation-links-background-linear-gradient: rgba(0, 0, 0, .12), rgba(0, 0, 0, 0);
   --navigation-links-border-color: rgba(0, 0, 0, .8) rgba(0, 0, 0, .65) rgba(0, 0, 0, .5);
@@ -4979,7 +4972,7 @@ body.layout-legacy .comment-input {
 }
 
 .comment-input {
-  background: var(--bg);
+  background: var(--nav-bg);
   padding: 5px;
   border-bottom: 1px solid var(--nav-border-color);
   border-radius: 0;
@@ -6844,7 +6837,6 @@ html[theme='f0ck95d'] {
   --bg-gradient: linear-gradient(0deg, rgba(0, 0, 0, 0.94) 0%, rgb(6, 6, 6) 10%, rgb(43, 43, 43) 100%);
   /* appearance */
   background: black;
-  --motd-bg: #111;
   --comment-bg: #0b0a0a;
 }
 
@@ -14754,8 +14746,8 @@ html.hide-navbar-active #navbar-unhide-btn:focus-visible {
   box-sizing: border-box;
   flex-shrink: 0;
   /* Its lines on the navbar's colour, like the sidebar's (most themes' --nav-border-color is
-     see-through, on --motd-bg it came out darker); themes without --motd-bg: the navbar's */
-  background: var(--motd-bg, var(--nav-bg)) padding-box;
+     see-through) */
+  background: var(--motd-bg) padding-box;
 }
 
 /* --motd-room: the room the right sidebar takes beside the MOTD: --sidebar-w (0 when it is hidden or
