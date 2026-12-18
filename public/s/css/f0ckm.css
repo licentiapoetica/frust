@@ -26909,6 +26909,37 @@ html.no-js :where(.adm) .adm-site-search {
   color: #000;
 }
 
+/* The confirm page in front of the dashboard (views/admin/confirm.html), readable on light themes too */
+.adm.adm-confirm {
+  --adm-border: color-mix(in srgb, var(--adm-text) 30%, transparent);
+  --as-border: var(--adm-border);
+}
+
+:where(.adm-confirm) .adm-confirm-text {
+  margin: 0 0 20px;
+}
+
+:where(.adm-confirm) .adm-confirm-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+:where(.adm-confirm) .adm-confirm-passkey {
+  margin: 0 0 12px;
+}
+
+:where(.adm-confirm) .adm-confirm-error {
+  margin: 0;
+  color: #ff7b7b;
+}
+
+html.no-js .adm-confirm .adm-confirm-passkey,
+html:not(.no-js) .adm-confirm .adm-confirm-nojs {
+  display: none;
+}
+
 .adm a.adm-btn-primary:hover {
   color: var(--adm-accent);
 }

@@ -132,6 +132,11 @@ pub async fn dispatch(st: &AppState, mut req: Req) -> Res {
                 return Ok(r);
             }
         }
+        if m.endpoint.dashboard {
+            if let Some(r) = crate::admin_confirm::check(st, &mut req).await? {
+                return Ok(r);
+            }
+        }
         (m.endpoint.handler)(st.clone(), req).await
     }
     .await;
@@ -555,7 +560,25 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
             // Admin impersonation overlay
             if session.admin && !path.starts_with("/api/v2/admin/stop-impersonate") && !path.starts_with("/api/v2/admin/impersonate") {
                 if let Some(imp) = req.cookie("impersonate").map(str::to_string) {
-                    if let Some(target) = impersonation_target(st, &imp, &cookie).await {
+                    let mut target = impersonation_target(st, &imp, &cookie).await;
+                    // With the dashboard's extra lock it lasts as long as the admin's confirmation
+                    let level = crate::admin_confirm::level(&cfg);
+                    if target.is_some()
+                        && level != crate::admin_confirm::Level::Off
+                        && !crate::admin_confirm::opens(st, req, level, session.id, session.sess_id).await?
+                    {
+                        target = None;
+                        // A page that still shows the other account must not act as the admin: only
+                        // opening a page anew drops the cookie
+                        if !matches!(req.method, Method::GET | Method::HEAD) && path != "/logout" {
+                            return Ok(Some(fail(403, "Viewing the site as another user has ended. Reload the page.")));
+                        }
+                        let opened = req.header("sec-fetch-mode").map(|m| m == "navigate").unwrap_or(!req.wants_json());
+                        if opened {
+                            req.set_cookie(format!("impersonate=; {}", cookie_options(&cfg, CookieExpiry::Expires(EXPIRED), true)));
+                        }
+                    }
+                    if let Some(target) = target {
                         let admin_user = session.user.clone();
                         let admin_display = session.display_name.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| session.user.clone());
                         let mut t = target;

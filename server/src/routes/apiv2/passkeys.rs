@@ -1,6 +1,7 @@
 //! Passkey management and passkey login for registered users — the `/api/v2/settings/passkeys…`
 //! routes of src/inc/routes/apiv2/settings.mjs (the rest of that file lives in its own module).
 
+use crate::admin_confirm::PasskeyChange;
 use crate::auth::SessionSpec;
 use crate::db::RowExt;
 use crate::http::{Group, Guard, Req, Res, Router, json_resp};
@@ -76,7 +77,7 @@ async fn is_last_passkey_of_passkey_only(st: &AppState, user_id: i64) -> anyhow:
 
 async fn list(st: AppState, req: Req) -> Res {
     let rows = sql!(
-        "SELECT id, cred_id AS credential_id, name, aaguid, created_at, last_used FROM webauthn_credentials WHERE user_id = ",
+        "SELECT id, cred_id AS credential_id, name, aaguid, passkey, created_at, last_used FROM webauthn_credentials WHERE user_id = ",
         session_id(&req) as i32,
         " ORDER BY created_at DESC"
     )
@@ -94,8 +95,15 @@ async fn register_begin(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let uid = session_id(&req);
     let body = req.post_value().await;
-    if let Some(r) = super::settings::reauth_check(&st, &req, &body).await? {
-        return Ok(r);
+    // an admin's next passkey may need one they have already (crate::admin_confirm)
+    match crate::admin_confirm::passkey_change(&st, &mut req, None).await? {
+        PasskeyChange::Refused(r) => return Ok(r),
+        PasskeyChange::Confirmed => {}
+        PasskeyChange::AsUsual => {
+            if let Some(r) = super::settings::reauth_check(&st, &req, &body).await? {
+                return Ok(r);
+            }
+        }
     }
     let name = passkey_name(&body);
     let s = req.session().cloned().unwrap_or_default();
@@ -149,13 +157,16 @@ async fn register_finish(st: AppState, mut req: Req) -> Res {
     j(json!({ "success": true, "credential_id": reg.cred_id, "name": name }), 200)
 }
 
-async fn delete_credential(st: &AppState, req: &Req, cred_id: &str) -> Res {
+async fn delete_credential(st: &AppState, req: &mut Req, cred_id: &str) -> Res {
     if crate::auth::session_passkey(st, req).await?.as_deref() == Some(cred_id) {
         return fail(IN_USE_PASSKEY_MSG, 400);
     }
     let uid = session_id(req);
     if is_last_passkey_of_passkey_only(st, uid).await? {
         return fail(LAST_PASSKEY_MSG, 400);
+    }
+    if let PasskeyChange::Refused(r) = crate::admin_confirm::passkey_change(st, req, Some(cred_id)).await? {
+        return Ok(r);
     }
     let rows = sql!("DELETE FROM webauthn_credentials WHERE cred_id = ", cred_id, " AND user_id = ", uid as i32, " RETURNING id").fetch_all(&st.db).await?;
     if rows.is_empty() {
@@ -170,13 +181,13 @@ async fn delete_post(st: AppState, mut req: Req) -> Res {
     }
     let body = req.post_value().await;
     let Some(cred_id) = body_str(&body, "credential_id") else { return fail("Missing credential_id", 400) };
-    delete_credential(&st, &req, &cred_id).await
+    delete_credential(&st, &mut req, &cred_id).await
 }
 
-async fn delete_legacy(st: AppState, req: Req) -> Res {
+async fn delete_legacy(st: AppState, mut req: Req) -> Res {
     let last = req.path.rsplit('/').next().unwrap_or("");
     let cred_id = crate::util::decode_uri_component(last).unwrap_or_else(|| last.to_string());
-    delete_credential(&st, &req, &cred_id).await
+    delete_credential(&st, &mut req, &cred_id).await
 }
 
 async fn confirm_begin(st: AppState, req: Req) -> Res {

@@ -338,6 +338,9 @@ async fn activate(st: AppState, mut req: Req) -> Res {
 }
 
 async fn set_password(st: AppState, mut req: Req) -> Res {
+    if let Some(r) = crate::admin_confirm::fresh(&st, &mut req).await? {
+        return Ok(r);
+    }
     let body = req.post().await?.clone();
     let r = async {
         let password = body_str(&body, "password").unwrap_or_default();
@@ -374,6 +377,9 @@ async fn target_user(st: &AppState, uid: i32) -> anyhow::Result<Row> {
 }
 
 async fn set_role(st: AppState, mut req: Req) -> Res {
+    if let Some(r) = crate::admin_confirm::fresh(&st, &mut req).await? {
+        return Ok(r);
+    }
     let body = req.post().await?.clone();
     let r = async {
         let uid = require_id(&body, "user_id")?;
@@ -848,6 +854,12 @@ async fn rename(st: AppState, mut req: Req) -> Res {
 
 async fn create(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
+    // an account with powers is as sensitive as a role change
+    if body_str(&body, "role").is_some_and(|r| r == "admin" || r == "mod") {
+        if let Some(r) = crate::admin_confirm::fresh(&st, &mut req).await? {
+            return Ok(r);
+        }
+    }
     let cfg = st.cfg();
     let r = async {
         let username = body_str(&body, "username").unwrap_or_default().trim().to_string();
@@ -1006,6 +1018,9 @@ pub(crate) fn impersonation_cookie(secret: &str, uid: i64, session_cookie: &str,
 }
 
 async fn impersonate(st: AppState, mut req: Req) -> Res {
+    if let Some(r) = crate::admin_confirm::fresh(&st, &mut req).await? {
+        return Ok(r);
+    }
     let username = body_str(req.post().await?, "username").unwrap_or_default();
     let r = async {
         if username.is_empty() {
