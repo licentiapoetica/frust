@@ -2846,11 +2846,15 @@ body.pgm-open #sidebar-left-drag-zone {
     grid-template-columns: min(350px, 30vw) minmax(0, 1fr) 0px;
   }
 
+  /* sticky in the grid container, which is its scroll box (overflow: hidden, never scrolled): top 0.
+     The navbar's height as its top let it slide down as soon as the container had anything to
+     scroll, as during the cube's turn (the column's content past its bottom counts then): the
+     comments jumped down for the turn on posts with more than fits */
   body.layout-modern .item-sidebar-left {
     grid-column: 1;
     height: calc(100vh - var(--navbar-h, 50px));
     position: sticky;
-    top: var(--navbar-h, 50px);
+    top: 0;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
