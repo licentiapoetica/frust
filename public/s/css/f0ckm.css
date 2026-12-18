@@ -7949,6 +7949,9 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   position: relative;
   perspective: calc(var(--cube-d, 400px) * 4);
   perspective-origin: 50% var(--cube-py, 40%);
+  /* never over what comes below the column (the comments on phones and in the legacy layout): cut
+     at its bottom edge, open to the sides and above */
+  clip-path: inset(-100vh -100vw 0 -100vw);
 }
 
 /* The modern column scrolls (overflow-x: hidden), which would cut the cube off at its sides: turned
@@ -8026,17 +8029,19 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   object-fit: var(--cube-f-object-fit) !important;
   justify-content: var(--cube-f-justify-content) !important;
   align-items: var(--cube-f-align-items) !important;
+  background-color: var(--cube-f-background-color) !important;
 }
 
-/* the old window's video as a still frame, its frames and Flash player as an empty box */
+/* the old window's video as a still frame (its letterbox as the video's), its frames and Flash player
+   as a black box */
 .item-cube-still {
   display: block;
   object-fit: contain;
-  background: #000;
 }
 
-.item-cube-blank {
-  background: #000;
+.item-cube-blank,
+.item-cube-ghost .item-cube-frozen.item-cube-blank {
+  background-color: #000 !important;
 }
 
 @keyframes itemCubeTurn {

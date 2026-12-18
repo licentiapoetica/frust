@@ -13055,7 +13055,7 @@ window.cancelAnimFrame = (function () {
     // its own instead of taking the new column's
     const COL_VARS = ['--item-chrome-h', '--item-media-h', '--legacy-item-w', '--legacy-meta-w'];
     // What the CSS gives an element through its id (#f0ck-image, a#elfe...), kept when the id goes
-    const FROZEN = ['display', 'position', 'top', 'left', 'width', 'height', 'max-width', 'max-height', 'object-fit', 'justify-content', 'align-items'];
+    const FROZEN = ['display', 'position', 'top', 'left', 'width', 'height', 'max-width', 'max-height', 'object-fit', 'justify-content', 'align-items', 'background-color'];
     let running = null; // { end, col, done }
     const pieces = (col) => (col ? [...col.children].filter(el => el.matches(PIECE)) : []);
     const wanted = () => {
@@ -13077,37 +13077,46 @@ window.cancelAnimFrame = (function () {
       await Promise.race([done, new Promise(r => setTimeout(r, 1000))]);
       finish();
     };
-    // The element's id-given looks as custom properties (read from src, put on dst: the same element,
-    // or its copy), for .item-cube-frozen once the id is gone
+    // The looks the live element has (its box and how it sits in it) as custom properties on dst, for
+    // .item-cube-frozen: dst lost what gave them (its id, or it is a canvas standing in for a video,
+    // which the rules for video don't size)
+    const frozenLike = (live, dst) => {
+      if (!live || !dst || !live.isConnected) return;
+      const cs = getComputedStyle(live);
+      FROZEN.forEach(p => dst.style.setProperty(`--cube-f-${p}`, cs.getPropertyValue(p)));
+      dst.classList.add('item-cube-frozen');
+    };
+    // Every element with an id in dst (src itself, or its copy) keeps what the CSS gave it through it
     const freeze = (src, dst) => {
-      const from = src.querySelectorAll('[id]');
       const to = dst.querySelectorAll('[id]');
-      from.forEach((el, i) => {
-        const d = to[i];
-        if (!d) return;
-        const cs = getComputedStyle(el);
-        FROZEN.forEach(p => d.style.setProperty(`--cube-f-${p}`, cs.getPropertyValue(p)));
-        d.classList.add('item-cube-frozen');
-      });
+      src.querySelectorAll('[id]').forEach((el, i) => frozenLike(el, to[i]));
     };
     // Media that can't just sit still in a detached copy: a video becomes a canvas with its current
-    // frame, a frame / Flash player an empty box of the same class (moving them would reload them)
-    const still = (face) => {
-      face.querySelectorAll('video').forEach(v => {
+    // frame, a frame / Flash player an empty box of the same class (moving them would reload them),
+    // each in the box the live one (src: the same face, or the one face is a copy of) had
+    const still = (face, src = face) => {
+      const PLAYERS = 'iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object';
+      const liveVideos = [...src.querySelectorAll('video')];
+      const livePlayers = [...src.querySelectorAll(PLAYERS)];
+      const players = [...face.querySelectorAll(PLAYERS)];
+      face.querySelectorAll('video').forEach((v, i) => {
+        const live = liveVideos[i];
         const c = document.createElement('canvas');
         c.className = `${v.className} item-cube-still`;
-        if (v.readyState >= 2 && v.videoWidth && v.videoHeight) {
-          c.width = v.videoWidth;
-          c.height = v.videoHeight;
-          try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); } catch (_) {}
+        if (live && live.readyState >= 2 && live.videoWidth && live.videoHeight) {
+          c.width = live.videoWidth;
+          c.height = live.videoHeight;
+          try { c.getContext('2d').drawImage(live, 0, 0, c.width, c.height); } catch (_) {}
         }
+        frozenLike(live, c);
         v.replaceWith(c);
         try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
       });
       face.querySelectorAll('audio').forEach(a => { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (_) {} a.remove(); });
-      face.querySelectorAll('iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object').forEach(n => {
+      players.forEach((n, i) => {
         const b = document.createElement('div');
         b.className = `${typeof n.className === 'string' ? n.className : ''} item-cube-blank`;
+        frozenLike(livePlayers[i], b);
         n.replaceWith(b);
       });
       // ids stay unique: the new item's #next, #my-video, #f0ck-image... are the ones found
@@ -13123,7 +13132,7 @@ window.cancelAnimFrame = (function () {
         tpl.innerHTML = el.outerHTML;
         const c = tpl.content.firstElementChild;
         freeze(el, c);
-        still(c);
+        still(c, el);
         return c;
       }
       const c = el.cloneNode(true);
