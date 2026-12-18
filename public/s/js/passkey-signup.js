@@ -62,7 +62,7 @@
   };
 
   window.f0ckPasskeySignup = async (form) => {
-    if (!supported) return { success: false, msg: 'Passkeys are not supported in this browser.' };
+    if (!supported) return { success: false, msg: (window.f0ckPasskeyUnsupported && window.f0ckPasskeyUnsupported()) || 'Passkeys are not supported in this browser.' };
     const params = new URLSearchParams(new FormData(form));
     params.set('add_passkey', '1');
     const begin = await postJson('/register', params, 'application/x-www-form-urlencoded');

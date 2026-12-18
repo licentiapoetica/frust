@@ -117,9 +117,12 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   // Passkey sign-in button: members' passkeys (same endpoints as f0ckPasskeyLogin in passkey-auth.js)
   var passkeyBtn = document.getElementById('gate-passkey-btn');
-  if (passkeyBtn && window.PublicKeyCredential) {
+  if (passkeyBtn) {
     passkeyBtn.addEventListener('click', async function() {
       gateSetError('gate-login-error', '');
+      // no passkeys on this page (plain http, passkey-auth.js): say why instead of doing nothing
+      var unsupported = window.f0ckPasskeyUnsupported ? window.f0ckPasskeyUnsupported() : (window.PublicKeyCredential ? '' : 'Passkeys are not supported in this browser.');
+      if (unsupported) { gateSetError('gate-login-error', unsupported); return; }
       passkeyBtn.disabled = true;
       passkeyBtn.style.opacity = '0.65';
       try {

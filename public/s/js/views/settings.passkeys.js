@@ -30,7 +30,7 @@
           var status = document.getElementById('settings-passkey-status');
           var btn = document.getElementById('settings-passkey-add-btn');
           if (!window.f0ckPasskeyManager) { alert('Passkey manager not loaded.'); return; }
-          if (!window.PublicKeyCredential) { alert('Passkeys are not supported in this browser.'); return; }
+          if (!window.PublicKeyCredential) { alert((window.f0ckPasskeyUnsupported && window.f0ckPasskeyUnsupported()) || 'Passkeys are not supported in this browser.'); return; }
           var name = prompt('Name this passkey (e.g. "Bitwarden", "iPhone"):', 'Passkey') || 'Passkey';
           if (btn) btn.disabled = true;
           if (status) status.style.display = 'none';
