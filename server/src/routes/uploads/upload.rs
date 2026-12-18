@@ -230,27 +230,8 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     }
 
     // Visibility: header, body field, user default, system default
-    let mut visibility = 0i64;
-    if cfg.enabled("enable_private_uploads") {
-        let num = |p: &str| cfg.get(p).as_f64().map(|f| f as i64);
-        let sys_default = num("default_upload_visibility").or_else(|| num("websrv.default_upload_visibility")).unwrap_or(0);
-        if !(cfg.enabled("allow_user_upload_visibility") && cfg.enabled("websrv.allow_user_upload_visibility")) {
-            visibility = sys_default;
-        } else {
-            let raw = req
-                .header("x-upload-visibility")
-                .filter(|h| !h.is_empty())
-                .map(str::to_string)
-                .or_else(|| form.joined("visibility").filter(|v| !v.is_empty()))
-                .unwrap_or_default();
-            visibility = match raw.trim().to_lowercase().as_str() {
-                "private" | "2" => 2,
-                "unlisted" | "1" => 1,
-                "public" | "0" => 0,
-                _ => session.default_upload_visibility.unwrap_or(sys_default),
-            };
-        }
-    }
+    let raw_visibility = req.header("x-upload-visibility").filter(|h| !h.is_empty()).map(str::to_string).or_else(|| form.joined("visibility"));
+    let mut visibility = media::upload_visibility(cfg, &session, raw_visibility);
 
     let raw_expiry = req
         .header("x-upload-expiry")

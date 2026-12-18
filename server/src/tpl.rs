@@ -793,7 +793,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     } else {
         "raw"
     };
-    let default_upload_visibility = cfg.get("default_upload_visibility").as_i64().or_else(|| cfg.get("websrv.default_upload_visibility").as_i64()).unwrap_or(0);
+    let default_upload_visibility = crate::settings::default_upload_visibility(cfg);
     let scroller_mime_cats: Vec<Value> = match cfg.get("allowedMimes").as_array() {
         Some(a) => a.iter().filter(|c| matches!(c.as_str(), Some("video" | "image" | "audio"))).cloned().collect(),
         None => vec![json!("video"), json!("image"), json!("audio")],
@@ -933,7 +933,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("onara_cfg", Value::Null);
     put("is_onara_item", json!(false));
     put("can_extract_meta", json!(false));
-    put("enable_private_uploads", json!(cfg.enabled("enable_private_uploads")));
+    put("enable_private_uploads", json!(crate::settings::private_uploads(cfg)));
     put("enable_expiring_uploads", json!(crate::settings::enable_expiring_uploads(cfg)));
     put("enable_item_slugs", json!(crate::settings::enable_item_slugs(cfg)));
     put("enable_anonymous_access", json!(crate::settings::enable_anonymous_access(cfg)));
@@ -947,7 +947,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("anon_permissions_json", json!(json_script(&perms)));
     put("anon_permissions", perms);
     put("default_upload_visibility", json!(default_upload_visibility));
-    put("allow_user_upload_visibility", json!(cfg.enabled("allow_user_upload_visibility") && cfg.enabled("websrv.allow_user_upload_visibility")));
+    put("allow_user_upload_visibility", json!(crate::settings::user_upload_visibility(cfg)));
     put("nsfl_tag_id", json!(cfg.int("nsfl_tag_id").filter(|n| *n != 0).unwrap_or(3)));
     put("scroller_mime_cats", Value::Array(scroller_mime_cats));
     put("themes_json", json!(json_script(&site_themes)));

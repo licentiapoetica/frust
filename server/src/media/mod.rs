@@ -229,6 +229,27 @@ pub fn truthy_flag(v: Option<&str>) -> bool {
     v.is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
 }
 
+/// The visibility of a new upload (0 public, 1 unlisted, 2 private). `raw` is what the uploader
+/// asked for (the `X-Upload-Visibility` header or the `visibility` field: a number or a name);
+/// without it, or when it isn't one, their own default and then the site's. Members only choose
+/// while the site lets them (crate::settings::user_upload_visibility), else the site's default;
+/// without unlisted and private uploads everything is public.
+pub fn upload_visibility(cfg: &Config, session: &crate::session::Session, raw: Option<String>) -> i64 {
+    if !crate::settings::private_uploads(cfg) {
+        return 0;
+    }
+    let site = crate::settings::default_upload_visibility(cfg);
+    if !crate::settings::user_upload_visibility(cfg) {
+        return site;
+    }
+    match raw.unwrap_or_default().trim().to_lowercase().as_str() {
+        "private" | "2" => 2,
+        "unlisted" | "1" => 1,
+        "public" | "0" => 0,
+        _ => session.default_upload_visibility.filter(|v| (0..=2).contains(v)).unwrap_or(site),
+    }
+}
+
 /// The item-id-or-file name must be a plain file name inside a media directory.
 pub fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\') && !name.contains('\0')
@@ -321,6 +342,30 @@ mod tests {
 
     fn cfg(yaml: &str) -> Config {
         test_cfg(yaml)
+    }
+
+    #[test]
+    fn upload_visibility_follows_the_site_settings() {
+        let member = |default| crate::session::Session { default_upload_visibility: default, ..Default::default() };
+        let vis = |yaml: &str, s: &crate::session::Session, raw: Option<&str>| upload_visibility(&cfg(yaml), s, raw.map(str::to_string));
+        let on = "enable_private_uploads: true\nallow_user_upload_visibility: true\ndefault_upload_visibility: 1";
+        // members choose: the field or header (number or name), else their default, else the site's
+        assert_eq!(vis(on, &member(None), Some("2")), 2);
+        assert_eq!(vis(on, &member(None), Some(" Private ")), 2);
+        assert_eq!(vis(on, &member(Some(2)), Some("public")), 0);
+        assert_eq!(vis(on, &member(Some(2)), Some("")), 2);
+        assert_eq!(vis(on, &member(Some(2)), None), 2);
+        assert_eq!(vis(on, &member(None), Some("nonsense")), 1);
+        assert_eq!(vis(on, &member(Some(7)), None), 1, "a broken own default falls back to the site's");
+        // members may not choose: always the site's default
+        let fixed = "enable_private_uploads: true\nallow_user_upload_visibility: false\ndefault_upload_visibility: 2";
+        assert_eq!(vis(fixed, &member(Some(0)), Some("0")), 2);
+        // no unlisted/private uploads: public, whatever the rest says
+        let off = "enable_private_uploads: false\nallow_user_upload_visibility: true\ndefault_upload_visibility: 2";
+        assert_eq!(vis(off, &member(Some(2)), Some("2")), 0);
+        // config.yaml's old websrv spelling no longer overrides the panel (it was taken over once)
+        let legacy = "enable_private_uploads: true\nallow_user_upload_visibility: true\nwebsrv: { allow_user_upload_visibility: false }";
+        assert_eq!(vis(legacy, &member(None), Some("2")), 2);
     }
 
     #[test]
