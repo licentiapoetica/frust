@@ -49,7 +49,8 @@
   <p class="sh-gone">This link has expired.</p>
 {% elif share_state == "open" %}
   <form class="sh-lock sh-open" method="post" action="/{{ share.token }}">
-    <p>{% if share.max_views == 1 %}This file can be viewed once: it's gone when you leave or reload the page.
+    <p>{% if share.max_views == 1 and share.expires_in %}This link can be opened by one person: whoever opens it keeps it until it expires {{ share.expires_in }}.
+    {%- elif share.max_views == 1 %}This file can be viewed once: it's gone when you leave or reload the page.
     {%- else %}This link has {{ share.views_left }} {{ ("view" if share.views_left == 1 else "views") }} left: opening it takes one.{% endif %}</p>
     <button type="submit">Open</button>
   </form>
@@ -70,7 +71,8 @@
 {% endif %}
 {% if share_state == "show" and not share_preview %}
 <footer class="sh-foot">
-  {%- if share.max_views == 1 %}This link was for one view only: once you leave or reload this page, it's gone.
+  {%- if share.max_views == 1 and share.expires_at %}This link was for one person: you can come back to it until it expires.
+  {%- elif share.max_views == 1 %}This link was for one view only: once you leave or reload this page, it's gone.
   {%- elif share.max_views and share.views_left == 0 %}You had the last view of this link: it works for you for a while, then it's gone.
   {%- elif share.max_views %}{{ share.views_left }} more {{ ("view" if share.views_left == 1 else "views") }} on this link.
   {%- endif %}

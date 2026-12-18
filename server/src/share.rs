@@ -16,9 +16,9 @@
 //!   expiry (`expires_at`). Both live in Postgres (`item_shares`), so every server agrees.
 //! - One view is one visitor: the first real visit takes a view and stores the sha256 of the
 //!   visitor's [`COOKIE`] in `item_share_claims`. That visitor keeps the item while they use it:
-//!   reloading or seeking in a video costs nothing more.
-//!   The claim closes after [`IDLE_SECS`] without a request, and [`CLAIM_MAX_SECS`] after it was
-//!   taken at the latest.
+//!   reloading or seeking in a video costs nothing more. On a link with an expiry the claim stays
+//!   open until the link expires: the time the link's maker chose. Without one it closes after
+//!   [`IDLE_SECS`] without a request, and [`CLAIM_MAX_SECS`] after it was taken at the latest.
 //! - A link with a number of views takes its view only when the visitor clicks Open on its page (a
 //!   POST, like the password form): link previews and URL scanners load the page, often with a
 //!   browser's User-Agent, but never post a form, so they can't use up a view ([`page`],
@@ -26,9 +26,10 @@
 //! - The item's files are served under `/<token>/f/<file>`, its thumbnails and cover art under
 //!   `/<token>/t|c/<alias>.webp` ([`alias`]: no post id in the page), only to an open claim (and
 //!   to [`previews`]). The site's own media URLs (`/b/`, `/t/`, ...) keep their gates.
-//! - A one-view link is burn after read: its page shows once (a reload or a later visit gets the
-//!   expired page). Its files work while the visitor's claim is open, like any link's, so a video
-//!   plays, seeks and loops (the player asks for it in several ranges).
+//! - A one-view link is burn after read: one visitor gets it. With an expiry they keep its page and
+//!   files until the link expires; without one its page shows once (a reload or a later visit gets
+//!   the expired page). Its files work while the visitor's claim is open, like any link's, so a
+//!   video plays, seeks and loops (the player asks for it in several ranges).
 //! - Bots and link previews get the page without the media, and never take a view.
 //! - Admins, and whoever made the link while it's active, see the page as a preview that takes no
 //!   view ([`previews`]).
@@ -228,21 +229,29 @@ fn may_claim_request(req: &Req) -> bool {
     req.method == Method::GET && !req.is_prefetch() && !crate::util::is_bot_ua(req.header("user-agent").unwrap_or(""))
 }
 
-/// When an open claim closes if it's used at `now`.
-fn open_until(claimed_at: i64, now: i64) -> i64 {
-    (now + IDLE_SECS).min(claimed_at + CLAIM_MAX_SECS)
+/// When an open claim closes if it's used at `now`: when the link expires (`expires_at`), else
+/// after a while.
+fn open_until(claimed_at: i64, now: i64, expires_at: Option<i64>) -> i64 {
+    expires_at.unwrap_or_else(|| (now + IDLE_SECS).min(claimed_at + CLAIM_MAX_SECS))
 }
 
 /// Does the visitor with this cookie hash hold an open claim on the link? Keeps it open.
 async fn has_open_claim(st: &AppState, token: &str, hash: &str, now: i64) -> bool {
-    let row =
-        sql!("SELECT claimed_at, open_until FROM item_share_claims WHERE token = ", token, " AND claim = ", hash, " LIMIT 1").fetch_optional(&st.db).await;
+    let row = sql!(
+        "SELECT c.claimed_at, c.open_until, s.expires_at FROM item_share_claims c JOIN item_shares s ON s.token = c.token WHERE c.token = ",
+        token,
+        " AND c.claim = ",
+        hash,
+        " LIMIT 1"
+    )
+    .fetch_optional(&st.db)
+    .await;
     let Ok(Some(row)) = row else { return false };
     let (claimed_at, until) = (row.i64("claimed_at").unwrap_or(0), row.i64("open_until").unwrap_or(0));
     if until < now {
         return false;
     }
-    let next = open_until(claimed_at, now);
+    let next = open_until(claimed_at, now, row.i64("expires_at"));
     if next - until >= BUMP_EVERY {
         let r = sql!("UPDATE item_share_claims SET open_until = ", next, " WHERE token = ", token, " AND claim = ", hash, " AND open_until < ", next)
             .execute(&st.db)
@@ -256,7 +265,8 @@ async fn has_open_claim(st: &AppState, token: &str, hash: &str, now: i64) -> boo
 
 /// Take one of the link's views for this cookie hash. False when none is left (or it expired).
 /// One statement, so two servers can't both hand out the last view. `shown`: the page shows it
-/// right now (else its next load does: after the password).
+/// right now (else its next load does: after the password). The claim is open until the link
+/// expires ([`open_until`]).
 async fn take_view(st: &AppState, token: &str, hash: &str, now: i64, shown: bool) -> anyhow::Result<bool> {
     let r = sql!(
         "WITH s AS (UPDATE item_shares SET views = views + 1, last_viewed_at = ",
@@ -265,13 +275,13 @@ async fn take_view(st: &AppState, token: &str, hash: &str, now: i64, shown: bool
         token,
         " AND (max_views IS NULL OR views < max_views) AND (expires_at IS NULL OR expires_at > ",
         now,
-        ") RETURNING token) INSERT INTO item_share_claims (token, claim, claimed_at, open_until, shown_at, sent) SELECT token, ",
+        ") RETURNING token, expires_at) INSERT INTO item_share_claims (token, claim, claimed_at, open_until, shown_at, sent) SELECT token, ",
         hash,
         ", ",
         now,
-        ", ",
+        ", COALESCE(expires_at, ",
         now + IDLE_SECS,
-        ", ",
+        "), ",
         shown.then_some(now),
         ", '' FROM s ON CONFLICT (token, claim) DO UPDATE SET claimed_at = EXCLUDED.claimed_at, open_until = EXCLUDED.open_until, \
          shown_at = EXCLUDED.shown_at, sent = '' RETURNING token"
@@ -455,7 +465,8 @@ fn is_burn(r: &Row) -> bool {
 }
 
 /// A one-view link's page for the visitor holding its claim: true only the first time (the visit
-/// after the password); after that the page is gone, like the post of a burn-after-read upload.
+/// after Open or the password); after that the page is gone, like the post of a burn-after-read
+/// upload. Only for a link without an expiry: with one, the visitor keeps it until it expires.
 async fn show_once(st: &AppState, req: &Req, token: &str, now: i64) -> bool {
     let Some(t) = visitor_token(req) else { return false };
     let r = sql!(
@@ -496,7 +507,7 @@ async fn page(st: AppState, req: Req) -> Res {
     // the password, when the link has one)
     let mut show = preview && state != State::ItemGone;
     if !preview && !bot && matches!(state, State::Active | State::UsedUp) {
-        show = if is_burn(&r) { show_once(&st, &req, &token, now).await } else { holds_claim(&st, &req, &token, now).await };
+        show = if is_burn(&r) && r.i64("expires_at").is_none() { show_once(&st, &req, &token, now).await } else { holds_claim(&st, &req, &token, now).await };
         if !show && state == State::Active {
             if r.bool("has_password") {
                 return Ok(password_page(&st, &req, &r, None, 200));
@@ -549,7 +560,8 @@ fn password_page(st: &AppState, req: &Req, r: &Row, error: Option<String>, code:
 fn open_page(st: &AppState, req: &Req, r: &Row) -> Response {
     let left = r.i64("max_views").map(|m| (m - r.i64("views").unwrap_or(0)).max(0));
     let data = json!({
-        "share": { "token": r.string("token"), "max_views": r.i64("max_views"), "views_left": left },
+        "share": { "token": r.string("token"), "max_views": r.i64("max_views"), "views_left": left,
+            "expires_in": r.i64("expires_at").and_then(|t| crate::util::expires_in(&json!(t))) },
         "share_state": "open",
     });
     html(crate::tpl::render(st, Some(req), "share", data))
@@ -1602,6 +1614,31 @@ mod tests {
         assert_eq!(t.post(&page2, &[("password", "pw")], &cookie, false).await.status, 303);
         assert!(t.get(&page2, Some(&cookie)).await.body.contains(&format!("/{tok2}/f/")));
         assert!(t.get(&page2, Some(&cookie)).await.body.contains("This link has expired."));
+
+        // with an expiry (its maker's choice): the one who opened it keeps page and files until
+        // the link expires, longer than a claim's idle time; nobody else gets in
+        let week = now + 7 * 86400;
+        let tok3 = new_token();
+        sql!("INSERT INTO item_shares (token, item_id, created_at, max_views, expires_at) VALUES (", tok3.clone(), ", 2, ", now, ", 1, ", week, ")")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let page3 = format!("/{tok3}");
+        let p = t.get(&page3, Some(&cookie)).await;
+        assert!(p.body.contains("keeps it until it expires in"), "the Open page says how long: {}", p.body);
+        assert_eq!(t.post(&page3, &[], &cookie, false).await.status, 303);
+        for _ in 0..2 {
+            let p = t.get(&page3, Some(&cookie)).await;
+            assert!(p.body.contains(&format!("/{tok3}/f/")) && p.body.contains("until it expires"), "a reload shows it: {}", p.body);
+        }
+        let row = load(st, &tok3).await.unwrap().unwrap();
+        for later in [now + IDLE_SECS + 60, now + CLAIM_MAX_SECS + 60, now + 2 * 86400, week - 1] {
+            assert!(files_allowed(st, &req_with(&me), &row, later).await, "the file works at +{}s", later - now);
+        }
+        assert!(!files_allowed(st, &req_with(&me), &row, week + 1).await, "not once the link expired");
+        assert!(!files_allowed(st, &req_with(&"12".repeat(24)), &row, now).await);
+        assert_eq!(t.post(&page3, &[], &late, false).await.status, 303);
+        assert!(t.get(&page3, Some(&late)).await.body.contains("This link has expired."));
         t.finish().await;
     }
 
@@ -1640,7 +1677,10 @@ mod tests {
 
     #[test]
     fn claims_close() {
-        assert_eq!(open_until(0, 10), 10 + IDLE_SECS);
-        assert_eq!(open_until(0, CLAIM_MAX_SECS), CLAIM_MAX_SECS);
+        assert_eq!(open_until(0, 10, None), 10 + IDLE_SECS);
+        assert_eq!(open_until(0, CLAIM_MAX_SECS, None), CLAIM_MAX_SECS);
+        // the link's expiry, as its maker set it: longer or shorter than the idle time
+        assert_eq!(open_until(0, 10, Some(7 * 86400)), 7 * 86400);
+        assert_eq!(open_until(0, 10, Some(600)), 600);
     }
 }

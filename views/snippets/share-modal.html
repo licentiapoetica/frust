@@ -25,7 +25,7 @@
             {% if share_menu.public %}
             <section class="sm-section sm-public">
                 <h4 class="sm-section-title"><i class="fa-solid fa-globe"></i> Public links</h4>
-                <p class="sm-hint">A public link shows this post to anyone who has it, also without an account: only its file on a page of its own, or the post's page in one of the site's layouts as a guest would see it (without comments). One view is one visitor; reloading costs them nothing for a while. With 1 view (burn after read) the page shows once and its file loads once: no reload.</p>
+                <p class="sm-hint">A public link shows this post to anyone who has it, also without an account: only its file on a page of its own, or the post's page in one of the site's layouts as a guest would see it (without comments). One view is one visitor; with a number of views it's taken when they click Open, so link previews take none. They keep it until the link expires, or for a while if it doesn't. With 1 view (burn after read) and no expiry, the page shows once: no reload.</p>
                 {% if share_menu.can_share %}
                 <form class="sm-create" method="post" action="/api/v2/admin/shares">
                     <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
