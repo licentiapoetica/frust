@@ -10,10 +10,20 @@
 
         {% if ignored %}
         {% set n = ignored|length %}
-        <details class="adm-features-ignored">
-          <summary><i class="fa-solid fa-circle-info"></i> {{ n }} {{ ("line" if n == 1 else "lines") }} in config.yaml no longer {{ ("does" if n == 1 else "do") }} anything: {{ ("its value was" if n == 1 else "their values were") }} taken over into the settings below when the server first started. Change them here; you can delete {{ ("that line" if n == 1 else "those lines") }} from config.yaml.</summary>
-          <p>{% for k in ignored %}<code>{{ k }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
-        </details>
+        {#- the button removes them from this server's config.yaml (comments and the rest stay as they
+            are); site-settings.js does it in place -#}
+        <div class="adm-features-ignored" id="adm-config-ignored">
+          <details>
+            <summary><i class="fa-solid fa-circle-info"></i> {{ n }} {{ ("line" if n == 1 else "lines") }} in config.yaml no longer {{ ("does" if n == 1 else "do") }} anything: {{ ("its value was" if n == 1 else "their values were") }} taken over into the settings below when the server first started. Change them here; you can delete {{ ("that line" if n == 1 else "those lines") }} from config.yaml.</summary>
+            <p>{% for k in ignored %}<code>{{ k }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+          </details>
+          <form method="post" action="/api/v2/admin/settings/config-cleanup" class="adm-config-cleanup">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="/admin/settings">
+            <button type="submit" class="adm-btn adm-btn-primary"><i class="fa-solid fa-broom" aria-hidden="true"></i> Remove {{ ("it" if n == 1 else "them") }} from config.yaml</button>
+            <span class="adm-config-cleanup-msg" role="status"></span>
+          </form>
+        </div>
         {% endif %}
 
         <div class="adm-site-bar">

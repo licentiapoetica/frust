@@ -1,5 +1,7 @@
 //! Line-based editing of config.yaml that keeps its comments and layout, used by
-//! `f0ckm config-update` to add the settings `config_example.yaml` has and config.yaml lacks.
+//! `f0ckm config-update` to add the settings `config_example.yaml` has and config.yaml lacks, and by
+//! Admin → Site settings to remove the lines that no longer do anything
+//! (crate::site_config::ignored_keys).
 //!
 //! No comment-preserving YAML crate is available here, so this works on the block-style subset
 //! config.yaml uses (block mappings, block sequences, flow `[]`/`{}`, plain/quoted scalars,
@@ -79,6 +81,120 @@ pub fn add_missing(text: &str, example: &str) -> Result<(String, Vec<String>)> {
         bail!("config.yaml uses YAML this editor can't update safely; add the missing settings by hand");
     }
     Ok((out, added.iter().map(|p| p.join(".")).collect()))
+}
+
+/// What [`remove_keys`] took out of a config.yaml text.
+#[derive(Debug, PartialEq)]
+pub struct Removal {
+    /// The text without them.
+    pub text: String,
+    /// The paths that were lines of the file, in file order.
+    pub removed: Vec<String>,
+    /// The removed lines, 1-based and inclusive, merged where they touch.
+    pub lines: Vec<(usize, usize)>,
+}
+
+/// Remove the settings `keys` (dotted paths such as `websrv.enable_oc`) with everything that
+/// belongs to them (nested keys, lists, multi-line values, comments inside them); a mapping left
+/// without keys goes too. Comments above a removed key stay: they may introduce what follows. A key
+/// that isn't a line of its own (inside a `{ … }` mapping, set by an environment override) is left
+/// alone. The result must be the old config minus exactly those keys, otherwise this fails, naming
+/// the lines to delete by hand.
+pub fn remove_keys(text: &str, keys: &[&str]) -> Result<Removal> {
+    let current = parse_yaml(text).map_err(|e| anyhow::anyhow!("config.yaml has syntax errors: {e}"))?;
+    let trailing_newline = text.ends_with('\n');
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let ind = first_content(&lines, 0, lines.len()).map(|i| indent(&lines[i])).unwrap_or(0);
+    let mut gone = vec![false; lines.len()];
+    let mut removed = Vec::new();
+    mark_removed(&lines, 0, lines.len(), ind, &[], keys, &mut gone, &mut removed);
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for i in (0..lines.len()).filter(|i| gone[*i]) {
+        match ranges.last_mut() {
+            Some((_, end)) if *end == i => *end = i + 1,
+            _ => ranges.push((i + 1, i + 1)),
+        }
+    }
+    // Kept lines, without a second blank line where a removed block sat between two.
+    let mut kept: Vec<&str> = Vec::new();
+    let mut cut = false;
+    for (i, l) in lines.iter().enumerate() {
+        if gone[i] {
+            cut = true;
+            continue;
+        }
+        let blank = l.trim().is_empty();
+        if blank && cut && kept.last().is_none_or(|p| p.trim().is_empty()) {
+            continue;
+        }
+        kept.push(l);
+        cut = false;
+    }
+    let mut out = kept.join("\n");
+    if trailing_newline && !out.is_empty() {
+        out.push('\n');
+    }
+    // The result must be the old config minus exactly the removed settings (and mappings they leave empty).
+    let mut expected = current;
+    for path in &removed {
+        take_path(&mut expected, &path.split('.').collect::<Vec<_>>());
+    }
+    let check = match parse_yaml(&out) {
+        Ok(Value::Null) => Value::Object(Map::new()),
+        Ok(v) => v,
+        Err(_) => Value::Null,
+    };
+    if check != expected {
+        bail!("config.yaml uses YAML this editor can't change safely; delete line(s) {} from it by hand", line_list(&ranges));
+    }
+    Ok(Removal { text: out, removed, lines: ranges })
+}
+
+/// "35, 37–38": line ranges for a message.
+pub fn line_list(lines: &[(usize, usize)]) -> String {
+    lines.iter().map(|(a, b)| if a == b { a.to_string() } else { format!("{a}–{b}") }).collect::<Vec<_>>().join(", ")
+}
+
+/// [`remove_keys`] for the block mapping at `ind` in `lines[start..end)`. Returns whether every
+/// entry of it is gone.
+#[allow(clippy::too_many_arguments)]
+fn mark_removed(lines: &[String], start: usize, end: usize, ind: usize, path: &[&str], keys: &[&str], gone: &mut [bool], removed: &mut Vec<String>) -> bool {
+    let list = entries(lines, start, end, ind);
+    let mut all = !list.is_empty();
+    for e in &list {
+        let mut key_path = path.to_vec();
+        key_path.push(&e.key);
+        let joined = key_path.join(".");
+        if keys.contains(&joined.as_str()) {
+            gone[e.line..e.end].iter_mut().for_each(|g| *g = true);
+            removed.push(joined);
+            continue;
+        }
+        if let Some((cs, ci)) = block_map_child(lines, e, ind) {
+            if mark_removed(lines, cs, e.end, ci, &key_path, keys, gone, removed) {
+                gone[e.line..e.end].iter_mut().for_each(|g| *g = true);
+                continue;
+            }
+        }
+        all = false;
+    }
+    all
+}
+
+/// Take `path` out of `v`, and the mappings that are left empty by it.
+fn take_path(v: &mut Value, path: &[&str]) {
+    let Some((first, rest)) = path.split_first() else { return };
+    let Some(map) = v.as_object_mut() else { return };
+    if rest.is_empty() {
+        map.remove(*first);
+        return;
+    }
+    if let Some(child) = map.get_mut(*first) {
+        take_path(child, rest);
+        if child.as_object().is_some_and(Map::is_empty) {
+            map.remove(*first);
+        }
+    }
 }
 
 /// Shift a line's indentation by `delta` spaces (comments and content alike).
@@ -328,5 +444,109 @@ mod tests {
         let (out, added) = add_missing(&trimmed, &text).unwrap();
         assert_eq!(added, ["main.socks", "websrv.hash_user_ips", "websrv.csp.enabled"]);
         assert_eq!(parse_yaml(&out).unwrap(), parse_yaml(&text).unwrap());
+    }
+
+    const CONFIG: &str = "\
+# f0ckm config
+main:
+  port: 1337 # the web port
+  socks: socks5h://127.0.0.1:9050
+
+enable_pdf: false
+enable_private_uploads: true
+anonymous_permissions:
+  upload: true
+  comment: true
+  allowed_modes:
+    - sfw
+    - nsfw
+
+allowedModes:
+- sfw
+- nsfw
+websrv:
+  domain: example.com
+  # halls are lists now
+  halls_enabled: true
+  description: |
+    two lines
+    of text
+  enable_oc: true
+  themes: [f0ck, p1nk]
+onara: false
+";
+
+    #[test]
+    fn remove_keys_keeps_the_rest_as_written() {
+        let r = remove_keys(CONFIG, &["enable_pdf", "websrv.halls_enabled", "websrv.description", "onara", "allowedModes"]).unwrap();
+        assert_eq!(r.removed, ["enable_pdf", "allowedModes", "websrv.halls_enabled", "websrv.description", "onara"]);
+        assert_eq!(
+            r.text,
+            "\
+# f0ckm config
+main:
+  port: 1337 # the web port
+  socks: socks5h://127.0.0.1:9050
+
+enable_private_uploads: true
+anonymous_permissions:
+  upload: true
+  comment: true
+  allowed_modes:
+    - sfw
+    - nsfw
+
+websrv:
+  domain: example.com
+  # halls are lists now
+  enable_oc: true
+  themes: [f0ck, p1nk]
+"
+        );
+        assert_eq!(r.lines, vec![(6, 6), (15, 17), (21, 24), (27, 27)]);
+        assert_eq!(line_list(&r.lines), "6, 15–17, 21–24, 27");
+    }
+
+    #[test]
+    fn remove_keys_takes_a_mapping_left_empty() {
+        let all = ["anonymous_permissions.upload", "anonymous_permissions.comment", "anonymous_permissions.allowed_modes"];
+        let r = remove_keys(CONFIG, &all).unwrap();
+        assert!(!r.text.contains("anonymous_permissions"), "{}", r.text);
+        assert!(r.text.contains("enable_private_uploads: true\n\nallowedModes:"), "no doubled blank line: {}", r.text);
+        assert_eq!(r.removed, all);
+        let r = remove_keys(CONFIG, &["anonymous_permissions.upload"]).unwrap();
+        assert!(r.text.contains("anonymous_permissions:\n  comment: true"), "{}", r.text);
+    }
+
+    #[test]
+    fn remove_keys_leaves_what_is_not_a_line() {
+        // an environment override, a list's value, a nested key's name at the top
+        let r = remove_keys(CONFIG, &["websrv.cache", "websrv.themes.f0ck", "port"]).unwrap();
+        assert!(r.removed.is_empty() && r.lines.is_empty());
+        assert_eq!(r.text, CONFIG);
+        // inside a flow mapping
+        let text = "websrv: { enable_oc: true, domain: x }\nonara: false\n";
+        let r = remove_keys(text, &["websrv.enable_oc", "onara"]).unwrap();
+        assert_eq!(r.removed, ["onara"]);
+        assert_eq!(r.text, "websrv: { enable_oc: true, domain: x }\n");
+    }
+
+    #[test]
+    fn remove_keys_quoted_keys_and_colons_in_values() {
+        let text = "\"enable_pdf\": false\nurl: https://x.example/a:b\nwebsrv:\n  'enable_oc': true\n  domain: x\n";
+        let r = remove_keys(text, &["enable_pdf", "websrv.enable_oc", "url"]).unwrap();
+        assert_eq!(r.removed, ["enable_pdf", "url", "websrv.enable_oc"]);
+        assert_eq!(r.text, "websrv:\n  domain: x\n");
+    }
+
+    #[test]
+    fn remove_keys_the_shipped_example_stays_valid() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../config_example.yaml")).unwrap();
+        let file = crate::config::Config { raw: parse_yaml(&text).unwrap(), paths: crate::config::resolve_paths(Path::new(".")), base: ".".into() };
+        let keys = crate::site_config::ignored_keys(&file);
+        let r = remove_keys(&text, &keys).unwrap();
+        assert_eq!(r.removed.len(), keys.len(), "every ignored key of the example is a line of it");
+        let left = crate::config::Config { raw: parse_yaml(&r.text).unwrap(), ..file };
+        assert!(crate::site_config::ignored_keys(&left).is_empty());
     }
 }

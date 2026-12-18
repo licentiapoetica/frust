@@ -15,6 +15,8 @@ pub fn register(r: &mut Router) {
     r.get_g(r"^\/admin\/settings\/gate-preview\/?$", Guard::Auth, gate_saved);
     r.post_g(r"^\/api\/v2\/admin\/settings\/gate-preview\/?$", Guard::Auth, gate_typed);
     r.post_g(r"^\/api\/v2\/admin\/settings\/gate-preset\/?$", Guard::Auth, gate_preset);
+    // the note about config.yaml's lines that no longer do anything
+    r.post_g(r"^\/api\/v2\/admin\/settings\/config-cleanup\/?$", Guard::Auth, config_cleanup);
 }
 
 async fn page(st: AppState, req: Req) -> Res {
@@ -57,6 +59,45 @@ async fn store(st: &AppState, req: &Req, changes: &[(&'static str, Value)]) -> R
     crate::audit::log(st, me, "update_settings", "system", None, Value::Object(details)).await;
     let n = changes.len();
     Ok(json_resp(&json!({ "success": true, "msg": if n == 1 { "Saved.".to_string() } else { format!("{n} settings saved.") } }), 200))
+}
+
+/// Removes the lines of config.yaml that no longer do anything (site_config::ignored_keys, the note
+/// above the settings), keeping the rest of the file as written (crate::config_write::remove_keys),
+/// and reloads it. Only this server's file: every server reads its own config.yaml. Where it can't be
+/// written (Docker mounts it read-only) the answer names the lines to delete by hand.
+async fn config_cleanup(st: AppState, req: Req) -> Res {
+    let reply = |ok: bool, msg: String| Ok(json_resp(&json!({ "success": ok, "msg": msg }), 200));
+    let keys = st.features.ignored();
+    if keys.is_empty() {
+        return reply(true, "config.yaml has no such lines any more.".into());
+    }
+    let link = st.cfg().base.join("config.yaml");
+    // a symlinked config.yaml stays a symlink
+    let path = std::fs::canonicalize(&link).unwrap_or(link);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => return reply(false, format!("config.yaml can't be read: {e}")),
+    };
+    let r = match crate::config_write::remove_keys(&text, &keys) {
+        Ok(r) => r,
+        Err(e) => return reply(false, format!("{}.", super::err_msg(&e))),
+    };
+    if r.removed.is_empty() {
+        return reply(false, "None of them is a line of config.yaml (set by an environment variable?), so there is nothing to delete.".into());
+    }
+    let lines = crate::config_write::line_list(&r.lines);
+    if let Err(e) = crate::config_write::replace_file(&path, &r.text) {
+        tracing::warn!("[SETTINGS] removing the ignored lines from config.yaml: {e:#}");
+        return reply(false, format!("config.yaml can't be written on this server ({}). Delete line(s) {lines} from it by hand.", e.root_cause()));
+    }
+    if let Err(e) = site_config::reload_file(&st).await {
+        tracing::error!("[SETTINGS] config.yaml reload after removing the ignored lines failed: {e:#}");
+    }
+    let me = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, me, "config_cleanup", "system", None, json!({ "removed": r.removed })).await;
+    let n = r.removed.len();
+    tracing::info!("[SETTINGS] removed {} from config.yaml (lines {lines})", r.removed.join(", "));
+    reply(true, format!("Removed {n} {} from config.yaml (line(s) {lines}).", if n == 1 { "setting" } else { "settings" }))
 }
 
 /// The gate page as it is saved, for the editor's preview (also while the gate is off).

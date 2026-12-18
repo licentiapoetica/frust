@@ -528,6 +528,67 @@ mod tests {
         }
     }
 
+    async fn cleanup(t: &TestDb, cookies: &str) -> Page {
+        t.post("/api/v2/admin/settings/config-cleanup", &[("csrf_token", "testcsrf")], cookies, true).await
+    }
+
+    /// Admin → Site settings offers to remove config.yaml's lines that no longer do anything: the
+    /// button takes them out of the file (its comments and the rest stay), the note goes, members
+    /// can't do it, and a file that can't be written gets the line numbers to delete by hand.
+    #[tokio::test]
+    async fn ignored_config_lines_can_be_removed() {
+        let Some(t) = open(|_| {}).await else { return };
+        // never the real config.yaml: a copy of the example with leftovers, in a directory of its own
+        let dir = std::env::temp_dir().join(format!("f0ckm_config_cleanup_{}", crate::util::random_hex(6)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.yaml");
+        let example = std::fs::read_to_string(root().join("config_example.yaml")).unwrap();
+        let leftovers = "# still here after the cleanup\nenable_pdf: true\nonara: false\n";
+        std::fs::write(&file, format!("{example}{leftovers}")).unwrap();
+        let cfg = crate::config::Config { base: dir.clone(), ..(*t.st.cfg()).clone() };
+        t.st.cfg.store(Arc::new(cfg));
+        crate::site_config::reload_file(&t.st).await.unwrap();
+        let admin = format!("session={}", t.login(12).await);
+        let page = t.get("/admin/settings", Some(&admin)).await.body;
+        assert!(page.contains("<code>enable_pdf</code>") && page.contains("<code>onara</code>"), "the note names them");
+        assert!(page.contains("action=\"/api/v2/admin/settings/config-cleanup\""), "and offers the button");
+
+        // members can't
+        let alice = format!("session={}", t.login(10).await);
+        assert!(!cleanup(&t, &alice).await.body.contains("\"success\":true"));
+        assert!(std::fs::read_to_string(&file).unwrap().ends_with(leftovers));
+
+        // a file that can't be written: the lines to delete by hand, the file as it was
+        let lines = example.lines().count();
+        let ro = |on: bool| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(if on { 0o444 } else { 0o644 })).unwrap();
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(if on { 0o555 } else { 0o755 })).unwrap();
+        };
+        ro(true);
+        // (root writes anyway: then there is nothing to see here)
+        if std::fs::OpenOptions::new().append(true).open(&file).is_err() {
+            let p = cleanup(&t, &admin).await;
+            assert!(p.body.contains("\"success\":false"), "{}", p.body);
+            assert!(p.body.contains(&format!("Delete line(s) {}–{} from it by hand", lines + 2, lines + 3)), "{}", p.body);
+            assert!(std::fs::read_to_string(&file).unwrap().ends_with(leftovers));
+        }
+        ro(false);
+
+        // without JavaScript: the form, back to the page, which no longer has the note
+        let p = t.post("/api/v2/admin/settings/config-cleanup", &[("csrf_token", "testcsrf"), ("back", "/admin/settings")], &admin, false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some("/admin/settings")));
+        let now = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(now, format!("{example}# still here after the cleanup\n"), "only those lines are gone");
+        assert!(!t.get("/admin/settings", Some(&admin)).await.body.contains("adm-config-ignored"));
+        let audit: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'config_cleanup'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(audit, 1);
+        // again: nothing left to do
+        assert!(cleanup(&t, &admin).await.body.contains("no such lines any more"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        t.finish().await;
+    }
+
     /// Feature switches (crate::features): config.yaml's value is imported once; then the panel
     /// wins, also over a reloaded config.yaml and a second start; the dashboard shows them in a
     /// closed block and names the config.yaml keys that are ignored now.
