@@ -13372,10 +13372,12 @@ window.cancelAnimFrame = (function () {
   // the cube's side; without it the window slides. Let go past a third of the way (or flicked) it goes on
   // to that post, the turn going on from where the finger left it; otherwise it springs back. Vertical
   // drags stay the page's scroll and the player's volume; albums keep their own swipe through slides.
+  // Swiping fast never waits: a turn still running is hurried to its end before the window follows the
+  // finger, and a swipe while the next post loads is queued like a key press (navQueue).
   const itemDrag = (() => {
     const ZONE = '#main .item-layout-container .item-main-content > .content .media-object';
     const NOT = '.v0ck_player_controls, .v0ck_settings_menu, .v0ck_hud, .album-thumbnails-strip, .album-btn';
-    let st = null; // the touch: { x, y, lock, slide, f, next, prev, trail }
+    let st = null; // the touch: { x, y, lock, posed, hurried, slide, f, next, prev, trail }
     let quietUntil = 0; // no tap (play / pause, open the image) right after a drag
     const link = (dir) => document.querySelector(dir === 'next'
       ? ".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])"
@@ -13400,34 +13402,70 @@ window.cancelAnimFrame = (function () {
       if (window.f0ckSession?.disable_swiping || document.fullscreenElement) return false;
       if (document.body.classList.contains('modal-open') || isOnaraActive()) return false;
       const target = e.target;
-      if (!target || !target.closest || !target.closest(ZONE)) return false;
+      if (!target || !target.closest) return false;
       if (target.closest(`${NOT}, ${window.F0CK_NO_SWIPE_SELECTOR}`)) return false;
+      if (!target.closest(ZONE)) {
+        // the window turned away under the finger (a swipe held, a turn running): its place counts
+        const col = target.closest('#main .item-layout-container .item-main-content.item-cube-stage');
+        const content = col && col.querySelector(':scope > .content:not(.item-cube-ghost)');
+        if (!content) return false;
+        const cr = col.getBoundingClientRect();
+        const top = cr.top + col.clientTop - col.scrollTop + content.offsetTop;
+        const y = e.touches[0].clientY;
+        if (y < top || y > top + content.offsetHeight) return false;
+      }
       const gal = window._currentActiveAlbumGallery;
       if (gal && typeof gal.getCount === 'function' && gal.getCount() > 1 && !(gal.isAlive && !gal.isAlive())) return false;
       return true;
     };
+    // The touch is followed on the element it started on: its events keep going there even when the
+    // post is swapped under the finger (a swipe while the next one comes in), but no longer up to document
+    let bound = null;
+    const unbind = () => {
+      if (!bound) return;
+      bound.removeEventListener('touchmove', onMove);
+      bound.removeEventListener('touchend', onEnd);
+      bound.removeEventListener('touchcancel', onCancel);
+      bound = null;
+    };
     document.addEventListener('touchstart', e => {
       st = null;
+      unbind();
       if (!owns(e)) return;
       const t = e.touches[0];
       st = { x: t.clientX, y: t.clientY, lock: false, f: 0, trail: [[t.clientX, performance.now()]] };
+      bound = e.target;
+      bound.addEventListener('touchmove', onMove, { passive: false });
+      bound.addEventListener('touchend', onEnd);
+      bound.addEventListener('touchcancel', onCancel);
     }, { passive: true });
-    document.addEventListener('touchmove', e => {
+    function onMove(e) {
       if (!st) return;
       const t = e.touches[0];
       const dx = t.clientX - st.x;
       const dy = t.clientY - st.y;
       if (!st.lock) {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        // sideways, and nothing else going on: the drag is ours; otherwise the touch is left alone
-        if (Math.abs(dx) <= Math.abs(dy) * 1.2 || isNavigating || itemCube.busy()) { st = null; return; }
+        // sideways: the drag is ours; otherwise the touch is left alone
+        if (Math.abs(dx) <= Math.abs(dy) * 1.2) { st = null; return; }
+        st.lock = true;
+        st.posed = false;
         st.slide = !itemCube.wanted();
         st.next = link('next');
         st.prev = link('prev');
-        if (!itemCube.poseBegin(st.slide, { next: previewOf(st.next), prev: previewOf(st.prev) })) { st = null; return; }
-        st.lock = true;
       }
       if (e.cancelable) e.preventDefault();
+      // the window follows the finger once nothing else moves it: a running turn is hurried to its end
+      // first; while the next post loads there is nothing to hold, the swipe only counts when let go
+      if (!st.posed && !isNavigating) {
+        if (itemCube.busy()) {
+          if (!st.hurried) { st.hurried = true; itemCube.settle(); }
+        } else {
+          st.next = link('next');
+          st.prev = link('prev');
+          st.posed = itemCube.poseBegin(st.slide, { next: previewOf(st.next), prev: previewOf(st.prev) });
+        }
+      }
       // where the finger was over the last 100ms, for how fast it is going when let go
       const now = performance.now();
       st.trail.push([t.clientX, now]);
@@ -13437,8 +13475,8 @@ window.cancelAnimFrame = (function () {
       // no post that way: only a little give
       if (!st[f < 0 ? 'next' : 'prev']) f = Math.sign(f) * Math.min(Math.abs(f) * 0.25, 0.12);
       st.f = Math.max(-1, Math.min(1, f));
-      itemCube.poseSet(st.f);
-    }, { passive: false });
+      if (st.posed) itemCube.poseSet(st.f);
+    }
     const release = (cancelled) => {
       const s = st;
       st = null;
@@ -13448,13 +13486,17 @@ window.cancelAnimFrame = (function () {
       const [x1, t1] = s.trail[s.trail.length - 1];
       const vx = t1 > t0 ? (x1 - x0) / (t1 - t0) : 0; // px / ms
       const dir = s.f < 0 ? 'next' : 'prev';
-      const a = s[dir];
+      // from the post shown now: it may have been swapped since the drag began (it was loading), the
+      // link found then being gone or in the old window's turning copy
+      const a = link(dir);
       const flick = Math.abs(vx) > 0.35 && Math.sign(vx) === Math.sign(s.f) && Math.abs(s.f) > 0.06;
-      if (cancelled || !a || !(Math.abs(s.f) > 1 / 3 || flick)) { itemCube.poseBack(); return; }
+      if (cancelled || !a || !(Math.abs(s.f) > 1 / 3 || flick)) { if (s.posed) itemCube.poseBack(); return; }
+      // not held (the post was loading): the step goes the way a key press does, queued if need be
+      if (!s.posed) { a.click(); return; }
       itemCube.poseLeave(dir, vx).then(() => a.click());
     };
-    document.addEventListener('touchend', () => release(false));
-    document.addEventListener('touchcancel', () => release(true));
+    function onEnd() { unbind(); release(false); }
+    function onCancel() { unbind(); release(true); }
     // a drag that started on the player / image is no tap on it
     document.addEventListener('click', e => {
       if (Date.now() < quietUntil && e.target && e.target.closest && e.target.closest(ZONE)) {
