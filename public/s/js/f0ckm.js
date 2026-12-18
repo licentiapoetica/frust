@@ -13065,13 +13065,13 @@ window.cancelAnimFrame = (function () {
   // (videos as a still frame, frames and Flash as an empty box), play() puts them back into the new
   // column where they were on screen and both turn around the same axis, the old one away as the
   // cube's side. The looks and the motion are in f0ckm.css ("Cube between posts"); measured geometry
-  // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): two and a
+  // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): three and a
   // quarter turns, so its back and other side get copies of the old and the new window.
   const itemCube = (() => {
     const PIECE = '._204863, .item_title, .item-title, .content';
     const ANIM_CLASSES = ['slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom'];
     const CUBE_CLASSES = ['item-cube-done', 'item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-flung', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
-    const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink', 'itemCubeFlat'];
+    const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink', 'itemCubeFlat', 'itemCubeLand'];
     // The column's sizes the window is laid out with (the player's height...): the old window keeps
     // its own instead of taking the new column's
     const COL_VARS = ['--item-chrome-h', '--item-media-h', '--legacy-item-w', '--legacy-meta-w'];
@@ -13553,11 +13553,11 @@ window.cancelAnimFrame = (function () {
         resolveDone();
       };
       running = { end, col, done };
-      // over when the turn is (its own clock: also right when sped up or slowed down); a timer only
-      // when there is no turn running (CSS not loaded)
-      const lastOld = faces[faces.length - 1].el;
-      const turn = (lastOld.getAnimations ? lastOld.getAnimations() : []).find(a => a.animationName === 'itemCubeTurn');
-      if (turn) turn.finished.then(end, end);
+      // over when every side's animation is (their own clocks: also right when sped up or slowed down;
+      // random's landing fade outlasts the turn); a timer only when none runs (CSS not loaded)
+      const anims = [...fresh, ...added].flatMap(el => (el.getAnimations ? el.getAnimations() : []))
+        .filter(a => CUBE_ANIMS.includes(a.animationName));
+      if (anims.length) Promise.all(anims.map(a => a.finished)).then(end, end);
       else timer = setTimeout(end, 3000);
     };
     const busy = () => !!running;
