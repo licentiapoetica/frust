@@ -13038,6 +13038,195 @@ window.cancelAnimFrame = (function () {
   };
   window._prefetchRandomNext = prefetchRandomNext;
 
+  // Cube between posts (Settings, localStorage itemCube; on unless switched off there): next / previous turn the
+  // item's window (title bar, title, media) like a desktop cube instead of sliding. The old window is
+  // not faded out before the swap: capture() takes its pieces out just before the new item goes in
+  // (videos as a still frame, frames and Flash as an empty box), play() puts them back into the new
+  // column where they were on screen and both turn around the same axis, the old one away as the
+  // cube's side. The looks and the motion are in f0ckm.css ("Cube between posts"); measured geometry
+  // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): two and a
+  // quarter turns, so its back and other side get copies of the old and the new window.
+  const itemCube = (() => {
+    const PIECE = '._204863, .item_title, .item-title, .content';
+    const ANIM_CLASSES = ['slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom'];
+    const CUBE_CLASSES = ['item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
+    const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink'];
+    // The column's sizes the window is laid out with (the player's height...): the old window keeps
+    // its own instead of taking the new column's
+    const COL_VARS = ['--item-chrome-h', '--item-media-h', '--legacy-item-w', '--legacy-meta-w'];
+    // What the CSS gives an element through its id (#f0ck-image, a#elfe...), kept when the id goes
+    const FROZEN = ['display', 'position', 'top', 'left', 'width', 'height', 'max-width', 'max-height', 'object-fit', 'justify-content', 'align-items'];
+    let running = null; // { end, col, done }
+    const pieces = (col) => (col ? [...col.children].filter(el => el.matches(PIECE)) : []);
+    const wanted = () => {
+      try { if (localStorage.getItem('itemCube') === 'false') return false; } catch (_) {}
+      return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    };
+    // Ends a running turn at once
+    const finish = () => { if (running) running.end(); };
+    // A step that comes during a turn (pressed fast, a queued burst): the turn runs on to its end, four
+    // times as fast, and the next one starts from there, so it is a cube in every frame
+    const settle = async () => {
+      if (!running) return;
+      const { col, done } = running;
+      try {
+        col.getAnimations({ subtree: true })
+          .filter(a => CUBE_ANIMS.includes(a.animationName))
+          .forEach(a => a.updatePlaybackRate(4));
+      } catch (_) {}
+      await Promise.race([done, new Promise(r => setTimeout(r, 1000))]);
+      finish();
+    };
+    // The element's id-given looks as custom properties (read from src, put on dst: the same element,
+    // or its copy), for .item-cube-frozen once the id is gone
+    const freeze = (src, dst) => {
+      const from = src.querySelectorAll('[id]');
+      const to = dst.querySelectorAll('[id]');
+      from.forEach((el, i) => {
+        const d = to[i];
+        if (!d) return;
+        const cs = getComputedStyle(el);
+        FROZEN.forEach(p => d.style.setProperty(`--cube-f-${p}`, cs.getPropertyValue(p)));
+        d.classList.add('item-cube-frozen');
+      });
+    };
+    // Media that can't just sit still in a detached copy: a video becomes a canvas with its current
+    // frame, a frame / Flash player an empty box of the same class (moving them would reload them)
+    const still = (face) => {
+      face.querySelectorAll('video').forEach(v => {
+        const c = document.createElement('canvas');
+        c.className = `${v.className} item-cube-still`;
+        if (v.readyState >= 2 && v.videoWidth && v.videoHeight) {
+          c.width = v.videoWidth;
+          c.height = v.videoHeight;
+          try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); } catch (_) {}
+        }
+        v.replaceWith(c);
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+      });
+      face.querySelectorAll('audio').forEach(a => { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (_) {} a.remove(); });
+      face.querySelectorAll('iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object').forEach(n => {
+        const b = document.createElement('div');
+        b.className = `${typeof n.className === 'string' ? n.className : ''} item-cube-blank`;
+        n.replaceWith(b);
+      });
+      // ids stay unique: the new item's #next, #my-video, #f0ck-image... are the ones found
+      if (face.id) face.removeAttribute('id');
+      face.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    };
+    // Copy of a piece for the spin's extra sides. A canvas copy starts blank, so the old window's
+    // stills are drawn again; the new window is copied through an inert <template>, so its video and
+    // frames are made still before anything could load them twice.
+    const copy = (el, inert) => {
+      if (inert) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = el.outerHTML;
+        const c = tpl.content.firstElementChild;
+        freeze(el, c);
+        still(c);
+        return c;
+      }
+      const c = el.cloneNode(true);
+      const from = el.querySelectorAll('canvas');
+      c.querySelectorAll('canvas').forEach((cv, i) => {
+        const src = from[i];
+        if (!src || !src.width || !src.height) return;
+        cv.width = src.width;
+        cv.height = src.height;
+        try { cv.getContext('2d').drawImage(src, 0, 0); } catch (_) {}
+      });
+      return c;
+    };
+    // Puts a copy / old piece into the column at a place given relative to its padding box
+    const place = (col, el, left, top, width, classes) => {
+      el.style.setProperty('--cube-left', `${left}px`);
+      el.style.setProperty('--cube-top', `${top}px`);
+      el.style.setProperty('--cube-w', `${width}px`);
+      el.classList.add('item-cube-ghost', ...classes);
+      col.appendChild(el);
+      return el;
+    };
+    // Before the swap: the old window's pieces with where they were on screen, taken out of the page
+    // looking exactly as they did (null when there is nothing to turn). settle() first.
+    const capture = () => {
+      finish();
+      const col = document.querySelector('#main .item-layout-container .item-main-content');
+      const old = pieces(col);
+      if (!old.some(el => el.classList.contains('content'))) return null;
+      // measured without any animation still running on them (a slide that hasn't ended)
+      old.forEach(el => el.classList.add('item-cube-settled'));
+      const colStyle = getComputedStyle(col);
+      const colVars = COL_VARS.map(n => [n, colStyle.getPropertyValue(n).trim()]).filter(([, v]) => v);
+      const faces = old.map(el => {
+        const scrolled = [el, ...el.querySelectorAll('*')]
+          .filter(n => n.scrollTop || n.scrollLeft)
+          .map(n => [n, n.scrollTop, n.scrollLeft]);
+        return { el, rect: el.getBoundingClientRect(), scrolled };
+      });
+      faces.forEach(({ el }) => {
+        colVars.forEach(([n, v]) => el.style.setProperty(n, v));
+        freeze(el, el);
+        still(el);
+        el.remove();
+        el.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
+      });
+      return faces;
+    };
+    // After the swap (new item in, scroll reset): turn from the old window to the new one (spin: random)
+    const play = (faces, root, direction, spin = false) => {
+      if (!faces) return;
+      const col = root && root.querySelector('.item-layout-container .item-main-content');
+      const fresh = pieces(col);
+      if (!fresh.length) return;
+      const side = direction === 'prev' ? 'item-cube-prev' : 'item-cube-next';
+      const kind = spin ? ['item-cube-spin', side] : [side];
+      col.classList.add('item-cube-stage'); // positioned: the pieces' offsets are now relative to it
+      const content = fresh.find(el => el.classList.contains('content')) || fresh[0];
+      const last = fresh[fresh.length - 1];
+      col.style.setProperty('--cube-d', `${content.offsetWidth / 2}px`);
+      col.style.setProperty('--cube-py', `${(fresh[0].offsetTop + last.offsetTop + last.offsetHeight) / 2}px`);
+      fresh.forEach(el => {
+        el.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
+        el.classList.add('item-cube-in', ...kind);
+      });
+      const cr = col.getBoundingClientRect();
+      const ox = cr.left + col.clientLeft - col.scrollLeft;
+      const oy = cr.top + col.clientTop - col.scrollTop;
+      const added = [];
+      faces.forEach(({ el, rect, scrolled }) => {
+        // the spin's back: the old window once more
+        if (spin) added.push(place(col, copy(el, false), rect.left - ox, rect.top - oy, rect.width, ['item-cube-back', ...kind]));
+        place(col, el, rect.left - ox, rect.top - oy, rect.width, ['item-cube-old', ...kind]);
+        // taking it out of the page lost where it was scrolled to (an expanded image...)
+        scrolled.forEach(([n, top, left]) => { n.scrollTop = top; n.scrollLeft = left; });
+        added.push(el);
+      });
+      // the spin's other side: the new window once more, where the new one is
+      if (spin) fresh.forEach(el => added.push(place(col, copy(el, true), el.offsetLeft, el.offsetTop, el.offsetWidth, ['item-cube-side', ...kind])));
+      let timer = 0;
+      let resolveDone;
+      const done = new Promise(r => { resolveDone = r; });
+      const end = () => {
+        if (!running || running.end !== end) return;
+        running = null;
+        clearTimeout(timer);
+        added.forEach(el => el.remove());
+        col.classList.remove('item-cube-stage');
+        col.style.removeProperty('--cube-d');
+        col.style.removeProperty('--cube-py');
+        resolveDone();
+      };
+      running = { end, col, done };
+      // over when the turn is (its own clock: also right when sped up or slowed down); a timer only
+      // when there is no turn running (CSS not loaded)
+      const lastOld = faces[faces.length - 1].el;
+      const turn = (lastOld.getAnimations ? lastOld.getAnimations() : []).find(a => a.animationName === 'itemCubeTurn');
+      if (turn) turn.finished.then(end, end);
+      else timer = setTimeout(end, 3000);
+    };
+    return { wanted, settle, capture, play, finish };
+  })();
+
   const loadItemAjax = async (url, inheritContext = true, options = {}) => {
 
     // Anything other than a next/prev step (random, thumbnail, back...) ends a queued burst
@@ -13110,8 +13299,8 @@ window.cancelAnimFrame = (function () {
     // Reverted to native-only
 
     if (!options.keepMedia) {
-      if (!options.direction) {
-        stopMedia(); // Abort previous media immediately if not sliding out
+      if (!options.direction && !options.cube) {
+        stopMedia(); // Abort previous media immediately if not sliding out (or turning: the cube's still)
       } else {
         document.querySelectorAll('video:not(#gchat-messages video), audio:not(#gchat-messages audio)').forEach(el => { try { el.pause(); } catch {} });
       }
@@ -13199,8 +13388,9 @@ window.cancelAnimFrame = (function () {
       // handled where it's awaited; this only keeps a failure during the wait from being reported as unhandled
       if (_itemResponse) _itemResponse.catch(() => {});
 
-      // Allow slide-out or fade-out animation to visibly start before content swap
-      if ((options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')) {
+      // Allow slide-out or fade-out animation to visibly start before content swap (the cube has none:
+      // the old window stays until the new one turns in)
+      if (!options.cube && (options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')) {
         await new Promise(r => setTimeout(r, 180));
       }
 
@@ -13211,6 +13401,8 @@ window.cancelAnimFrame = (function () {
         // ── Render cached HTML (same DOM setup as the normal path below) ──
         const _html = _cachedItem.html;
         let _container;
+        if (options.cube && !useOnara && !options.keepMedia) await itemCube.settle();
+        const _cube = options.cube && !useOnara && !options.keepMedia ? itemCube.capture() : null;
 
         if (useOnara) {
           const onaraModal = openOnaraModal();
@@ -13330,6 +13522,7 @@ window.cancelAnimFrame = (function () {
         } else if (!options.keepMedia) {
           window.scrollTo(0, 0);
         }
+        itemCube.play(_cube, _container, options.cubeSide || options.direction, options.cube === 'spin');
 
         const _hash = new URL(url, window.location.origin).hash;
         const itemKey = (window.f0ckSession?.enable_item_slugs !== false && _cachedItem.slug) ? _cachedItem.slug : itemid;
@@ -13491,6 +13684,8 @@ window.cancelAnimFrame = (function () {
       window.trackVisit(itemid);
 
       let container;
+      if (options.cube && !useOnara && !options.keepMedia) await itemCube.settle();
+      const cube = options.cube && !useOnara && !options.keepMedia ? itemCube.capture() : null;
 
       if (useOnara) {
         const onaraModal = openOnaraModal();
@@ -13645,6 +13840,7 @@ window.cancelAnimFrame = (function () {
       } else if (!options.keepMedia) {
          window.scrollTo(0, 0);
       }
+      itemCube.play(cube, container, options.cubeSide || options.direction, options.cube === 'spin');
 
       // NO PAGINATION UPDATE FOR ITEM VIEW (Fixes 30k flicker)
       // On Item view, we use .previous-post / .next-post in content only.
@@ -13891,7 +14087,9 @@ window.cancelAnimFrame = (function () {
         markRandomUsed();
         document.dispatchEvent(new CustomEvent('f0ck:randomTriggered'));
 
-        const outEls = document.querySelectorAll('.content, ._204863, .item_title');
+        // Cube between posts: random spins the cube (on an item; the old window stays until then)
+        const spin = !isOnaraActive() && itemCube.wanted() && !!document.querySelector('#main .item-main-content > .content');
+        const outEls = spin ? [] : document.querySelectorAll('.content, ._204863, .item_title');
         outEls.forEach(el => {
           el.classList.remove('slide-out-left', 'slide-out-right', 'slide-next', 'slide-prev', 'fade-out-zoom', 'fade-in-zoom');
           el.classList.add('fade-out-zoom');
@@ -13974,7 +14172,7 @@ window.cancelAnimFrame = (function () {
             window.sidebarFocusTagItem([entry?.numericId, pick].filter(Boolean));
           }
 
-          loadItemAjax(targetUrl, true, { transition: 'fade-zoom' });
+          loadItemAjax(targetUrl, true, { transition: 'fade-zoom', cube: spin ? 'spin' : false, cubeSide: Math.random() < 0.5 ? 'next' : 'prev' });
 
           // Background grid sync: pass targetUrl and null so actual page is looked up and synced
           if (isOnaraActive()) {
@@ -14062,7 +14260,7 @@ window.cancelAnimFrame = (function () {
             if (data && typeof data.html === 'string' && !data.error) {
               const targetKey = data.slug || data.id;
               const targetUrl = randomTargetUrl(targetKey);
-              loadItemAjax(targetUrl, true, { transition: 'fade-zoom', prefetchedData: data });
+              loadItemAjax(targetUrl, true, { transition: 'fade-zoom', prefetchedData: data, cube: spin ? 'spin' : false, cubeSide: Math.random() < 0.5 ? 'next' : 'prev' });
               if (isOnaraActive() && data.id) {
                 syncOnaraBackgroundGrid(data.id, targetUrl, data.page || null, targetKey, {
                   numericId: data.numeric_id || data.id,
@@ -14115,7 +14313,10 @@ window.cancelAnimFrame = (function () {
         return;
       }
 
-      if (direction) {
+      const isPageLink = link.href.match(/\/p\/\d+/) || link.href.match(/[?&]page=\d+/);
+      // Cube between posts: the old window doesn't slide out, it turns away with the new one
+      const cube = !!direction && !useOnara && !isPageLink && itemCube.wanted();
+      if (direction && !cube) {
         const outEls = document.querySelectorAll('.content, ._204863, .item_title');
         outEls.forEach(el => {
           el.classList.remove('slide-out-left', 'slide-out-right', 'slide-next', 'slide-prev', 'fade-out-zoom', 'fade-in-zoom');
@@ -14127,10 +14328,10 @@ window.cancelAnimFrame = (function () {
         });
       }
 
-      if (link.href.match(/\/p\/\d+/) || link.href.match(/[?&]page=\d+/)) {
+      if (isPageLink) {
         loadPageAjax(link.href);
       } else {
-        loadItemAjax(link.href, true, { direction, transition: useOnara ? 'fade-zoom' : null });
+        loadItemAjax(link.href, true, { direction, cube, transition: useOnara ? 'fade-zoom' : null });
       }
       return;
     }

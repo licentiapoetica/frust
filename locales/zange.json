@@ -198,6 +198,8 @@
     "enable_bg_blur_hint": "Gefalteten Hintergrund auf Elementen anzeigen",
     "thumb_magnet": "Magnetische Vorschaubildchen",
     "thumb_magnet_hint": "Beim Überfahren gleitet ein Rahmen von Vorschaubildchen zu Vorschaubildchen, selbiges neigt sich dem Mauszeiger zu und lässt sich mit der Maus ziehen.",
+    "item_cube": "Würfelchen zwischen Beiträgen",
+    "item_cube_hint": "Weiter und zurück drehen den Beitrag wie einen Arbeitsflächenwürfel: der alte verbleibt als Seite und dreht sich hinfort, während der neue hereindreht.",
     "blur_nsfw": "NSFW verwischen",
     "blur_nsfw_hint": "Verwischt NSFW-Vorschaubilder.",
     "blur_nsfl": "NSFL verwischen",

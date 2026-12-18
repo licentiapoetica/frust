@@ -1607,6 +1607,15 @@
         });
     }
 
+    // Cube between posts (f0ckm.js itemCube), on unless switched off here
+    const itemCubeToggle = document.getElementById('item_cube_toggle');
+    if (itemCubeToggle) {
+        try { itemCubeToggle.checked = localStorage.getItem('itemCube') !== 'false'; } catch (_) {}
+        itemCubeToggle.addEventListener('change', () => {
+            try { localStorage.setItem('itemCube', itemCubeToggle.checked); } catch (_) {}
+        });
+    }
+
     const imageExpandToggle = document.getElementById('image_expand_toggle');
     if (imageExpandToggle) {
         imageExpandToggle.checked = localStorage.getItem('imageExpandOnClick') !== 'false';

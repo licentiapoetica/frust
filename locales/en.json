@@ -203,6 +203,8 @@
     "enable_bg_blur_hint": "Show blurred background on items",
     "thumb_magnet": "Magnetic thumbnails",
     "thumb_magnet_hint": "A ring glides between thumbnails on hover, the hovered thumbnail leans toward the cursor and can be pulled with the mouse.",
+    "item_cube": "Cube between posts",
+    "item_cube_hint": "Next and previous turn the post like a desktop cube: the old post stays on as its side and turns away while the new one turns in.",
     "blur_nsfw": "Blur NSFW",
     "blur_nsfw_hint": "Blur NSFW-rated thumbnails.",
     "blur_nsfl": "Blur NSFL",
