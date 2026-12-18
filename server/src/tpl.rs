@@ -1088,6 +1088,9 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     // The visitor may delete their own comments: the comment_delete permission (the frontends'
     // delete buttons, their scripts via the page data)
     ctx.insert("allow_comment_deletion".into(), json!(session.is_some_and(|s| crate::perms::can(st, Some(s), crate::perms::P::CommentDelete))));
+    // The visitor picks their uploads' visibility (upload form, their default in the settings):
+    // admins always, members while the site lets them
+    ctx.insert("allow_user_upload_visibility".into(), json!(crate::settings::may_choose_upload_visibility(&cfg, session)));
     let item_has_dims = data.get("item").map(|i| crate::config::truthy(&i["width"]) && crate::config::truthy(&i["height"])).unwrap_or(false);
     let can_rate_item = data.get("can_rate_item").filter(|v| !v.is_null()).or_else(|| data.get("can_manage_item")).map(crate::config::truthy).unwrap_or(false);
     let is_mod_area = bool_or(data.get("is_mod_area")).unwrap_or_else(|| req.map(|r| r.path == "/mod" || r.path.starts_with("/mod/")).unwrap_or(false));

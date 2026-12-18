@@ -30,7 +30,7 @@
             </div>
             {% endif %}
         </div>
-        {% if (enable_private_uploads != false and allow_user_upload_visibility != false) %}
+        {% if allow_user_upload_visibility %}
         {% set vis = (session.default_upload_visibility if (session and session.default_upload_visibility is not none and session.default_upload_visibility is defined) else (default_upload_visibility or 0)) %}
         <div class="w0bm-ul-row">
             <span class="w0bm-ul-label">Visibility</span>

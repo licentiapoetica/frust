@@ -217,7 +217,7 @@ async fn save(st: AppState, mut req: Req) -> Res {
                 q.push(", comment_display_mode = ").bind(mode);
             }
         }
-        let vis_allowed = crate::settings::user_upload_visibility(&cfg);
+        let vis_allowed = crate::settings::may_choose_upload_visibility(&cfg, Some(&s));
         if let Some(vis) = field("default_upload_visibility").and_then(|v| v.parse::<i16>().ok()).filter(|v| (0..=2).contains(v)) {
             if vis_allowed && !s.is_anon {
                 q.push(", default_upload_visibility = ").bind(vis);

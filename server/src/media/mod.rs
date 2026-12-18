@@ -231,15 +231,12 @@ pub fn truthy_flag(v: Option<&str>) -> bool {
 
 /// The visibility of a new upload (0 public, 1 unlisted, 2 private). `raw` is what the uploader
 /// asked for (the `X-Upload-Visibility` header or the `visibility` field: a number or a name);
-/// without it, or when it isn't one, their own default and then the site's. Members only choose
-/// while the site lets them (crate::settings::user_upload_visibility), else the site's default;
-/// without unlisted and private uploads everything is public.
+/// without it, or when it isn't one, their own default and then the site's. Admins always choose;
+/// members only while the site lets them (crate::settings::may_choose_upload_visibility), else
+/// the site's default. Without unlisted and private uploads, what nobody chose is public.
 pub fn upload_visibility(cfg: &Config, session: &crate::session::Session, raw: Option<String>) -> i64 {
-    if !crate::settings::private_uploads(cfg) {
-        return 0;
-    }
-    let site = crate::settings::default_upload_visibility(cfg);
-    if !crate::settings::user_upload_visibility(cfg) {
+    let site = if crate::settings::private_uploads(cfg) { crate::settings::default_upload_visibility(cfg) } else { 0 };
+    if !crate::settings::may_choose_upload_visibility(cfg, Some(session)) {
         return site;
     }
     match raw.unwrap_or_default().trim().to_lowercase().as_str() {
@@ -363,6 +360,13 @@ mod tests {
         // no unlisted/private uploads: public, whatever the rest says
         let off = "enable_private_uploads: false\nallow_user_upload_visibility: true\ndefault_upload_visibility: 2";
         assert_eq!(vis(off, &member(Some(2)), Some("2")), 0);
+        // admins always choose, with either switch off; what they don't choose follows the site
+        let admin = |default| crate::session::Session { admin: true, ..member(default) };
+        assert_eq!(vis(fixed, &admin(None), Some("unlisted")), 1);
+        assert_eq!(vis(fixed, &admin(Some(1)), None), 1);
+        assert_eq!(vis(fixed, &admin(None), None), 2);
+        assert_eq!(vis(off, &admin(None), Some("private")), 2);
+        assert_eq!(vis(off, &admin(None), None), 0);
         // config.yaml's old websrv spelling no longer overrides the panel (it was taken over once)
         let legacy = "enable_private_uploads: true\nallow_user_upload_visibility: true\nwebsrv: { allow_user_upload_visibility: false }";
         assert_eq!(vis(legacy, &member(None), Some("2")), 2);

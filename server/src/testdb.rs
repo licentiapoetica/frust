@@ -483,9 +483,10 @@ mod tests {
     /// and saved only while they may choose and there are unlisted/private uploads at all: before,
     /// the settings offered and saved it without private uploads, and every upload ignored it.
     /// config.yaml's old `websrv.allow_user_upload_visibility: false` no longer overrides the panel.
+    /// Admins always choose, with either switch off.
     #[tokio::test]
     async fn own_upload_visibility_follows_the_site_settings() {
-        for (private, allow, legacy, offered) in [(true, true, false, true), (false, true, false, false), (true, false, false, false), (true, true, true, true)]
+        for (private, allow, legacy, members) in [(true, true, false, true), (false, true, false, false), (true, false, false, false), (true, true, true, true)]
         {
             let Some(t) = open(|c| {
                 c["enable_private_uploads"] = private.into();
@@ -498,32 +499,40 @@ mod tests {
             else {
                 return;
             };
-            let case = format!("private uploads {private}, members choose {allow}, old websrv key {legacy}");
-            let ck = format!("session={}", t.login(10).await);
-            let own = || async {
-                sqlx::query_scalar::<_, Option<i16>>("SELECT default_upload_visibility FROM user_options WHERE user_id = 10").fetch_one(t.db()).await.unwrap()
-            };
-            assert_eq!(t.get("/settings", Some(&ck)).await.body.contains("id=\"default_upload_visibility_select\""), offered, "settings: {case}");
-            assert_eq!(t.get("/upload", Some(&ck)).await.body.contains("name=\"visibility\""), offered, "upload page: {case}");
-            // with JavaScript (settings.js): PUT
-            let req = axum::http::Request::builder()
-                .method("PUT")
-                .uri("/api/v2/settings/default_upload_visibility")
-                .header("cookie", ck.clone())
-                .header("content-type", "application/x-www-form-urlencoded")
-                .header("x-csrf-token", "testcsrf")
-                .header("x-requested-with", "XMLHttpRequest")
-                .header("accept", "application/json")
-                .header("user-agent", BROWSER_UA)
-                .body(axum::body::Body::from("default_upload_visibility=2"))
-                .unwrap();
-            let status = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await.status().as_u16();
-            assert_eq!(status, if offered { 200 } else { 403 }, "PUT: {case}");
-            assert_eq!(own().await, Some(if offered { 2 } else { 0 }), "PUT saved: {case}");
-            // without JavaScript: the settings form
-            let p = t.post("/settings", &[("csrf_token", "testcsrf"), ("default_upload_visibility", "1")], &ck, false).await;
-            assert_eq!(p.status, 303, "{case}");
-            assert_eq!(own().await, Some(if offered { 1 } else { 0 }), "form saved: {case}");
+            // alice (a member) and root (an admin)
+            for (user, offered) in [(10, members), (12, true)] {
+                let case = format!("user {user}: private uploads {private}, members choose {allow}, old websrv key {legacy}");
+                let ck = format!("session={}", t.login(user).await);
+                let own = || async {
+                    sqlx::query_scalar::<_, Option<i16>>("SELECT default_upload_visibility FROM user_options WHERE user_id = $1")
+                        .bind(user)
+                        .fetch_one(t.db())
+                        .await
+                        .unwrap()
+                };
+                let before = own().await;
+                assert_eq!(t.get("/settings", Some(&ck)).await.body.contains("id=\"default_upload_visibility_select\""), offered, "settings: {case}");
+                assert_eq!(t.get("/upload", Some(&ck)).await.body.contains("name=\"visibility\""), offered, "upload page: {case}");
+                // with JavaScript (settings.js): PUT
+                let req = axum::http::Request::builder()
+                    .method("PUT")
+                    .uri("/api/v2/settings/default_upload_visibility")
+                    .header("cookie", ck.clone())
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("x-csrf-token", "testcsrf")
+                    .header("x-requested-with", "XMLHttpRequest")
+                    .header("accept", "application/json")
+                    .header("user-agent", BROWSER_UA)
+                    .body(axum::body::Body::from("default_upload_visibility=2"))
+                    .unwrap();
+                let status = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await.status().as_u16();
+                assert_eq!(status, if offered { 200 } else { 403 }, "PUT: {case}");
+                assert_eq!(own().await, if offered { Some(2) } else { before }, "PUT saved: {case}");
+                // without JavaScript: the settings form
+                let p = t.post("/settings", &[("csrf_token", "testcsrf"), ("default_upload_visibility", "1")], &ck, false).await;
+                assert_eq!(p.status, 303, "{case}");
+                assert_eq!(own().await, if offered { Some(1) } else { before }, "form saved: {case}");
+            }
             t.finish().await;
         }
     }
