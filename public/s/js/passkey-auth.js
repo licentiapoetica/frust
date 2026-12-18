@@ -2,9 +2,22 @@
 // society's gate (views/index.html), which has no f0ck-core.js: the WebAuthn round trip of
 // /api/v2/settings/passkeys/{login,confirm}/{begin,finish}. Loaded by snippets/f0ck-core-script.html.
 (() => {
+  // Why passkeys can't be used on this page ('' when they can). Browsers offer passkeys only on a
+  // secure page (https://, or localhost): on plain http they hide the whole API, which is no reason
+  // to blame the browser. passkey.js, passkey-signup.js, settings and the gate use it too.
+  window.f0ckPasskeyUnsupported = () => {
+    if (window.PublicKeyCredential && navigator.credentials) return '';
+    if (window.isSecureContext === false) {
+      return 'Passkeys only work on a secure page: open this site over https:// (or on localhost). On '
+        + window.location.origin + ' your browser turns them off.';
+    }
+    return 'Passkeys are not supported in this browser.';
+  };
+
   // Resolves when the server accepted the passkey, rejects with an Error whose message can be shown.
   const f0ckPasskeyAssert = async (base, headers, notAllowedMsg) => {
-    if (!window.PublicKeyCredential || !navigator.credentials) throw new Error('Passkeys are not supported in this browser.');
+    const unsupported = window.f0ckPasskeyUnsupported();
+    if (unsupported) throw new Error(unsupported);
     const b64urlToArr = (s) => Uint8Array.from(atob(s.split('-').join('+').split('_').join('/')), (c) => c.charCodeAt(0));
     const arrToB64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
     const hdrs = Object.assign({ 'Content-Type': 'application/json' }, headers || {});

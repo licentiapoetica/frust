@@ -169,6 +169,11 @@
       return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
     }
 
+    // Why not (plain http hides passkeys: passkey-auth.js f0ckPasskeyUnsupported)
+    get unsupportedMsg() {
+      return (window.f0ckPasskeyUnsupported && window.f0ckPasskeyUnsupported()) || 'Passkeys are not supported in this browser.';
+    }
+
     // ── UI helpers ──────────────────────────────────────────────────────────
 
     updateNavUI(isAnon) {
@@ -244,7 +249,7 @@
     // ── Register a new passkey (anonymous user) ────────────────────────────
 
     async register() {
-      if (!this.supported) throw new Error('WebAuthn / Passkeys are not supported in this browser.');
+      if (!this.supported) throw new Error(this.unsupportedMsg);
 
       // 1. Get registration options from server
       const beginRes = await fetch('/api/v2/anon/passkey/register/begin', {
@@ -315,7 +320,7 @@
     // ── Authenticate with an existing passkey (anonymous user) ────────────
 
     async authenticate() {
-      if (!this.supported) throw new Error('WebAuthn / Passkeys are not supported in this browser.');
+      if (!this.supported) throw new Error(this.unsupportedMsg);
 
       // 1. Get auth challenge from server
       const beginRes = await fetch('/api/v2/anon/passkey/auth/begin', {
@@ -378,7 +383,7 @@
     // ── Add a passkey to the current anonymous identity ───────────────────
 
     async addPasskey() {
-      if (!this.supported) throw new Error('WebAuthn / Passkeys are not supported in this browser.');
+      if (!this.supported) throw new Error(this.unsupportedMsg);
 
       const csrfToken = (window.f0ckSession && window.f0ckSession.csrf_token)
         || document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -489,7 +494,7 @@
         return;
       }
       if (!this.supported) {
-        alert('Passkeys are not supported in this browser. Please use a modern browser with WebAuthn support.');
+        alert(this.unsupportedMsg);
         return;
       }
 
