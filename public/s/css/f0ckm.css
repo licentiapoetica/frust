@@ -7998,6 +7998,16 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 .item-cube-old.item-cube-next { --cube-from: var(--cube-start, 0deg); --cube-to: -90deg; --cube-light-from: calc(1 - 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 0.45; }
 .item-cube-old.item-cube-prev { --cube-from: var(--cube-start, 0deg); --cube-to: 90deg; --cube-light-from: calc(1 - 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 0.45; }
 
+/* After a drag let go (thrown): the turn goes on at the finger's speed and slows down (--cube-t, from
+   f0ckm.js), the cube staying where it is instead of sinking back and coming forward again */
+.item-layout-container .item-main-content > .item-cube-in.item-cube-flung {
+  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.2, 0.6, 0.3, 1) backwards, itemCubeFlat var(--cube-t, 0.3s) linear backwards !important;
+}
+
+.item-layout-container .item-main-content > .item-cube-ghost.item-cube-flung {
+  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.2, 0.6, 0.3, 1) forwards, itemCubeFlat var(--cube-t, 0.3s) linear forwards !important;
+}
+
 /* random: every side turns 810deg further (two turns and the quarter to the new window) */
 .item-layout-container .item-main-content > .item-cube-in.item-cube-spin {
   animation: itemCubeTurn 0.9s cubic-bezier(0.55, 0, 0.2, 1.08) backwards, itemCubeSpinSink 0.9s ease-in-out backwards !important;
@@ -8036,10 +8046,8 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   left: var(--peek-left, 0);
   width: var(--peek-w, 100%);
   height: var(--peek-h, 100%);
-  overflow: hidden;
   z-index: 0;
   pointer-events: none;
-  background: #000;
   backface-visibility: hidden;
   translate: 0 0 calc(var(--cube-d, 400px) * -1);
   rotate: y calc(var(--drag-angle, 0deg) + var(--peek-side, 90deg));
@@ -8051,10 +8059,29 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   --peek-side: -90deg;
 }
 
-.item-cube-peek img {
+/* the neighbour's media in the player box this window has (--peek-box-*), as it will be shown there */
+.item-cube-peek-media {
+  position: absolute;
+  top: var(--peek-box-top, 0);
+  left: var(--peek-box-left, 0);
+  width: var(--peek-box-w, 100%);
+  height: var(--peek-box-h, 100%);
+  overflow: hidden;
+}
+
+.item-cube-peek-media img {
   display: block;
   width: 100%;
   height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+.item-cube-peek-media img.item-cube-peek-contain {
+  object-fit: contain;
+}
+
+.item-cube-peek-media img.item-cube-peek-cover {
   object-fit: cover;
 }
 
@@ -8071,7 +8098,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 }
 
 .item-layout-container .item-main-content.item-drag-out > .item-drag {
-  transition: translate 0.18s cubic-bezier(0.3, 0, 0.8, 1), opacity 0.18s;
+  transition: translate var(--drag-t, 0.2s) cubic-bezier(0.2, 0.6, 0.3, 1), opacity var(--drag-t, 0.2s);
 }
 
 /* The copies have no ids (the new item's #f0ck-image, #next... must be the ones found), so what the
@@ -8132,6 +8159,14 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
     translate: 0 0 calc(var(--cube-d, 400px) * -1);
     transform: translateZ(var(--cube-d, 400px));
     filter: brightness(1);
+  }
+}
+
+@keyframes itemCubeFlat {
+  from,
+  to {
+    translate: 0 0 calc(var(--cube-d, 400px) * -1);
+    transform: translateZ(var(--cube-d, 400px));
   }
 }
 

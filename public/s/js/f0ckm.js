@@ -13049,8 +13049,8 @@ window.cancelAnimFrame = (function () {
   const itemCube = (() => {
     const PIECE = '._204863, .item_title, .item-title, .content';
     const ANIM_CLASSES = ['slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom'];
-    const CUBE_CLASSES = ['item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
-    const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink'];
+    const CUBE_CLASSES = ['item-cube-in', 'item-cube-old', 'item-cube-back', 'item-cube-side', 'item-cube-ghost', 'item-cube-spin', 'item-cube-flung', 'item-cube-next', 'item-cube-prev', 'item-cube-settled'];
+    const CUBE_ANIMS = ['itemCubeTurn', 'itemCubeSink', 'itemCubeSpinSink', 'itemCubeFlat'];
     // The column's sizes the window is laid out with (the player's height...): the old window keeps
     // its own instead of taking the new column's
     const COL_VARS = ['--item-chrome-h', '--item-media-h', '--legacy-item-w', '--legacy-meta-w'];
@@ -13181,11 +13181,12 @@ window.cancelAnimFrame = (function () {
       p.pieces.forEach(el => el.classList.remove('item-drag'));
       p.peeks.forEach(el => el.remove());
       p.col.classList.remove('item-drag-stage', 'item-drag-slide', 'item-drag-back', 'item-drag-out');
-      ['--drag-angle', '--drag-x', '--drag-shade'].forEach(n => p.col.style.removeProperty(n));
+      ['--drag-angle', '--drag-x', '--drag-shade', '--drag-t'].forEach(n => p.col.style.removeProperty(n));
       if (!running || running.col !== p.col) unstage(p.col);
     };
-    // thumbs: { next, prev } picture URLs of the posts on either side (shown as the cube's side)
-    const poseBegin = (slide, thumbs) => {
+    // previews: { next, prev } of the posts on either side ({ src, fit }), shown as the cube's side in
+    // the box the media will have there (the same player box in this layout)
+    const poseBegin = (slide, previews) => {
       poseClear();
       if (running) return false;
       const col = document.querySelector(COL);
@@ -13197,9 +13198,14 @@ window.cancelAnimFrame = (function () {
       fresh.forEach(el => el.classList.add('item-drag'));
       const peeks = [];
       if (!slide) {
-        // the cube's sides: as high as the window, the neighbour's thumbnail in it
+        // the cube's sides: as high as the window; in them the neighbour's media where this one's box is
         const top = fresh[0].offsetTop;
         const height = content.offsetTop + content.offsetHeight - top;
+        const box = content.querySelector('.embed-responsive') || content.querySelector('.media-object') || content;
+        const cr = col.getBoundingClientRect();
+        const br = box.getBoundingClientRect();
+        const bx = br.left - (cr.left + col.clientLeft) + col.scrollLeft - content.offsetLeft;
+        const by = br.top - (cr.top + col.clientTop) + col.scrollTop - top;
         ['next', 'prev'].forEach(side => {
           const peek = document.createElement('div');
           peek.className = `item-cube-peek item-cube-peek-${side}`;
@@ -13207,13 +13213,22 @@ window.cancelAnimFrame = (function () {
           peek.style.setProperty('--peek-top', `${top}px`);
           peek.style.setProperty('--peek-w', `${content.offsetWidth}px`);
           peek.style.setProperty('--peek-h', `${height}px`);
-          if (thumbs && thumbs[side]) {
+          const media = document.createElement('div');
+          media.className = 'item-cube-peek-media';
+          media.style.setProperty('--peek-box-left', `${bx}px`);
+          media.style.setProperty('--peek-box-top', `${by}px`);
+          media.style.setProperty('--peek-box-w', `${br.width}px`);
+          media.style.setProperty('--peek-box-h', `${br.height}px`);
+          const pv = previews && previews[side];
+          if (pv && pv.src) {
             const img = document.createElement('img');
             img.alt = '';
             img.decoding = 'async';
-            img.src = thumbs[side];
-            peek.appendChild(img);
+            img.className = pv.fit === 'contain' ? 'item-cube-peek-contain' : 'item-cube-peek-cover';
+            img.src = pv.src;
+            media.appendChild(img);
           }
+          peek.appendChild(media);
           col.appendChild(peek);
           peeks.push(peek);
         });
@@ -13240,23 +13255,35 @@ window.cancelAnimFrame = (function () {
     };
     // Let go into a step: the cube stays where the finger left it until the step takes it (capture);
     // the slide goes on out of the column first. Springs back if no step comes.
-    const poseLeave = (dir) => {
+    // vx: the finger's speed when let go (px / ms), the turn / slide goes on at it
+    const poseLeave = (dir, vx = 0) => {
       if (!pose) return Promise.resolve();
       const p = pose;
+      p.vx = Math.abs(vx);
       dragNav = dir;
       p.timer = setTimeout(() => { if (pose === p) { dragNav = null; poseBack(); } }, 4000);
       if (!p.slide) return Promise.resolve();
+      // the slide goes on out at the finger's speed, slowing down (as the turn does, see play)
+      const ms = flingMs(p.w * (1 - Math.abs(p.value)), p.vx);
+      p.col.style.setProperty('--drag-t', `${ms}ms`);
       p.col.classList.add('item-drag-out');
       poseSet(dir === 'next' ? -1 : 1);
-      return new Promise(r => setTimeout(r, 180));
+      return new Promise(r => setTimeout(r, ms));
     };
     const takeDragNav = () => { const d = dragNav; dragNav = null; return d; };
+    // How long the rest of a thrown turn / slide takes (dist px left, vx px / ms): the decelerating
+    // curve (item-cube-flung, item-drag-out: cubic-bezier(0.2, 0.6, 0.3, 1), first slope 3) starts at the
+    // finger's speed; slow or no throw: a calm finish
+    const flingMs = (dist, vx) => {
+      const ms = vx > 0.05 ? (3 * dist) / vx : 320;
+      return Math.round(Math.max(140, Math.min(420, ms)));
+    };
     // Before the swap: the old window's pieces with where they were on screen, taken out of the page
     // looking exactly as they did (null when there is nothing to turn). settle() first.
     const capture = () => {
       finish();
-      // a drag's turn goes on from where the finger left it
-      const start = pose && !pose.slide ? pose.value : 0;
+      // a drag's turn goes on from where the finger left it, at its speed
+      const fling = pose && !pose.slide && pose.value ? { start: pose.value, vx: pose.vx || 0, w: pose.w } : null;
       poseClear();
       const col = document.querySelector('#main .item-layout-container .item-main-content');
       const old = pieces(col);
@@ -13271,7 +13298,7 @@ window.cancelAnimFrame = (function () {
           .map(n => [n, n.scrollTop, n.scrollLeft]);
         return { el, rect: el.getBoundingClientRect(), scrolled };
       });
-      faces.start = start;
+      faces.fling = fling;
       faces.forEach(({ el }) => {
         colVars.forEach(([n, v]) => el.style.setProperty(n, v));
         freeze(el, el);
@@ -13290,12 +13317,14 @@ window.cancelAnimFrame = (function () {
       const side = direction === 'prev' ? 'item-cube-prev' : 'item-cube-next';
       const kind = spin ? ['item-cube-spin', side] : [side];
       stage(col, fresh);
-      // after a drag: from the angle the finger left it at, in the time the rest of the quarter takes
-      const start = !spin && faces.start ? faces.start : 0;
-      if (start) {
-        col.style.setProperty('--cube-start', `${start * 90}deg`);
-        col.style.setProperty('--cube-shade-start', `${Math.abs(start)}`);
-        col.style.setProperty('--cube-t', `${Math.max(0.25, 0.7 * (1 - Math.abs(start)))}s`);
+      // after a drag: from the angle the finger left it at, at the finger's speed, slowing down, no sink
+      const fling = !spin && faces.fling ? faces.fling : null;
+      if (fling) {
+        const left = 1 - Math.abs(fling.start);
+        col.style.setProperty('--cube-start', `${fling.start * 90}deg`);
+        col.style.setProperty('--cube-shade-start', `${Math.abs(fling.start)}`);
+        col.style.setProperty('--cube-t', `${flingMs(fling.w * left, fling.vx)}ms`);
+        kind.push('item-cube-flung');
       }
       fresh.forEach(el => {
         el.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
@@ -13351,14 +13380,19 @@ window.cancelAnimFrame = (function () {
     const link = (dir) => document.querySelector(dir === 'next'
       ? ".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])"
       : ".steuerung .nav-prev:not([href='#']), .nav-prev:not([href='#']), #prev:not([href='#'])");
-    const thumbOf = (a) => {
+    // What the cube's side shows of the post a link goes to: an image post its image as it will be
+    // shown (whole, in the player box), anything else its thumbnail filling the box
+    const previewOf = (a) => {
       if (!a) return null;
       try {
         const entry = itemCacheMap.get(buildItemRequest(a.href, true, {}).ajaxUrl);
-        if (entry && entry.thumb) return entry.thumb;
+        if (entry) {
+          if (entry.dest && /^image\//.test(entry.mime || '')) return { src: entry.dest, fit: 'contain' };
+          if (entry.thumb) return { src: entry.thumb, fit: 'cover' };
+        }
       } catch (_) {}
       const m = new URL(a.href, window.location.origin).pathname.match(/\/(\d+)\/?$/);
-      return m ? `/t/${m[1]}.webp` : null;
+      return m ? { src: `/t/${m[1]}.webp`, fit: 'cover' } : null;
     };
     // Is this touch a possible drag of the post (also asked by the page's swipe, which then leaves it)
     const owns = (e) => {
@@ -13390,7 +13424,7 @@ window.cancelAnimFrame = (function () {
         st.slide = !itemCube.wanted();
         st.next = link('next');
         st.prev = link('prev');
-        if (!itemCube.poseBegin(st.slide, { next: thumbOf(st.next), prev: thumbOf(st.prev) })) { st = null; return; }
+        if (!itemCube.poseBegin(st.slide, { next: previewOf(st.next), prev: previewOf(st.prev) })) { st = null; return; }
         st.lock = true;
       }
       if (e.cancelable) e.preventDefault();
@@ -13417,7 +13451,7 @@ window.cancelAnimFrame = (function () {
       const a = s[dir];
       const flick = Math.abs(vx) > 0.35 && Math.sign(vx) === Math.sign(s.f) && Math.abs(s.f) > 0.06;
       if (cancelled || !a || !(Math.abs(s.f) > 1 / 3 || flick)) { itemCube.poseBack(); return; }
-      itemCube.poseLeave(dir).then(() => a.click());
+      itemCube.poseLeave(dir, vx).then(() => a.click());
     };
     document.addEventListener('touchend', () => release(false));
     document.addEventListener('touchcancel', () => release(true));
