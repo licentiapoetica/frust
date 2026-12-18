@@ -193,6 +193,14 @@
             </label>
             <small class="text-muted settings-hint">{{ (t("settings.thumb_magnet_hint") or "A ring glides between thumbnails on hover, the hovered thumbnail leans toward the cursor and can be pulled with the mouse.") }}</small>
           </div>
+          {#- the cube is f0ckm.js' next / previous animation, so it is only offered in the default frontend too -#}
+          <div class="setting-item settings-row settings-js-only">
+            <label for="item_cube_toggle" class="settings-check">
+              <input type="checkbox" id="item_cube_toggle" checked>
+              <span>{{ (t("settings.item_cube") or "Cube between posts") }}</span>
+            </label>
+            <small class="text-muted settings-hint">{{ (t("settings.item_cube_hint") or "Next and previous turn the post like a desktop cube: the old post stays on as its side and turns away while the new one turns in.") }}</small>
+          </div>
           {% endif %}
 
           {% if not guest %}

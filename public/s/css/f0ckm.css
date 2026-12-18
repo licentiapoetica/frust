@@ -7933,6 +7933,155 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
   }
 }
 
+/* ── Cube between posts ──────────────────────────────────────────────────────────────────────────
+   Settings → "Cube between posts" (localStorage itemCube, f0ckm.js itemCube). Next / previous turn the
+   item's window (title bar, title, media) like a desktop cube: the old window's pieces stay on as the
+   cube's side (.item-cube-old, put back where they were: --cube-left / --cube-top / --cube-w) and turn
+   away while the new ones (.item-cube-in) turn in. Both turn around the same upright axis, half the
+   window's width (--cube-d) behind it, so their edges meet; the cube sinks back a little halfway and
+   the side turned away darkens. Every piece is placed by the individual properties, which apply in
+   this order: translate (back to the axis, plus the sink), rotate (the turn), transform (out to the
+   face again). The new pieces keep no transform once the turn is over (fill: backwards).
+   Random spins it (.item-cube-spin): two and a quarter turns with a landing that overshoots a little,
+   deeper down; its back shows the old window again (.item-cube-back), its other side the new one
+   (.item-cube-side), all copies placed like the old pieces (.item-cube-ghost). */
+.item-layout-container .item-main-content.item-cube-stage {
+  position: relative;
+  perspective: calc(var(--cube-d, 400px) * 4);
+  perspective-origin: 50% var(--cube-py, 40%);
+}
+
+/* The modern column scrolls (overflow-x: hidden), which would cut the cube off at its sides: turned
+   halfway it is wider than the window. The new column is at the top during the turn, so it clips
+   instead, with room around it, and the cube reaches over the sidebars. */
+body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
+  overflow: clip;
+  overflow-clip-margin: 50vw;
+}
+
+/* f0ckm.js measures the old window without the animation it may still be in */
+.item-layout-container .item-main-content > .item-cube-settled {
+  animation: none !important;
+}
+
+.item-layout-container .item-main-content > .item-cube-in,
+.item-layout-container .item-main-content > .item-cube-ghost {
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  will-change: transform, rotate, translate, filter;
+}
+
+.item-layout-container .item-main-content > .item-cube-in {
+  animation: itemCubeTurn 0.7s cubic-bezier(0.45, 0.05, 0.25, 1) backwards, itemCubeSink 0.7s ease-in-out backwards !important;
+}
+
+.item-layout-container .item-main-content > .item-cube-ghost {
+  position: absolute !important;
+  top: var(--cube-top, 0) !important;
+  left: var(--cube-left, 0) !important;
+  width: var(--cube-w, 100%) !important;
+  max-width: none !important;
+  margin: 0 !important;
+  z-index: 0 !important;
+  pointer-events: none;
+  animation: itemCubeTurn 0.7s cubic-bezier(0.45, 0.05, 0.25, 1) forwards, itemCubeSink 0.7s ease-in-out forwards !important;
+}
+
+/* next: the cube turns left (the new window comes from the right); previous: the other way */
+.item-cube-in.item-cube-next { --cube-from: 90deg; --cube-to: 0deg; --cube-light-from: 0.45; --cube-light-to: 1; }
+.item-cube-in.item-cube-prev { --cube-from: -90deg; --cube-to: 0deg; --cube-light-from: 0.45; --cube-light-to: 1; }
+.item-cube-old.item-cube-next { --cube-from: 0deg; --cube-to: -90deg; --cube-light-from: 1; --cube-light-to: 0.45; }
+.item-cube-old.item-cube-prev { --cube-from: 0deg; --cube-to: 90deg; --cube-light-from: 1; --cube-light-to: 0.45; }
+
+/* random: every side turns 810deg further (two turns and the quarter to the new window) */
+.item-layout-container .item-main-content > .item-cube-in.item-cube-spin {
+  animation: itemCubeTurn 0.9s cubic-bezier(0.55, 0, 0.2, 1.08) backwards, itemCubeSpinSink 0.9s ease-in-out backwards !important;
+}
+
+.item-layout-container .item-main-content > .item-cube-ghost.item-cube-spin {
+  animation: itemCubeTurn 0.9s cubic-bezier(0.55, 0, 0.2, 1.08) forwards, itemCubeSpinSink 0.9s ease-in-out forwards !important;
+}
+
+.item-cube-spin.item-cube-next.item-cube-old { --cube-from: 0deg; --cube-to: -810deg; }
+.item-cube-spin.item-cube-next.item-cube-in { --cube-from: 90deg; --cube-to: -720deg; }
+.item-cube-spin.item-cube-next.item-cube-back { --cube-from: 180deg; --cube-to: -630deg; }
+.item-cube-spin.item-cube-next.item-cube-side { --cube-from: 270deg; --cube-to: -540deg; }
+.item-cube-spin.item-cube-prev.item-cube-old { --cube-from: 0deg; --cube-to: 810deg; }
+.item-cube-spin.item-cube-prev.item-cube-in { --cube-from: -90deg; --cube-to: 720deg; }
+.item-cube-spin.item-cube-prev.item-cube-back { --cube-from: -180deg; --cube-to: 630deg; }
+.item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 540deg; }
+
+/* The copies have no ids (the new item's #f0ck-image, #next... must be the ones found), so what the
+   CSS gave them through their ids (#f0ck-image filling its box, a#elfe's flex...) is kept as it was
+   computed (f0ckm.js freeze): the old image keeps its size, as it was shown or left expanded. */
+.item-cube-ghost .item-cube-frozen {
+  display: var(--cube-f-display) !important;
+  position: var(--cube-f-position) !important;
+  top: var(--cube-f-top) !important;
+  left: var(--cube-f-left) !important;
+  width: var(--cube-f-width) !important;
+  height: var(--cube-f-height) !important;
+  max-width: var(--cube-f-max-width) !important;
+  max-height: var(--cube-f-max-height) !important;
+  object-fit: var(--cube-f-object-fit) !important;
+  justify-content: var(--cube-f-justify-content) !important;
+  align-items: var(--cube-f-align-items) !important;
+}
+
+/* the old window's video as a still frame, its frames and Flash player as an empty box */
+.item-cube-still {
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+.item-cube-blank {
+  background: #000;
+}
+
+@keyframes itemCubeTurn {
+  from {
+    rotate: y var(--cube-from);
+    filter: brightness(var(--cube-light-from));
+  }
+  to {
+    rotate: y var(--cube-to);
+    filter: brightness(var(--cube-light-to));
+  }
+}
+
+/* the spin's sink also dims every side while it whirls (it wins over itemCubeTurn's filter, listed later) */
+@keyframes itemCubeSpinSink {
+  0% {
+    translate: 0 0 calc(var(--cube-d, 400px) * -1);
+    transform: translateZ(var(--cube-d, 400px));
+    filter: brightness(1);
+  }
+  40%,
+  60% {
+    translate: 0 0 calc(var(--cube-d, 400px) * -3.2);
+    transform: translateZ(var(--cube-d, 400px));
+    filter: brightness(0.7);
+  }
+  100% {
+    translate: 0 0 calc(var(--cube-d, 400px) * -1);
+    transform: translateZ(var(--cube-d, 400px));
+    filter: brightness(1);
+  }
+}
+
+@keyframes itemCubeSink {
+  0%,
+  100% {
+    translate: 0 0 calc(var(--cube-d, 400px) * -1);
+    transform: translateZ(var(--cube-d, 400px));
+  }
+  50% {
+    translate: 0 0 calc(var(--cube-d, 400px) * -1.8);
+    transform: translateZ(var(--cube-d, 400px));
+  }
+}
+
 .container {
   width: 100%;
   margin-right: auto;

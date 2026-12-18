@@ -201,6 +201,8 @@
     "enable_bg_blur_hint": "Vervaagde achtergrond tonen bij items",
     "thumb_magnet": "Magnetische thumbnails",
     "thumb_magnet_hint": "Bij hoveren glijdt een rand van thumbnail naar thumbnail, de thumbnail leunt naar de cursor en kan met de muis worden getrokken.",
+    "item_cube": "Kubus tussen posts",
+    "item_cube_hint": "Volgende en vorige draaien de post als een bureaubladkubus: de oude blijft als zijkant staan en draait weg terwijl de nieuwe binnendraait.",
     "blur_nsfw": "NSFW vervagen",
     "blur_nsfw_hint": "Vervaagt NSFW-thumbnails.",
     "blur_nsfl": "NSFL vervagen",
