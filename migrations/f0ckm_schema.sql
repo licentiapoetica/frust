@@ -1792,8 +1792,8 @@ CREATE TABLE public.item_shares (
 -- Name: item_share_claims; Type: TABLE; Schema: public; Owner: -
 -- The visitors who took one of a share's views (sha256 of their f0ck_share cookie). A claim stays
 -- open while they use it (open_until is moved on with every request). A one-view link (burn after
--- read) shows its page once (shown_at) and closes the claim once every file went out completely
--- (sent: JSON, the byte ranges sent per file).
+-- read) shows its page once (shown_at); its files work while the claim is open. sent: unused
+-- (once the byte ranges sent per file), to be dropped in a later release.
 --
 
 CREATE TABLE public.item_share_claims (
