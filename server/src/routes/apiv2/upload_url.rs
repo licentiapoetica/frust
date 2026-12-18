@@ -125,25 +125,6 @@ fn rating_tag(cfg: &Config, rating: &str) -> i64 {
     }
 }
 
-/// `getTargetVisibility(req, post.visibility)`
-fn target_visibility(cfg: &Config, req: &Req, session: &Session, post_vis: Option<String>) -> i64 {
-    if cfg.is_false("enable_private_uploads") {
-        return 0;
-    }
-    let num = |p: &str| cfg.get(p).as_f64().map(|f| f as i64);
-    let sys_default = num("default_upload_visibility").or_else(|| num("websrv.default_upload_visibility")).unwrap_or(0);
-    if cfg.is_false("allow_user_upload_visibility") || cfg.is_false("websrv.allow_user_upload_visibility") {
-        return sys_default;
-    }
-    let raw = req.header("x-upload-visibility").filter(|h| !h.is_empty()).map(str::to_string).or(post_vis).unwrap_or_default();
-    match raw.trim().to_lowercase().as_str() {
-        "private" | "2" => 2,
-        "unlisted" | "1" => 1,
-        "public" | "0" => 0,
-        _ => session.default_upload_visibility.unwrap_or(sys_default),
-    }
-}
-
 /// Find-or-create a tag and assign it (errors are logged).
 async fn add_tag(st: &AppState, item_id: i64, name: &str, user_id: i64) {
     let r = async {
@@ -356,7 +337,8 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
         }
     }
     let manual = crate::routes::uploads::needs_approval(st, &session, &owner).await;
-    let mut visibility = target_visibility(cfg, req, &session, field("visibility"));
+    let raw_visibility = req.header("x-upload-visibility").filter(|h| !h.is_empty()).map(str::to_string).or_else(|| field("visibility"));
+    let mut visibility = crate::media::upload_visibility(cfg, &session, raw_visibility);
     let expiry = field("expiry")
         .filter(|v| !v.is_empty())
         .or_else(|| req.header("x-upload-expiry").filter(|h| !h.is_empty()).map(str::to_string))

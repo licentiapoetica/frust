@@ -287,6 +287,24 @@ pub fn enable_expiring_uploads(cfg: &Config) -> bool {
     !(cfg.is_false("enable_expiring_uploads") || cfg.is_false("websrv.enable_expiring_uploads"))
 }
 
+/// Site settings → Uploads → Unlisted and private uploads.
+pub fn private_uploads(cfg: &Config) -> bool {
+    !cfg.is_false("enable_private_uploads")
+}
+
+/// Site settings → Uploads → Members choose visibility: members pick each upload's visibility and
+/// keep their own default. Only while there are unlisted and private uploads at all; otherwise the
+/// choice would be offered and saved, and every upload would ignore it.
+/// (`websrv.allow_user_upload_visibility` was taken over once, crate::site_config::ALIASES.)
+pub fn user_upload_visibility(cfg: &Config) -> bool {
+    private_uploads(cfg) && !cfg.is_false("allow_user_upload_visibility")
+}
+
+/// Site settings → Uploads → Default visibility (0 public, 1 unlisted, 2 private).
+pub fn default_upload_visibility(cfg: &Config) -> i64 {
+    cfg.int("default_upload_visibility").filter(|v| (0..=2).contains(v)).unwrap_or(0)
+}
+
 /// Site settings → Media types (`websrv.enable_item_slugs` was taken over once).
 pub fn enable_item_slugs(cfg: &Config) -> bool {
     !cfg.is_false("enable_item_slugs")

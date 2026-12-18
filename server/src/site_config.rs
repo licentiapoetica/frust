@@ -379,7 +379,7 @@ pub const SETTINGS: &[Setting] = &[
         "uploads",
         "",
         "Members choose visibility",
-        "Members pick the visibility of each upload and set their own default.",
+        "Members pick the visibility of each upload and set their own default (needs unlisted and private uploads).",
         false,
     ),
     toggle(
@@ -1514,6 +1514,8 @@ pub const ALIASES: &[(&str, &[&str])] = &[
     ("main.guest_anonymize", &["guest_anonymize"]),
     ("onara", &["websrv.onara"]),
     ("enable_item_slugs", &["websrv.enable_item_slugs"]),
+    ("allow_user_upload_visibility", &["websrv.allow_user_upload_visibility"]),
+    ("default_upload_visibility", &["websrv.default_upload_visibility"]),
     ("cap.enabled", &["recaptcha.enabled"]),
     ("anonymous_permissions.filter", &["websrv.anonymous_permissions.filter"]),
     (
