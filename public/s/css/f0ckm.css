@@ -2683,6 +2683,13 @@ body.sidebar-right-hidden .global-sidebar-right {
   right: -300px !important;
 }
 
+/* Dragged by touch / mouse, and while it slides into place after (f0ckm.js sidebarDragFollow,
+   sidebarSlideStart): a layer of its own, so following the finger only moves it instead of painting
+   it again in every frame */
+body:is(.sidebar-right-dragging, .sidebar-right-swipe) :is(.item-sidebar-right, .index-sidebar-right, .global-sidebar-right) {
+  will-change: transform;
+}
+
 body.layout-modern.sidebar-right-hidden .global-sidebar-right {
   right: -300px !important;
 }
@@ -14400,7 +14407,7 @@ html.hide-navbar-active #navbar-unhide-btn:focus-visible {
 /* --motd-room: the room the right sidebar takes beside the MOTD: --sidebar-w (0 when it is hidden or
    missing). While it slides (f0ckm.js sidebarSlideStart) it is already the end state, and the MOTD
    (and the navbar's colour behind it) glides there with the sidebar's own timing: toggle 0.6s with its
-   easing, swipe / mouse drag 0.3s ease-in-out (from where the drag left it). Only then: other changes
+   easing, swipe / mouse drag 0.3s ease-out (from where the drag left it). Only then: other changes
    of the sidebar state (page load, crossing 599px) are instant like the sidebar. */
 body {
   --motd-room: var(--sidebar-w, 0px);
@@ -14415,8 +14422,11 @@ body.sidebar-right-opening {
 }
 
 /* dragged (touch / mouse): as much as shows of it, frame by frame (f0ckm.js sidebarDragFollow); never on
-   phones, where the MOTD stays full width (--sidebar-open-w: 0) */
-body.sidebar-right-dragging {
+   phones, where the MOTD stays full width (--sidebar-open-w: 0). Only on what follows the sidebar (the
+   navbar with the MOTD, the global chat below), which is where sidebarDragFollow puts --sidebar-visible:
+   a value that changes every frame on <body> or <html> restyles the whole page every frame. */
+body.sidebar-right-dragging > nav.navbar,
+body.sidebar-right-dragging :is(#gchat-widget, #gchat-reopen-bubble, #gchat-float-area) {
   --motd-room: min(var(--sidebar-visible, 0px), var(--sidebar-open-w, 0px));
 }
 
@@ -14431,7 +14441,7 @@ html.motd-on body:is(.sidebar-right-closing, .sidebar-right-opening) > nav.navba
 body.sidebar-right-swipe .motd-container,
 html.motd-on body.sidebar-right-swipe > nav.navbar {
   transition-duration: 0.3s;
-  transition-timing-function: ease-in-out;
+  transition-timing-function: ease-out;
 }
 
 /* Beside the MOTD the right sidebar reaches up to the nav row (its tabs right under the icons).
@@ -19739,6 +19749,12 @@ html.gchat-skin-f0ckm body {
   --gc-float-right: var(--motd-room, 0px);
 }
 
+/* dragged: the same, from the dragged --motd-room the chat's own elements get (see the MOTD) */
+html.gchat-skin-f0ckm body.sidebar-right-dragging :is(#gchat-widget, #gchat-reopen-bubble, #gchat-float-area) {
+  --gc-right: var(--motd-room, var(--sidebar-w, 300px));
+  --gc-float-right: var(--motd-room, 0px);
+}
+
 html.gchat-skin-f0ckm #gchat-reopen-bubble {
   color: var(--accent, #9f0);
 }
@@ -19821,14 +19837,14 @@ html.gchat-skin-f0ckm {
   }
 }
 
-/* glide with the sidebar, in its timing: toggle 0.6s, swipe 0.3s (f0ckm.js sidebarSlideStart) */
+/* glide with the sidebar, in its timing: toggle 0.6s, swipe 0.3s ease-out (f0ckm.js sidebarSlideStart) */
 html.gchat-skin-f0ckm body:is(.sidebar-right-closing, .sidebar-right-opening) :is(#gchat-reopen-bubble, #gchat-widget) {
   transition: right .6s cubic-bezier(0.45, 0, 0.2, 1), opacity .15s;
 }
 
 html.gchat-skin-f0ckm body.sidebar-right-swipe :is(#gchat-reopen-bubble, #gchat-widget) {
   transition-duration: .3s, .15s;
-  transition-timing-function: ease-in-out;
+  transition-timing-function: ease-out;
 }
 
 /* the detached chat the opening sidebar pushes aside (or the closing one lets back) glides along */
@@ -19838,7 +19854,7 @@ html.gchat-skin-f0ckm body:is(.sidebar-right-closing, .sidebar-right-opening) #g
 
 html.gchat-skin-f0ckm body.sidebar-right-swipe #gchat-panel.gchat-floating {
   transition-duration: .3s;
-  transition-timing-function: ease-in-out;
+  transition-timing-function: ease-out;
 }
 
 html.gchat-skin-f0ckm #gchat-title {
