@@ -8211,6 +8211,27 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   }
 }
 
+/* the other posts going by on the spin's sides (spinShots / shoot in f0ckm.js): another post's
+   thumbnail over a side's media while it is shown */
+.item-cube-shot {
+  display: none;
+}
+
+.item-layout-container .item-main-content .media-object.item-cube-shooting > .item-cube-shot {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  object-fit: cover;
+  background: #000;
+  pointer-events: none;
+}
+
 /* the random post's light (it wins over the spin's dimming, listed after it): dimmed as the spin
    gets going, still dim as it lands (0.85s of 1.4s), then a slow fade up to full light */
 @keyframes itemCubeLand {

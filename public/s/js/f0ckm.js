@@ -13022,9 +13022,49 @@ window.cancelAnimFrame = (function () {
     };
   };
 
+  // Random's cube spin shows other posts on its way round, not only the current and the random one:
+  // thumbnails of the random pool, loaded ahead on an item page so they are there the moment it spins.
+  const spinShots = (() => {
+    const WANT = 16;
+    const ready = new Map(); // url -> Image, not shown yet
+    const prime = () => {
+      const pool = window._randomPool;
+      if (!pool || !Array.isArray(pool.items) || pool.items.length < 4) return;
+      if (!document.querySelector('#main .item-layout-container .item-main-content > .content')) return;
+      try { if (localStorage.getItem('itemCube') === 'false') return; } catch (_) {}
+      for (let tries = 0; ready.size < WANT && tries < WANT * 3; tries++) {
+        const pick = pool.items[Math.floor(Math.random() * pool.items.length)];
+        const id = String((pool.idMap && pool.idMap[pick]) || pick);
+        if (!/^\d+$/.test(id)) continue;
+        const url = `/t/${id}.webp`;
+        if (ready.has(url)) continue;
+        const img = new Image();
+        img.decoding = 'async';
+        img.fetchPriority = 'low';
+        img.onerror = () => ready.delete(url);
+        img.src = url;
+        ready.set(url, img);
+      }
+    };
+    // the loaded ones, minus the given posts (the current and the random one); used up
+    const take = (skip) => {
+      const out = [];
+      ready.forEach((img, url) => {
+        if (!img.complete || !img.naturalWidth) return;
+        const id = (/\/t\/(\d+)/.exec(url) || [])[1];
+        if (skip.includes(id)) return;
+        out.push(url);
+        ready.delete(url);
+      });
+      return out;
+    };
+    return { prime, take };
+  })();
+
   const prefetchRandomNext = () => {
     // Guest favourites pick from the local list, not the pool
     if (/^\/favs(\/|$)/.test(window.location.pathname)) return;
+    spinShots.prime();
     const pick = peekRandomPick();
     if (!pick) return;
     const { ajaxUrl } = buildItemRequest(randomTargetUrl(pick), true, {});
@@ -13066,7 +13106,8 @@ window.cancelAnimFrame = (function () {
   // column where they were on screen and both turn around the same axis, the old one away as the
   // cube's side. The looks and the motion are in f0ckm.css ("Cube between posts"); measured geometry
   // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): three and a
-  // quarter turns, so its back and other side get copies of the old and the new window.
+  // quarter turns, so its back and other side get copies of the old and the new window; on the way
+  // round the sides show other posts of the random pool (shoot).
   const itemCube = (() => {
     const PIECE = '._204863, .item_title, .item-title, .content';
     const ANIM_CLASSES = ['slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom'];
@@ -13488,6 +13529,7 @@ window.cancelAnimFrame = (function () {
         return { el, rect: el.getBoundingClientRect(), scrolled };
       });
       faces.fling = fling;
+      faces.id = col.closest('.item-layout-container')?.dataset.itemId;
       faces.forEach(({ el }) => {
         colVars.forEach(([n, v]) => el.style.setProperty(n, v));
         freeze(el, el);
@@ -13496,6 +13538,56 @@ window.cancelAnimFrame = (function () {
         el.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
       });
       return faces;
+    };
+    // Random's spin: every time a side has turned away its media shows another post's thumbnail
+    // (spinShots), so the posts go by as the cube whirls. The old window shows itself only at the
+    // start, the random post only on its last time round; gives the cleanup for the spin's end.
+    const shoot = (fresh, added, skip) => {
+      const shots = spinShots.take(skip.filter(Boolean).map(String));
+      spinShots.prime();
+      if (shots.length < 4) return () => {};
+      let n = 0;
+      const sides = [...fresh, ...added].map(el => {
+        const box = el.classList.contains('content') && el.querySelector('.media-object');
+        if (!box) return null;
+        const img = document.createElement('img');
+        img.className = 'item-cube-shot';
+        img.alt = '';
+        box.appendChild(img);
+        const to = parseFloat(getComputedStyle(el).getPropertyValue('--cube-to')) || 0;
+        return { el, box, img, to, landing: fresh.includes(el), away: true, done: false };
+      }).filter(Boolean);
+      const show = (s) => {
+        s.img.src = shots[n++ % shots.length];
+        s.box.classList.add('item-cube-shooting');
+      };
+      const unshow = (s) => {
+        s.done = true;
+        s.img.remove();
+        s.box.classList.remove('item-cube-shooting');
+      };
+      // all but the old window start turned away (or edge on): another post from the first moment
+      sides.forEach(s => { if (!s.el.classList.contains('item-cube-old')) show(s); else s.away = false; });
+      let raf = 0;
+      const tick = () => {
+        sides.forEach(s => {
+          if (s.done) return;
+          const a = parseFloat((/(-?[\d.]+)deg/.exec(getComputedStyle(s.el).rotate || '') || [])[1]) || 0;
+          const facing = Math.cos(a * Math.PI / 180);
+          if (facing > 0) { s.away = false; return; }
+          if (facing > -0.3 || s.away) return;
+          s.away = true;
+          // turned away for the last time before it lands: the random post itself from here
+          if (s.landing && Math.abs(s.to - a) < 270) unshow(s);
+          else show(s);
+        });
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return () => {
+        cancelAnimationFrame(raf);
+        sides.forEach(s => { if (!s.done) unshow(s); });
+      };
     };
     // After the swap (new item in, scroll reset): turn from the old window to the new one (spin: random)
     const play = (faces, root, direction, spin = false) => {
@@ -13533,6 +13625,7 @@ window.cancelAnimFrame = (function () {
       });
       // the spin's other side: the new window once more, where the new one is
       if (spin) fresh.forEach(el => added.push(place(col, copy(el, true), el.offsetLeft, el.offsetTop, el.offsetWidth, ['item-cube-side', ...kind])));
+      const unshot = spin ? shoot(fresh, added, [faces.id, root.querySelector('.item-layout-container')?.dataset.itemId]) : () => {};
       let timer = 0;
       let resolveDone;
       const done = new Promise(r => { resolveDone = r; });
@@ -13540,6 +13633,7 @@ window.cancelAnimFrame = (function () {
         if (!running || running.end !== end) return;
         running = null;
         clearTimeout(timer);
+        unshot();
         added.forEach(el => el.remove());
         // the new window's turn goes with the stage: kept, its finished animation would run again once
         // the stage's --cube-t / --cube-start are gone (a thrown turn shorter than the 0.3s fallback
