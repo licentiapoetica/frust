@@ -987,12 +987,17 @@
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
   };
 
-  // video.js 5 skin for a native <video>/<audio> (same DOM, so video-js.min.css + vjsnew.css apply)
+  // video.js 5 skin for a native <video>/<audio> (same DOM, so video-js.min.css + vjsnew.css apply).
+  // Audio gets the same whole-stage player as a video: its cover (partials/media.html) moves into
+  // the player and stands in for the picture, so the controls hide the same way, and a click on
+  // the cover plays / pauses and a double-click fullscreens it.
   function buildPlayer(el) {
     const isAudio = el.tagName === 'AUDIO';
     const wrap = document.createElement('div');
-    wrap.className = 'video-js vjs-default-skin vjs-paused vjs-controls-enabled vjs-workinghover vjs-user-active' + (isAudio ? ' w0bm-vjs-audio vjs-has-started' : '');
+    wrap.className = 'video-js vjs-default-skin vjs-paused vjs-controls-enabled vjs-workinghover vjs-user-active' + (isAudio ? ' w0bm-vjs-audio' : '');
+    const cover = isAudio ? el.parentNode.querySelector(':scope > .w0bm-audio-cover') : null;
     el.parentNode.insertBefore(wrap, el);
+    if (cover) wrap.appendChild(cover);
     wrap.appendChild(el);
     el.removeAttribute('id');
     wrap.id = 'video';
@@ -1014,7 +1019,7 @@
         '<div class="vjs-playback-rate vjs-menu-button vjs-menu-button-popup vjs-control vjs-button" tabindex="0" role="menuitem" aria-live="polite" title="Playback Rate"><div class="vjs-menu" role="presentation"><ul class="vjs-menu-content" role="menu">' +
           rates.map((r) => '<li class="vjs-menu-item' + (r === 1 ? ' vjs-selected' : '') + '" tabindex="-1" role="menuitemcheckbox" data-rate="' + r + '">' + r + 'x</li>').join('') +
         '</ul></div><div class="vjs-playback-rate-value">1x</div></div>' +
-        (isAudio ? '' : '<button class="vjs-fullscreen-control vjs-control vjs-button" type="button" title="Fullscreen"><span class="vjs-control-text">Fullscreen</span></button>') +
+        '<button class="vjs-fullscreen-control vjs-control vjs-button" type="button" title="Fullscreen"><span class="vjs-control-text">Fullscreen</span></button>' +
       '</div>');
 
     const q = (s) => wrap.querySelector(s);
@@ -1092,6 +1097,7 @@
     playBtn.addEventListener('click', p.toggle);
     q('.vjs-big-play-button').addEventListener('click', p.play);
     el.addEventListener('click', p.toggle);
+    cover?.addEventListener('click', p.toggle);
     muteBtn.addEventListener('click', () => {
       if (el.muted || el.volume === 0) {
         el.muted = false;
@@ -1164,7 +1170,7 @@
       host.requestFullscreen().catch(() => { outOfHost(); showFs(); });
     };
     fsBtn?.addEventListener('click', toggleFs);
-    if (!isAudio) el.addEventListener('dblclick', toggleFs);
+    (cover || el).addEventListener('dblclick', toggleFs);
     on(document, 'fullscreenchange', () => {
       if (document.fullscreenElement !== host) outOfHost();
       showFs();
@@ -1175,8 +1181,8 @@
       try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* gone */ }
       box.remove();
     });
-    if (!isAudio && document.fullscreenElement === host) { intoHost(); showFs(); }
-    if (!isAudio) p.toggleFullscreen = toggleFs;
+    if (document.fullscreenElement === host) { intoHost(); showFs(); }
+    p.toggleFullscreen = toggleFs;
 
     // user activity (inactivityTimeout: 1000); a mouse resting on the control bar keeps it shown
     let idle, overBar = false;
@@ -1188,7 +1194,7 @@
       wrap.classList.remove('vjs-user-inactive');
       clearTimeout(idle);
       idle = setTimeout(() => {
-        if (!el.paused && !isAudio && !overBar && !wrap.classList.contains('vjs-scrubbing')) {
+        if (!el.paused && !overBar && !wrap.classList.contains('vjs-scrubbing')) {
           wrap.classList.remove('vjs-user-active');
           wrap.classList.add('vjs-user-inactive');
         }
@@ -1196,7 +1202,7 @@
     };
     wrap.addEventListener('mousemove', active);
     wrap.addEventListener('touchstart', active, { passive: true });
-    wrap.addEventListener('mouseleave', () => { if (!el.paused && !isAudio) { wrap.classList.remove('vjs-user-active'); wrap.classList.add('vjs-user-inactive'); } });
+    wrap.addEventListener('mouseleave', () => { if (!el.paused) { wrap.classList.remove('vjs-user-active'); wrap.classList.add('vjs-user-inactive'); } });
     // playback starting counts as activity too: the controls hide a second later without the mouse
     // touching the player (an item reached with the keys, a swipe or the prev/next links)
     el.addEventListener('play', active);
@@ -1549,8 +1555,8 @@
   const visible = (el) => el && !el.classList.contains('w0bm-invisible');
   const goNext = () => { const n = $('#next'); if (visible(n)) n.click(); };
   const goPrev = () => { const p = $('#prev'); if (visible(p)) p.click(); };
-  // "F is for Fullscreen" (settings page, localStorage like f0ckm): F toggles fullscreen of the video
-  // or Flash movie, Shift+F favorites. Images and audio have no fullscreen: F favorites there.
+  // "F is for Fullscreen" (settings page, localStorage like f0ckm): F toggles fullscreen of the video,
+  // audio or Flash movie, Shift+F favorites. Images have no fullscreen: F favorites there.
   const fForFullscreen = () => store.get('fForFullscreen') === 'true';
   const toggleItemFullscreen = () => {
     if (player?.toggleFullscreen) { player.toggleFullscreen(); return true; }
