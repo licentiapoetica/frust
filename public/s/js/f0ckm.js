@@ -3350,6 +3350,9 @@ window.cancelAnimFrame = (function () {
     }
   };
 
+  // itemDrag is set up further down: the prefetch only runs later, after it is
+  const primeDragPeeks = () => { try { itemDrag.prime(); } catch (_) {} };
+
   const prefetchNextPrevItems = () => {
     // Abort prior in-flight prefetch requests
     if (_prefetchAbortController) {
@@ -3376,6 +3379,7 @@ window.cancelAnimFrame = (function () {
       if (!ajaxUrl) return;
 
       if (itemCacheMap.has(ajaxUrl)) {
+        primeDragPeeks();
         const cached = itemCacheMap.get(ajaxUrl);
         if (cached && cached.html) preloadMediaFromHtml(cached.html);
         return;
@@ -3403,6 +3407,7 @@ window.cancelAnimFrame = (function () {
               itemCacheMap.delete(itemCacheMap.keys().next().value);
             }
             window.f0ckDebug('[prefetch] Cached AJAX template for item', itemId);
+            primeDragPeeks();
             preloadMediaFromHtml(html);
           }
         })
@@ -13178,10 +13183,38 @@ window.cancelAnimFrame = (function () {
       return el;
     };
     // ── Drag pose: the window following the finger before a step (itemDrag) ──
-    // A peek's video stops loading when it goes, unless it was handed to the step (handWarmVideo)
-    const peekUnload = (v) => {
-      if (isWarmVideo(v)) return;
+    // The neighbours' videos, loaded ahead (primePeeks) so a peek shows the first frame at once instead
+    // of the thumbnail until it has come: src -> detached <video>
+    const peekPool = new Map();
+    const peekVideoEl = (pv) => {
+      const v = document.createElement('video');
+      pv.video.attrs.forEach(([n, val]) => v.setAttribute(n, val));
+      v.className = 'item-cube-peek-real';
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.src = pv.video.src;
+      return v;
+    };
+    const unloadVideo = (v) => {
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+    };
+    // pvs: what the sides show now (itemDrag's previewOf); the pool keeps their videos and no other
+    const primePeeks = (pvs) => {
+      const want = new Map();
+      pvs.forEach(pv => { if (pv && pv.video) want.set(pv.video.src, pv); });
+      peekPool.forEach((v, src) => {
+        if (want.has(src)) return;
+        peekPool.delete(src);
+        if (!v.isConnected && !isWarmVideo(v)) unloadVideo(v);
+      });
+      want.forEach((pv, src) => { if (!peekPool.has(src)) peekPool.set(src, peekVideoEl(pv)); });
+    };
+    // A peek's video stops loading when it goes, unless it was handed to the step (handWarmVideo) or
+    // is one of the pool's (it stays loaded for the next peek)
+    const peekUnload = (v) => {
+      if (isWarmVideo(v) || peekPool.get(v.getAttribute('src')) === v) return;
+      unloadVideo(v);
     };
     // The neighbour's real file in a peek (pv from itemDrag's previewOf: { thumb, image, video }): the
     // image as it will be shown, the video itself (paused on its first frame), over the thumbnail,
@@ -13201,14 +13234,10 @@ window.cancelAnimFrame = (function () {
         media.appendChild(ph);
       }
       if (pv.video) {
-        const v = document.createElement('video');
-        pv.video.attrs.forEach(([n, val]) => v.setAttribute(n, val));
-        v.className = 'item-cube-peek-real';
-        v.muted = true;
-        v.playsInline = true;
-        v.preload = 'auto';
-        v.addEventListener('loadeddata', ready, { once: true });
-        v.src = pv.video.src;
+        const v = peekPool.get(pv.video.src) || peekVideoEl(pv);
+        // its first frame is there already (loaded ahead): no thumbnail at all
+        if (v.readyState >= 2) ready();
+        else v.addEventListener('loadeddata', ready, { once: true });
         media.appendChild(v);
       } else if (pv.image) {
         const img = document.createElement('img');
@@ -13315,7 +13344,10 @@ window.cancelAnimFrame = (function () {
       dragNav = dir;
       // the post it turns to plays the video its side already loads, not a second download of it
       const peekVideo = !p.slide && p.media[dir] && p.media[dir].querySelector('video.item-cube-peek-real');
-      if (peekVideo) handWarmVideo(peekVideo);
+      if (peekVideo) {
+        if (peekPool.get(peekVideo.getAttribute('src')) === peekVideo) peekPool.delete(peekVideo.getAttribute('src'));
+        handWarmVideo(peekVideo);
+      }
       p.timer = setTimeout(() => { if (pose === p) { dragNav = null; poseBack(); } }, 4000);
       if (!p.slide) return Promise.resolve();
       // the slide goes on out at the finger's speed, slowing down (as the turn does, see play)
@@ -13419,7 +13451,7 @@ window.cancelAnimFrame = (function () {
       else timer = setTimeout(end, 3000);
     };
     const busy = () => !!running;
-    return { wanted, settle, capture, play, finish, busy, poseBegin, posePeek, poseSet, poseBack, poseLeave, takeDragNav };
+    return { wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
   })();
 
   // Phones: a sideways drag on the item's media (the player, the image) takes the window along with the
@@ -13591,7 +13623,14 @@ window.cancelAnimFrame = (function () {
         e.stopPropagation();
       }
     }, true);
-    return { owns };
+    // The neighbours' videos loaded ahead for the cube's sides (once their posts are cached: the
+    // prefetch calls it), only where a post can be dragged (a touch screen) and the cube turns
+    const prime = () => {
+      if (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) return;
+      if (!itemCube.wanted() || isOnaraActive() || window.f0ckSession?.disable_swiping) return;
+      itemCube.primePeeks([previewOf(link('next')), previewOf(link('prev'))]);
+    };
+    return { owns, prime };
   })();
 
   const loadItemAjax = async (url, inheritContext = true, options = {}) => {
