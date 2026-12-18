@@ -14,11 +14,15 @@
 //!   take a view. [`PW_TRIES`] wrong ones in [`PW_WINDOW_SECS`] lock the link for the rest of it.
 //! - A link has a number of views (`max_views`; 1 = burn after read, NULL = no limit) and/or an
 //!   expiry (`expires_at`). Both live in Postgres (`item_shares`), so every server agrees.
-//! - One view is one visitor: the first real visit (GET, no prefetch, no bot or link preview)
-//!   takes a view and stores the sha256 of the visitor's [`COOKIE`] in `item_share_claims`. That
-//!   visitor keeps the item while they use it: reloading or seeking in a video costs nothing more.
+//! - One view is one visitor: the first real visit takes a view and stores the sha256 of the
+//!   visitor's [`COOKIE`] in `item_share_claims`. That visitor keeps the item while they use it:
+//!   reloading or seeking in a video costs nothing more.
 //!   The claim closes after [`IDLE_SECS`] without a request, and [`CLAIM_MAX_SECS`] after it was
 //!   taken at the latest.
+//! - A link with a number of views takes its view only when the visitor clicks Open on its page (a
+//!   POST, like the password form): link previews and URL scanners load the page, often with a
+//!   browser's User-Agent, but never post a form, so they can't use up a view ([`page`],
+//!   [`unlock`]). A link without a limit takes it on the first visit (GET, no prefetch, no bot).
 //! - The item's files are served under `/<token>/f/<file>`, its thumbnails and cover art under
 //!   `/<token>/t|c/<alias>.webp` ([`alias`]: no post id in the page), only to an open claim (and
 //!   to [`previews`]). The site's own media URLs (`/b/`, `/t/`, ...) keep their gates.
@@ -497,6 +501,9 @@ async fn page(st: AppState, req: Req) -> Res {
             if r.bool("has_password") {
                 return Ok(password_page(&st, &req, &r, None, 200));
             }
+            if r.i64("max_views").is_some() {
+                return Ok(open_page(&st, &req, &r));
+            }
             show = claim(&st, &req, &token, r.i64("item_id").unwrap_or(0), now, true).await?;
             if !show {
                 // someone else just took the last view
@@ -537,17 +544,36 @@ fn password_page(st: &AppState, req: &Req, r: &Row, error: Option<String>, code:
     resp
 }
 
-/// `POST /<token>`: the password (`password`). Right: the visitor takes a view and goes back to the
-/// page; wrong: the form again.
+/// The Open button of a link with a number of views: the view is taken when it's clicked
+/// ([`unlock`]), not by loading the page, which link previews do.
+fn open_page(st: &AppState, req: &Req, r: &Row) -> Response {
+    let left = r.i64("max_views").map(|m| (m - r.i64("views").unwrap_or(0)).max(0));
+    let data = json!({
+        "share": { "token": r.string("token"), "max_views": r.i64("max_views"), "views_left": left },
+        "share_state": "open",
+    });
+    html(crate::tpl::render(st, Some(req), "share", data))
+}
+
+/// `POST /<token>`: the Open button of a link with a number of views, or the password
+/// (`password`). Open, or the right password: the visitor takes a view and goes back to the page;
+/// a wrong password: the form again.
 async fn unlock(st: AppState, mut req: Req) -> Res {
     let token = req.param("token").unwrap_or("").to_string();
     let Some(r) = load_live(&st, &token).await? else { return Ok(unknown(&st, &req)) };
     private_headers(&req);
     let now = crate::util::now_secs();
     let back = crate::http::redirect_code(&format!("/{token}"), 303);
-    // Nothing to unlock (the page says why): no password, a preview, a dead link, the visitor's own
-    // open claim
-    if !r.bool("has_password") || previews(&st, &req, &r, now) || state(&r, now) != State::Active || holds_claim(&st, &req, &token, now).await {
+    // Nothing to unlock (the page says why): a preview, a dead link, the visitor's own open claim,
+    // a link without password or number of views
+    if previews(&st, &req, &r, now) || state(&r, now) != State::Active || holds_claim(&st, &req, &token, now).await {
+        return Ok(back);
+    }
+    if !r.bool("has_password") {
+        if r.i64("max_views").is_some() {
+            // Open clicked: a taken view shows the page; none left: the page says the link expired
+            claim(&st, &req, &token, r.i64("item_id").unwrap_or(0), now, false).await?;
+        }
         return Ok(back);
     }
     if let Some(secs) = pw_locked(&r, now) {
@@ -1553,11 +1579,14 @@ mod tests {
         assert_eq!(revoke(bob.clone(), of_root.clone()).await, 404);
         assert!(load(st, &of_root).await.unwrap().is_some());
 
-        // looking at his own link takes no view; someone else's is an ordinary visit
+        // looking at his own link takes no view; someone else's is an ordinary visit (Open takes it)
         let views = |tok: String| async move { load(st, &tok).await.unwrap().unwrap().i64("views") };
         assert!(t.get(&format!("/{of_bob}"), Some(&bob)).await.body.contains("sh-preview"));
         assert_eq!(views(of_bob.clone()).await, Some(0));
+        assert_eq!(t.post(&format!("/{of_bob}"), &[], &bob, false).await.status, 303);
+        assert_eq!(views(of_bob.clone()).await, Some(0), "nor does his Open");
         assert!(!t.get(&format!("/{of_root}"), Some(&bob)).await.body.contains("sh-preview"));
+        assert_eq!(t.post(&format!("/{of_root}"), &[], &bob, false).await.status, 303);
         assert_eq!(views(of_root.clone()).await, Some(1));
         // a dead link is dead for its maker too, and he only clears his own
         sql!("UPDATE item_shares SET views = 1 WHERE token = ", of_bob.clone()).execute(&st.db).await.unwrap();
@@ -1610,8 +1639,10 @@ mod tests {
         assert_eq!((&m["domain"], &m["themes"]), (&json!("example.com"), &json!(["a"])));
     }
 
-    /// A one-view link is burn after read: its page shows once, its file only until it went out
-    /// completely once (in two ranges here, as a video player asks), then it's refused.
+    /// A one-view link is burn after read: loading its page takes no view (a link preview with a
+    /// browser's User-Agent, like the test client's), clicking Open does; then its page shows once,
+    /// its file only until it went out completely once (in two ranges here, as a video player
+    /// asks), then it's refused.
     #[tokio::test]
     async fn one_view_burns() {
         let Some(t) = crate::testdb::open(|c| c["websrv"]["private_society"] = json!(true)).await else { return };
@@ -1622,10 +1653,25 @@ mod tests {
         let me = "ef".repeat(24);
         let cookie = format!("{COOKIE}={me}");
         let page = format!("/{tok}");
+        let views = |tok: String| async move { load(st, &tok).await.unwrap().unwrap().i64("views") };
+        // a link preview (or the visitor before clicking): the Open button, no file, no view
+        for cookie in [None, Some("f0ck_share=".to_string() + &"12".repeat(24)), Some(cookie.clone())] {
+            let p = t.get(&page, cookie.as_deref()).await;
+            assert!(p.body.contains("sh-open") && !p.body.contains(&format!("/{tok}/f/")), "the Open button: {}", p.body);
+        }
+        assert_eq!(views(tok.clone()).await, Some(0), "loading the page takes no view");
+        let open = t.post(&page, &[], &cookie, false).await;
+        assert_eq!((open.status, open.location.as_deref()), (303, Some(page.as_str())));
+        assert_eq!(views(tok.clone()).await, Some(1), "Open takes it");
         let first = t.get(&page, Some(&cookie)).await;
-        assert!(first.body.contains(&format!("/{tok}/f/")), "the first visit shows it: {}", first.body);
+        assert!(first.body.contains(&format!("/{tok}/f/")), "the visit after Open shows it: {}", first.body);
         let again = t.get(&page, Some(&cookie)).await;
         assert!(again.body.contains("This link has expired."), "a reload doesn't: {}", again.body);
+        // someone else's Open gets them the expired page
+        let late = format!("{COOKIE}={}", "34".repeat(24));
+        assert_eq!(t.post(&page, &[], &late, false).await.status, 303);
+        assert!(t.get(&page, Some(&late)).await.body.contains("This link has expired."));
+        assert_eq!(views(tok.clone()).await, Some(1));
 
         let hash = crate::util::sha256(&me);
         let dest = load(st, &tok).await.unwrap().unwrap().string("dest");

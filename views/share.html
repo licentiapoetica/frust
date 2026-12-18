@@ -1,7 +1,9 @@
 {#- A public link's page (crate::share): standalone, with its own CSS (share.css) and no site
     CSS, chrome or names, so it tells nothing about the site (also on a private society).
     share_state: show (the files), bot (a link preview: nothing), gone (used up, expired, deleted),
-    password (the link's password form, posting to the link; share_error after a wrong one).
+    password (the link's password form, posting to the link; share_error after a wrong one),
+    open (a link with a number of views: its Open button posts to the link, which takes the view,
+    so link previews that load the page don't use one up).
     A link with a frontend layout shows that frontend's item page instead (crate::share::item_page).
     share_preview: an admin or its maker looking at it (takes no view). share: crate::share::row_value. -#}
 <!DOCTYPE html>
@@ -45,6 +47,12 @@
   {% endfor %}
 {% elif share_state == "gone" %}
   <p class="sh-gone">This link has expired.</p>
+{% elif share_state == "open" %}
+  <form class="sh-lock sh-open" method="post" action="/{{ share.token }}">
+    <p>{% if share.max_views == 1 %}This file can be viewed once: it's gone when you leave or reload the page.
+    {%- else %}This link has {{ share.views_left }} {{ ("view" if share.views_left == 1 else "views") }} left: opening it takes one.{% endif %}</p>
+    <button type="submit">Open</button>
+  </form>
 {% elif share_state == "password" %}
   <form class="sh-lock" method="post" action="/{{ share.token }}">
     <label for="sh-password">This link is protected by a password.</label>
