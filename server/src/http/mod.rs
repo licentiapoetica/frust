@@ -65,9 +65,6 @@ pub struct OutExtras {
     /// A burn-after-read file sent to its first viewer: (item id, file name). app.rs counts the
     /// bytes that go out (crate::burn::track).
     pub burn: Option<(i64, String)>,
-    /// A one-view share link's file sent to its visitor: (link token, claim hash, file name).
-    /// app.rs counts the bytes that go out (crate::share::track).
-    pub share_sent: Option<(String, String, String)>,
 }
 
 pub struct Req {

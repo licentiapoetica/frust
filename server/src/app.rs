@@ -42,11 +42,6 @@ pub async fn handle(State(st): State<AppState>, ConnectInfo(addr): ConnectInfo<S
         Some((id, file)) => crate::burn::track(&st, id, file, resp),
         None => resp,
     };
-    let share_sent = out.lock().share_sent.take();
-    let resp = match share_sent {
-        Some((token, claim, file)) => crate::share::track(&st, token, claim, file, resp),
-        None => resp,
-    };
     tracing::info!("{:<15}{:<15}{:<15}{}", format!("{:.2}ms", start.elapsed().as_secs_f64() * 1000.0), method.as_str(), resp.status().as_u16(), path);
     resp
 }
