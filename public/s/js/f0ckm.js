@@ -3368,40 +3368,13 @@ window.cancelAnimFrame = (function () {
       if (!btn || !btn.href || btn.href.endsWith('#')) return;
       if (signal.aborted) return;
       
-      const pathSegments = new URL(btn.href, window.location.origin).pathname.split('/');
-      const keySegments = pathSegments.filter(s => /^\d+$/.test(s) || /^[a-zA-Z0-9_-]{11}$/.test(s));
-      if (keySegments.length === 0) return;
-      const itemId = keySegments.pop();
-      
-      let ajaxUrl = `/ajax/item/${itemId}`;
-      const params = new URLSearchParams();
-      params.append('mode', window.activeMode);
-      
-      const tagMatch = btn.href.match(/\/tag\/([^/?]+)/);
-      if (tagMatch) params.append('tag', decodeURIComponent(tagMatch[1]));
-      
-      const userHallMatch = btn.href.match(/\/user\/([^/]+)\/list\/([^/]+)/);
-      if (userHallMatch) {
-        params.append('userHall', decodeURIComponent(userHallMatch[2]));
-        params.append('userHallOwner', decodeURIComponent(userHallMatch[1]));
-      } else {
-        const userMatch = btn.href.match(/\/user\/([^/]+)/);
-        if (userMatch) {
-          params.append('user', decodeURIComponent(userMatch[1]));
-          if (btn.href.match(/\/user\/[^/]+\/favs(\/|$|\?)/)) params.append('fav', 'true');
-        }
-      }
-      
-      const hallMatch = btn.href.match(/(?<!\/user\/[^/]+)\/list\/([^/?]+)/);
-      if (hallMatch) params.append('hall', decodeURIComponent(hallMatch[1]));
-      
-      const isStrict = window.f0ckSession?.strict_mode || (localStorage.getItem('search_strict') === 'true');
-      if (isStrict) params.append('strict', '1');
-      
-      if (params.toString() !== '') {
-        ajaxUrl += (ajaxUrl.includes('?') ? '&' : '?') + params.toString();
-      }
-      
+      // The URL a step to it fetches (buildItemRequest: the same context, search included), so the
+      // step and the drag's peek (itemDrag) find what is fetched here
+      const itemId = btn.href;
+      let ajaxUrl;
+      try { ({ ajaxUrl } = buildItemRequest(btn.href, true, {})); } catch (_) { return; }
+      if (!ajaxUrl) return;
+
       if (itemCacheMap.has(ajaxUrl)) {
         const cached = itemCacheMap.get(ajaxUrl);
         if (cached && cached.html) preloadMediaFromHtml(cached.html);
@@ -3421,14 +3394,11 @@ window.cancelAnimFrame = (function () {
         .then(r => r.ok ? r.text() : null)
         .then(rawText => {
           if (!rawText || signal.aborted) return;
-          let html = rawText;
-          try {
-            const data = JSON.parse(rawText);
-            if (data && typeof data.html === 'string') html = data.html;
-          } catch (_) {}
-          
+          // the whole entry (mime, dest...), as a step stores it: the drag's peek reads them
+          const entry = itemCacheEntry(rawText) || { html: rawText, ts: Date.now() };
+          const html = entry.html;
           if (html && !signal.aborted) {
-            itemCacheMap.set(ajaxUrl, { html, ts: Date.now() });
+            itemCacheMap.set(ajaxUrl, entry);
             if (itemCacheMap.size > ITEM_CACHE_MAX) {
               itemCacheMap.delete(itemCacheMap.keys().next().value);
             }
@@ -3442,6 +3412,31 @@ window.cancelAnimFrame = (function () {
           }
         });
     });
+  };
+
+  // The post a link goes to, fetched into itemCacheMap now (the drag's peek, when the prefetch hasn't
+  // brought it yet); one request per URL at a time. Resolves with the entry, or null.
+  const _neighbourFetches = new Map();
+  const fetchItemEntry = (href) => {
+    let ajaxUrl;
+    try { ({ ajaxUrl } = buildItemRequest(href, true, {})); } catch (_) { return Promise.resolve(null); }
+    if (!ajaxUrl) return Promise.resolve(null);
+    const cached = itemCacheMap.get(ajaxUrl);
+    if (cached) return Promise.resolve(cached);
+    if (_neighbourFetches.has(ajaxUrl)) return _neighbourFetches.get(ajaxUrl);
+    const p = fetch(ajaxUrl, { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+      .then(r => (r.ok ? r.text() : null))
+      .then(raw => {
+        const entry = raw && itemCacheEntry(raw);
+        if (!entry) return null;
+        itemCacheMap.set(ajaxUrl, entry);
+        if (itemCacheMap.size > ITEM_CACHE_MAX) itemCacheMap.delete(itemCacheMap.keys().next().value);
+        return entry;
+      })
+      .catch(() => null)
+      .finally(() => _neighbourFetches.delete(ajaxUrl));
+    _neighbourFetches.set(ajaxUrl, p);
+    return p;
   };
 
   const schedulePrefetch = (delay = 600) => {
@@ -12946,6 +12941,16 @@ window.cancelAnimFrame = (function () {
     window.f0ckDebug('[random-prefetch] Buffering video', src);
   };
 
+  // A video already loading elsewhere (the drag's peek of the next post) becomes the buffered one, so
+  // the step uses it instead of downloading the file again
+  const handWarmVideo = (el) => {
+    const src = el && el.getAttribute('src');
+    if (!src || (_warmVideo && _warmVideo.el === el)) return;
+    releaseWarmVideo();
+    _warmVideo = { src, el };
+  };
+  const isWarmVideo = (el) => !!_warmVideo && _warmVideo.el === el;
+
   // Called right after an item's HTML is inserted, before setupMedia: if its video is the one
   // buffered ahead, use that element instead of starting the download over
   const adoptWarmVideo = (container) => {
@@ -13173,13 +13178,61 @@ window.cancelAnimFrame = (function () {
       return el;
     };
     // ── Drag pose: the window following the finger before a step (itemDrag) ──
+    // A peek's video stops loading when it goes, unless it was handed to the step (handWarmVideo)
+    const peekUnload = (v) => {
+      if (isWarmVideo(v)) return;
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+    };
+    // The neighbour's real file in a peek (pv from itemDrag's previewOf: { thumb, image, video }): the
+    // image as it will be shown, the video itself (paused on its first frame), over the thumbnail,
+    // which only shows until the file is there
+    const peekFill = (media, pv) => {
+      media.querySelectorAll('video').forEach(peekUnload);
+      media.textContent = '';
+      media.classList.remove('is-ready');
+      if (!pv) return;
+      const ready = () => media.classList.add('is-ready');
+      if (pv.thumb) {
+        const ph = document.createElement('img');
+        ph.alt = '';
+        ph.decoding = 'async';
+        ph.className = 'item-cube-peek-thumb';
+        ph.src = pv.thumb;
+        media.appendChild(ph);
+      }
+      if (pv.video) {
+        const v = document.createElement('video');
+        pv.video.attrs.forEach(([n, val]) => v.setAttribute(n, val));
+        v.className = 'item-cube-peek-real';
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        v.addEventListener('loadeddata', ready, { once: true });
+        v.src = pv.video.src;
+        media.appendChild(v);
+      } else if (pv.image) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.decoding = 'async';
+        img.className = 'item-cube-peek-real';
+        img.addEventListener('load', ready, { once: true });
+        img.src = pv.image;
+        if (img.complete && img.naturalWidth) ready();
+        media.appendChild(img);
+      }
+    };
+    // A side's peek once its post has come in (it showed the thumbnail until then)
+    const posePeek = (side, pv) => {
+      if (!pose || !pose.media[side] || !pv || pose.href[side] !== pv.href) return;
+      peekFill(pose.media[side], pv);
+    };
     const poseClear = () => {
       if (!pose) return;
       const p = pose;
       pose = null;
       clearTimeout(p.timer);
       p.pieces.forEach(el => el.classList.remove('item-drag'));
-      p.peeks.forEach(el => el.remove());
+      p.peeks.forEach(el => { el.querySelectorAll('video').forEach(peekUnload); el.remove(); });
       p.col.classList.remove('item-drag-stage', 'item-drag-slide', 'item-drag-back', 'item-drag-out');
       ['--drag-angle', '--drag-x', '--drag-shade', '--drag-t'].forEach(n => p.col.style.removeProperty(n));
       if (!running || running.col !== p.col) unstage(p.col);
@@ -13197,6 +13250,8 @@ window.cancelAnimFrame = (function () {
       if (slide) col.classList.add('item-drag-slide');
       fresh.forEach(el => el.classList.add('item-drag'));
       const peeks = [];
+      const boxes = {}; // side -> the peek's media box
+      const hrefs = {}; // side -> the post it shows
       if (!slide) {
         // the cube's sides: as high as the window; in them the neighbour's media where this one's box is
         const top = fresh[0].offsetTop;
@@ -13220,20 +13275,15 @@ window.cancelAnimFrame = (function () {
           media.style.setProperty('--peek-box-w', `${br.width}px`);
           media.style.setProperty('--peek-box-h', `${br.height}px`);
           const pv = previews && previews[side];
-          if (pv && pv.src) {
-            const img = document.createElement('img');
-            img.alt = '';
-            img.decoding = 'async';
-            img.className = pv.fit === 'contain' ? 'item-cube-peek-contain' : 'item-cube-peek-cover';
-            img.src = pv.src;
-            media.appendChild(img);
-          }
+          peekFill(media, pv);
+          boxes[side] = media;
+          hrefs[side] = pv ? pv.href : null;
           peek.appendChild(media);
           col.appendChild(peek);
           peeks.push(peek);
         });
       }
-      pose = { col, pieces: fresh, peeks, slide, w: content.offsetWidth, value: 0, timer: 0 };
+      pose = { col, pieces: fresh, peeks, slide, w: content.offsetWidth, value: 0, timer: 0, media: boxes, href: hrefs };
       return true;
     };
     // f: -1 (a whole quarter turn / width toward next) ... 1 (toward previous)
@@ -13249,6 +13299,8 @@ window.cancelAnimFrame = (function () {
       if (!pose) return;
       const p = pose;
       clearTimeout(p.timer);
+      // no step after all: the peek's video handed to it (poseLeave) is not needed
+      p.peeks.forEach(el => el.querySelectorAll('video').forEach(v => { if (isWarmVideo(v)) releaseWarmVideo(); }));
       p.col.classList.add('item-drag-back');
       poseSet(0);
       p.timer = setTimeout(() => { if (pose === p) poseClear(); }, 320);
@@ -13261,6 +13313,9 @@ window.cancelAnimFrame = (function () {
       const p = pose;
       p.vx = Math.abs(vx);
       dragNav = dir;
+      // the post it turns to plays the video its side already loads, not a second download of it
+      const peekVideo = !p.slide && p.media[dir] && p.media[dir].querySelector('video.item-cube-peek-real');
+      if (peekVideo) handWarmVideo(peekVideo);
       p.timer = setTimeout(() => { if (pose === p) { dragNav = null; poseBack(); } }, 4000);
       if (!p.slide) return Promise.resolve();
       // the slide goes on out at the finger's speed, slowing down (as the turn does, see play)
@@ -13364,7 +13419,7 @@ window.cancelAnimFrame = (function () {
       else timer = setTimeout(end, 3000);
     };
     const busy = () => !!running;
-    return { wanted, settle, capture, play, finish, busy, poseBegin, poseSet, poseBack, poseLeave, takeDragNav };
+    return { wanted, settle, capture, play, finish, busy, poseBegin, posePeek, poseSet, poseBack, poseLeave, takeDragNav };
   })();
 
   // Phones: a sideways drag on the item's media (the player, the image) takes the window along with the
@@ -13382,19 +13437,42 @@ window.cancelAnimFrame = (function () {
     const link = (dir) => document.querySelector(dir === 'next'
       ? ".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])"
       : ".steuerung .nav-prev:not([href='#']), .nav-prev:not([href='#']), #prev:not([href='#'])");
-    // What the cube's side shows of the post a link goes to: an image post its image as it will be
-    // shown (whole, in the player box), anything else its thumbnail filling the box
-    const previewOf = (a) => {
-      if (!a) return null;
+    // What the cube's side shows of the post a link goes to: its real file, as the post will show it
+    // (read from its cached HTML: the image, an album's first image, the video, a song's cover), over
+    // its thumbnail. Not cached yet: the thumbnail, and pending (itemDrag fetches it, then posePeek).
+    const SKIP_ATTRS = ['id', 'src', 'autoplay', 'controls', 'class', 'style', 'poster'];
+    const parsed = new WeakMap(); // cache entry -> what its HTML shows
+    const mediaOf = (entry) => {
+      if (parsed.has(entry)) return parsed.get(entry);
+      let out = {};
       try {
-        const entry = itemCacheMap.get(buildItemRequest(a.href, true, {}).ajaxUrl);
-        if (entry) {
-          if (entry.dest && /^image\//.test(entry.mime || '')) return { src: entry.dest, fit: 'contain' };
-          if (entry.thumb) return { src: entry.thumb, fit: 'cover' };
+        const doc = new DOMParser().parseFromString(entry.html, 'text/html');
+        const vid = doc.querySelector('video#my-video[src]');
+        const img = doc.querySelector('img#f0ck-image[src]');
+        const cover = doc.querySelector('img#f0ck-audio-cover[src]');
+        const coverSrc = cover && cover.getAttribute('src');
+        if (vid && !vid.getAttribute('src').startsWith('blob:')) {
+          // on a metered connection (Save-Data) no video is loaded only to peek at it
+          if (!navigator.connection?.saveData) {
+            out = { video: { src: vid.getAttribute('src'), attrs: [...vid.attributes].filter(x => !SKIP_ATTRS.includes(x.name)).map(x => [x.name, x.value]) } };
+          }
+        } else if (img) {
+          out = { image: img.getAttribute('src') };
+        } else if (coverSrc && !coverSrc.endsWith('/200.gif')) {
+          out = { image: coverSrc };
         }
       } catch (_) {}
+      parsed.set(entry, out);
+      return out;
+    };
+    const previewOf = (a) => {
+      if (!a) return null;
+      let entry = null;
+      try { entry = itemCacheMap.get(buildItemRequest(a.href, true, {}).ajaxUrl) || null; } catch (_) {}
       const m = new URL(a.href, window.location.origin).pathname.match(/\/(\d+)\/?$/);
-      return m ? { src: `/t/${m[1]}.webp`, fit: 'cover' } : null;
+      const pv = { href: a.href, thumb: (entry && entry.thumb) || (m ? `/t/${m[1]}.webp` : null), pending: !entry };
+      if (entry && entry.html) Object.assign(pv, mediaOf(entry));
+      return pv;
     };
     // Is this touch a possible drag of the post (also asked by the page's swipe, which then leaves it)
     const owns = (e) => {
@@ -13463,7 +13541,16 @@ window.cancelAnimFrame = (function () {
         } else {
           st.next = link('next');
           st.prev = link('prev');
-          st.posed = itemCube.poseBegin(st.slide, { next: previewOf(st.next), prev: previewOf(st.prev) });
+          const previews = { next: previewOf(st.next), prev: previewOf(st.prev) };
+          st.posed = itemCube.poseBegin(st.slide, previews);
+          // a side whose post isn't here yet: fetched now, its real file shown as soon as it is
+          if (st.posed && !st.slide) {
+            ['next', 'prev'].forEach(side => {
+              const a = st[side];
+              if (!a || !previews[side] || !previews[side].pending) return;
+              fetchItemEntry(a.href).then(entry => { if (entry) itemCube.posePeek(side, previewOf(a)); });
+            });
+          }
         }
       }
       // where the finger was over the last 100ms, for how fast it is going when let go
