@@ -7962,6 +7962,12 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   overflow-clip-margin: 50vw;
 }
 
+/* A window the cube turned in, once the turn is over: that was its way in, no other animation
+   (.content's slide-in) starts when the turn's classes come off */
+.item-layout-container .item-main-content > .item-cube-done {
+  animation: none !important;
+}
+
 /* f0ckm.js measures the old window without the animation it may still be in */
 .item-layout-container .item-main-content > .item-cube-settled {
   animation: none !important;
