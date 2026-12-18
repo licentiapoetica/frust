@@ -156,3 +156,9 @@ a {
   margin: 0;
   color: #f88;
 }
+
+/* The Open button of a link with a number of views */
+.sh-open p {
+  margin: 0;
+  color: #ccc;
+}
