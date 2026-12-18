@@ -11520,15 +11520,26 @@ window.cancelAnimFrame = (function () {
   // A swipe / mouse drag also glides the drag handle (#sidebar-drag-zone) from where the drag left it;
   // the toggle moves the handle itself.
   const SIDEBAR_SLIDE_CLASSES = ['sidebar-right-closing', 'sidebar-right-opening', 'sidebar-right-swipe', 'sidebar-right-dragging'];
+  // The slide after a swipe / mouse drag is let go: from where the finger left it, slowing down (it carries
+  // on from the drag instead of starting from a standstill); same timing in f0ckm.css .sidebar-right-swipe
+  const SIDEBAR_SWIPE_SETTLE = '0.3s ease-out';
+  // What follows the dragged sidebar frame by frame (sidebarDragFollow): the navbar (its MOTD) and the
+  // global chat, f0ckm.css body.sidebar-right-dragging
+  const SIDEBAR_DRAG_FOLLOWERS = 'body > nav.navbar, #gchat-widget, #gchat-reopen-bubble, #gchat-float-area';
+  let sidebarDragFollowers = null;
   window.sidebarSlideStart = (toHidden, swipe = false) => {
     document.body.classList.remove(...SIDEBAR_SLIDE_CLASSES);
+    if (sidebarDragFollowers) {
+      sidebarDragFollowers.forEach(el => el.style.removeProperty('--sidebar-visible'));
+      sidebarDragFollowers = null;
+    }
     document.body.classList.add(toHidden ? 'sidebar-right-closing' : 'sidebar-right-opening');
     const handle = swipe ? document.getElementById('sidebar-drag-zone') : null;
     if (swipe) {
       document.body.classList.add('sidebar-right-swipe');
       const sb = document.querySelector('.global-sidebar-right, .item-sidebar-right, .index-sidebar-right');
       if (handle) {
-        handle.style.setProperty('transition', 'right 0.3s ease-in-out', 'important');
+        handle.style.setProperty('transition', `right ${SIDEBAR_SWIPE_SETTLE}`, 'important');
         handle.style.right = (toHidden ? 0 : (sb ? sb.offsetWidth : 300)) + 'px';
       }
     }
@@ -11539,11 +11550,18 @@ window.cancelAnimFrame = (function () {
   };
 
   // While the sidebar is dragged (touch / mouse): `visible` px of it show. What follows the sidebar
-  // goes along frame by frame: the MOTD's width (f0ckm.css body.sidebar-right-dragging,
+  // goes along frame by frame: the MOTD's width and the global chat (f0ckm.css body.sidebar-right-dragging,
   // --sidebar-visible) and the drag handle. Ends with sidebarSlideStart on release.
+  // It runs on every move, so it touches as little as it can: the body class once per drag (each write
+  // woke the class observers), --sidebar-visible only on the followers (on <html> it restyled every
+  // element of the page, every frame), and not at all on phones, where nothing follows
+  // (--sidebar-open-w: 0, f0ckm.css).
   window.sidebarDragFollow = (visible) => {
-    document.body.classList.add('sidebar-right-dragging');
-    document.documentElement.style.setProperty('--sidebar-visible', visible + 'px');
+    if (!sidebarDragFollowers || !document.body.classList.contains('sidebar-right-dragging')) {
+      document.body.classList.add('sidebar-right-dragging');
+      sidebarDragFollowers = window.matchMedia('(max-width: 599px)').matches ? [] : Array.from(document.querySelectorAll(SIDEBAR_DRAG_FOLLOWERS));
+    }
+    sidebarDragFollowers.forEach(el => el.style.setProperty('--sidebar-visible', visible + 'px'));
     const handle = document.getElementById('sidebar-drag-zone');
     if (handle) {
       handle.style.setProperty('transition', 'none', 'important');
@@ -17293,7 +17311,7 @@ window.cancelAnimFrame = (function () {
       // so that our transform animation actually plays.
       // also when it snaps back: the MOTD and the handle glide back from where the drag left them
       const slideDone = window.sidebarSlideStart(!shouldOpen, true);
-      sidebar.style.setProperty('transition', 'transform 0.3s ease-in-out', 'important');
+      sidebar.style.setProperty('transition', `transform ${SIDEBAR_SWIPE_SETTLE}`, 'important');
       sidebar.style.transform = `translateX(${targetTranslate}px)`;
 
       let settled = false;
@@ -17564,7 +17582,7 @@ window.cancelAnimFrame = (function () {
 
     // also when it snaps back: the MOTD and the handle glide back from where the drag left them
     const slideDone = window.sidebarSlideStart(!shouldOpen, true);
-    sidebar.style.setProperty('transition', 'transform 0.3s ease-in-out', 'important');
+    sidebar.style.setProperty('transition', `transform ${SIDEBAR_SWIPE_SETTLE}`, 'important');
     sidebar.style.transform = `translateX(${targetTranslate}px)`;
 
     let settled = false;
