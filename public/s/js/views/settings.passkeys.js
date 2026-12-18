@@ -1,4 +1,5 @@
       (function() {
+        let hasPasskeys = false;
         async function loadPasskeys() {
           const container = document.getElementById('settings-passkey-list');
           if (!container) return;
@@ -9,6 +10,16 @@
             // A new API key can be confirmed with a passkey once there is one (settings.js)
             const apiKeyBtn = document.getElementById('btn-regen-api-key-passkey');
             if (apiKeyBtn && data.success) apiKeyBtn.classList.toggle('settings-hidden', passkeys.length === 0);
+            // A new passkey is confirmed with one that is there; the password is for the first one, or
+            // when none of them is at hand
+            const pwField = document.getElementById('settings-passkey-current-password');
+            const usePw = document.getElementById('settings-passkey-use-password');
+            if (pwField && data.success) {
+              pwField.value = '';
+              pwField.classList.toggle('settings-hidden', passkeys.length > 0);
+              if (usePw) usePw.classList.toggle('settings-hidden', passkeys.length === 0 || data.password_confirms === false);
+            }
+            hasPasskeys = !!data.success && passkeys.length > 0;
             if (passkeys.length === 0) {
               container.innerHTML = '<p class="settings-muted settings-small-note">No passkeys registered yet.</p>';
               return;
@@ -36,6 +47,11 @@
           if (status) status.style.display = 'none';
           try {
             var pw = document.getElementById('settings-passkey-current-password');
+            if (hasPasskeys && !(pw && pw.value) && status) {
+              status.style.display = 'block';
+              status.style.color = '';
+              status.textContent = 'First confirm with a passkey you already have, then use the new one.';
+            }
             await window.f0ckPasskeyManager.addPasskey(name, pw ? pw.value : '');
             if (pw) pw.value = '';
             if (status) { status.style.display = 'block'; status.style.color = '#98c379'; status.textContent = 'Passkey added!'; }
@@ -69,6 +85,13 @@
         };
 
         F0ckActions.define({
+          settingsPasskeyUsePassword: (el) => {
+            var pw = document.getElementById('settings-passkey-current-password');
+            if (!pw) return;
+            el.classList.add('settings-hidden');
+            pw.classList.remove('settings-hidden');
+            pw.focus();
+          },
           settingsPasskeyAdd: () => { window.settingsPasskeyAdd(); },
           settingsPasskeyDelete: (el, e, credentialId) => { window.settingsPasskeyDelete(credentialId); },
         });

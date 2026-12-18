@@ -833,6 +833,25 @@ mod tests {
         t.finish().await;
     }
 
+    /// Any account: a passkey it has confirms the next one, the password still does when typed.
+    #[tokio::test]
+    async fn a_passkey_confirms_the_next_one() {
+        let Some(t) = crate::testdb::open(|_| {}).await else { return };
+        let mut b = root(&t).await;
+        const BEGIN: &str = "/api/v2/settings/passkeys/register/begin";
+        let r = b.post(BEGIN, &[]).await;
+        assert!(r["success"] == false && r["reauth"].is_null(), "the first one takes the password: {r}");
+        let mut one = b.add_key(0).await.unwrap();
+        assert_eq!(b.post(BEGIN, &[]).await["reauth"], "passkey");
+        assert_eq!(b.post(BEGIN, &[("current_password", "wrong")]).await["success"], false);
+        assert_eq!(b.post(BEGIN, &[("current_password", PASSWORD)]).await["success"], true);
+        let c = b.post("/api/v2/settings/passkeys/confirm/begin", &[]).await;
+        let body = one.0.get(&c["options"], ORIGIN, UP_UV, &one.1);
+        assert_eq!(b.finish("/api/v2/settings/passkeys/confirm/finish", &body).await["success"], true);
+        assert_eq!(b.post(BEGIN, &[]).await["success"], true);
+        t.finish().await;
+    }
+
     /// Hardware keys only: a password manager's passkeys don't count.
     #[tokio::test]
     async fn hardware_keys_only() {

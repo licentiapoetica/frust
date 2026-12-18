@@ -84,7 +84,10 @@ async fn list(st: AppState, req: Req) -> Res {
     .fetch_all(&st.db)
     .await?;
     let in_use = crate::auth::session_passkey(&st, &req).await?;
-    j(json!({ "success": true, "passkeys": wa::decorate_rows(rows, in_use.as_deref()) }), 200)
+    // may the password confirm the next one? (not for admins whose dashboard takes only passkeys)
+    let locked = crate::admin_confirm::level(&st.cfg()) >= crate::admin_confirm::Level::Passkey && req.session().is_some_and(|s| s.admin);
+    let password_confirms = rows.is_empty() || !locked;
+    j(json!({ "success": true, "passkeys": wa::decorate_rows(rows, in_use.as_deref()), "password_confirms": password_confirms }), 200)
 }
 
 fn passkey_name(body: &Value) -> Option<String> {
@@ -100,6 +103,12 @@ async fn register_begin(st: AppState, mut req: Req) -> Res {
         PasskeyChange::Refused(r) => return Ok(r),
         PasskeyChange::Confirmed => {}
         PasskeyChange::AsUsual => {
+            // one of the account's passkeys confirms the next one; the password only if it was typed
+            let typed = body_str(&body, "current_password").is_some_and(|p| !p.is_empty());
+            let sess = req.session().map(|s| s.sess_id).unwrap_or(0);
+            if !typed && !wa::recently_confirmed(sess) && wa::count(&st, uid).await? > 0 {
+                return j(json!({ "success": false, "msg": "Please confirm with one of your passkeys.", "reauth": "passkey" }), 403);
+            }
             if let Some(r) = super::settings::reauth_check(&st, &req, &body).await? {
                 return Ok(r);
             }
