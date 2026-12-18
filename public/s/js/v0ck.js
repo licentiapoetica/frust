@@ -1140,6 +1140,18 @@ class v0ck {
       }
     }
 
+    // A hold that moves is a drag (the page's swipe to the next post, volume), not a hold: no speed-up
+    let holdX = 0;
+    let holdY = 0;
+    player.addEventListener('touchstart', e => {
+      holdX = e.touches[0].clientX;
+      holdY = e.touches[0].clientY;
+    }, { passive: true });
+    player.addEventListener('touchmove', e => {
+      const t = e.touches[0];
+      if (!isSpeedingUp && Math.hypot(t.clientX - holdX, t.clientY - holdY) > 10) clearTimeout(speedUpTimeout);
+    }, { passive: true });
+
     player.addEventListener('mousedown', startSpeedUp);
     player.addEventListener('touchstart', startSpeedUp, { passive: true });
     player.addEventListener('mouseup', endSpeedUp);

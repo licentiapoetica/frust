@@ -7975,7 +7975,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 }
 
 .item-layout-container .item-main-content > .item-cube-in {
-  animation: itemCubeTurn 0.7s cubic-bezier(0.45, 0.05, 0.25, 1) backwards, itemCubeSink 0.7s ease-in-out backwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.7s) cubic-bezier(0.45, 0.05, 0.25, 1) backwards, itemCubeSink var(--cube-t, 0.7s) ease-in-out backwards !important;
 }
 
 .item-layout-container .item-main-content > .item-cube-ghost {
@@ -7987,14 +7987,16 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   margin: 0 !important;
   z-index: 0 !important;
   pointer-events: none;
-  animation: itemCubeTurn 0.7s cubic-bezier(0.45, 0.05, 0.25, 1) forwards, itemCubeSink 0.7s ease-in-out forwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.7s) cubic-bezier(0.45, 0.05, 0.25, 1) forwards, itemCubeSink var(--cube-t, 0.7s) ease-in-out forwards !important;
 }
 
 /* next: the cube turns left (the new window comes from the right); previous: the other way */
-.item-cube-in.item-cube-next { --cube-from: 90deg; --cube-to: 0deg; --cube-light-from: 0.45; --cube-light-to: 1; }
-.item-cube-in.item-cube-prev { --cube-from: -90deg; --cube-to: 0deg; --cube-light-from: 0.45; --cube-light-to: 1; }
-.item-cube-old.item-cube-next { --cube-from: 0deg; --cube-to: -90deg; --cube-light-from: 1; --cube-light-to: 0.45; }
-.item-cube-old.item-cube-prev { --cube-from: 0deg; --cube-to: 90deg; --cube-light-from: 1; --cube-light-to: 0.45; }
+/* After a drag (--cube-start: the angle the finger left it at, --cube-shade-start how far that is) the
+   turn goes on from there; f0ckm.js shortens it (--cube-t) to what is left of the quarter. */
+.item-cube-in.item-cube-next { --cube-from: calc(90deg + var(--cube-start, 0deg)); --cube-to: 0deg; --cube-light-from: calc(0.45 + 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 1; }
+.item-cube-in.item-cube-prev { --cube-from: calc(-90deg + var(--cube-start, 0deg)); --cube-to: 0deg; --cube-light-from: calc(0.45 + 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 1; }
+.item-cube-old.item-cube-next { --cube-from: var(--cube-start, 0deg); --cube-to: -90deg; --cube-light-from: calc(1 - 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 0.45; }
+.item-cube-old.item-cube-prev { --cube-from: var(--cube-start, 0deg); --cube-to: 90deg; --cube-light-from: calc(1 - 0.55 * var(--cube-shade-start, 0)); --cube-light-to: 0.45; }
 
 /* random: every side turns 810deg further (two turns and the quarter to the new window) */
 .item-layout-container .item-main-content > .item-cube-in.item-cube-spin {
@@ -8013,6 +8015,64 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 .item-cube-spin.item-cube-prev.item-cube-in { --cube-from: -90deg; --cube-to: 720deg; }
 .item-cube-spin.item-cube-prev.item-cube-back { --cube-from: -180deg; --cube-to: 630deg; }
 .item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 540deg; }
+
+/* Dragging the post on a phone (f0ckm.js itemDrag): the window turns with the finger around the cube's
+   axis (--drag-angle), the neighbour's thumbnail as the cube's side (.item-cube-peek), the side turned
+   away darkening (--drag-shade: 0..1); without the cube it slides (--drag-x). !important: above the
+   window's finished slide-in, which holds its transform. .item-drag-back springs back, .item-drag-out
+   slides out into the step. */
+.item-layout-container .item-main-content > .item-drag {
+  translate: 0 0 calc(var(--cube-d, 400px) * -1) !important;
+  rotate: y var(--drag-angle, 0deg) !important;
+  transform: translateZ(var(--cube-d, 400px)) !important;
+  filter: brightness(calc(1 - 0.55 * var(--drag-shade, 0)));
+  backface-visibility: hidden;
+  will-change: transform, rotate, translate, filter;
+}
+
+.item-layout-container .item-main-content > .item-cube-peek {
+  position: absolute;
+  top: var(--peek-top, 0);
+  left: var(--peek-left, 0);
+  width: var(--peek-w, 100%);
+  height: var(--peek-h, 100%);
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+  background: #000;
+  backface-visibility: hidden;
+  translate: 0 0 calc(var(--cube-d, 400px) * -1);
+  rotate: y calc(var(--drag-angle, 0deg) + var(--peek-side, 90deg));
+  transform: translateZ(var(--cube-d, 400px));
+  filter: brightness(calc(0.45 + 0.55 * var(--drag-shade, 0)));
+}
+
+.item-cube-peek-prev {
+  --peek-side: -90deg;
+}
+
+.item-cube-peek img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.item-layout-container .item-main-content.item-drag-slide > .item-drag {
+  translate: var(--drag-x, 0px) 0 !important;
+  rotate: none !important;
+  transform: none !important;
+  filter: none;
+  opacity: calc(1 - 0.6 * var(--drag-shade, 0)) !important;
+}
+
+.item-layout-container .item-main-content.item-drag-back > :is(.item-drag, .item-cube-peek) {
+  transition: rotate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s, opacity 0.3s;
+}
+
+.item-layout-container .item-main-content.item-drag-out > .item-drag {
+  transition: translate 0.18s cubic-bezier(0.3, 0, 0.8, 1), opacity 0.18s;
+}
 
 /* The copies have no ids (the new item's #f0ck-image, #next... must be the ones found), so what the
    CSS gave them through their ids (#f0ck-image filling its box, a#elfe's flex...) is kept as it was
