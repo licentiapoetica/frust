@@ -15116,9 +15116,14 @@ window.cancelAnimFrame = (function () {
               const targetEl = document.querySelector(hash);
               if (targetEl) {
                 targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                // Clear any previous highlight, then permanently mark this element
-                document.querySelectorAll('.anchor-target').forEach(el => el.classList.remove('anchor-target'));
-                targetEl.classList.add('anchor-target');
+                // Clear any previous highlight, then permanently mark this element. Not a modal
+                // (#login-modal, #report-modal...): it is opened, not a place on the page, and the
+                // mark's accent bar and background showed down its left side
+                const isModal = /-modal$/.test(targetEl.id) || targetEl.matches('[role="dialog"], .modal, .modal-overlay');
+                if (!isModal) {
+                  document.querySelectorAll('.anchor-target').forEach(el => el.classList.remove('anchor-target'));
+                  targetEl.classList.add('anchor-target');
+                }
                 handled = true;
               }
             } catch (err) {
