@@ -1,5 +1,5 @@
 // Passkey login for registered users — fires only on explicit button click.
-// The WebAuthn round trip is f0ckPasskeyLogin (f0ck-core.js, shared with the other frontends).
+// The WebAuthn round trip is f0ckPasskeyLogin (passkey-auth.js, shared with the other frontends and the gate).
 async function loginWithPasskey() {
   const btn = document.getElementById('modal-login-passkey-btn');
   const errEl = document.getElementById('modal-passkey-error');

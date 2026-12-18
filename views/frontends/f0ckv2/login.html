@@ -28,7 +28,7 @@
       {% include "frontends/f0ckv2/snippets/cap-image.html" %}
       {% endif %}
       <button type="submit">Login</button>
-      {#- passkey login: WebAuthn needs JavaScript (f0ckPasskeyLogin in f0ck-core.js, js/login.js) -#}
+      {#- passkey login: WebAuthn needs JavaScript (f0ckPasskeyLogin in passkey-auth.js, js/login.js) -#}
       <button type="button" class="v2-passkey-btn js-only">login with passkey</button>
       {% if enable_anonymous_access %}<button type="button" class="v2-passkey-btn js-only trigger-login-anon">login as anonymous</button>{% endif %}
       <div class="v2-flash-error v2-passkey-error" hidden></div>
