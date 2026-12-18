@@ -5908,6 +5908,20 @@ body.layout-modern .comments-list > * {
   flex-shrink: 0;
 }
 
+/* Until comments.js has put its list in (a new post's comments still loading; the server-rendered
+   one is only for visitors without JavaScript) the list's place is filled with its background: left
+   empty, the see-through sidebar showed the page's background under the comment box for a moment on
+   every new post */
+body.layout-modern .item-sidebar-left #comments-container:not(:has(> .comments-list:not(.comments-static)))::after {
+  content: '';
+  flex: 1 1 auto;
+  background: var(--bg);
+}
+
+html.no-js body.layout-modern .item-sidebar-left #comments-container::after {
+  content: none;
+}
+
 body.layout-legacy .comments-list {
   position: relative;
   display: flex;
