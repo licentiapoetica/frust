@@ -536,23 +536,11 @@ html.w0bm-zoom-lock {
     width: 100%;
     height: auto;
 }
+/* With JavaScript the player takes the whole stage like a video's, the cover inside it in place of
+   the picture (w0bm.js moves it in): the controls hide while it plays, and it goes fullscreen */
 .w0bm-media > .video-js.w0bm-vjs-audio {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    height: 3em;
-    background: transparent;
-}
-.w0bm-media > .video-js.w0bm-vjs-audio .vjs-control-bar {
-    display: flex;
-    visibility: visible;
-    opacity: 1;
-    transform: none;
-}
-.w0bm-media > .video-js.w0bm-vjs-audio .vjs-big-play-button {
-    display: none !important;
+    inset: 0;
 }
 .w0bm-flash-stage {
     display: flex;
@@ -660,7 +648,7 @@ html.w0bm-zoom-lock {
 .video-js .vjs-volume-bar {
     cursor: pointer;
 }
-/* Fullscreen video: w0bm.js moves the media box into .w0bm-fs-host (end of <body>, kept across
+/* Fullscreen video / audio: w0bm.js moves the media box into .w0bm-fs-host (end of <body>, kept across
    page changes) and fullscreens that, so → / ← / random stay in fullscreen */
 .w0bm-fs-host:fullscreen {
     background: #000;
