@@ -1,6 +1,11 @@
 {% if (private_society and not session) %}
 <html>
-<head><title>502 Bad Gateway</title></head>
+<head><title>502 Bad Gateway</title>
+{#- the login / register modals' buttons (data-on, navbar.js) and their passkey login; not the rest of
+    f0ck-core.js (live socket, ...), which is for members -#}
+<script src="/s/js/csp-actions.js?v={{ mtime("/public/s/js/csp-actions.js") }}"></script>
+<script src="/s/js/passkey-auth.js?v={{ mtime("/public/s/js/passkey-auth.js") }}"></script>
+</head>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" />
 <body bgcolor="white">
 {#- In <body> (not <head>) so it stays after the f0ckm.css that openLoginGate appends to <head> #}

@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', function() {
       gateResetCaptcha();
     });
   };
-  // Passkey sign-in button: members' passkeys (same endpoints as f0ckPasskeyLogin in f0ck-core.js)
+  // Passkey sign-in button: members' passkeys (same endpoints as f0ckPasskeyLogin in passkey-auth.js)
   var passkeyBtn = document.getElementById('gate-passkey-btn');
   if (passkeyBtn && window.PublicKeyCredential) {
     passkeyBtn.addEventListener('click', async function() {
@@ -184,7 +184,7 @@ document.addEventListener('DOMContentLoaded', function() {
       } catch(err) {
         if (err && err.name === 'NotAllowedError') {
           // Also what a security key answers when it holds no passkey for this site (browsers don't
-          // tell the two apart); same text as f0ckPasskeyLogin in f0ck-core.js
+          // tell the two apart); same text as f0ckPasskeyLogin in passkey-auth.js
           gateSetError('gate-login-error', 'No passkey for this site was found on your security key or password manager. Is it set up here yet? Sign in with your password, then add it under Settings → Passkeys. (Closed the prompt, or your password manager is locked? Just try again.)');
         } else {
           gateSetError('gate-login-error', err.message || 'Passkey sign-in failed.');
