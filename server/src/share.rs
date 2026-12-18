@@ -58,6 +58,8 @@ pub const CLAIM_MAX_SECS: i64 = 6 * 3600;
 const BUMP_EVERY: i64 = 60;
 /// Lifetime of the claim cookie.
 const COOKIE_SECS: i64 = 7 * 86400;
+/// How long a new link lasts when its maker picks no expiry (the share menu's default, 1 hour).
+pub const DEFAULT_EXPIRY: i64 = 3600;
 /// Longest note.
 pub const MAX_NOTE: usize = 200;
 /// Most views a link can have (more is "no limit").
@@ -981,11 +983,11 @@ fn field(body: &Value, k: &str) -> Option<String> {
 }
 
 /// The views a form asked for: `views` = a number, `unlimited`, or `custom` with `views_custom`.
-/// Ok(None): no limit.
+/// Ok(None): no limit, also when none was asked for (the share menu's default).
 pub fn parse_views(views: Option<&str>, custom: Option<&str>) -> Result<Option<i64>, &'static str> {
     const BAD: &str = "Enter a number of views (at least 1)";
-    let raw = match views.unwrap_or("1") {
-        "unlimited" | "0" => return Ok(None),
+    let raw = match views.map(str::trim).unwrap_or("") {
+        "" | "unlimited" | "0" => return Ok(None),
         "custom" => custom.ok_or(BAD)?,
         v => v,
     };
@@ -997,10 +999,10 @@ pub fn parse_views(views: Option<&str>, custom: Option<&str>) -> Result<Option<i
 }
 
 /// The expiry a form asked for (the upload form's choices, `custom` with amount and unit) as a unix
-/// time; Ok(None): never.
+/// time; Ok(None): never (`permanent`). None asked for: [`DEFAULT_EXPIRY`], the share menu's default.
 pub fn parse_expiry(expiry: Option<String>, amount: Option<&str>, unit: Option<&str>, now: i64) -> Result<Option<i64>, &'static str> {
     let raw = crate::media::resolve_custom_expiry(expiry, amount, unit)?;
-    let Some(v) = raw.map(|v| v.trim().to_lowercase()).filter(|v| !v.is_empty()) else { return Ok(None) };
+    let Some(v) = raw.map(|v| v.trim().to_lowercase()).filter(|v| !v.is_empty()) else { return Ok(Some(now + DEFAULT_EXPIRY)) };
     if matches!(v.as_str(), "permanent" | "never" | "0") {
         return Ok(None);
     }
@@ -1250,6 +1252,8 @@ mod tests {
 
     #[test]
     fn views() {
+        assert_eq!(parse_views(None, None), Ok(None), "none picked: no limit");
+        assert_eq!(parse_views(Some(""), None), Ok(None));
         assert_eq!(parse_views(Some("1"), None), Ok(Some(1)));
         assert_eq!(parse_views(Some("3"), None), Ok(Some(3)));
         assert_eq!(parse_views(Some("unlimited"), None), Ok(None));
@@ -1263,7 +1267,8 @@ mod tests {
     #[test]
     fn expiry() {
         let now = 1_000_000;
-        assert_eq!(parse_expiry(None, None, None, now), Ok(None));
+        assert_eq!(parse_expiry(None, None, None, now), Ok(Some(now + DEFAULT_EXPIRY)), "none picked: 1 hour");
+        assert_eq!(parse_expiry(Some("".into()), None, None, now), Ok(Some(now + 3600)));
         assert_eq!(parse_expiry(Some("permanent".into()), None, None, now), Ok(None));
         assert_eq!(parse_expiry(Some("1hour".into()), None, None, now), Ok(Some(now + 3600)));
         assert_eq!(parse_expiry(Some("custom".into()), Some("2"), Some("days"), now), Ok(Some(now + 2 * 86400)));

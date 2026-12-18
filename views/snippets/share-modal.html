@@ -35,12 +35,12 @@
                         <label for="share-views">Views</label>
                         <span class="sm-field-controls">
                             <select id="share-views" name="views" class="sm-input sm-views">
-                                <option value="1" selected>1 (burn after read)</option>
+                                <option value="unlimited" selected>No limit</option>
+                                <option value="1">1 (burn after read)</option>
                                 <option value="2">2</option>
                                 <option value="3">3</option>
                                 <option value="5">5</option>
                                 <option value="10">10</option>
-                                <option value="unlimited">No limit</option>
                                 <option value="custom">Custom…</option>
                             </select>
                             {#- shown by CSS while "Custom…" is picked -#}
@@ -53,9 +53,9 @@
                             <select id="share-expiry" name="expiry" class="sm-input sm-expiry">
                                 <option value="permanent">Never</option>
                                 <option value="30minutes">30 Minutes</option>
-                                <option value="1hour">1 Hour</option>
+                                <option value="1hour" selected>1 Hour</option>
                                 <option value="24hours">24 Hours</option>
-                                <option value="1week" selected>1 Week</option>
+                                <option value="1week">1 Week</option>
                                 <option value="1month">1 Month</option>
                                 <option value="custom">Custom…</option>
                             </select>
