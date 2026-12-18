@@ -1063,15 +1063,41 @@ mod tests {
         assert_eq!(nav(&t, "/2", None).await, [r(1), r(3), r(1), r(12)]);
         assert_eq!(nav(&t, "/3", None).await, [r(1), r(10), r(2), r(12)]);
         assert_eq!(nav(&t, "/12", None).await, [r(1), "#".into(), r(11), "#".into()]);
-        for (path, status) in [("/0", 200), ("/4", 200), ("/13", 200), ("/5", 404), ("/7", 404), ("/8", 404)] {
+        // a private item (6) answers like one that doesn't exist (99999)
+        for (path, status) in [("/0", 200), ("/4", 200), ("/13", 200), ("/5", 404), ("/6", 404), ("/7", 404), ("/8", 404), ("/99999", 404)] {
             let p = t.get(path, Some("frontend=w0bm")).await;
             assert_eq!(p.status, status, "{path}");
             assert!(p.body.contains("currently not visible"), "{path}");
         }
-        // a private item pretends the site is down (private_items::render_502)
-        let p = t.get("/6", Some("frontend=w0bm")).await;
-        assert_eq!(p.status, 502);
-        assert!(p.body.contains("502 Bad Gateway"));
+        t.finish().await;
+    }
+
+    /// Someone else's private item: the "not visible" page (it once was an nginx 502 for guests), the
+    /// gate for guests of a private society; its owner sees it.
+    #[tokio::test]
+    async fn private_items_are_not_visible_to_others() {
+        let Some(t) = open(|_| {}).await else { return };
+        let alice = format!("session={}", t.login(10).await);
+        let bob = format!("session={}", t.login(11).await);
+        let root = format!("session={}", t.login(12).await);
+        for path in ["/6", "/edgeItem006"] {
+            for (who, ck) in [("guest", None), ("bob", Some(bob.as_str()))] {
+                let p = t.get(path, ck).await;
+                assert_eq!(p.status, 404, "{who} {path}");
+                assert!(p.body.contains("currently not visible") && !p.body.contains("502 Bad Gateway"), "{who} {path}: {}", p.body);
+            }
+            let p = t.get(path, Some(&alice)).await;
+            assert_eq!(p.status, 200, "alice {path}");
+            assert!(!p.body.contains("currently not visible"), "alice {path}");
+        }
+        let on = vec![("csrf_token", "testcsrf"), ("section", "private"), ("set:websrv.private_society", "on")];
+        assert!(t.post("/api/v2/admin/settings", &on, &root, true).await.body.contains("\"success\":true"));
+        // the configured gate (here the Cloudflare page), as for any other page
+        let p = t.get("/edgeItem006", None).await;
+        assert!(p.body.contains("gate-cloudflare") && !p.body.contains("currently not visible"), "{}", p.body);
+        let p = t.get("/edgeItem006", Some(&bob)).await;
+        assert_eq!(p.status, 404);
+        assert!(p.body.contains("currently not visible"), "{}", p.body);
         t.finish().await;
     }
 

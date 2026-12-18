@@ -3,8 +3,10 @@
 //! Templates: `views/gate/cloudflare.html`, `views/gate/login_injection.html`.
 
 use crate::config::Config;
-use crate::http::Req;
+use crate::http::{Req, json_raw, raw};
 use crate::state::AppState;
+use axum::http::{HeaderValue, header};
+use axum::response::Response;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -219,6 +221,21 @@ pub fn gate_page(st: &AppState, cfg: &Config, req: &Req, preview: bool) -> Strin
 /// `nginx502 ?? buildGatePage(req)`
 pub fn gate_or_nginx(st: &AppState, req: &Req) -> String {
     if is_cloudflare_mode(st) { build_gate_page(st, req) } else { NGINX_502.to_string() }
+}
+
+/// What a private-society guest gets for a page other than `/`: the configured gate (custom
+/// template, Cloudflare page or nginx 502 body, all with status 200), a 502 for XHR.
+pub fn response(st: &AppState, req: &Req) -> Response {
+    if req.is_xhr() {
+        return json_raw(&json!({ "success": false, "msg": "Bad Gateway" }), 502);
+    }
+    let body = match custom_template(st) {
+        Some(tpl) => crate::tpl::render(st, Some(req), &tpl, json!({})),
+        None => gate_or_nginx(st, req),
+    };
+    let mut r = raw(200, body);
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    r
 }
 
 #[cfg(test)]

@@ -792,16 +792,9 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         static PUBLIC: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
             regex::Regex::new(r"^/(s|login|logout|register|api/cap|api/csp-report|flash-frame|activate|forgot-password|reset-password|banned|api/v2/auth|api/v2/upload|api/v2/settings/passkeys/login|manifest\.json|sw\.js|robots\.txt|favicon\.(ico|png|gif)|s/img/duck-icon-(192|512)\.png)(/.*)?$").unwrap()
         });
-        if !PUBLIC.is_match(&path) {
-            if req.is_xhr() {
-                return Ok(Some(json_raw(&json!({ "success": false, "msg": "Bad Gateway" }), 502)));
-            }
-            if let Some(tpl) = crate::gate::custom_template(st) {
-                return Ok(Some(html_200(crate::tpl::render(st, Some(req), &tpl, json!({})))));
-            }
-            if path != "/" || crate::gate::is_cloudflare_mode(st) {
-                return Ok(Some(html_200(crate::gate::gate_or_nginx(st, req))));
-            }
+        // `/` in nginx mode: the index page shows the login itself
+        if !PUBLIC.is_match(&path) && (path != "/" || req.is_xhr() || crate::gate::custom_template(st).is_some() || crate::gate::is_cloudflare_mode(st)) {
+            return Ok(Some(crate::gate::response(st, req)));
         }
     }
     Ok(None)

@@ -409,11 +409,14 @@ async fn generic(st: AppState, req: Req) -> Res {
     if !data["success"].as_bool().unwrap_or(false) {
         let is_private = crate::config::truthy(&data["is_private"]);
         let message = data["message"].as_str().unwrap_or("").to_string();
-        if is_private && sref.is_none() && (is_item || message == "403 - private upload") {
-            return Ok(crate::private_items::render_502(&st, &req));
+        // Someone else's private upload: the private-society gate for guests (who otherwise never get
+        // this far), else the "not visible" page below, the same as for an item that doesn't exist
+        let private_upload = is_private && message == "403 - private upload";
+        if private_upload && sref.is_none() && cfg.truthy("websrv.private_society") {
+            return Ok(crate::gate::response(&st, &req));
         }
         let tr = st.i18n.translator(&err_lang(&req));
-        if is_private && (message == "private favorites" || fav) {
+        if is_private && !private_upload && (message == "private favorites" || fav) {
             return Ok(error_page(
                 &st,
                 &req,
