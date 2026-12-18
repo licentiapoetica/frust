@@ -11494,17 +11494,25 @@ window.cancelAnimFrame = (function () {
   // Modern item layout: the middle column is as high as the window and the player gets the height the
   // rest leaves (title, prev / random / next, metadata, padding): --item-chrome-h on the column, used by
   // f0ckm.css ("The player as big as in the legacy layout ... but it always fits"). Re-measured when any
-  // of them changes size and after an in-page navigation.
+  // of them changes size and after an in-page navigation. Their layout heights, not their boxes on
+  // screen: while the cube turns, the title bars' perspective made their boxes several times as high,
+  // the player shrinking at once and growing back during the turn (prev / random / next jumping up and
+  // creeping down on every step).
   const fitItemColumn = (() => {
     let ro = null;
+    const px = (v) => parseFloat(v) || 0;
     const measure = (col) => {
       const cs = getComputedStyle(col);
-      let h = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      let h = px(cs.paddingTop) + px(cs.paddingBottom);
       for (const el of col.children) {
         if (el.classList.contains('content')) continue;
         const es = getComputedStyle(el);
         if (es.display === 'none' || es.position === 'absolute' || es.position === 'fixed') continue;
-        h += el.getBoundingClientRect().height + parseFloat(es.marginTop) + parseFloat(es.marginBottom);
+        // the used height (fractional, unlike offsetHeight; untouched by transforms), its padding and
+        // border added where the box doesn't count them
+        let eh = px(es.height);
+        if (es.boxSizing !== 'border-box') eh += px(es.paddingTop) + px(es.paddingBottom) + px(es.borderTopWidth) + px(es.borderBottomWidth);
+        h += eh + px(es.marginTop) + px(es.marginBottom);
       }
       const val = Math.ceil(h) + 1 + 'px'; // + 1: fractional sizes must not tip the column into scrolling
       if (col.style.getPropertyValue('--item-chrome-h') !== val) col.style.setProperty('--item-chrome-h', val);
