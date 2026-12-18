@@ -8027,7 +8027,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 .item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 540deg; }
 
 /* Dragging the post on a phone (f0ckm.js itemDrag): the window turns with the finger around the cube's
-   axis (--drag-angle), the neighbour's thumbnail as the cube's side (.item-cube-peek), the side turned
+   axis (--drag-angle), the neighbour's real file as the cube's side (.item-cube-peek), the side turned
    away darkening (--drag-shade: 0..1); without the cube it slides (--drag-x). !important: above the
    window's finished slide-in, which holds its transform. .item-drag-back springs back, .item-drag-out
    slides out into the step. */
@@ -8069,7 +8069,11 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   overflow: hidden;
 }
 
-.item-cube-peek-media img {
+/* the real file (image, video on its first frame) whole, as the post will show it; under it the
+   thumbnail, only until the file is there (.is-ready) */
+.item-cube-peek-media > :is(.item-cube-peek-thumb, .item-cube-peek-real) {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -8077,12 +8081,16 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   max-height: none;
 }
 
-.item-cube-peek-media img.item-cube-peek-contain {
+.item-cube-peek-media > .item-cube-peek-thumb {
+  object-fit: cover;
+}
+
+.item-cube-peek-media > .item-cube-peek-real {
   object-fit: contain;
 }
 
-.item-cube-peek-media img.item-cube-peek-cover {
-  object-fit: cover;
+.item-cube-peek-media.is-ready > .item-cube-peek-thumb {
+  visibility: hidden;
 }
 
 .item-layout-container .item-main-content.item-drag-slide > .item-drag {
