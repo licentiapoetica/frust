@@ -8027,7 +8027,8 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 .item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 540deg; }
 
 /* Dragging the post on a phone (f0ckm.js itemDrag): the window turns with the finger around the cube's
-   axis (--drag-angle), the neighbour's real file as the cube's side (.item-cube-peek), the side turned
+   axis (--drag-angle), the neighbour's own window as the cube's side (.item-cube-peek-face; its thumbnail,
+   .item-cube-peek, until its post is in), the side turned
    away darkening (--drag-shade: 0..1); without the cube it slides (--drag-x). !important: above the
    window's finished slide-in, which holds its transform. .item-drag-back springs back, .item-drag-out
    slides out into the step. */
@@ -8057,6 +8058,36 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 
 .item-cube-peek-prev {
   --peek-side: -90deg;
+}
+
+/* The side as the post's own window (f0ckm.js peekWindow): its pieces where they will be when it comes
+   in (--cube-left / --cube-top / --cube-w), turned with the finger like .item-cube-peek */
+.item-layout-container .item-main-content > .item-cube-peek-face {
+  position: absolute !important;
+  top: var(--cube-top, 0) !important;
+  left: var(--cube-left, 0) !important;
+  width: var(--cube-w, 100%) !important;
+  max-width: none !important;
+  margin: 0 !important;
+  z-index: 0 !important;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  /* !important: above what the item's own rules give these pieces (as on .item-drag) */
+  translate: 0 0 calc(var(--cube-d, 400px) * -1) !important;
+  rotate: y calc(var(--drag-angle, 0deg) + var(--peek-side, 90deg)) !important;
+  transform: translateZ(var(--cube-d, 400px)) !important;
+  animation: none !important;
+  filter: brightness(calc(0.45 + 0.55 * var(--drag-shade, 0)));
+  will-change: transform, rotate, translate, filter;
+}
+
+/* what plays in a frame (Flash, YouTube, PDF) shows its thumbnail there */
+.item-cube-peek-face .item-cube-peek-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* the neighbour's media in the player box this window has (--peek-box-*), as it will be shown there */
@@ -8101,7 +8132,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   opacity: calc(1 - 0.6 * var(--drag-shade, 0)) !important;
 }
 
-.item-layout-container .item-main-content.item-drag-back > :is(.item-drag, .item-cube-peek) {
+.item-layout-container .item-main-content.item-drag-back > :is(.item-drag, .item-cube-peek, .item-cube-peek-face) {
   transition: rotate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s, opacity 0.3s;
 }
 
