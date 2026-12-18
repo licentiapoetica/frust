@@ -40,6 +40,8 @@ pub struct Page {
     pub status: u16,
     pub location: Option<String>,
     pub body: String,
+    /// the Set-Cookie headers
+    pub cookies: Vec<String>,
 }
 
 fn root() -> PathBuf {
@@ -203,8 +205,9 @@ impl TestDb {
         let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
         let body = http_body_util::BodyExt::collect(resp.into_body()).await.unwrap().to_bytes();
-        Page { status, location, body: String::from_utf8_lossy(&body).into_owned() }
+        Page { status, location, body: String::from_utf8_lossy(&body).into_owned(), cookies }
     }
 
     /// POST a form (`application/x-www-form-urlencoded`) through the whole pipeline. `json`: as the
@@ -233,8 +236,9 @@ impl TestDb {
         let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
         let body = http_body_util::BodyExt::collect(resp.into_body()).await.unwrap().to_bytes();
-        Page { status, location, body: String::from_utf8_lossy(&body).into_owned() }
+        Page { status, location, body: String::from_utf8_lossy(&body).into_owned(), cookies }
     }
 
     /// Drops the database. (Not in `Drop`: that can't wait for it.)

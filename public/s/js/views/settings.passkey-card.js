@@ -27,6 +27,8 @@
             ? '<span class="pk-chip" title="Stored in"><i class="fa-solid fa-vault"></i> ' + esc(pk.provider) + '</span>'
             : '<span class="pk-chip" title="The authenticator did not disclose which app or device stores this passkey">Provider unknown</span>';
           var primary = pk.primary ? '<span class="pk-chip is-primary" title="Your anonymous identity (fingerprint) comes from this passkey">Identity</span>' : '';
+          if (pk.synced === true) provider += '<span class="pk-chip" title="A password manager or account can copy this passkey to your other devices"><i class="fa-solid fa-cloud"></i> Synced</span>';
+          if (pk.synced === false) provider += '<span class="pk-chip" title="This passkey can\'t leave the key or device it was made on"><i class="fa-solid fa-microchip"></i> Hardware</span>';
           if (pk.current) primary += '<span class="pk-chip is-current" title="You are signed in with this passkey right now; it cannot be removed from this session"><i class="fa-solid fa-circle"></i> This session</span>';
           return '<div class="pk-card">' +
             '<i class="fa-solid fa-key pk-icon"></i>' +

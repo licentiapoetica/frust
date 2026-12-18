@@ -41,8 +41,23 @@
       .catch(function () { /* the marks catch up on the next load */ });
   }
 
+  // A switch or choice shows what is saved: `saved` remembers the new state, otherwise (refused, or
+  // the admin confirmation was cancelled) it goes back to the last saved one.
+  function settle(field, sent, saved) {
+    if (!field || (field.type === 'checkbox' ? field.checked : field.value) !== sent) return; // changed again meanwhile
+    if (field.type === 'checkbox') {
+      if (saved) field.defaultChecked = sent;
+      else field.checked = field.defaultChecked;
+    } else if (field.tagName === 'SELECT') {
+      var was = Array.prototype.filter.call(field.options, function (o) { return o.defaultSelected; })[0] || field.options[0];
+      if (!saved) field.value = was.value;
+      else Array.prototype.forEach.call(field.options, function (o) { o.defaultSelected = o.value === sent; });
+    }
+  }
+
   function save(form, field) {
     var row = field && field.closest('.adm-site-row');
+    var state = field && (field.type === 'checkbox' ? field.checked : field.value);
     var sent = new URLSearchParams(new FormData(form));
     fetch(form.getAttribute('action'), {
       method: 'POST',
@@ -58,6 +73,7 @@
       .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
       .then(function (data) {
         root.querySelectorAll('.adm-site-row-error').forEach(function (el) { el.classList.remove('adm-site-row-error'); });
+        settle(field, state, data.success);
         if (!data.success) {
           flash(data.msg || 'Saving failed', 'error');
           var bad = data.field && root.querySelector('.adm-site-row[data-key="' + data.field + '"]');
@@ -75,6 +91,7 @@
         return refreshMarks();
       })
       .catch(function () {
+        settle(field, state, false);
         flash('Network error: not saved', 'error');
         if (row) row.classList.add('adm-site-row-error');
       });

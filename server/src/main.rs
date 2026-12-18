@@ -1,6 +1,7 @@
 //! f0ckm server.
 #![allow(dead_code)] // many helpers are used by routes that are still being ported
 
+mod admin_confirm;
 mod anon_auth;
 mod app;
 mod audit;

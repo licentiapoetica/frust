@@ -24,6 +24,14 @@ pub type HandlerFn = Arc<dyn Fn(AppState, Req) -> BoxFut + Send + Sync>;
 pub struct Endpoint {
     pub guard: Option<Guard>,
     pub handler: HandlerFn,
+    /// part of the admin dashboard: behind its extra lock (crate::admin_confirm)
+    pub dashboard: bool,
+}
+
+impl Endpoint {
+    fn new(key: &str, guard: Option<Guard>, handler: HandlerFn) -> Endpoint {
+        Endpoint { guard, handler, dashboard: crate::admin_confirm::is_dashboard(key, guard) }
+    }
 }
 
 enum Matcher {
@@ -160,7 +168,7 @@ impl Router {
         F: Fn(AppState, Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Res> + Send + 'static,
     {
-        self.register(method, re, true, Endpoint { guard, handler: into_handler(f) });
+        self.register(method, re, true, Endpoint::new(re, guard, into_handler(f)));
         self
     }
 
@@ -260,7 +268,7 @@ impl Router {
         F: Fn(AppState, Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Res> + Send + 'static,
     {
-        self.register(method, path, false, Endpoint { guard, handler: into_handler(f) });
+        self.register(method, path, false, Endpoint::new(path, guard, into_handler(f)));
         self
     }
 
@@ -292,7 +300,7 @@ impl Router {
         Fut: Future<Output = Res> + Send + 'static,
     {
         let mut r = Self::make_route(re, true);
-        r.methods.insert(method, Endpoint { guard, handler: into_handler(f) });
+        r.methods.insert(method, Endpoint::new(re, guard, into_handler(f)));
         self.pre.push(r);
         self
     }

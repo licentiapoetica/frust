@@ -223,6 +223,16 @@ pub fn start_authentication(cfg: &Config, req: &Req, kind: &str) -> anyhow::Resu
     Ok(options)
 }
 
+/// [`start_authentication`] for a signed-in account; `extra` is carried to the finish.
+pub fn start_authentication_for(cfg: &Config, req: &Req, kind: &str, user_id: i64, extra: Value) -> anyhow::Result<Value> {
+    start_allowed(req)?;
+    let rp = rp_for(cfg, req);
+    let (options, state) = backend::start_authentication(&rp)?;
+    let challenge = options["challenge"].as_str().ok_or_else(|| anyhow::anyhow!("options without challenge"))?.to_string();
+    remember(challenge, Pending { kind: kind.into(), user_id: Some(user_id), user_handle: None, extra: Some(extra), rp_id: rp.id, state })?;
+    Ok(options)
+}
+
 /// A verified new credential. Serializable: an application keeps it until an admin approves it.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct NewPasskey {
@@ -386,6 +396,26 @@ const AAGUID_PROVIDERS: &[(&str, &str)] = &[
     ("0bb43545fd2c418587ddfeb0b2916ace", "Yubico Security Key"),
 ];
 
+/// Providers that sync their passkeys between devices.
+const SYNCING: &[&str] = &[
+    "Bitwarden",
+    "iCloud Keychain",
+    "iCloud Keychain (Managed)",
+    "Google Password Manager",
+    "1Password",
+    "Dashlane",
+    "KeePassXC",
+    "Proton Pass",
+    "Samsung Pass",
+];
+
+/// Can this stored passkey be copied to other devices (a password manager's, an iCloud or Google
+/// one)? Hardware keys say no: the authenticator declares it ("backup eligible", signed and the same
+/// for the credential's whole life). Unknown counts as yes.
+pub fn can_sync(passkey: &Value, aaguid: Option<&str>) -> bool {
+    passkey.pointer("/cred/backup_eligible").and_then(Value::as_bool) != Some(false) || aaguid_provider(aaguid).is_some_and(|p| SYNCING.contains(&p))
+}
+
 /// Provider name for a stored AAGUID; `Undisclosed` for all zeros, `None` if unknown.
 pub fn aaguid_provider(aaguid: Option<&str>) -> Option<&'static str> {
     let a = aaguid.filter(|a| !a.is_empty())?;
@@ -396,12 +426,17 @@ pub fn aaguid_provider(aaguid: Option<&str>) -> Option<&'static str> {
     AAGUID_PROVIDERS.iter().find(|(k, _)| *k == hex).map(|(_, v)| *v)
 }
 
-/// Add `provider` and `current` to passkey list rows.
+/// Add `provider`, `current` and (for rows with the `passkey` column, which is taken out) `synced`
+/// to passkey list rows.
 pub fn decorate_rows(rows: Vec<Row>, in_use: Option<&str>) -> Vec<Value> {
     rows.into_iter()
         .map(|mut r| {
             let provider = aaguid_provider(r.str("aaguid"));
             let current = in_use.is_some() && r.str("credential_id") == in_use;
+            if let Some(p) = r.remove("passkey") {
+                let synced = can_sync(&p, r.str("aaguid"));
+                r.insert("synced".into(), Value::Bool(synced));
+            }
             r.insert("provider".into(), provider.map(Value::from).unwrap_or(Value::Null));
             r.insert("current".into(), Value::Bool(current));
             Value::Object(r)
@@ -545,7 +580,7 @@ mod backend {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! Full ceremonies against webauthn-rs with a software P-256 authenticator.
 
     use super::backend::{self, Assertion};
@@ -564,14 +599,15 @@ mod tests {
         Rp { id: RP.into(), name: "test".into(), origins: vec![ORIGIN.into()], any_port: false }
     }
 
-    struct Authenticator {
+    /// A software passkey (also used by the tests of crate::admin_confirm).
+    pub(crate) struct Authenticator {
         key: SigningKey,
         cred_id: Vec<u8>,
         counter: u32,
     }
 
     impl Authenticator {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             // p256 0.14 takes a newer RNG interface than rand 0.8: build the key from 32 random bytes
             // (retried in the practically impossible case that they exceed the curve order)
             let key = loop {
@@ -610,19 +646,19 @@ mod tests {
             ad
         }
 
-        fn id(&self) -> String {
+        pub(crate) fn id(&self) -> String {
             B64.encode(&self.cred_id)
         }
 
         /// Answer to `navigator.credentials.create` as the frontend posts it.
-        fn create(&self, options: &Value, origin: &str, flags: u8) -> Value {
+        pub(crate) fn create(&self, options: &Value, origin: &str, flags: u8) -> Value {
             let challenge = options["challenge"].as_str().unwrap();
             let cdj = json!({ "type": "webauthn.create", "challenge": challenge, "origin": origin, "crossOrigin": false }).to_string();
             use ciborium::Value as C;
             let att = C::Map(vec![
                 (C::Text("fmt".into()), C::Text("none".into())),
                 (C::Text("attStmt".into()), C::Map(vec![])),
-                (C::Text("authData".into()), C::Bytes(self.auth_data(RP, flags, true))),
+                (C::Text("authData".into()), C::Bytes(self.auth_data(options["rp"]["id"].as_str().unwrap(), flags, true))),
             ]);
             let mut att_bytes = Vec::new();
             ciborium::ser::into_writer(&att, &mut att_bytes).unwrap();
@@ -635,11 +671,11 @@ mod tests {
         }
 
         /// Answer to `navigator.credentials.get`.
-        fn get(&mut self, options: &Value, origin: &str, flags: u8, handle: &Uuid) -> Value {
+        pub(crate) fn get(&mut self, options: &Value, origin: &str, flags: u8, handle: &Uuid) -> Value {
             self.counter += 1;
             let challenge = options["challenge"].as_str().unwrap();
             let cdj = json!({ "type": "webauthn.get", "challenge": challenge, "origin": origin, "crossOrigin": false }).to_string();
-            let ad = self.auth_data(RP, flags, false);
+            let ad = self.auth_data(options["rpId"].as_str().unwrap(), flags, false);
             let mut msg = ad.clone();
             msg.extend_from_slice(&Sha256::digest(cdj.as_bytes()));
             let sig: Signature = self.key.sign(&msg);
@@ -654,8 +690,13 @@ mod tests {
         }
     }
 
-    const UP_UV_AT: u8 = 0x01 | 0x04 | 0x40;
-    const UP_UV: u8 = 0x01 | 0x04;
+    /// The limit on started ceremonies begins again.
+    pub(crate) fn forget_starts() {
+        super::STARTS.clear();
+    }
+
+    pub(crate) const UP_UV_AT: u8 = 0x01 | 0x04 | 0x40;
+    pub(crate) const UP_UV: u8 = 0x01 | 0x04;
 
     fn register(a: &Authenticator, handle: Uuid) -> Value {
         let (opts, state) = backend::start_registration(&rp(), handle, "anon", "Anonymous", &[]).unwrap();

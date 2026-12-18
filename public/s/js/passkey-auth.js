@@ -1,6 +1,7 @@
 // Passkey login and confirmation (registered users), shared by every frontend and the private
 // society's gate (views/index.html), which has no f0ck-core.js: the WebAuthn round trip of
-// /api/v2/settings/passkeys/{login,confirm}/{begin,finish}. Loaded by snippets/f0ck-core-script.html.
+// /api/v2/settings/passkeys/{login,confirm}/{begin,finish}, and of the admin dashboard's lock
+// (admin-confirm.js). Loaded by snippets/f0ck-core-script.html.
 (() => {
   // Why passkeys can't be used on this page ('' when they can). Browsers offer passkeys only on a
   // secure page (https://, or localhost): on plain http they hide the whole API, which is no reason
@@ -15,13 +16,14 @@
   };
 
   // Resolves when the server accepted the passkey, rejects with an Error whose message can be shown.
-  const f0ckPasskeyAssert = async (base, headers, notAllowedMsg) => {
+  // `beginBody`: sent along to <base>/begin.
+  const f0ckPasskeyAssert = window.f0ckPasskeyAssert = async (base, headers, notAllowedMsg, beginBody) => {
     const unsupported = window.f0ckPasskeyUnsupported();
     if (unsupported) throw new Error(unsupported);
     const b64urlToArr = (s) => Uint8Array.from(atob(s.split('-').join('+').split('_').join('/')), (c) => c.charCodeAt(0));
     const arrToB64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
     const hdrs = Object.assign({ 'Content-Type': 'application/json' }, headers || {});
-    const beginRes = await fetch(base + '/begin', { method: 'POST', headers: hdrs, body: '{}' });
+    const beginRes = await fetch(base + '/begin', { method: 'POST', headers: hdrs, body: JSON.stringify(beginBody || {}) });
     const beginData = await beginRes.json();
     if (!beginData.success) throw new Error(beginData.msg || 'Server error');
     const opts = beginData.options;

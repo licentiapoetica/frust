@@ -122,6 +122,7 @@ server does.
 |---|---|
 | `f0ckm seed` | Default site settings and the rating tags |
 | `f0ckm create-admin <user> [<password>]` | Create the admin (or reset an existing one) |
+| `f0ckm admin-passkey-reset <user>` | An admin lost all their passkeys: remove them and log the account out |
 | `f0ckm users list` / `create <user> [--admin] [--mod]` / `passwd <user>` | Accounts |
 | `f0ckm hash-password` | Print an Argon2id hash |
 | `f0ckm import [--user u] [--rating r] [--tags a,b] [--dir d] [--keep] …` | Bulk import from `f0ckm-data/import` (`import --help`) |

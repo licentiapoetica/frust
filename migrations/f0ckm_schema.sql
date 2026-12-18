@@ -25,6 +25,8 @@ ALTER TABLE IF EXISTS ONLY public.remote_users DROP CONSTRAINT IF EXISTS remote_
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_token_fkey;
+ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_session_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_credential_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_created_by_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_video_views DROP CONSTRAINT IF EXISTS user_video_views_user_id_fkey;
@@ -96,6 +98,7 @@ DROP INDEX IF EXISTS public.idx_user_video_views_video_id;
 DROP INDEX IF EXISTS public.idx_scraper_blocks_expires_at;
 DROP INDEX IF EXISTS public.idx_scraper_activity_client;
 DROP INDEX IF EXISTS public.idx_item_view_marks_seen_at;
+DROP INDEX IF EXISTS public.idx_admin_confirmations_session_id;
 DROP INDEX IF EXISTS public.idx_item_shares_item_id;
 DROP INDEX IF EXISTS public.idx_user_warnings_user_status;
 DROP INDEX IF EXISTS public.idx_user_last_seen;
@@ -159,6 +162,7 @@ ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_pkey;
+ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id;
@@ -258,6 +262,7 @@ DROP TABLE IF EXISTS public.remote_users;
 DROP TABLE IF EXISTS public.remote_items;
 DROP TABLE IF EXISTS public.item_view_marks;
 DROP TABLE IF EXISTS public.item_share_claims;
+DROP TABLE IF EXISTS public.admin_confirmations;
 DROP TABLE IF EXISTS public.item_shares;
 DROP TABLE IF EXISTS public.user_sessions;
 DROP SEQUENCE IF EXISTS public.user_sessions_id_seq;
@@ -1763,6 +1768,24 @@ CREATE TABLE public.item_view_marks (
 
 
 --
+-- Name: admin_confirmations; Type: TABLE; Schema: public; Owner: -
+-- An admin confirmed who they are (server/src/admin_confirm.rs): opens the dashboard for the browser
+-- that holds the admin_confirm cookie (token: its sha256) until expires_at, only together with the
+-- session it was made in. credential_id: the passkey used, NULL for the password. fresh: made for
+-- one sensitive action (a password reset, a role), which uses it up.
+--
+
+CREATE TABLE public.admin_confirmations (
+    token character varying(64) NOT NULL,
+    session_id integer NOT NULL,
+    credential_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    fresh boolean DEFAULT false NOT NULL
+);
+
+
+--
 -- Name: item_shares; Type: TABLE; Schema: public; Owner: -
 -- Public links to one item, made by an admin (server/src/share.rs): /<token> shows the item to
 -- anyone, also on a private society, until max_views visitors opened it (NULL: no limit) or
@@ -2624,6 +2647,14 @@ ALTER TABLE ONLY public.item_view_marks
 
 
 --
+-- Name: admin_confirmations admin_confirmations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_confirmations
+    ADD CONSTRAINT admin_confirmations_pkey PRIMARY KEY (token);
+
+
+--
 -- Name: item_shares item_shares_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3060,6 +3091,13 @@ CREATE INDEX idx_user_last_seen ON public."user" USING btree (last_seen);
 --
 
 CREATE INDEX idx_item_view_marks_seen_at ON public.item_view_marks USING btree (seen_at);
+
+
+--
+-- Name: idx_admin_confirmations_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_admin_confirmations_session_id ON public.admin_confirmations USING btree (session_id);
 
 
 --
@@ -3597,6 +3635,22 @@ ALTER TABLE ONLY public.user_sessions
 
 ALTER TABLE ONLY public.item_view_marks
     ADD CONSTRAINT item_view_marks_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_confirmations admin_confirmations_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_confirmations
+    ADD CONSTRAINT admin_confirmations_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.user_sessions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_confirmations admin_confirmations_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_confirmations
+    ADD CONSTRAINT admin_confirmations_credential_id_fkey FOREIGN KEY (credential_id) REFERENCES public.webauthn_credentials(id) ON DELETE CASCADE;
 
 
 --

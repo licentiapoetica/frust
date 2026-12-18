@@ -8,6 +8,8 @@ mod maintenance;
 mod regen;
 mod users;
 
+#[cfg(test)]
+pub(crate) use users::admin_passkey_reset;
 pub use users::seed;
 
 use crate::config::Config;
@@ -26,6 +28,8 @@ Setup:
   users create <user> [<password>] [--admin] [--mod]
   users passwd <user> [<password>]          Set a new password
   users unban-inactive [--dry-run]          Lift the bans of the inactivity ban (Site settings → Registration)
+  admin-passkey-reset <user> [--yes]        An admin lost their passkeys: remove them all and end the
+                                            account's sessions (new ones are added with the password)
   hash-password [<password>]                Print an Argon2id hash
 
 Media:
@@ -107,7 +111,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     }
 
     // Everything else needs the config and the database.
-    let known = ["seed", "create-admin", "users", "import", "regen", "rehash", "find-duplicates", "autotag", "clean", "remote-sync"];
+    let known = ["seed", "create-admin", "admin-passkey-reset", "users", "import", "regen", "rehash", "find-duplicates", "autotag", "clean", "remote-sync"];
     if !known.contains(&cmd) {
         eprintln!("Unknown command: {cmd}\n\n{HELP}");
         return Ok(2);
@@ -126,6 +130,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     match cmd {
         "seed" => users::seed(&st).await,
         "create-admin" => users::create_admin(&st, &Args::parse(args, &[], &[])?).await,
+        "admin-passkey-reset" => users::admin_passkey_reset(&st, &Args::parse(args, &["--yes", "-y"], &[])?).await,
         "users" => users::users(&st, args).await,
         "import" => import::run(&st, args).await,
         "regen" => regen::run(&st, &Args::parse(args, &["--all", "--audio", "--pdf", "--youtube", "--blur", "--missing", "--resume"], &["--from"])?).await,

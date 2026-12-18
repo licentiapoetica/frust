@@ -1,0 +1,32 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    {#- The dashboard's extra lock (crate::admin_confirm): shown instead of a dashboard page until the
+        admin confirmed. The password form works without JavaScript; passkeys need it (confirm.js). -#}
+    <div class="container adm adm-confirm" id="adm-confirm" data-back="{{ back }}">
+        <h2>Confirm it's you</h2>
+        <p class="adm-confirm-text">{{ confirm.text }}</p>
+        {% if confirm.blocked %}
+        <p><a href="/settings#passkeys" class="adm-btn adm-btn-primary"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i> Passkey settings</a></p>
+        {% endif %}
+        {% if confirm.password %}
+        <form method="post" action="/api/v2/admin/confirm" class="adm-confirm-form" id="adm-confirm-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="{{ back }}">
+            <input type="hidden" name="fresh" value="{% if confirm.fresh %}1{% endif %}">
+            <input type="password" name="current_password" class="adm-text" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+            <button type="submit" class="adm-btn adm-btn-primary">Confirm</button>
+        </form>
+        {% endif %}
+        {% if confirm.passkey %}
+        <p class="adm-confirm-passkey"><button type="button" class="adm-btn{% if not confirm.password %} adm-btn-primary{% endif %}" id="adm-confirm-passkey"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i> Use a passkey</button></p>
+        {% if not confirm.password %}<p class="adm-muted adm-confirm-nojs">Browsers only offer passkeys with JavaScript on.</p>{% endif %}
+        {% endif %}
+        <p class="adm-confirm-error" id="adm-confirm-error" role="alert"></p>
+    </div>
+    <script type="application/json" id="admin-confirm-data">{{ confirm|tojson }}</script>
+    <script src="/s/js/views/admin/confirm.js?v={{ mtime("/public/s/js/views/admin/confirm.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

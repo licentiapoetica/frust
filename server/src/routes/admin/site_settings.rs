@@ -42,7 +42,20 @@ async fn save(st: AppState, mut req: Req) -> Res {
             return Ok(json_resp(&json!({ "success": false, "msg": format!("{}: has to be {must}", s.label), "field": s.key }), 200));
         }
     };
-    store(&st, &req, &changes).await
+    // the dashboard's own lock: not without confirming, and not before it works for this admin
+    let lock = changes.iter().find(|(k, _)| *k == crate::admin_confirm::SETTING).map(|(_, v)| crate::admin_confirm::Level::parse(v.as_str().unwrap_or("")));
+    let Some(level) = lock else { return store(&st, &req, &changes).await };
+    if let Some(r) = crate::admin_confirm::level_change(&st, &mut req, level).await? {
+        return Ok(r);
+    }
+    let me = req.session().map(|s| s.id).unwrap_or(0);
+    let without = crate::admin_confirm::admins_without(&st, level, me).await?;
+    let saved = store(&st, &req, &changes).await?;
+    if without.is_empty() || st.cfg().str(crate::admin_confirm::SETTING) != Some(level.key()) {
+        return Ok(saved);
+    }
+    let msg = format!("Saved. Until they have two such passkeys, these admins can't open the dashboard: {}.", without.join(", "));
+    Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
 }
 
 /// Saves checked values, audited, and answers.

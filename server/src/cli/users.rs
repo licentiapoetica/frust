@@ -159,6 +159,36 @@ pub async fn create_admin(st: &AppState, args: &Args) -> Result<i32> {
     Ok(0)
 }
 
+/// `admin-passkey-reset`: the way back in for an admin whose passkeys are all lost while the
+/// dashboard only opens with passkeys (crate::admin_confirm).
+pub async fn admin_passkey_reset(st: &AppState, args: &Args) -> Result<i32> {
+    let Some(login) = args.pos.first().map(|u| u.to_lowercase()) else {
+        eprintln!("Usage: f0ckm admin-passkey-reset <user> [--yes]");
+        return Ok(1);
+    };
+    let Some(user) = sql!(r#"select id, admin, password from "user" where login = "#, login.clone()).fetch_optional(&st.db).await? else {
+        eprintln!("Error: User '{login}' not found.");
+        return Ok(1);
+    };
+    if !user.bool("admin") {
+        eprintln!("Error: '{login}' is not an admin.");
+        return Ok(1);
+    }
+    let id = user.i64("id").unwrap_or(0);
+    let n = crate::webauthn::count(st, id).await?;
+    if !args.flag(&["--yes", "-y"]) && !super::confirm(&format!("Remove the {n} passkey(s) of '{login}' and log the account out everywhere?")) {
+        return Ok(1);
+    }
+    sql!("delete from webauthn_credentials where user_id = ", id as i32).execute(&st.db).await?;
+    crate::auth::destroy_user_sessions(st, id).await?;
+    println!("Removed {n} passkey(s) of '{login}' and ended its sessions.");
+    if matches!(user.string("password").as_str(), "" | "!") {
+        println!("The account has no password: set one with `f0ckm users passwd {login}`.");
+    }
+    println!("Log in with the password, then add two passkeys under Settings → Passkeys.");
+    Ok(0)
+}
+
 pub async fn hash_password(args: &Args) -> Result<i32> {
     let pw = match args.pos.first() {
         Some(p) => p.clone(),

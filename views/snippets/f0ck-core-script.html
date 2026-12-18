@@ -8,3 +8,8 @@
 <script src="/s/js/braille-art.js?v={{ mtime("/public/s/js/braille-art.js") }}"></script>
 {#- the share menu of the item pages and /admin/shares (snippets/share-modal.html, crate::share) -#}
 <script src="/s/js/share-menu.js?v={{ mtime("/public/s/js/share-menu.js") }}"></script>
+{% if session and session.admin %}
+{#- the admin dashboard's extra lock: asks for the passkey or password in place (crate::admin_confirm) -#}
+<link rel="stylesheet" href="/s/css/admin-confirm.css?v={{ mtime("/public/s/css/admin-confirm.css") }}">
+<script src="/s/js/admin-confirm.js?v={{ mtime("/public/s/js/admin-confirm.js") }}"></script>
+{% endif %}

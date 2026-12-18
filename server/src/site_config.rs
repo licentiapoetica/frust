@@ -155,6 +155,11 @@ pub const SECTIONS: &[Section] = &[
         intro: "Which files the site takes and how it stores them. PDF, archive and Flash uploads have their own switches under Uploads and bring their types along.",
     },
     Section {
+        id: "admin",
+        title: "Admin dashboard",
+        intro: "An extra lock on the dashboard, so a stolen login cookie doesn't open it. Moderation outside the dashboard (deleting posts, bans) stays as it is.",
+    },
+    Section {
         id: "captcha",
         title: "Captcha",
         intro: "Cap, the proof-of-work captcha (the browser solves small puzzles, nothing is sent to anyone else). Without JavaScript an image captcha stands in.",
@@ -880,6 +885,17 @@ pub const SETTINGS: &[Setting] = &[
     },
     toggle("enable_nsfl", "media", "Ratings", "NSFL", "The NSFL rating and mode. Off: NSFL uploads are refused and the mode is hidden.", false),
     toggle("enable_item_slugs", "media", "Addresses", "Item slugs", "Items are addressed by a random 11-character slug instead of their number.", true),
+    // Admin dashboard
+    Setting {
+        key: crate::admin_confirm::SETTING,
+        section: "admin",
+        group: "",
+        label: "Confirm to open it",
+        description: "What an admin confirms with before the dashboard opens for 10 minutes. Resetting passwords, changing roles, viewing as another user and this setting ask every time. \"Passkey or hardware key\" takes both, a password manager's passkeys too; \"Hardware key only\" just those that can't leave their device (a YubiKey, Windows Hello). These two need JavaScript and two passkeys on every admin's account, and ask for two different ones when you switch them on. Lost them all? Run f0ckm admin-passkey-reset <user> on the server.",
+        kind: Kind::Pick { options: crate::admin_confirm::pick_levels, many: false },
+        default: r#""off""#,
+        restart: false,
+    },
     // Captcha
     toggle("cap.enabled", "captcha", "", "Captcha", "Registration, failed logins, reports and the choices below ask for a captcha.", true),
     toggle("cap.skip_onion", "captcha", "", "Not on .onion", "Visitors over Tor (.onion) aren't asked (Tor Browser on \"Safest\" runs no JavaScript).", false),
