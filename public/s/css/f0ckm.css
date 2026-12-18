@@ -25800,6 +25800,23 @@ a.mq-btn.mq-btn-danger:hover {
   overflow-wrap: anywhere;
 }
 
+/* the button that removes those lines from config.yaml */
+:where(.adm) .adm-config-cleanup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0 0;
+}
+
+:where(.adm) .adm-config-cleanup-msg {
+  overflow-wrap: anywhere;
+}
+
+:where(.adm) .adm-config-cleanup-msg.is-error {
+  color: #ff6b6b;
+}
+
 :where(.adm) .adm-feature-default {
   color: var(--adm-muted);
   font-size: 0.9em;

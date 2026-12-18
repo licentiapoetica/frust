@@ -1320,6 +1320,11 @@ impl State {
     fn values(&self) -> BTreeMap<&'static str, Value> {
         self.values.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
+
+    /// The settings config.yaml still sets ([`ignored_keys`] of the file as last read).
+    pub fn ignored(&self) -> Vec<&'static str> {
+        self.ignored.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 /// A setting's default as a value.
@@ -1600,7 +1605,7 @@ pub async fn init(st: &AppState) {
     *st.features.ignored.write().unwrap_or_else(|e| e.into_inner()) = ignored.clone();
     if !ignored.is_empty() {
         tracing::warn!(
-            "[SETTINGS] config.yaml still sets {} (ignored: they are set in the admin panel under Settings now; delete them from config.yaml)",
+            "[SETTINGS] config.yaml still sets {} (ignored: they are set in the admin panel under Settings now; delete them from config.yaml, or use the button on Admin → Site settings)",
             ignored.join(", ")
         );
     }
@@ -1798,6 +1803,16 @@ pub async fn apply(st: &AppState) {
 pub fn over(st: &AppState, cfg: Config) -> Config {
     *st.features.ignored.write().unwrap_or_else(|e| e.into_inner()) = ignored_keys(&cfg);
     overlay(cfg, &st.features.values())
+}
+
+/// Re-read config.yaml and lay the panel's settings over it again (the file watcher, and after
+/// Admin → Site settings removed the lines that no longer do anything).
+pub async fn reload_file(st: &AppState) -> anyhow::Result<()> {
+    let c = st.cfg().reload()?;
+    st.cfg.store(Arc::new(over(st, c)));
+    // Site settings derived from the config (DB values still win)
+    crate::settings::load_from_db(st).await;
+    Ok(())
 }
 
 /// Settings config.yaml still sets (from before they moved to the panel).

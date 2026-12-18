@@ -302,14 +302,9 @@ fn watch_config(st: &state::AppState) -> Option<notify::RecommendedWatcher> {
         while rx.recv().await.is_some() {
             tokio::time::sleep(Duration::from_millis(100)).await;
             while rx.try_recv().is_ok() {}
-            match s.cfg().reload() {
-                Ok(c) => {
-                    // the admin panel's feature switches still win over the file
-                    s.cfg.store(Arc::new(site_config::over(&s, c)));
-                    // Site settings derived from the config (DB values still win)
-                    settings::load_from_db(&s).await;
-                    tracing::info!("[CONFIG] config.yaml reloaded");
-                }
+            // the admin panel's settings still win over the file
+            match site_config::reload_file(&s).await {
+                Ok(()) => tracing::info!("[CONFIG] config.yaml reloaded"),
                 Err(e) => tracing::error!("[CONFIG] config.yaml reload failed, keeping the running config: {e:#}"),
             }
         }

@@ -7,7 +7,8 @@
 //   server has it now);
 // - the Cloudflare gate page's preview shows what is typed, before it is saved, and a preset loads
 //   in place (views/snippets/gate-editor.html);
-// - the search box shows only the settings whose name, description or key match.
+// - the search box shows only the settings whose name, description or key match;
+// - the button under the note about config.yaml's ignored lines removes them in place.
 (function () {
   'use strict';
   var root = document.getElementById('adm-site');
@@ -142,6 +143,52 @@
     if (!form) return;
     e.preventDefault();
     save(form, document.activeElement);
+  });
+
+  // config.yaml's lines that no longer do anything: removed, then the note as the server has it
+  // now (gone, or the keys that are left, e.g. ones an environment variable sets)
+  root.addEventListener('submit', function (e) {
+    var form = e.target.closest('form.adm-config-cleanup');
+    if (!form) return;
+    e.preventDefault();
+    var btn = form.querySelector('button[type="submit"]');
+    var msg = form.querySelector('.adm-config-cleanup-msg');
+    var say = function (text) {
+      if (btn) btn.disabled = false;
+      if (msg) { msg.textContent = text; msg.classList.add('is-error'); }
+    };
+    if (btn) btn.disabled = true;
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-Token': csrf(form),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams(new FormData(form))
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (data) {
+        // a refusal stays next to the button: it names the lines to delete by hand
+        if (!data.success) return say(data.msg || 'Not removed');
+        flash(data.msg || 'Removed', 'success');
+        return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (html) {
+            var box = document.getElementById('adm-config-ignored');
+            var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('adm-config-ignored');
+            if (!box) return;
+            if (fresh) box.replaceWith(document.importNode(fresh, true));
+            else box.remove();
+          })
+          .catch(function () {
+            var box = document.getElementById('adm-config-ignored');
+            if (box) box.remove();
+          });
+      })
+      .catch(function () { say('Network error: nothing removed'); });
   });
 
   // ── the Cloudflare gate page's editor ──
