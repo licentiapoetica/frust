@@ -2346,12 +2346,12 @@ html[theme="teletext"] .sidebar-tab.active::after {
   }
 }
 
-/* outrun: 1984 as it never was. A striped sun on the horizon, a neon grid running towards you without
-   end, chrome letters, everything from pink to violet. */
+/* outrun: 1984 as it never was. A neon grid running towards you without end under a glowing
+   horizon, chrome letters, everything from pink to violet. */
 html[theme="outrun"] {
   --or-pink: #ff2e88;
   --or-violet: #7b2cff;
-  --or-sun: #ffd319;
+  --or-yellow: #ffd319;
   --or-fade: linear-gradient(90deg, #ff2e88, #7b2cff);
   --accent: #2de2f6;
   --accent-rgb: 45, 226, 246;
@@ -2469,14 +2469,13 @@ html[theme="outrun"]:not(.header-font-user):not(#_) :is(.nav-links > a, nav.pagi
   font-family: 'VCR', monospace !important;
 }
 
-/* The scene, behind the page: haze over the horizon, the sun, the grid */
+/* The scene, behind the page: haze over the horizon, the grid */
 html[theme="outrun"] {
   --or-horizon: 22vh;
   --text-muted: #bda8da;
 }
 
 html[theme="outrun"]::before,
-html[theme="outrun"] body::before,
 html[theme="outrun"] body::after,
 html[theme="outrun"]::after {
   content: '';
@@ -2488,21 +2487,6 @@ html[theme="outrun"]::after {
 html[theme="outrun"]::before {
   inset: 0 0 var(--or-horizon);
   background: linear-gradient(transparent 30%, rgba(123, 44, 255, 0.28) 75%, rgba(255, 46, 136, 0.5));
-}
-
-/* the sun: stripes cut out of its lower half, wider towards the horizon */
-html[theme="outrun"] body::before {
-  left: 50%;
-  bottom: calc(var(--or-horizon) - 9vh);
-  width: 52vh;
-  height: 52vh;
-  margin-left: -26vh;
-  background: linear-gradient(var(--or-sun) 8%, #ff7a3c 42%, var(--or-pink) 72%);
-  clip-path: inset(0 0 9vh);
-  mask:
-    linear-gradient(#000 44%, transparent 0 45%, #000 0 51%, transparent 0 52.6%, #000 0 58.5%, transparent 0 60.8%, #000 0 66%, transparent 0 69%, #000 0 73.5%, transparent 0 77.5%, #000 0),
-    radial-gradient(closest-side, #000 99.5%, transparent);
-  mask-composite: intersect;
 }
 
 /* the grid: one cell of movement, over and over; only a transform, so the GPU does it alone. The cell
@@ -2546,7 +2530,6 @@ html[theme="outrun"]::after {
 /* The scene belongs to the pages with pictures on it (grid, item, search, lists). All others are text
    standing right on the page, or in see-through boxes (admin, settings, rules, ...): there only a faint
    glow at the bottom. */
-html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::before,
 html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::after,
 html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container))::after {
   content: none;
@@ -2609,29 +2592,29 @@ html[theme="outrun"] .steuerung:not(.steuerung-icon) > span {
 }
 
 html[theme="outrun"] div.posts > a:not(.notif-item)::after {
-  color: var(--or-sun);
+  color: var(--or-yellow);
 }
 
 html[theme="outrun"] .v0ck_progress_filled {
-  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-sun));
+  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-yellow));
 }
 
 html[theme="outrun"] .navbar.pbwork::after {
-  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-sun));
+  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-yellow));
 }
 
 html[theme="outrun"] .comment-content .greentext {
   color: #5cf2a5;
 }
 
-/* Spoilers: the sun's stripes */
+/* Spoilers: neon stripes */
 html[theme="outrun"] .spoiler {
   background: repeating-linear-gradient(var(--or-pink) 0 3px, #2c0f4d 3px 5px) !important;
 }
 
 html[theme="outrun"] .spoiler:is(:hover, .revealed) {
   background: #2c0f4d !important;
-  color: var(--or-sun) !important;
+  color: var(--or-yellow) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
