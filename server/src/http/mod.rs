@@ -90,6 +90,7 @@ pub struct Req {
     query: Vec<(String, String)>,
     body: Mutex<Option<Body>>,
     body_cache: Option<Bytes>,
+    body_cut_off: bool,
     post_cache: Option<Value>,
     pub out: Arc<Mutex<OutExtras>>,
     /// Nonce for inline scripts in this response's Content-Security-Policy (`csp_nonce` in templates).
@@ -206,6 +207,7 @@ impl Req {
             fullscreen: None,
             body: Mutex::new(Some(body)),
             body_cache: None,
+            body_cut_off: false,
             post_cache: None,
             out: Arc::new(Mutex::new(OutExtras::default())),
             csp_nonce: crate::csp::new_nonce(),
@@ -303,9 +305,22 @@ impl Req {
             return Ok(b.clone());
         }
         let body = self.body.get_mut().take().unwrap_or_else(Body::empty);
-        let bytes = axum::body::to_bytes(body, limit).await.map_err(|e| anyhow::anyhow!("body read failed: {e}"))?;
+        let bytes = match axum::body::to_bytes(body, limit).await {
+            Ok(b) => b,
+            Err(e) => {
+                let too_large = std::error::Error::source(&e).is_some_and(|s| s.is::<http_body_util::LengthLimitError>());
+                self.body_cut_off = !too_large;
+                return Err(anyhow::anyhow!("body read failed: {e}").into());
+            }
+        };
         self.body_cache = Some(bytes.clone());
         Ok(bytes)
+    }
+
+    /// The client went away before its whole body arrived (a tab closed while its last beacon was
+    /// on the way). Known once the body was read; `post` then has no fields.
+    pub fn body_cut_off(&self) -> bool {
+        self.body_cut_off
     }
 
     /// Parsed body (`req.post`): JSON for `application/json`, otherwise urlencoded form fields.
