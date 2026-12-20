@@ -62,6 +62,10 @@ html[theme='teletext'] {
   --accent: #0ff;
 }
 
+html[theme='outrun'] {
+  --accent: #2de2f6;
+}
+
 /* Opened from a frontend with an accent colour of its own: that one, whatever f0ckm theme is
    picked (data-frontend on <html>, views/scroller.html). f0ckYou: its red. */
 html[data-frontend='f0ckyou'],

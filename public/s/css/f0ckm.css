@@ -2346,6 +2346,287 @@ html[theme="teletext"] .sidebar-tab.active::after {
   }
 }
 
+/* outrun: 1984 as it never was. A striped sun on the horizon, a neon grid running towards you without
+   end, chrome letters, everything from pink to violet. */
+html[theme="outrun"] {
+  --or-pink: #ff2e88;
+  --or-violet: #7b2cff;
+  --or-sun: #ffd319;
+  --or-fade: linear-gradient(90deg, #ff2e88, #7b2cff);
+  --accent: #2de2f6;
+  --accent-rgb: 45, 226, 246;
+  --bg: #110420;
+  --black: #110420;
+  --white: #f6e9ff;
+  --text: #f6e9ff;
+  --gray: #1f0a38;
+  --emoji-fav-color: #ffd319;
+  --nav-bg: #180730;
+  --nav-brand-border: none;
+  --nav-brand-bg: #180730;
+  --navigation-links-bg: #180730;
+  --navigation-links-background-linear-gradient: transparent, transparent;
+  --navigation-links-border-color: #5b2196;
+  --navigation-links-box-shadow: transparent;
+  --nav-link-background-linear-gradient: transparent, transparent;
+  --nav-link-box-shadow: none;
+  --nav-link-hover-bg: #4a1580;
+  --nav-border-color: #5b2196;
+  --dropdown-bg: #1f0a38;
+  --dropdown-item-hover: #4a1580;
+  --nav-brand-font: 'VCR';
+  --font: monospace;
+  --pagination-background: #1f0a38;
+  --pagination-box-shadow: none;
+  --pagination-anchor-box-shadow: none;
+  --pagination-background-hover: #4a1580;
+  --pagination-border-color: #5b2196;
+  --metadata-bg: #1f0a38;
+  --badge-bg: #1f0a38;
+  --posts-meta-bg: #110420e0;
+  --badge-sfw: #12805c;
+  --badge-nsfw: #d0107a;
+  --badge-nsfl: #900;
+  --badge-untagged: #555;
+  --badge-tag: #2c0f4d;
+  --scrollbar-color: #5b2196;
+  --scroller-bg: #110420;
+  --tooltip-bg: #4a1580;
+  --footbar-color: #2de2f6;
+  --loading-indicator-color: #2de2f6;
+  --img-border-width: 0;
+  --img-border-color: #5b2196;
+  --maximize_button: #2de2f6;
+  --bg-gradient: linear-gradient(#110420, #110420);
+  --comment-bg: #180730;
+  background: #110420;
+}
+
+html[theme="outrun"] ::selection {
+  background: #2de2f6;
+  color: #110420;
+}
+
+html[theme="outrun"] span.f0ck {
+  color: #2de2f6;
+  text-shadow: none;
+}
+
+html[theme="outrun"] .media-object {
+  border-color: #5b2196;
+}
+
+html[theme="outrun"] .item_title {
+  color: #f6e9ff;
+}
+
+html[theme="outrun"] .iconset {
+  background: #1f0a38;
+  border: 1px solid #5b2196;
+}
+
+html[theme="outrun"] .iconset:hover {
+  background: #4a1580;
+}
+
+html[theme="outrun"] .comment-content a {
+  color: #2de2f6;
+}
+
+html[theme="outrun"] :is(.comment-time, .user-infobox-timestamp, .user-infobox-timestamp .timestamp-link),
+html[theme="outrun"] :is(.comment-header, .comment-footer) button {
+  color: #b48ade;
+}
+
+html[theme="outrun"] .comment-permalink {
+  color: #b48ade !important;
+}
+
+html[theme="outrun"] :is(.comment-time:hover, :is(.comment-header, .comment-footer) button:hover) {
+  color: #f6e9ff;
+}
+
+html[theme="outrun"]:not(#_) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+  background-color: #12041f;
+  border-color: #5b2196;
+  color: #f6e9ff;
+}
+
+html[theme="outrun"]:not(#_) :is(select, textarea, input):focus {
+  border-color: #2de2f6;
+  outline-color: #2de2f6;
+}
+
+html[theme="outrun"] .spoiler {
+  border-radius: 0;
+  color: transparent !important;
+}
+
+/* The OSD font on headlines and keys; :not(#_) as in teletext. A font the visitor picked stays. */
+html[theme="outrun"]:not(.header-font-user):not(#_) :is(h1, h2, h3, h4, legend, .item_title_text, .location),
+html[theme="outrun"]:not(.header-font-user):not(#_) .steuerung:not(.steuerung-icon) :is(a, span):not(.fa-solid),
+html[theme="outrun"]:not(.header-font-user):not(#_) :is(.nav-links > a, nav.pagination > a, nav.pagination > span, .comment-time) {
+  font-family: 'VCR', monospace !important;
+}
+
+/* The scene, behind the page: haze over the horizon, the sun, the grid */
+html[theme="outrun"] {
+  --or-horizon: 22vh;
+}
+
+html[theme="outrun"]::before,
+html[theme="outrun"] body::before,
+html[theme="outrun"] body::after,
+html[theme="outrun"]::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+
+html[theme="outrun"]::before {
+  inset: 0 0 var(--or-horizon);
+  background: linear-gradient(transparent 30%, rgba(123, 44, 255, 0.28) 75%, rgba(255, 46, 136, 0.5));
+}
+
+/* the sun: stripes cut out of its lower half, wider towards the horizon */
+html[theme="outrun"] body::before {
+  left: 50%;
+  bottom: calc(var(--or-horizon) - 9vh);
+  width: 52vh;
+  height: 52vh;
+  margin-left: -26vh;
+  background: linear-gradient(var(--or-sun) 8%, #ff7a3c 42%, var(--or-pink) 72%);
+  clip-path: inset(0 0 9vh);
+  mask:
+    linear-gradient(#000 44%, transparent 0 45%, #000 0 51%, transparent 0 52.6%, #000 0 58.5%, transparent 0 60.8%, #000 0 66%, transparent 0 69%, #000 0 73.5%, transparent 0 77.5%, #000 0),
+    radial-gradient(closest-side, #000 99.5%, transparent);
+  mask-composite: intersect;
+}
+
+/* the grid: one cell of movement, over and over; only a transform, so the GPU does it alone. The cell
+   is in whole pixels: in vh the browser rounds the tiles, and the loop jumped at its end. The lines are
+   thick and soft: tilted away they shrink to a tenth, thin ones broke into flickering dots */
+html[theme="outrun"] body::after {
+  left: -115vw;
+  bottom: 0;
+  width: 330vw;
+  height: 150vh;
+  transform-origin: 50% 100%;
+  backface-visibility: hidden;
+  will-change: transform;
+  background:
+    linear-gradient(transparent, var(--or-pink) 3px 6px, transparent 9px) 50% 100% / 140px 140px,
+    linear-gradient(90deg, transparent, var(--or-pink) 2px 4px, transparent 6px) 50% 100% / 140px 140px,
+    linear-gradient(#1a0533, #110420);
+  transform: perspective(60vh) rotateX(62deg);
+  animation: or-drive 2.2s infinite linear;
+}
+
+@keyframes or-drive {
+  from {
+    transform: perspective(60vh) rotateX(62deg) translateY(0);
+  }
+
+  to {
+    transform: perspective(60vh) rotateX(62deg) translateY(140px);
+  }
+}
+
+/* the horizon stands still over the grid's far edge, which moves with it, and fades out the distant
+   lines, too thin to be drawn without shimmering */
+html[theme="outrun"]::after {
+  inset: auto 0 0;
+  height: calc(var(--or-horizon) + 2px);
+  border-top: 2px solid var(--or-pink);
+  background: linear-gradient(#1a0533 12%, transparent 62%);
+}
+
+/* Chrome */
+html[theme="outrun"] span.f0ck {
+  color: transparent;
+  background: linear-gradient(#fff 20%, #8fd8ff 46%, #3a1d7a 52%, #ff6ab0 62%, #ffe3f1 85%);
+  background-clip: text;
+}
+
+html[theme="outrun"] .navbar {
+  border-bottom-color: var(--or-pink);
+}
+
+html[theme="outrun"] .nav-links a:hover {
+  color: var(--or-pink);
+}
+
+html[theme="outrun"] :is(h1, h2, h3, h4, legend),
+html[theme="outrun"] .settings :is(h2, fieldset > legend) {
+  color: #ff7ab8;
+}
+
+html[theme="outrun"] ._204863 {
+  border: none;
+  padding-inline: 8px;
+  background: linear-gradient(90deg, var(--or-pink), var(--or-violet) 55%, #2a0d52);
+}
+
+html[theme="outrun"] .media-object {
+  border-color: var(--or-violet);
+}
+
+html[theme="outrun"] .steuerung:not(.steuerung-icon) {
+  padding-block: 0.6em;
+}
+
+html[theme="outrun"] .steuerung:not(.steuerung-icon) > a {
+  padding: 0.4em 0.9em;
+  background: var(--or-fade) 0 0 / 200% 100%;
+  clip-path: polygon(0.6em 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%);
+  transition: background-position 0.3s;
+}
+
+html[theme="outrun"] .steuerung:not(.steuerung-icon) > a:is(:hover, :focus-visible) {
+  opacity: 1;
+  background-position: 100% 0;
+}
+
+html[theme="outrun"] .steuerung:not(.steuerung-icon) > span {
+  opacity: 0;
+  margin-inline: 0;
+}
+
+html[theme="outrun"] div.posts > a:not(.notif-item)::after {
+  color: var(--or-sun);
+}
+
+html[theme="outrun"] .v0ck_progress_filled {
+  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-sun));
+}
+
+html[theme="outrun"] .navbar.pbwork::after {
+  background: linear-gradient(90deg, var(--or-violet), var(--or-pink), var(--or-sun));
+}
+
+html[theme="outrun"] .comment-content .greentext {
+  color: #5cf2a5;
+}
+
+/* Spoilers: the sun's stripes */
+html[theme="outrun"] .spoiler {
+  background: repeating-linear-gradient(var(--or-pink) 0 3px, #2c0f4d 3px 5px) !important;
+}
+
+html[theme="outrun"] .spoiler:is(:hover, .revealed) {
+  background: #2c0f4d !important;
+  color: var(--or-sun) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[theme="outrun"] body::after {
+    animation: none;
+  }
+}
+
+/* end outrun */
+
 /* f0ck95 - v2 (theme '95') */
 html[theme='95'] {
   --accent: #000080;

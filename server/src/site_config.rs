@@ -770,7 +770,7 @@ pub const SETTINGS: &[Setting] = &[
         "None ticked: only the default theme, which is always offered.",
         pick_themes,
         true,
-        r#"["amoled", "atmos", "f0ck", "f0ck95", "f0ck95d", "95", "iced", "orange", "p1nk", "teletext", "4d", "light", "paper", "term", "xd"]"#,
+        r#"["amoled", "atmos", "f0ck", "f0ck95", "f0ck95d", "95", "iced", "orange", "p1nk", "teletext", "outrun", "4d", "light", "paper", "term", "xd"]"#,
     ),
     pick("websrv.default_font", "Look", "Font", "The font new visitors get.", pick_fonts, false, r#""Manrope-Regular.woff2""#),
     pick("websrv.default_layout", "Look", "Item page", "The item page layout new visitors get.", pick_layouts, false, r#""legacy""#),
