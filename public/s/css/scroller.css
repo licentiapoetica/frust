@@ -58,6 +58,10 @@ html[theme='amoled'] {
   --accent: #fff;
 }
 
+html[theme='teletext'] {
+  --accent: #0ff;
+}
+
 /* Opened from a frontend with an accent colour of its own: that one, whatever f0ckm theme is
    picked (data-frontend on <html>, views/scroller.html). f0ckYou: its red. */
 html[data-frontend='f0ckyou'],

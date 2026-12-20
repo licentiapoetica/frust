@@ -34,6 +34,7 @@ html[theme='paper'] { --mt-accent: #0070f3; }
 html[theme='atmos'] { --mt-accent: #1fb2b0; }
 html[theme='term'] { --mt-accent: #00df00; }
 html[theme='iced'] { --mt-accent: #0084ff; }
+html[theme='teletext'] { --mt-accent: #0ff; }
 html[theme='f0ck95'],
 html[theme='f0ck95d'] { --mt-accent: silver; }
 
