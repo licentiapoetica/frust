@@ -2471,7 +2471,7 @@ html[theme="outrun"]:not(.header-font-user):not(#_) :is(.nav-links > a, nav.pagi
 
 /* The scene, behind the page: haze over the horizon, the grid */
 html[theme="outrun"] {
-  --or-horizon: 22vh;
+  --or-horizon: 23vh;
   --text-muted: #bda8da;
 }
 
@@ -2486,56 +2486,137 @@ html[theme="outrun"]::after {
 }
 
 html[theme="outrun"]::before {
-  inset: 0 0 var(--or-horizon);
-  background: linear-gradient(transparent 30%, rgba(123, 44, 255, 0.28) 75%, rgba(255, 46, 136, 0.5));
+  inset: 0;
+  background:
+    linear-gradient(#24063f, #110420) 0 100% / 100% var(--or-horizon) no-repeat,
+    linear-gradient(transparent 30%, rgba(123, 44, 255, 0.28) 75%, rgba(255, 46, 136, 0.5)) 0 0 / 100% calc(100% - var(--or-horizon)) no-repeat;
 }
 
-/* The floor, right up to the horizon: two sheets tilted the same way, their top edge on it (84vh deep,
-   seen from 80vh away at 60 degrees, is 22vh high). The lower one has the lines running away from you
-   and stands still. */
-html[theme="outrun"] body::before,
-html[theme="outrun"] body::after {
-  left: -50vw;
+/* The floor: seen at a low angle, so it is deep (248vh) and its horizon far away. The lines across
+   come closer by one cell, over and over; only a transform, so the GPU does it alone. The sheet is
+   narrow and stretched (scaleX), the lines are the same all along it. Its cell is in whole pixels: in
+   vh the browser rounds the tiles, and the loop jumped at its end. */
+html[theme="outrun"] body::before {
+  left: 45vw;
   bottom: 0;
-  width: 200vw;
-  height: 84vh;
+  width: 10vw;
+  height: 248vh;
   transform-origin: 50% 100%;
   backface-visibility: hidden;
-  transform: perspective(80vh) rotateX(60deg);
-}
-
-html[theme="outrun"] body::before {
-  background:
-    linear-gradient(90deg, transparent, var(--or-pink) 3px 5px, transparent 8px) 50% 0 / 140px 100%,
-    linear-gradient(#24063f, #110420);
-}
-
-/* The upper one has the lines across and comes closer by one cell, over and over. Only a transform, so
-   the GPU does it alone. The first line lies on the sheet's top edge: the next loop starts with it on
-   the horizon, where a new one has to appear anyway. The cell is in whole pixels (in vh the browser
-   rounds the tiles, and the loop jumped), the lines are thick and soft (far away they shrink to an
-   eighth, thin ones flickered). */
-html[theme="outrun"] body::after {
   will-change: transform;
-  background: linear-gradient(transparent, var(--or-pink) 4px 7px, transparent 11px) 50% 0 / 100% 140px;
+  background: linear-gradient(transparent, var(--or-pink) 9px, transparent 18px) 50% 100% / 100% 140px;
+  transform: perspective(55vh) rotateX(62.4deg) scaleX(80);
   animation: or-drive 2.2s infinite linear;
 }
 
 @keyframes or-drive {
   from {
-    transform: perspective(80vh) rotateX(60deg) translateY(0);
+    transform: perspective(55vh) rotateX(62.4deg) scaleX(80) translateY(0);
   }
 
   to {
-    transform: perspective(80vh) rotateX(60deg) translateY(140px);
+    transform: perspective(55vh) rotateX(62.4deg) scaleX(80) translateY(140px);
   }
 }
 
-/* the horizon */
+/* Far out these lines are thinner than a pixel and would flicker. So they are thick and soft, and melt into the glow that
+   comes over the horizon. */
+html[theme="outrun"] body::after {
+  inset: auto 0 0;
+  height: var(--or-horizon);
+  border-top: 2px solid #ff8fc0;
+  box-sizing: border-box;
+  background: linear-gradient(#c22f78, rgba(128, 30, 108, 0.9) 5%, rgba(64, 17, 86, 0.75) 13%, rgba(46, 12, 74, 0.4) 24%, transparent 42%);
+}
+
+/* The lines running away stand still, so they go on over the glow right up to the horizon. They are
+   rays from the vanishing point 5.75vh above it: ray k has the angle atan(k * 13vh / 28.75vh) from straight down. */
 html[theme="outrun"]::after {
-  inset: auto 0 calc(var(--or-horizon) - 2px);
-  height: 3px;
-  background: #ff6aa9;
+  inset: auto 0 0;
+  height: var(--or-horizon);
+  background:
+    conic-gradient(from 90deg at 50% -5.75vh,
+      transparent 3.10deg, var(--or-pink) 3.16deg, transparent 3.22deg,
+      transparent 3.19deg, var(--or-pink) 3.25deg, transparent 3.31deg,
+      transparent 3.27deg, var(--or-pink) 3.33deg, transparent 3.39deg,
+      transparent 3.36deg, var(--or-pink) 3.42deg, transparent 3.48deg,
+      transparent 3.46deg, var(--or-pink) 3.52deg, transparent 3.58deg,
+      transparent 3.56deg, var(--or-pink) 3.62deg, transparent 3.68deg,
+      transparent 3.66deg, var(--or-pink) 3.72deg, transparent 3.78deg,
+      transparent 3.77deg, var(--or-pink) 3.83deg, transparent 3.89deg,
+      transparent 3.89deg, var(--or-pink) 3.95deg, transparent 4.01deg,
+      transparent 4.02deg, var(--or-pink) 4.08deg, transparent 4.14deg,
+      transparent 4.16deg, var(--or-pink) 4.22deg, transparent 4.28deg,
+      transparent 4.30deg, var(--or-pink) 4.36deg, transparent 4.42deg,
+      transparent 4.46deg, var(--or-pink) 4.52deg, transparent 4.58deg,
+      transparent 4.62deg, var(--or-pink) 4.68deg, transparent 4.74deg,
+      transparent 4.80deg, var(--or-pink) 4.86deg, transparent 4.92deg,
+      transparent 5.00deg, var(--or-pink) 5.06deg, transparent 5.12deg,
+      transparent 5.20deg, var(--or-pink) 5.26deg, transparent 5.32deg,
+      transparent 5.43deg, var(--or-pink) 5.49deg, transparent 5.55deg,
+      transparent 5.68deg, var(--or-pink) 5.74deg, transparent 5.80deg,
+      transparent 5.95deg, var(--or-pink) 6.01deg, transparent 6.07deg,
+      transparent 6.25deg, var(--or-pink) 6.31deg, transparent 6.37deg,
+      transparent 6.58deg, var(--or-pink) 6.64deg, transparent 6.70deg,
+      transparent 6.94deg, var(--or-pink) 7.00deg, transparent 7.06deg,
+      transparent 7.35deg, var(--or-pink) 7.41deg, transparent 7.47deg,
+      transparent 7.81deg, var(--or-pink) 7.87deg, transparent 7.93deg,
+      transparent 8.33deg, var(--or-pink) 8.39deg, transparent 8.45deg,
+      transparent 8.92deg, var(--or-pink) 8.98deg, transparent 9.04deg,
+      transparent 9.59deg, var(--or-pink) 9.65deg, transparent 9.71deg,
+      transparent 10.38deg, var(--or-pink) 10.44deg, transparent 10.50deg,
+      transparent 11.31deg, var(--or-pink) 11.37deg, transparent 11.43deg,
+      transparent 12.41deg, var(--or-pink) 12.47deg, transparent 12.53deg,
+      transparent 13.74deg, var(--or-pink) 13.81deg, transparent 13.87deg,
+      transparent 15.38deg, var(--or-pink) 15.45deg, transparent 15.53deg,
+      transparent 17.44deg, var(--or-pink) 17.53deg, transparent 17.62deg,
+      transparent 20.13deg, var(--or-pink) 20.23deg, transparent 20.34deg,
+      transparent 23.73deg, var(--or-pink) 23.86deg, transparent 23.99deg,
+      transparent 28.77deg, var(--or-pink) 28.94deg, transparent 29.10deg,
+      transparent 36.18deg, var(--or-pink) 36.40deg, transparent 36.61deg,
+      transparent 47.59deg, var(--or-pink) 47.88deg, transparent 48.16deg,
+      transparent 65.30deg, var(--or-pink) 65.67deg, transparent 66.04deg,
+      transparent 89.58deg, var(--or-pink) 90.00deg, transparent 90.42deg,
+      transparent 113.96deg, var(--or-pink) 114.33deg, transparent 114.70deg,
+      transparent 131.84deg, var(--or-pink) 132.12deg, transparent 132.41deg,
+      transparent 143.39deg, var(--or-pink) 143.60deg, transparent 143.82deg,
+      transparent 150.90deg, var(--or-pink) 151.06deg, transparent 151.23deg,
+      transparent 156.01deg, var(--or-pink) 156.14deg, transparent 156.27deg,
+      transparent 159.66deg, var(--or-pink) 159.77deg, transparent 159.87deg,
+      transparent 162.38deg, var(--or-pink) 162.47deg, transparent 162.56deg,
+      transparent 164.47deg, var(--or-pink) 164.55deg, transparent 164.62deg,
+      transparent 166.13deg, var(--or-pink) 166.19deg, transparent 166.26deg,
+      transparent 167.47deg, var(--or-pink) 167.53deg, transparent 167.59deg,
+      transparent 168.57deg, var(--or-pink) 168.63deg, transparent 168.69deg,
+      transparent 169.50deg, var(--or-pink) 169.56deg, transparent 169.62deg,
+      transparent 170.29deg, var(--or-pink) 170.35deg, transparent 170.41deg,
+      transparent 170.96deg, var(--or-pink) 171.02deg, transparent 171.08deg,
+      transparent 171.55deg, var(--or-pink) 171.61deg, transparent 171.67deg,
+      transparent 172.07deg, var(--or-pink) 172.13deg, transparent 172.19deg,
+      transparent 172.53deg, var(--or-pink) 172.59deg, transparent 172.65deg,
+      transparent 172.94deg, var(--or-pink) 173.00deg, transparent 173.06deg,
+      transparent 173.30deg, var(--or-pink) 173.36deg, transparent 173.42deg,
+      transparent 173.63deg, var(--or-pink) 173.69deg, transparent 173.75deg,
+      transparent 173.93deg, var(--or-pink) 173.99deg, transparent 174.05deg,
+      transparent 174.20deg, var(--or-pink) 174.26deg, transparent 174.32deg,
+      transparent 174.45deg, var(--or-pink) 174.51deg, transparent 174.57deg,
+      transparent 174.68deg, var(--or-pink) 174.74deg, transparent 174.80deg,
+      transparent 174.88deg, var(--or-pink) 174.94deg, transparent 175.00deg,
+      transparent 175.08deg, var(--or-pink) 175.14deg, transparent 175.20deg,
+      transparent 175.26deg, var(--or-pink) 175.32deg, transparent 175.38deg,
+      transparent 175.42deg, var(--or-pink) 175.48deg, transparent 175.54deg,
+      transparent 175.58deg, var(--or-pink) 175.64deg, transparent 175.70deg,
+      transparent 175.72deg, var(--or-pink) 175.78deg, transparent 175.84deg,
+      transparent 175.86deg, var(--or-pink) 175.92deg, transparent 175.98deg,
+      transparent 175.99deg, var(--or-pink) 176.05deg, transparent 176.11deg,
+      transparent 176.11deg, var(--or-pink) 176.17deg, transparent 176.23deg,
+      transparent 176.22deg, var(--or-pink) 176.28deg, transparent 176.34deg,
+      transparent 176.32deg, var(--or-pink) 176.38deg, transparent 176.44deg,
+      transparent 176.42deg, var(--or-pink) 176.48deg, transparent 176.54deg,
+      transparent 176.52deg, var(--or-pink) 176.58deg, transparent 176.64deg,
+      transparent 176.61deg, var(--or-pink) 176.67deg, transparent 176.73deg,
+      transparent 176.69deg, var(--or-pink) 176.75deg, transparent 176.81deg,
+      transparent 176.78deg, var(--or-pink) 176.84deg, transparent 176.90deg);
 }
 
 /* The scene belongs to the pages with pictures on it (grid, item, search, lists). All others are text
@@ -2630,7 +2711,7 @@ html[theme="outrun"] .spoiler:is(:hover, .revealed) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[theme="outrun"] body::after {
+  html[theme="outrun"] body::before {
     animation: none;
   }
 }
