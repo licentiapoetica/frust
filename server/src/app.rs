@@ -964,6 +964,11 @@ const CSRF_EXEMPT: &[&str] = &[
     "/flash-frame",
 ];
 
+/// Beacons a page sends while it is being left (f0ckInterestEngine, f0ck-core.js). A guest's page
+/// left by logging in, or still open in another tab, has the new session's cookie but no token:
+/// refused like any other, but nothing is wrong, so it isn't logged as an error.
+const TRACKING_BEACONS: &[&str] = &["/api/v2/track/interaction", "/api/v2/track/search"];
+
 /// Check the CSRF token of the session against header, body or query.
 pub async fn validate_csrf(req: &mut Req) -> bool {
     let Some(expected) = req.session.as_ref().and_then(|s| s.csrf_token.clone()).filter(|t| !t.is_empty()) else {
@@ -978,6 +983,11 @@ pub async fn validate_csrf(req: &mut Req) -> bool {
     }
     match token {
         Some(t) if crate::util::ct_eq(&t, &expected) => true,
+        None if req.body_cut_off() || TRACKING_BEACONS.contains(&req.path.as_str()) => {
+            let why = if req.body_cut_off() { "Body cut off" } else { "Missing token" };
+            tracing::debug!("[CSRF] Refused {} {}. Reason: {why}", req.method, req.path);
+            false
+        }
         t => {
             // Who sent it is in the error list's entry (errlog.rs); a name in the message would make
             // one kind of error per account
@@ -1028,6 +1038,71 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
 
 #[cfg(test)]
 mod tests {
+    use axum::body::{Body, Bytes};
+
+    /// Level and message of every event (errlog's own layer has one queue per process)
+    #[derive(Clone, Default)]
+    struct Seen(std::sync::Arc<parking_lot::Mutex<Vec<String>>>);
+
+    impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Seen {
+        fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+            struct Message(String);
+            impl tracing::field::Visit for Message {
+                fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                    if field.name() == "message" {
+                        self.0 = format!("{value:?}");
+                    }
+                }
+            }
+            let mut m = Message(String::new());
+            event.record(&mut m);
+            self.0.lock().push(format!("{} {}", event.metadata().level(), m.0));
+        }
+    }
+
+    /// Whether a logged-in user's POST passes the CSRF check, and what it logged.
+    async fn csrf_check(path: &str, body: Body) -> (bool, Vec<String>) {
+        use tracing_subscriber::layer::SubscriberExt;
+        let seen = Seen::default();
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(seen.clone()));
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("content-type", "application/json".parse().unwrap());
+        let mut req = crate::http::Req::new(axum::http::Method::POST, &path.parse().unwrap(), h, body, None);
+        req.session = Some(crate::session::Session { id: 7, csrf_token: Some("tok".into()), ..Default::default() });
+        let ok = super::validate_csrf(&mut req).await;
+        let logged = seen.0.lock().clone();
+        (ok, logged)
+    }
+
+    /// Half a body, then the connection is gone
+    fn cut_off() -> Body {
+        let parts: Vec<Result<Bytes, std::io::Error>> =
+            vec![Ok(Bytes::from_static(b"{\"item_id\":5,\"csrf_")), Err(std::io::ErrorKind::ConnectionReset.into())];
+        Body::from_stream(futures::stream::iter(parts))
+    }
+
+    /// A request whose body never fully arrived, and a tracking beacon without a token, are refused
+    /// but aren't errors; a real missing or wrong token still is one.
+    #[tokio::test]
+    async fn csrf_errors_are_only_real_ones() {
+        const TRACK: &str = "/api/v2/track/interaction";
+        const FAV: &str = "/api/v2/togglefav";
+        const SEARCH: &str = "/api/v2/track/search";
+        let quiet = |path: &str, why: &str| (false, vec![format!("DEBUG [CSRF] Refused POST {path}. Reason: {why}")]);
+        let blocked = |path: &str, why: &str| (false, vec![format!("ERROR [CSRF] Blocked POST {path}. Reason: {why}")]);
+
+        assert_eq!(csrf_check(TRACK, Body::from(r#"{"csrf_token":"tok"}"#)).await, (true, vec![]));
+        assert_eq!(csrf_check(TRACK, cut_off()).await, quiet(TRACK, "Body cut off"));
+        assert_eq!(csrf_check(FAV, cut_off()).await, quiet(FAV, "Body cut off"));
+        assert_eq!(csrf_check(TRACK, Body::from(r#"{"item_id":5}"#)).await, quiet(TRACK, "Missing token"));
+        assert_eq!(csrf_check(SEARCH, Body::from(r#"{"tag":"cat"}"#)).await, quiet(SEARCH, "Missing token"));
+
+        assert_eq!(csrf_check(TRACK, Body::from(r#"{"csrf_token":"old"}"#)).await, blocked(TRACK, "Token mismatch"));
+        assert_eq!(csrf_check(FAV, Body::from("{}")).await, blocked(FAV, "Missing token"));
+        let too_large = Body::from(vec![b' '; crate::http::DEFAULT_BODY_LIMIT + 1]);
+        assert_eq!(csrf_check(FAV, too_large).await, blocked(FAV, "Missing token"), "arrived, only too large");
+    }
+
     #[test]
     fn unversioned_styles_and_scripts_are_checked_again() {
         assert_eq!(super::asset_cache("/s/css/f0ckm.css", ""), "no-cache");
