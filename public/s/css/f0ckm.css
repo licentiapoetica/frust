@@ -2472,6 +2472,7 @@ html[theme="outrun"]:not(.header-font-user):not(#_) :is(.nav-links > a, nav.pagi
 /* The scene, behind the page: haze over the horizon, the sun, the grid */
 html[theme="outrun"] {
   --or-horizon: 22vh;
+  --text-muted: #bda8da;
 }
 
 html[theme="outrun"]::before,
@@ -2540,6 +2541,20 @@ html[theme="outrun"]::after {
   height: calc(var(--or-horizon) + 2px);
   border-top: 2px solid var(--or-pink);
   background: linear-gradient(#1a0533 12%, transparent 62%);
+}
+
+/* The scene belongs to the pages with pictures on it (grid, item, search, lists). All others are text
+   standing right on the page, or in see-through boxes (admin, settings, rules, ...): there only a faint
+   glow at the bottom. */
+html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::before,
+html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::after,
+html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container))::after {
+  content: none;
+}
+
+html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container))::before {
+  inset: 0;
+  background: linear-gradient(transparent 45%, rgba(123, 44, 255, 0.12) 80%, rgba(255, 46, 136, 0.16));
 }
 
 /* Chrome */
