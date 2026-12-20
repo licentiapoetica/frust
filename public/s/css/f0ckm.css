@@ -2000,6 +2000,352 @@ html[theme="xd"] #my-video {
   background: var(--black);
 }
 
+/* teletext: Videotext / Ceefax on an old TV. Black, the eight pure colours a decoder could show and
+   nothing in between; the four Fastext keys (red, green, yellow, cyan for the blue one, which can't
+   be read on black) in their order; headlines yellow on blue; block mosaics; spoilers are
+   "concealed" until revealed. Blue only ever lies behind text, it is never the text's colour. */
+html[theme="teletext"] {
+  --tt-red: #f00;
+  --tt-green: #0f0;
+  --tt-yellow: #ff0;
+  --tt-blue: #00f;
+  --tt-magenta: #f0f;
+  --tt-cyan: #0ff;
+  --accent: var(--tt-cyan);
+  --accent-rgb: 0, 255, 255;
+  --bg: #000;
+  --black: #000;
+  --white: #fff;
+  --text: #fff;
+  --gray: #000;
+  --emoji-fav-color: var(--tt-yellow);
+  --nav-bg: #000;
+  --nav-brand-border: none;
+  --nav-brand-bg: var(--tt-blue);
+  --navigation-links-bg: #000;
+  --navigation-links-background-linear-gradient: transparent, transparent;
+  --navigation-links-border-color: var(--tt-blue);
+  --navigation-links-box-shadow: transparent;
+  --nav-link-background-linear-gradient: transparent, transparent;
+  --nav-link-box-shadow: none;
+  --nav-link-hover-bg: var(--tt-blue);
+  --nav-border-color: var(--tt-blue);
+  --dropdown-bg: #000;
+  --dropdown-item-hover: var(--tt-blue);
+  --nav-brand-font: 'VCR';
+  --font: monospace;
+  --pagination-background: #000;
+  --pagination-box-shadow: none;
+  --pagination-anchor-box-shadow: none;
+  --pagination-background-hover: var(--tt-blue);
+  --pagination-border-color: var(--tt-blue);
+  --metadata-bg: #000;
+  --badge-bg: #000;
+  --posts-meta-bg: var(--tt-blue);
+  --badge-sfw: var(--tt-green);
+  --badge-nsfw: var(--tt-magenta);
+  --badge-nsfl: var(--tt-red);
+  --badge-untagged: var(--tt-yellow);
+  --badge-tag: #000;
+  --scrollbar-color: var(--tt-blue);
+  --scroller-bg: #000;
+  --tooltip-bg: var(--tt-blue);
+  --footbar-color: var(--tt-yellow);
+  --loading-indicator-color: var(--tt-yellow);
+  --img-border-width: 0;
+  --img-border-color: var(--tt-blue);
+  --maximize_button: var(--tt-cyan);
+  --bg-gradient: linear-gradient(#000, #000);
+  --comment-bg: #000;
+  background: #000;
+}
+
+html[theme="teletext"] ::selection {
+  background: var(--tt-yellow);
+  color: #000;
+}
+
+/* The brand is the page header's blue block */
+html[theme="teletext"] .navbar-brand,
+html[theme="teletext"] .navbar-brand:hover {
+  background: var(--tt-blue);
+}
+
+html[theme="teletext"] span.f0ck {
+  color: var(--tt-yellow);
+  text-shadow: none;
+}
+
+/* Fastext: the navbar's links take the four keys' colours in turn */
+html[theme="teletext"] .navbar :is(.nav-links, .nav-right-group) a {
+  opacity: 1;
+}
+
+html[theme="teletext"] .nav-links > :nth-child(4n+1),
+html[theme="teletext"] .nav-links > :nth-child(4n+1) > a {
+  color: var(--tt-red);
+}
+
+html[theme="teletext"] .nav-links > :nth-child(4n+2),
+html[theme="teletext"] .nav-links > :nth-child(4n+2) > a {
+  color: var(--tt-green);
+}
+
+html[theme="teletext"] .nav-links > :nth-child(4n+3),
+html[theme="teletext"] .nav-links > :nth-child(4n+3) > a {
+  color: var(--tt-yellow);
+}
+
+html[theme="teletext"] .nav-links > :nth-child(4n),
+html[theme="teletext"] .nav-links > :nth-child(4n) > a {
+  color: var(--tt-cyan);
+}
+
+html[theme="teletext"] .nav-links > :is(a, div):hover,
+html[theme="teletext"] .nav-links > div:hover > a {
+  color: #fff;
+}
+
+/* Loading: the colour bars fill up block by block */
+html[theme="teletext"] .navbar.pbwork::after {
+  height: 4px;
+  background: linear-gradient(90deg,
+    #fff 12.5%, var(--tt-yellow) 0 25%, var(--tt-cyan) 0 37.5%, var(--tt-green) 0 50%,
+    var(--tt-magenta) 0 62.5%, var(--tt-red) 0 75%, var(--tt-blue) 0 87.5%, #000 0);
+  animation: tt-bars 1.6s infinite steps(8, jump-none);
+}
+
+@keyframes tt-bars {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* New notifications use the decoder's "flash" attribute: a few times, then they stay lit */
+html[theme="teletext"] .notif-count {
+  background: var(--tt-red);
+  color: #fff;
+  border-radius: 0;
+  animation: tt-flash 1s 5 steps(1);
+}
+
+@keyframes tt-flash {
+  50% {
+    background: #000;
+    color: var(--tt-red);
+  }
+}
+
+/* Thumbnails: a yellow frame and the headline colours for the label */
+html[theme="teletext"] div.posts > a:not(.notif-item) {
+  transition: none;
+}
+
+html[theme="teletext"] div.posts > a:not(.notif-item):is(:hover, :focus-visible, .touch-active) {
+  box-shadow: none;
+  outline: 3px solid var(--tt-yellow);
+  outline-offset: -1px;
+}
+
+html[theme="teletext"] div.posts > a:not(.notif-item)::after {
+  color: var(--tt-yellow);
+  text-shadow: none;
+}
+
+/* the rating corner as one solid block */
+html[theme="teletext"] div.posts > a[data-mode="sfw"] > p::before {
+  background: var(--tt-green);
+}
+
+html[theme="teletext"] div.posts > a[data-mode="nsfw"] > p::before {
+  background: var(--tt-magenta);
+}
+
+html[theme="teletext"] div.posts > a[data-mode="nsfl"] > p::before {
+  background: var(--tt-red);
+}
+
+html[theme="teletext"] div.posts > a[data-mode="null"] > p::before {
+  background: var(--tt-yellow);
+}
+
+html[theme="teletext"] #footbar {
+  color: var(--tt-yellow);
+}
+
+/* The item's title bar: the headline, its blue breaking up into ever fewer mosaic blocks at the end
+   (six columns of 12px tiles, two tiles high, so the cells always fit the bar) */
+html[theme="teletext"] ._204863 {
+  --tt-most: conic-gradient(#000 25%, var(--tt-blue) 0);
+  --tt-half: repeating-conic-gradient(#000 0 25%, var(--tt-blue) 0 50%);
+  --tt-few: conic-gradient(var(--tt-blue) 25%, #000 0);
+  border: none;
+  padding-inline: 8px 80px;
+  box-sizing: border-box;
+  color: var(--tt-yellow);
+  background:
+    var(--tt-most) calc(100% - 60px) 0 / 12px 50% repeat-y,
+    var(--tt-most) calc(100% - 48px) 0 / 12px 50% repeat-y,
+    var(--tt-half) calc(100% - 36px) 0 / 12px 50% repeat-y,
+    var(--tt-half) calc(100% - 24px) 0 / 12px 50% repeat-y,
+    var(--tt-few) calc(100% - 12px) 0 / 12px 50% repeat-y,
+    var(--tt-few) 100% 0 / 12px 100% no-repeat,
+    var(--tt-blue);
+}
+
+html[theme="teletext"] .location :is(a, .location-link):hover {
+  color: #fff;
+}
+
+html[theme="teletext"] .item_title {
+  color: #fff;
+}
+
+html[theme="teletext"] .media-object {
+  border: none;
+}
+
+/* prev / random / next: three of the Fastext keys, as keys */
+html[theme="teletext"] .steuerung:not(.steuerung-icon) {
+  padding-block: 0.6em;
+}
+
+html[theme="teletext"] .steuerung:not(.steuerung-icon) > a {
+  --tt-key: var(--tt-green);
+  padding: 0.35em 0.6em;
+  background: var(--tt-key);
+  color: #000;
+}
+
+html[theme="teletext"] .steuerung:not(.steuerung-icon) > .nav-prev {
+  --tt-key: var(--tt-red);
+}
+
+html[theme="teletext"] .steuerung:not(.steuerung-icon) > .nav-next {
+  --tt-key: var(--tt-yellow);
+}
+
+html[theme="teletext"] .steuerung:not(.steuerung-icon) > a:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: #fff;
+}
+
+html[theme="teletext"] .steuerung:not(.steuerung-icon) > span {
+  opacity: 0;
+  margin-inline: 0;
+}
+
+/* Ratings: black on the full colour */
+html[theme="teletext"] .rating-tag,
+html[theme="teletext"] .rating-tag :is(a, span, button) {
+  color: #000;
+}
+
+html[theme="teletext"] .iconset {
+  background: #000;
+  border: 1px solid var(--tt-blue);
+}
+
+html[theme="teletext"] .iconset:hover {
+  background: var(--tt-blue);
+  color: var(--tt-yellow);
+}
+
+/* Headlines and keys in the OSD font the brand uses. !important and :not(#_) (an id's weight):
+   the site's default font is set on every element by a rule just as heavy; a font the visitor picked themselves (.header-font-user) stays. */
+html[theme="teletext"]:not(.header-font-user):not(#_) :is(h1, h2, h3, h4, legend),
+html[theme="teletext"]:not(.header-font-user):not(#_) :is(._204863, .steuerung:not(.steuerung-icon)),
+html[theme="teletext"]:not(.header-font-user):not(#_) :is(._204863, .steuerung:not(.steuerung-icon)) :is(a, span, .location):not(.fa-solid),
+html[theme="teletext"]:not(.header-font-user):not(#_) nav.pagination > :is(a, span),
+html[theme="teletext"]:not(.header-font-user):not(#_) :is(.nav-links > a, .comment-time) {
+  font-family: 'VCR', monospace !important;
+}
+
+html[theme="teletext"] :is(h1, h2, h3, h4, legend),
+html[theme="teletext"] .settings :is(h2, fieldset > legend) {
+  color: var(--tt-yellow);
+}
+
+/* Fields: black, blue frame; the one being typed in in yellow */
+html[theme="teletext"]:not(#_) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+  background-color: #000;
+  border-color: var(--tt-blue);
+  color: #fff;
+}
+
+html[theme="teletext"]:not(#_) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):focus {
+  border-color: var(--tt-yellow);
+  outline-color: var(--tt-yellow);
+}
+
+/* Comments: there is no grey on teletext */
+html[theme="teletext"] .comment-author {
+  color: var(--tt-cyan);
+}
+
+html[theme="teletext"] :is(.comment-time, .user-infobox-timestamp, .user-infobox-timestamp .timestamp-link) {
+  color: var(--tt-yellow);
+}
+
+html[theme="teletext"] .comment-permalink {
+  color: var(--tt-green) !important;
+}
+
+html[theme="teletext"] :is(.comment-header, .comment-footer) button {
+  color: var(--tt-cyan);
+}
+
+html[theme="teletext"] :is(.comment-time, .comment-permalink):hover,
+html[theme="teletext"] :is(.comment-header, .comment-footer) button:hover {
+  color: #fff;
+}
+
+html[theme="teletext"] .comment-content a {
+  color: var(--tt-cyan);
+}
+
+html[theme="teletext"] .comment-content .greentext {
+  color: var(--tt-green);
+}
+
+/* Concealed: a spoiler is a mosaic until it is revealed */
+html[theme="teletext"] .spoiler {
+  border-radius: 0;
+  background-image: repeating-conic-gradient(var(--tt-cyan) 0 25%, #000 0 50%);
+  background-size: 6px 6px;
+  color: transparent !important;
+}
+
+html[theme="teletext"] .spoiler:is(:hover, .revealed) {
+  background-image: none;
+  color: var(--tt-cyan) !important;
+}
+
+html[theme="teletext"] .sidebar-tab {
+  opacity: 1;
+  color: #fff;
+}
+
+html[theme="teletext"] .sidebar-tab:is(.active, :hover) {
+  background: var(--tt-blue);
+  color: var(--tt-yellow);
+}
+
+html[theme="teletext"] .sidebar-tab.active::after {
+  background: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[theme="teletext"] .notif-count,
+  html[theme="teletext"] .navbar.pbwork::after {
+    animation: none;
+  }
+}
+
 /* f0ck95 - v2 (theme '95') */
 html[theme='95'] {
   --accent: #000080;
