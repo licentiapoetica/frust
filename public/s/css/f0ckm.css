@@ -2476,6 +2476,7 @@ html[theme="outrun"] {
 }
 
 html[theme="outrun"]::before,
+html[theme="outrun"] body::before,
 html[theme="outrun"] body::after,
 html[theme="outrun"]::after {
   content: '';
@@ -2489,47 +2490,58 @@ html[theme="outrun"]::before {
   background: linear-gradient(transparent 30%, rgba(123, 44, 255, 0.28) 75%, rgba(255, 46, 136, 0.5));
 }
 
-/* the grid: one cell of movement, over and over; only a transform, so the GPU does it alone. The cell
-   is in whole pixels: in vh the browser rounds the tiles, and the loop jumped at its end. The lines are
-   thick and soft: tilted away they shrink to a tenth, thin ones broke into flickering dots */
+/* The floor, right up to the horizon: two sheets tilted the same way, their top edge on it (84vh deep,
+   seen from 80vh away at 60 degrees, is 22vh high). The lower one has the lines running away from you
+   and stands still. */
+html[theme="outrun"] body::before,
 html[theme="outrun"] body::after {
-  left: -115vw;
+  left: -50vw;
   bottom: 0;
-  width: 330vw;
-  height: 150vh;
+  width: 200vw;
+  height: 84vh;
   transform-origin: 50% 100%;
   backface-visibility: hidden;
-  will-change: transform;
+  transform: perspective(80vh) rotateX(60deg);
+}
+
+html[theme="outrun"] body::before {
   background:
-    linear-gradient(transparent, var(--or-pink) 3px 6px, transparent 9px) 50% 100% / 140px 140px,
-    linear-gradient(90deg, transparent, var(--or-pink) 2px 4px, transparent 6px) 50% 100% / 140px 140px,
-    linear-gradient(#1a0533, #110420);
-  transform: perspective(60vh) rotateX(62deg);
+    linear-gradient(90deg, transparent, var(--or-pink) 3px 5px, transparent 8px) 50% 0 / 140px 100%,
+    linear-gradient(#24063f, #110420);
+}
+
+/* The upper one has the lines across and comes closer by one cell, over and over. Only a transform, so
+   the GPU does it alone. The first line lies on the sheet's top edge: the next loop starts with it on
+   the horizon, where a new one has to appear anyway. The cell is in whole pixels (in vh the browser
+   rounds the tiles, and the loop jumped), the lines are thick and soft (far away they shrink to an
+   eighth, thin ones flickered). */
+html[theme="outrun"] body::after {
+  will-change: transform;
+  background: linear-gradient(transparent, var(--or-pink) 4px 7px, transparent 11px) 50% 0 / 100% 140px;
   animation: or-drive 2.2s infinite linear;
 }
 
 @keyframes or-drive {
   from {
-    transform: perspective(60vh) rotateX(62deg) translateY(0);
+    transform: perspective(80vh) rotateX(60deg) translateY(0);
   }
 
   to {
-    transform: perspective(60vh) rotateX(62deg) translateY(140px);
+    transform: perspective(80vh) rotateX(60deg) translateY(140px);
   }
 }
 
-/* the horizon stands still over the grid's far edge, which moves with it, and fades out the distant
-   lines, too thin to be drawn without shimmering */
+/* the horizon */
 html[theme="outrun"]::after {
-  inset: auto 0 0;
-  height: calc(var(--or-horizon) + 2px);
-  border-top: 2px solid var(--or-pink);
-  background: linear-gradient(#1a0533 12%, transparent 62%);
+  inset: auto 0 calc(var(--or-horizon) - 2px);
+  height: 3px;
+  background: #ff6aa9;
 }
 
 /* The scene belongs to the pages with pictures on it (grid, item, search, lists). All others are text
    standing right on the page, or in see-through boxes (admin, settings, rules, ...): there only a faint
    glow at the bottom. */
+html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::before,
 html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container)) body::after,
 html[theme="outrun"]:not(:has(.index-layout-wrapper, .item-layout-container))::after {
   content: none;
