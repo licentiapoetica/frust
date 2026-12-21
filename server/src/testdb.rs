@@ -2076,4 +2076,106 @@ mod tests {
         assert_eq!(from("198.51.7.7", &root).await, 200);
         t.finish().await;
     }
+
+    /// Comments, tags and metadata of an unlisted or burn-after-read item don't come by its number.
+    #[tokio::test]
+    async fn numbers_say_nothing_about_unlisted_items() {
+        let Some(t) = open(|c| c["websrv"]["enable_comment_polls"] = true.into()).await else { return };
+        let dir = t.scratch_storage();
+        std::fs::write(t.st.cfg().paths.b.join("edge5.jpg"), "x").unwrap();
+        std::fs::write(t.st.cfg().paths.b.join("edge5901.jpg"), "x").unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO items (id, src, dest, mime, size, checksum, username, userchannel, usernetwork, stamp, active, slug, burn_after_read, visibility) VALUES
+               (5901, '', 'edge5901.jpg', 'image/jpeg', 1, 'edge-5901', 'alice', 'web', 'web', 1700000010, true, 'edgeItm5901', true, 1);
+             UPDATE items SET original_filename = 'SECRETNAME.jpg' WHERE id IN (5, 5901);
+             INSERT INTO tags (id, tag) VALUES (5900, 'secrettag');
+             INSERT INTO tags_assign (item_id, tag_id) VALUES (5, 5900), (5901, 5900), (5901, 1);
+             INSERT INTO comments (id, item_id, user_id, content) VALUES (5905, 5, 10, 'SECRETWORDS'), (5906, 5901, 10, 'SECRETWORDS');
+             INSERT INTO comment_polls (id, comment_id, question) VALUES (5905, 5905, 'SECRETPOLL'), (5906, 5906, 'SECRETPOLL');",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let (alice, bob, root) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await), format!("session={}", t.login(12).await));
+        let read = async |item: i32, comment: i32, who: Option<&str>| {
+            let mut found = vec![];
+            for p in [
+                format!("/api/comments/{item}"),
+                format!("/api/comments/{item}/html"),
+                format!("/api/comment/{comment}"),
+                format!("/api/polls/{comment}"),
+                format!("/api/v2/tags/{item}"),
+                format!("/api/v2/meta/extract/item/{item}"),
+                format!("/api/v2/audio-metadata?id={item}"),
+            ] {
+                if t.get(&p, who).await.body.to_lowercase().contains("secret") {
+                    found.push(p);
+                }
+            }
+            found
+        };
+        let none: Vec<String> = vec![];
+        for (item, comment) in [(5, 5905), (5901, 5906)] {
+            for who in [None, Some(bob.as_str()), Some("f0ck_link_5=x; f0ck_link_5901=x")] {
+                assert_eq!(read(item, comment, who).await, none, "{who:?}");
+            }
+            for who in [&alice, &root] {
+                assert_eq!(read(item, comment, Some(who)).await.len(), 7, "{item} {who}");
+            }
+        }
+        // With the link: at once (the cookie), for guests too (they get no tag list and no suggestions)
+        let cookies = |p: &Page| p.cookies.iter().filter_map(|c| c.split(';').next()).collect::<Vec<_>>().join("; ");
+        let opened = t.get("/edgeItem005", None).await;
+        assert_eq!(opened.status, 200);
+        let guest = cookies(&opened);
+        assert!(guest.contains("f0ck_link_5="), "{guest}");
+        let got = read(5, 5905, Some(&guest)).await;
+        assert_eq!(got.len(), 5, "{got:?}");
+        assert_eq!(read(5901, 5906, Some(&guest)).await, none, "only that item");
+        let member = format!("{bob}; {}", cookies(&t.get("/edgeItem005", Some(&bob)).await));
+        assert_eq!(read(5, 5905, Some(&member)).await.len(), 7);
+        // The burn item: its first viewer, nobody after them, link or not; reading didn't burn it
+        let opened = t.get("/edgeItm5901", Some(&bob)).await;
+        assert_eq!(opened.status, 200);
+        let first = format!("{bob}; {}", cookies(&opened));
+        assert_eq!(read(5901, 5906, Some(&first)).await.len(), 7);
+        assert_eq!(read(5901, 5906, Some(&bob)).await, none);
+        crate::burn::forget(5901);
+        std::fs::remove_dir_all(dir).unwrap();
+        t.finish().await;
+    }
+
+    /// `main.hide_comments_from_public`: no comment and no poll for guests, anywhere.
+    #[tokio::test]
+    async fn hidden_comments_are_hidden_everywhere() {
+        for hide in [false, true] {
+            let Some(t) = open(|c| {
+                c["main"]["hide_comments_from_public"] = hide.into();
+                c["websrv"]["enable_comment_polls"] = true.into();
+            })
+            .await
+            else {
+                return;
+            };
+            sqlx::raw_sql(
+                "INSERT INTO comments (id, item_id, user_id, content) VALUES (5905, 2, 10, 'SECRETWORDS');
+                 INSERT INTO comment_polls (id, comment_id, question) VALUES (5905, 5905, 'SECRETPOLL');
+                 INSERT INTO comment_poll_options (id, poll_id, text) VALUES (5905, 5905, 'yes');",
+            )
+            .execute(t.db())
+            .await
+            .unwrap();
+            let bob = format!("session={}", t.login(11).await);
+            for p in
+                ["/activity?json=true", "/activity", "/activity-frame", "/api/polls/5905", "/api/comments/2", "/api/comments/2/html", "/api/comment/5905", "/2"]
+            {
+                let shown = t.get(p, None).await.body.contains("SECRET");
+                assert!(!(hide && shown), "{p}");
+            }
+            assert_eq!(t.get("/activity?json=true", None).await.body.contains("SECRET"), !hide);
+            assert_eq!(t.get("/api/polls/5905", None).await.status, if hide { 404 } else { 200 });
+            assert!(t.get("/activity?json=true", Some(&bob)).await.body.contains("SECRETWORDS"));
+            t.finish().await;
+        }
+    }
 }

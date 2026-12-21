@@ -342,7 +342,7 @@ async fn get_item_tags(st: AppState, req: Req) -> Res {
     let Some(id) = postid(&req) else {
         return j(json!({ "success": false, "msg": "missing postid" }), 200);
     };
-    if !crate::f0cklib::may_access_item(&st, req.session(), id).await? {
+    if !crate::f0cklib::may_read_item(&st, &req, id).await? {
         return item_not_found();
     }
     let sub = req.query("subf0ck_id").filter(|v| !v.is_empty()).or_else(|| req.query("subf0ck").filter(|v| !v.is_empty()));
@@ -372,7 +372,7 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
     if tagname.is_empty() {
         return j(json!({ "success": false, "msg": "missing postid or tag" }), 200);
     }
-    if !crate::f0cklib::may_access_item(&st, req.session(), postid).await? {
+    if !crate::f0cklib::may_read_item(&st, &req, postid).await? {
         return item_not_found();
     }
 
