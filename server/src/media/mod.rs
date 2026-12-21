@@ -221,6 +221,28 @@ pub fn resolve_custom_expiry(expiry: Option<String>, amount: Option<&str>, unit:
     Ok(Some(secs.to_string()))
 }
 
+/// yt-dlp's `-f` for downloads: up to 1080p, else the smallest there is. Only formats with an http(s)
+/// address: yt-dlp leaves live streams to ffmpeg, which knows the proxy (crate::net_guard) for http
+/// only. A playlist naming `tcp://10.0.0.1:5432` or `file:///…` would make it connect past the guard
+/// (and past main.socks), or turn a file of this server into the upload.
+pub const YTDLP_FORMAT: &str = "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http] / wv*[url^=http]+ba[url^=http]/w[url^=http]";
+/// yt-dlp's own default choice, with the same restriction as [`YTDLP_FORMAT`].
+pub const YTDLP_FORMAT_ANY: &str = "bv*[url^=http]+ba[url^=http]/b[url^=http]";
+/// `--downloader-args` with them: what ffmpeg may open while downloading (no files, no UDP).
+pub const YTDLP_FFMPEG_INPUT: &str = "ffmpeg_i:-protocol_whitelist http,https,tls,tcp,crypto,httpproxy,data";
+
+/// yt-dlp arguments to download `url` for a link upload (after `--proxy` and the like). `preferred`:
+/// [`YTDLP_FORMAT`] as MP4, otherwise whatever there is.
+pub fn ytdlp_download_args<'a>(url: &'a str, out_template: &'a str, max_filesize: &'a str, preferred: bool) -> Vec<&'a str> {
+    let mut a = vec!["-f", if preferred { YTDLP_FORMAT } else { YTDLP_FORMAT_ANY }, "--downloader-args", YTDLP_FFMPEG_INPUT];
+    a.extend(["--max-filesize", max_filesize, "-o", out_template, "--print", "after_move:filepath"]);
+    if preferred {
+        a.extend(["--postprocessor-args", "ffmpeg:-bitexact", "--merge-output-format", "mp4"]);
+    }
+    a.extend(["--", url]);
+    a
+}
+
 /// A form/header flag ("1", "true", "on", "yes").
 pub fn truthy_flag(v: Option<&str>) -> bool {
     v.is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
@@ -367,6 +389,26 @@ mod tests {
         // config.yaml's old websrv spelling no longer overrides the panel (it was taken over once)
         let legacy = "enable_private_uploads: true\nallow_user_upload_visibility: true\nwebsrv: { allow_user_upload_visibility: false }";
         assert_eq!(vis(legacy, &member(None), Some("2")), 2);
+    }
+
+    /// Every download, of the bot too, takes http(s) formats only, in each alternative
+    #[test]
+    fn ytdlp_downloads_take_http_formats_only() {
+        use crate::bot::parser::{Site, download_args};
+        let c = cfg("main: {}");
+        let sites = [Site::Pornhub, Site::Instagram, Site::FourChan, Site::Imgur, Site::YouTube, Site::Generic, Site::Mxc];
+        let mut all: Vec<Vec<String>> = sites.into_iter().map(|s| download_args(&c, s, "https://e.test/a", 1e6, "/tmp/x")).collect();
+        for preferred in [true, false] {
+            all.push(ytdlp_download_args("https://e.test/a", "/tmp/x", "1k", preferred).iter().map(|a| a.to_string()).collect());
+        }
+        for a in all {
+            let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].clone()).unwrap_or_else(|| panic!("no {flag}: {a:?}"));
+            for part in after("-f").split(['+', '/']) {
+                assert!(part.contains("[url^=http]"), "{part:?} in {a:?}");
+            }
+            assert_eq!(after("--downloader-args"), YTDLP_FFMPEG_INPUT);
+            assert_eq!(a[a.len() - 2], "--");
+        }
     }
 
     #[test]

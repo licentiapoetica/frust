@@ -735,22 +735,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 1 (constrained) download for {url} (user: {})", job.owner);
     set_progress(job_id, json!({ "stage": "downloading", "percent": 0 }));
     let mut a1 = base.clone();
-    a1.extend([
-        "-f",
-        "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w",
-        "--max-filesize",
-        &max_k,
-        "--postprocessor-args",
-        "ffmpeg:-bitexact",
-        "-o",
-        &out_tpl,
-        "--print",
-        "after_move:filepath",
-        "--merge-output-format",
-        "mp4",
-        "--",
-        url,
-    ]);
+    a1.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, true));
     let printed = match ytdlp_with_progress(&a1, job_id, &limit).await {
         Ok(o) => last(o),
         Err(e) if e.too_large => return Err(e),
@@ -761,7 +746,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
             }
             set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
             let mut a2 = base.clone();
-            a2.extend(["--max-filesize", &max_k, "-o", &out_tpl, "--print", "after_move:filepath", "--", url]);
+            a2.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, false));
             match ytdlp_with_progress(&a2, job_id, &limit).await {
                 Ok(o) => last(o),
                 Err(e2) if e2.too_large => return Err(e2),

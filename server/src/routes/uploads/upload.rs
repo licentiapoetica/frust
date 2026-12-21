@@ -652,29 +652,14 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     const TOO_LARGE: Download = Download::Failed("File too large");
 
     let mut a1 = base.clone();
-    a1.extend([
-        "-f",
-        "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w",
-        "--max-filesize",
-        &max_k,
-        "--postprocessor-args",
-        "ffmpeg:-bitexact",
-        "-o",
-        &out_tpl,
-        "--print",
-        "after_move:filepath",
-        "--merge-output-format",
-        "mp4",
-        "--",
-        url,
-    ]);
+    a1.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, true));
     let mut downloaded = match crate::proc::spawn_with("yt-dlp", &a1, quiet()).await {
         Ok(o) => last_line(&o),
         Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
         Err(_) if url.to_lowercase().contains("instagram.com") => return Download::Failed("Failed to download Instagram URL"),
         Err(_) => {
             let mut a2 = base.clone();
-            a2.extend(["--max-filesize", &max_k, "-o", &out_tpl, "--print", "after_move:filepath", "--", url]);
+            a2.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, false));
             match crate::proc::spawn_with("yt-dlp", &a2, quiet()).await {
                 Ok(o) => last_line(&o),
                 Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
