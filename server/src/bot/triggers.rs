@@ -362,15 +362,22 @@ async fn invite_matrix(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let Client::Matrix(matrix) = &e.client else { return Ok(()) };
     let st = &rt.st;
     let mxid = e.user.account.clone().unwrap_or_default();
-    if sql!("SELECT 1 FROM invite_tokens WHERE created_by_matrix = ", mxid.clone(), " LIMIT 1").fetch_optional(&st.db).await?.is_some() {
-        matrix.sendmsg(&mxid, "You have already generated an invite token.").await;
-        return Ok(());
-    }
-    let token = crate::util::random_hex(5).to_uppercase();
-    sql!("INSERT INTO invite_tokens (token, created_at, created_by_matrix) VALUES (", token.clone(), ", ", crate::util::now_secs(), ", ", mxid.clone(), ")")
-        .execute(&st.db)
-        .await?;
     let full = url_full(&st.cfg());
+    let session = match super::parser::linked_user(st, &e).await? {
+        Some((uid, _)) => crate::app::user_session(st, uid).await,
+        None => None,
+    };
+    let Some(session) = session.filter(|s| !s.banned) else {
+        matrix.sendmsg(&mxid, &format!("Link your account first: get a token on {full}/settings, then send !link <TOKEN> to this bot.")).await;
+        return Ok(());
+    };
+    let token = match crate::routes::apiv2::settings::create_invite(st, &session, Some(&mxid)).await? {
+        Ok(t) => t,
+        Err(why) => {
+            matrix.sendmsg(&mxid, &why).await;
+            return Ok(());
+        }
+    };
     matrix.sendmsg(&mxid, &format!("**Your Invite Token:** {token}\n**Register here:** {full}/register?token={token}")).await;
     e.reply("I've sent you a direct message with your invite token.").await;
     Ok(())

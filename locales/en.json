@@ -989,7 +989,7 @@
   },
   "invites": {
     "section_title": "Invites",
-    "section_desc": "Invite new users to join. You must meet all criteria below to generate invite tokens.",
+    "section_desc": "Invite new users to join. You must meet all criteria below to generate invite tokens. An unused invite takes up a slot until it runs out or you delete it.",
     "eligible": "✓ You are eligible to generate invites.",
     "not_eligible": "✗ You do not yet meet all criteria.",
     "slots_used": "{used} / {total} invite slots used",

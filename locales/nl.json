@@ -960,7 +960,7 @@
   },
   "invites": {
     "section_title": "Uitnodigingen",
-    "section_desc": "Nodig nieuwe gebruikers uit. Je moet aan alle onderstaande criteria voldoen om uitnodigingstokens te genereren.",
+    "section_desc": "Nodig nieuwe gebruikers uit. Je moet aan alle onderstaande criteria voldoen om uitnodigingstokens te genereren. Een ongebruikte uitnodiging bezet een slot totdat ze verloopt of je haar verwijdert.",
     "eligible": "✓ Je bent bevoegd om uitnodigingen te genereren.",
     "not_eligible": "✗ Je voldoet nog niet aan alle criteria.",
     "slots_used": "{used} / {total} uitnodigingsslots gebruikt",

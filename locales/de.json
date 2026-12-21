@@ -990,7 +990,7 @@
   },
   "invites": {
     "section_title": "Einladungen",
-    "section_desc": "Lade neue Nutzer ein. Du musst alle unten stehenden Kriterien erfüllen, um Einladungstokens zu generieren.",
+    "section_desc": "Lade neue Nutzer ein. Du musst alle unten stehenden Kriterien erfüllen, um Einladungstokens zu generieren. Eine unbenutzte Einladung belegt einen Slot, bis sie abläuft oder du sie löschst.",
     "eligible": "✓ Du bist berechtigt, Einladungen zu generieren.",
     "not_eligible": "✗ Du erfüllst noch nicht alle Kriterien.",
     "slots_used": "{used} / {total} Einladungsslots genutzt",
