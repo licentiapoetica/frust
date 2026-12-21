@@ -1477,4 +1477,19 @@ mod tests {
         assert_eq!(p.status, 503, "{}", p.body);
         t.finish().await;
     }
+
+    /// Duplicate uploads link to a live copy, never to a deleted or pending one (its file isn't in b/).
+    #[tokio::test]
+    async fn reposts_link_to_live_copies_only() {
+        let Some(t) = open(|_| {}).await else { return };
+        let find = async || crate::media::queue::existing_copy(&t.st, "edge-2").await.unwrap();
+        sqlx::query("UPDATE items SET checksum = 'edge-2_bypass_1' WHERE id = 3").execute(t.db()).await.unwrap();
+        let dests: Vec<String> = sqlx::query_scalar("SELECT dest FROM items WHERE id IN (2, 3) ORDER BY id").fetch_all(t.db()).await.unwrap();
+        assert_eq!(find().await.as_ref(), Some(&dests[1]), "the newest");
+        sqlx::query("UPDATE items SET active = false, is_deleted = true WHERE id = 3").execute(t.db()).await.unwrap();
+        assert_eq!(find().await.as_ref(), Some(&dests[0]));
+        sqlx::query("UPDATE items SET active = false WHERE id = 2").execute(t.db()).await.unwrap();
+        assert_eq!(find().await, None);
+        t.finish().await;
+    }
 }

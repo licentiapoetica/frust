@@ -193,6 +193,20 @@ pub async fn check_repost_sum(st: &AppState, checksum: &str) -> Result<Option<i6
     Ok(sql!(r#"select id from "items" where checksum = "#, checksum, " limit 1").fetch_optional(&st.db).await?.and_then(|r| r.i64("id")))
 }
 
+/// Bypass mode: file name of the newest live copy of a file with this checksum, to link to. Deleted
+/// and pending items don't count, their files aren't in `b/`.
+pub async fn existing_copy(st: &AppState, checksum: &str) -> Result<Option<String>> {
+    let like = format!("{}_bypass_%", crate::util::escape_like(checksum));
+    let q = sql!(
+        "SELECT dest FROM items WHERE (checksum = ",
+        checksum,
+        " OR checksum LIKE ",
+        like,
+        ") AND active = true AND is_deleted = false ORDER BY id DESC LIMIT 1"
+    );
+    Ok(q.fetch_optional(&st.db).await?.map(|r| r.string("dest")).filter(|d| super::is_plain_name(d)))
+}
+
 pub async fn get_item_id(st: &AppState, dest: &str) -> Result<Option<i64>> {
     Ok(sql!(r#"select id from "items" where dest = "#, dest, " limit 1").fetch_optional(&st.db).await?.and_then(|r| r.i64("id")))
 }

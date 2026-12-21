@@ -4,7 +4,6 @@
 //! `calculateExpiresAt` lives in `crate::media::calculate_expires_at`.
 
 use crate::config::Config;
-use crate::db::RowExt;
 use crate::http::{Group, Req, Res, Router, json_resp, with_header};
 use crate::media::{self, mime, queue};
 use crate::perms::{self, P};
@@ -903,16 +902,9 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
     let dest_path = dest_dir.join(&filename);
     let mut linked = false;
     if bypass {
-        let like = format!("{}_bypass_%", crate::util::escape_like(&checksum));
-        if let Some(r) = sql!("SELECT dest FROM items WHERE checksum = ", checksum.as_str(), " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1")
-            .fetch_optional(&st.db)
-            .await?
-        {
-            let d = r.string("dest");
-            if media::is_plain_name(&d) {
-                if let Ok(real) = tokio::fs::canonicalize(cfg.paths.b.join(&d)).await {
-                    linked = tokio::fs::symlink(&real, &dest_path).await.is_ok();
-                }
+        if let Some(d) = queue::existing_copy(st, &checksum).await? {
+            if let Ok(real) = tokio::fs::canonicalize(cfg.paths.b.join(&d)).await {
+                linked = tokio::fs::symlink(&real, &dest_path).await.is_ok();
             }
         }
     }
