@@ -47,6 +47,7 @@ fn label(key: &str, names: &HashMap<i64, String>) -> Value {
             let name = id.parse::<i64>().ok().and_then(|i| names.get(&i).cloned());
             (name.clone().unwrap_or_else(|| format!("user #{id}")), name)
         }
+        Some(_) if key == crate::scraper_guard::ONION_SHARED => ("all .onion visitors".to_string(), None),
         Some(("tor", c)) => (format!("circuit {c}"), None),
         Some(("ip", h)) => (format!("ip {}", &h[..h.len().min(8)]), None),
         _ => (key.to_string(), None),
@@ -356,6 +357,7 @@ mod tests {
         assert_eq!(label("u:13", &names)["text"], "user #13");
         assert_eq!(label("ip:0123456789abcdef", &names)["text"], "ip 01234567");
         assert_eq!(label("tor:7", &names)["group"], "onion");
+        assert_eq!(label(crate::scraper_guard::ONION_SHARED, &names)["text"], "all .onion visitors");
         assert_eq!(remaining(3600 * 3 + 120, 0), "3 h 2 min");
         assert_eq!(remaining(10, 0), "1 min");
     }

@@ -354,8 +354,12 @@ async fn who(st: &AppState, req: &Req) -> Who {
     Who::Guest
 }
 
-/// The key a client is counted under; `None` when it can't be told apart from others (.onion
-/// without circuit ids, no address).
+/// Key of all .onion visitors together when Tor doesn't send their circuit (0 is never a circuit).
+/// They follow the same limits as everyone, so together they can use them up: the README has how to
+/// turn circuits on.
+pub const ONION_SHARED: &str = "tor:0";
+
+/// The key a client is counted under; `None` without an address.
 fn client_key(cfg: &crate::config::Config, req: &Req, who: &Who) -> Option<String> {
     match who {
         Who::Member(id) => Some(format!("u:{id}")),
@@ -365,7 +369,7 @@ fn client_key(cfg: &crate::config::Config, req: &Req, who: &Who) -> Option<Strin
                 return Some(format!("tor:{c}"));
             }
             if req.is_onion() {
-                return None;
+                return Some(ONION_SHARED.into());
             }
             let ip = req.real_ip();
             if ip == "unknown" || ip.is_empty() {
@@ -704,6 +708,17 @@ mod tests {
             h.insert(axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
         }
         Req::new(Method::GET, &"/123".parse().unwrap(), h, axum::body::Body::empty(), Some(peer.parse().unwrap()))
+    }
+
+    /// .onion visitors are counted like everyone, also when Tor doesn't tell them apart.
+    #[test]
+    fn onion_visitors_have_a_key() {
+        let cfg = crate::media::test_cfg("main: { invite_secret: test }");
+        let key = |r: &Req| client_key(&cfg, r, &Who::Guest);
+        let mut r = req("127.0.0.1:4000", &[("host", "abcdef.onion")]);
+        assert_eq!(key(&r).as_deref(), Some(ONION_SHARED));
+        r.tor_circuit = Some(7);
+        assert_eq!(key(&r).as_deref(), Some("tor:7"));
     }
 
     #[test]

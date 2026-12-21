@@ -430,7 +430,7 @@ async fn post_comment(st: AppState, mut req: Req) -> Res {
             crate::cap::grant(&cfg, &session, crate::cap::Scope::Comment);
         }
     }
-    if !crate::cap::take(&cfg, &req, &session, crate::cap::Scope::Comment) {
+    if !crate::cap::take(&cfg, &session, crate::cap::Scope::Comment) {
         return j(json!({ "success": false, "message": "Please complete the captcha.", "captcha_required": "comment" }), 403);
     }
     if !is_admin_or_mod(&session) && is_comment_rate_limited(session.id) {

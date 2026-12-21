@@ -1060,7 +1060,7 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     };
 
     let captcha = match req {
-        Some(r) => crate::cap::required(&cfg, r),
+        Some(_) => crate::cap::enabled(&cfg),
         None => bool_or(data.get("captcha_enabled")).unwrap_or_else(|| crate::cap::enabled(&cfg)),
     };
 

@@ -100,7 +100,7 @@ async fn submit(st: AppState, mut req: Req) -> Res {
     }
 
     let ip = req.real_ip();
-    if crate::cap::required(&cfg, &req) {
+    if crate::cap::enabled(&cfg) {
         let token = js_str(body.get("cap-token"));
         // Without JavaScript: the image captcha (cap_image.rs)
         let (image_id, image_answer) = (js_str(body.get("cap-image-id")), js_str(body.get("cap-image-answer")));
