@@ -556,12 +556,14 @@ pub fn broadcast_ban(data: &Value) {
     let reason = data.get("reason").filter(|v| crate::config::truthy(v)).cloned().unwrap_or(json!("Violation of community rules"));
     let ev = json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(data.get("expires")), "redirect": "/banned" } });
     for c in HUB.snapshot() {
+        // only the ban of the account itself reaches an admin (as in app.rs)
         let hit = c.user_id.map(|u| user_ids.contains(&u)).unwrap_or(false)
-            || c.fingerprint.as_ref().map(|f| fps.contains(f)).unwrap_or(false)
-            || c.hw_fingerprint.as_ref().map(|h| hws.contains(h)).unwrap_or(false)
-            || (!c.ip.is_empty() && ips.contains(&c.ip))
-            || subnet.is_some_and(|n| n.contains(&c.ip))
-            || (!c.ip_hash.is_empty() && (ip_hashes.contains(&c.ip_hash) || ips.contains(&c.ip_hash)));
+            || (!c.admin
+                && (c.fingerprint.as_ref().map(|f| fps.contains(f)).unwrap_or(false)
+                    || c.hw_fingerprint.as_ref().map(|h| hws.contains(h)).unwrap_or(false)
+                    || (!c.ip.is_empty() && ips.contains(&c.ip))
+                    || subnet.is_some_and(|n| n.contains(&c.ip))
+                    || (!c.ip_hash.is_empty() && (ip_hashes.contains(&c.ip_hash) || ips.contains(&c.ip_hash)))));
         if hit {
             tracing::info!("[WS] Delivering instant ban to client (userId: {:?}, ip: {}, tab: {})", c.user_id, c.ip, c.tab_id);
             c.send(&ev);
@@ -692,6 +694,10 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
                         ban = Some((u.val("ban_reason").clone(), u.val("ban_expires").clone()));
                     }
                 }
+            }
+            // Bans of an address or a device don't apply to admins (as in app.rs)
+            if ban.is_none() && c.admin {
+                return;
             }
             if ban.is_none() {
                 if let Some(r) = crate::security::is_ip_banned(&st, &c.ip).await {

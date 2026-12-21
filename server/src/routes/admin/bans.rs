@@ -327,6 +327,9 @@ async fn ip_ban(st: AppState, mut req: Req) -> Res {
         // A range (198.51.100.0/24). It isn't one person's address: stored as it is, even with
         // hashing on (a hash couldn't be matched against a visitor's address)
         let subnet = crate::security::Subnet::parse(&ip).transpose().map_err(|e| anyhow::anyhow!(e))?;
+        if let Some(msg) = subnet.filter(|_| !req.session().is_some_and(|s| s.admin)).and_then(|n| n.too_big_for_mods()) {
+            anyhow::bail!(msg);
+        }
         let ip = match subnet {
             Some(n) => n.single().map(|a| a.to_string()).unwrap_or_else(|| n.to_string()),
             None => crate::security::plain_addr(&ip).map(|a| a.to_string()).unwrap_or(ip),

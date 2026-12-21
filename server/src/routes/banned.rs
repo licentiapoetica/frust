@@ -20,7 +20,8 @@ async fn banned(st: AppState, req: Req) -> Res {
         expires = s.ban_expires.clone();
     }
 
-    let client_ip = req.real_ip();
+    // Bans of an address don't apply to admins (app.rs)
+    let client_ip = if req.session().is_some_and(|s| s.admin) { String::new() } else { req.real_ip() };
     if let Some(b) = crate::security::is_ip_banned(&st, &client_ip).await {
         is_banned = true;
         reason = b.str("reason").filter(|r| !r.is_empty()).map(str::to_string).unwrap_or(reason);

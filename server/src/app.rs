@@ -527,7 +527,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
             // Ban check (IP and fingerprint)
             static IPBAN_EXEMPT: once_cell::sync::Lazy<regex::Regex> =
                 once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(banned|logout|s/|a/|t/|b/|c/|favicon\.ico)(/)?$").unwrap());
-            if !IPBAN_EXEMPT.is_match(&path) {
+            // Not for admins: a moderator's ban of an address (or a range) must not lock them out
+            if !session.admin && !IPBAN_EXEMPT.is_match(&path) {
                 let ip = req.real_ip();
                 let mut ban = crate::security::is_ip_banned(st, &ip).await;
                 if ban.is_none() {

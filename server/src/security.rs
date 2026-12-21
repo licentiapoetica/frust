@@ -102,6 +102,9 @@ impl Subnet {
     /// Biggest ranges taken (a slip like `/1` would lock out half the internet)
     const MIN_V4: u8 = 8;
     const MIN_V6: u8 = 16;
+    /// The same for moderators: a provider's block, not a whole provider
+    const MOD_MIN_V4: u8 = 16;
+    const MOD_MIN_V6: u8 = 32;
 
     /// `None`: not written as a range. Bits past the prefix are dropped (`198.51.100.7/24`).
     pub fn parse(s: &str) -> Option<Result<Subnet, String>> {
@@ -116,6 +119,12 @@ impl Subnet {
             return Some(Err(format!("This range is too big: the biggest one is /{min}")));
         }
         Some(Ok(Subnet { net: mask(addr, prefix), prefix }))
+    }
+
+    /// Why a moderator (no admin) can't ban this range, if so.
+    pub fn too_big_for_mods(&self) -> Option<String> {
+        let min = if self.net.is_ipv4() { Self::MOD_MIN_V4 } else { Self::MOD_MIN_V6 };
+        (self.prefix < min).then(|| format!("This range is too big: the biggest one moderators can ban is /{min}"))
     }
 
     /// The range is one address.
@@ -640,6 +649,9 @@ mod tests {
         assert!(n.contains("2001:db8:1:ffff::1") && !n.contains("2001:db8:2::1") && !n.contains("198.51.100.1"));
         assert_eq!(p("198.51.100.7/32").unwrap().single(), plain_addr("198.51.100.7"));
         assert_eq!(n.single(), None);
+        for (range, ok) in [("10.0.0.0/8", false), ("10.0.0.0/15", false), ("10.0.0.0/16", true), ("2001:db8::/31", false), ("2001:db8::/32", true)] {
+            assert_eq!(p(range).unwrap().too_big_for_mods().is_none(), ok, "{range}");
+        }
         for bad in ["198.51.100.0/33", "198.51.100.0/", "x/24", "0.0.0.0/0", "10.0.0.0/7", "::/0", "2001::/129", "2001::/-1"] {
             assert!(p(bad).is_err(), "{bad}");
         }
