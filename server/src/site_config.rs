@@ -898,7 +898,6 @@ pub const SETTINGS: &[Setting] = &[
     },
     // Captcha
     toggle("cap.enabled", "captcha", "", "Captcha", "Registration, failed logins, reports and the choices below ask for a captcha.", true),
-    toggle("cap.skip_onion", "captcha", "", "Not on .onion", "Visitors over Tor (.onion) aren't asked (Tor Browser on \"Safest\" runs no JavaScript).", false),
     Setting {
         key: "cap.uploads",
         section: "captcha",

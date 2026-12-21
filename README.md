@@ -319,7 +319,8 @@ rate limits, bans) instead of all sharing the Tor container's. Forwarding header
 never believed there, and the port only takes connections from loopback and the private network.
 The port is opened while `websrv.enable_tor_hs` is on. Your own Tor: point `HiddenServicePort` at
 f0ckm's Tor port and add `HiddenServiceExportCircuitID haproxy` (without it .onion still works, but
-every visitor shares one address).
+every visitor shares one address, and with it one set of limits: a single scraper can get all
+.onion visitors blocked for a while).
 
 When running `docker compose up -d`, Tor automatically generates a `.onion` address for your node. You can find your onion address by running:
 

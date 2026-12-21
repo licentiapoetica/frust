@@ -81,7 +81,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
     let ajax = is_ajax(&req);
     // The navbar modal posted as a plain form (no JavaScript): answer with a redirect back to that page
     let return_to = if ajax { None } else { req.post_str("return_to").await.and_then(|p| modal_return_path(&p)) };
-    let captcha_on = crate::cap::required(&cfg, &req);
+    let captcha_on = crate::cap::enabled(&cfg);
 
     // Counted as a failure from here on unless settled below (see security::begin_attempt)
     let attempt = crate::security::begin_attempt(&st, &ip, username.as_deref(), "login").await;
@@ -808,7 +808,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     };
 
     // Register always needs the captcha (when on); after repeated failures from this IP a hard one
-    let captcha_on = crate::cap::required(&cfg, &req);
+    let captcha_on = crate::cap::enabled(&cfg);
     let hard_captcha = match crate::security::auth_gate(&st, &ip, "register", captcha_on, false).await {
         crate::security::AuthGate::Locked => {
             let msg = "Too many attempts.";

@@ -9,7 +9,7 @@
 //!
 //! Settings (admin panel → Site settings → Captcha, `cap.*`): `enabled` (the old
 //! `recaptcha.enabled` was taken over once), `challenge_count` (50), `difficulty` (4 hex digits =
-//! 16 bits per puzzle), `skip_onion` (false), and for uploads and comments `uploads` / `comments`
+//! 16 bits per puzzle), and for uploads and comments `uploads` / `comments`
 //! ("off", "anon", "all") with `pass_minutes` (10; 0 = every time) and `pass_minutes_anon`
 //! (anonymous accounts).
 //!
@@ -54,15 +54,10 @@ static TOKENS: Lazy<DashMap<String, Redeemed>> = Lazy::new(DashMap::new);
 static IP_HITS: Lazy<DashMap<String, (i64, u32)>> = Lazy::new(DashMap::new);
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 
-/// Cap is switched on (Site settings → Captcha; the old `recaptcha.enabled` was taken over once).
+/// Cap is switched on (Site settings → Captcha; the old `recaptcha.enabled` was taken over once) and
+/// must be solved: by everyone, .onion visitors and localhost included.
 pub fn enabled(cfg: &Config) -> bool {
     cfg.truthy("cap.enabled")
-}
-
-/// Cap must be solved for this request. Not skipped for localhost: the Host header is
-/// client-controlled. `.onion` requests are only skipped when `cap.skip_onion` is set.
-pub fn required(cfg: &Config, req: &Req) -> bool {
-    enabled(cfg) && !(req.is_onion() && cfg.truthy("cap.skip_onion"))
 }
 
 pub enum Captcha {
@@ -170,7 +165,7 @@ pub fn needed(cfg: &Config, session: &crate::session::Session, scope: Scope) -> 
 /// Scopes the current visitor needs a captcha for (for the page, to load the captcha popup).
 pub fn scopes_needed(cfg: &Config, req: &Req) -> Vec<&'static str> {
     let Some(session) = req.session() else { return Vec::new() };
-    if !required(cfg, req) {
+    if !enabled(cfg) {
         return Vec::new();
     }
     Scope::ALL.into_iter().filter(|sc| needed(cfg, session, *sc)).map(Scope::name).collect()
@@ -182,14 +177,14 @@ fn has_pass(session: &crate::session::Session, scope: Scope) -> bool {
 
 /// The request may go ahead: no captcha needed, or the account holds a valid pass. Doesn't use the
 /// pass up, so it's for steps that come before the action itself (comment attachments).
-pub fn allowed(cfg: &Config, req: &Req, session: &crate::session::Session, scope: Scope) -> bool {
-    !required(cfg, req) || !needed(cfg, session, scope) || has_pass(session, scope)
+pub fn allowed(cfg: &Config, session: &crate::session::Session, scope: Scope) -> bool {
+    !enabled(cfg) || !needed(cfg, session, scope) || has_pass(session, scope)
 }
 
 /// Like [`allowed`], for the request that performs the action (an upload, posting a comment). With
 /// `pass_minutes: 0` this uses up the pass, so the next action needs a new captcha.
-pub fn take(cfg: &Config, req: &Req, session: &crate::session::Session, scope: Scope) -> bool {
-    if !required(cfg, req) || !needed(cfg, session, scope) {
+pub fn take(cfg: &Config, session: &crate::session::Session, scope: Scope) -> bool {
+    if !enabled(cfg) || !needed(cfg, session, scope) {
         return true;
     }
     let minutes = pass_minutes(cfg, session);
@@ -232,7 +227,7 @@ async fn pass_status(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let Some(scope) = req.query("scope").and_then(Scope::parse) else { return reply(json!({ "success": false, "error": "Unknown scope" })) };
     let required = match req.session() {
-        Some(s) => !allowed(&cfg, &req, s, scope),
+        Some(s) => !allowed(&cfg, s, scope),
         None => false,
     };
     reply(json!({ "success": true, "required": required }))

@@ -135,7 +135,7 @@ async fn upload(st: AppState, mut req: Req) -> Res {
     if !unlimited && upload_rate_limited(session.id) {
         return fail(429, "Too many uploads, please wait a few minutes.");
     }
-    if !crate::cap::allowed(&st.cfg(), &req, &session, crate::cap::Scope::Comment) {
+    if !crate::cap::allowed(&st.cfg(), &session, crate::cap::Scope::Comment) {
         return send(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "comment" }), 403);
     }
     let cfg = st.cfg();

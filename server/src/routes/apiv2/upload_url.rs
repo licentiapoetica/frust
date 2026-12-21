@@ -265,7 +265,7 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     }
     let post = req.post_value().await;
     let session: Session = req.session().cloned().unwrap_or_default();
-    if !crate::cap::take(cfg, req, &session, crate::cap::Scope::Upload) {
+    if !crate::cap::take(cfg, &session, crate::cap::Scope::Upload) {
         return Ok(j(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "upload" }), 403));
     }
     let field = |k: &str| js_str(post.get(k));

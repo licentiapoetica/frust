@@ -375,7 +375,7 @@ impl Req {
     }
 
     pub fn host_without_port(&self) -> String {
-        // X-Forwarded-Host only from a proxy: a direct client could claim `.onion` and skip the captcha
+        // X-Forwarded-Host only from a proxy: a direct client could claim to be on another address
         let raw = self
             .header("x-forwarded-host")
             .filter(|_| self.via_proxy())

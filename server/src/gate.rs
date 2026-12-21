@@ -164,7 +164,7 @@ pub fn build_gate_page(st: &AppState, req: &Req) -> String {
 /// The page with `cfg`'s values. `preview`: for the editor, without the sign-in.
 pub fn gate_page(st: &AppState, cfg: &Config, req: &Req, preview: bool) -> String {
     let host = display_host(st, req);
-    let captcha = crate::cap::required(cfg, req);
+    let captcha = crate::cap::enabled(cfg);
     let (real_ray, city) = cloudflare_ray(req.header("cf-ray"));
     // a setting's text; left empty (or not loaded), its default
     let text = |key: &str| {
