@@ -4683,27 +4683,6 @@ window.cancelAnimFrame = (function () {
     const remoteThumb = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
     tryDrawThumb(localThumb || remoteThumb, remoteThumb);
 
-    // 2. Fetch storyboard ambient colors
-    fetch(`/api/v2/ambient/yt/${videoId}`)
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
-        if (!data || !Array.isArray(data.colors) || !data.colors.length || !isCurrent()) return;
-        ytAmbientState.colors = data.colors;
-        ytAmbientState.duration = Number(data.duration) || 0;
-        if (ytAmbientState.colors.length > 0) {
-          ytAmbientState.currentColor = [...ytAmbientState.colors[0]];
-          ytAmbientState.targetColor = [...ytAmbientState.colors[0]];
-          // Immediately paint the first frame color as ambient glow!
-          renderAmbientFrame();
-          canvas.classList.remove('fader-out', 'fast-fade');
-          canvas.classList.add('fader-in');
-        }
-        if (ytAmbientState.isPlaying) {
-          startAmbientLoop();
-        }
-      })
-      .catch(() => {});
-
     // 3. Render function for ambient lighting
     const renderAmbientFrame = () => {
       if (!isCurrent()) return;
