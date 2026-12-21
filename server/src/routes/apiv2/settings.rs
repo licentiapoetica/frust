@@ -13,7 +13,7 @@ use crate::state::AppState;
 use serde_json::{Map, Value, json};
 
 /// Passkey-only accounts store this instead of a hash; it never verifies.
-const PASSWORD_DISABLED: &str = "!";
+pub(crate) const PASSWORD_DISABLED: &str = "!";
 
 pub fn register(r: &mut Router) {
     use Guard::{LoggedIn, RegisteredUser};
@@ -572,40 +572,55 @@ async fn password_change(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     match change_password(&st, &req, &body).await? {
         Ok(()) => j(json!({ "success": true, "msg": "Password updated successfully" }), 200),
-        Err((msg, code)) => fail(msg, code),
+        Err(PwRefused::Msg(msg, code)) => fail(msg, code),
+        Err(PwRefused::Confirm(r)) => Ok(r),
     }
 }
 
+/// Why [`change_password`] didn't.
+pub(crate) enum PwRefused {
+    Msg(&'static str, u16),
+    /// The passkey-only account's owner has to confirm first: the answer of [`reauth_check`]
+    Confirm(axum::response::Response),
+}
+
 /// Sets the session user's new password (`new_password`, `new_password_confirm`; plus
-/// `current_password` unless an admin forced the change or the account is passkey-only). Shared by
-/// the API above and the forced-change page (routes/password_change.rs). `Err((msg, status))`
+/// `current_password`, or a passkey confirmation on a passkey-only account, unless an admin forced
+/// the change). Shared by
+/// the API above and the forced-change page (routes/password_change.rs). `Err`
 /// refuses.
-pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> anyhow::Result<Result<(), (&'static str, u16)>> {
+pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> anyhow::Result<Result<(), PwRefused>> {
     let new_password = post_string(body, "new_password").filter(|p| !p.is_empty());
     let confirm = post_string(body, "new_password_confirm").filter(|p| !p.is_empty());
     let (Some(new_password), Some(confirm)) = (new_password, confirm) else {
-        return Ok(Err(("New password and confirmation are required", 400)));
+        return Ok(Err(PwRefused::Msg("New password and confirmation are required", 400)));
     };
     let s = req.session().cloned().unwrap_or_default();
     let Some(user) = sql!(r#"select password, force_password_change from "user" where id = "#, s.id as i32).fetch_optional(&st.db).await? else {
-        return Ok(Err(("User not found", 404)));
+        return Ok(Err(PwRefused::Msg("User not found", 404)));
     };
     let hash = user.string("password");
-    // Passkey-only accounts have no current password: setting one turns password login back on
+    // Passkey-only accounts have no current password: setting one turns password login back on, so a
+    // passkey confirms it (an open session alone would otherwise be enough to take over the account)
     let password_disabled = hash == PASSWORD_DISABLED;
     if !user.bool("force_password_change") && !password_disabled {
         let Some(current) = post_string(body, "current_password").filter(|p| !p.is_empty()) else {
-            return Ok(Err(("Current password is required", 400)));
+            return Ok(Err(PwRefused::Msg("Current password is required", 400)));
         };
         if !crate::util::verify_password(current, hash).await {
-            return Ok(Err(("Incorrect current password", 401)));
+            return Ok(Err(PwRefused::Msg("Incorrect current password", 401)));
+        }
+    }
+    if password_disabled && !user.bool("force_password_change") {
+        if let Some(r) = reauth_check(st, req, body).await? {
+            return Ok(Err(PwRefused::Confirm(r)));
         }
     }
     if new_password != confirm {
-        return Ok(Err(("New passwords do not match", 400)));
+        return Ok(Err(PwRefused::Msg("New passwords do not match", 400)));
     }
     if new_password.encode_utf16().count() < 20 {
-        return Ok(Err(("New password must be at least 20 characters long", 400)));
+        return Ok(Err(PwRefused::Msg("New password must be at least 20 characters long", 400)));
     }
     let hash = crate::util::hash_password(new_password).await;
     if hash.is_empty() {

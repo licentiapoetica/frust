@@ -47,8 +47,10 @@ async fn submit(st: AppState, mut req: Req) -> Res {
         return Ok(redirect_code("/", 303));
     }
     let body = req.post_value().await;
-    match crate::routes::apiv2::settings::change_password(&st, &req, &body).await? {
+    use crate::routes::apiv2::settings::{PwRefused, change_password};
+    match change_password(&st, &req, &body).await? {
         Ok(()) => Ok(redirect_code("/", 303)),
-        Err((msg, code)) => render(&st, &req, Some(msg), code),
+        Err(PwRefused::Msg(msg, code)) => render(&st, &req, Some(msg), code),
+        Err(PwRefused::Confirm(_)) => render(&st, &req, Some("Please confirm with your passkey."), 403),
     }
 }

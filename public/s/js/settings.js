@@ -2412,15 +2412,15 @@
             btn.textContent = 'Updating...';
 
             try {
-                const res = await fetch('/api/v2/settings/password', {
+                // Passkey-only accounts confirm with their passkey first (f0ckWithReauth)
+                const data = await window.f0ckWithReauth(() => fetch('/api/v2/settings/password', {
                     method: 'PUT',
                     headers: { 
                         'Content-Type': 'application/json',
                         'X-CSRF-Token': window.f0ckSession?.csrf_token
                     },
                     body: JSON.stringify({ current_password, new_password, new_password_confirm })
-                });
-                const data = await res.json();
+                }));
                 if (data.success) {
                     showAccountStatus(passwordStatus, data.msg || 'Password updated correctly', 'success');
                     passwordForm.reset();
@@ -2430,7 +2430,7 @@
                     showAccountStatus(passwordStatus, data.msg || 'Failed to update password', 'error');
                 }
             } catch (err) {
-                showAccountStatus(passwordStatus, 'Request failed', 'error');
+                showAccountStatus(passwordStatus, err?.message || 'Request failed', 'error');
             } finally {
                 btn.disabled = false;
                 btn.textContent = btnLabel;
