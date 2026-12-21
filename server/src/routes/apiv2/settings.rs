@@ -1110,14 +1110,7 @@ async fn invites_get(st: AppState, req: Req) -> Res {
                 "tags": entry(js_json_num(stats.tags), stats.tags, c.tags),
             });
             let eligible = criteria.as_object().map(|o| o.values().all(|v| v["met"] == json!(true))).unwrap_or(false);
-            // Slots consumed = tokens used within the last 30 days
-            let cutoff = chrono::Utc::now() - chrono::Duration::days(refresh_days);
-            let consumed = tokens
-                .iter()
-                .filter(|t| t.bool("is_used"))
-                .filter_map(|t| t.str("used_at").and_then(|u| chrono::DateTime::parse_from_rfc3339(u).ok()))
-                .filter(|u| *u > cutoff)
-                .count() as i64;
+            let consumed = invite_slots_used(&st.db, user_id).await?;
             (eligible, criteria, consumed, (total_slots - consumed).max(0))
         };
         let nul = |v: i64| if is_admin { Value::Null } else { json!(v) };
@@ -1148,41 +1141,69 @@ async fn invites_create(st: AppState, req: Req) -> Res {
     if invites_disabled(&st) {
         return fail("Invite system is disabled", 403);
     }
-    let r: anyhow::Result<Res> = async {
-        let s = req.session().cloned().unwrap_or_default();
-        let user_id = s.id as i32;
-        if !s.admin {
-            let stats = invite_stats(&st, user_id, &s.user).await?;
-            let c = invite_criteria(&st);
-            let eligible = stats.uploads >= c.uploads && stats.age_days >= c.age_days && stats.comments >= c.comments && stats.tags >= c.tags;
-            if !eligible {
-                return Ok(fail("You do not meet the eligibility criteria", 403));
-            }
-            let consumed: i64 = sql!(
-                "SELECT COUNT(*)::int AS n FROM invite_tokens WHERE created_by = ",
-                user_id,
-                " AND is_used = true AND used_at > now() - interval '30 days'"
-            )
-            .fetch_optional(&st.db)
-            .await?
-            .and_then(|r| r.i64("n"))
-            .unwrap_or(0);
-            if consumed >= invite_slots(&st) {
-                return Ok(fail("No invite slots available. Slots refresh 30 days after use.", 403));
-            }
-        }
-        let token = crate::util::random_hex(16).to_uppercase();
-        sql!("INSERT INTO invite_tokens (token, created_at, created_by) VALUES (", token.clone(), ", ", crate::util::now_secs(), ", ", user_id, ")")
-            .execute(&st.db)
-            .await?;
-        tracing::info!("[INVITES] User {} ({}) generated an invite token", s.user, user_id);
-        Ok(j(json!({ "success": true, "token": token }), 200))
-    }
-    .await;
-    match r {
-        Ok(res) => res,
+    let s = req.session().cloned().unwrap_or_default();
+    match create_invite(&st, &s, None).await {
+        Ok(Ok(token)) => j(json!({ "success": true, "token": token }), 200),
+        Ok(Err(msg)) => fail(&msg, 403),
         Err(e) => logged_500("[INVITES] Create", e, "Error creating invite token"),
     }
+}
+
+/// Slots in use: invites waiting to be used (not run out) and those used in the last 30 days.
+async fn invite_slots_used(db: impl sqlx::PgExecutor<'_>, user_id: i32) -> anyhow::Result<i64> {
+    let q = sql!(
+        "SELECT COUNT(*) AS n FROM invite_tokens WHERE created_by = ",
+        user_id,
+        " AND ((is_used = true AND used_at > now() - interval '30 days') OR (is_used IS NOT TRUE AND created_at > ",
+        crate::util::now_secs() - crate::routes::register::INVITE_TOKEN_TTL_SECS,
+        "))"
+    );
+    Ok(q.fetch_scalar::<i64, _>(db).await?.unwrap_or(0))
+}
+
+/// A new invite of `s`' account, or why it can't have one. `matrix`: the Matrix id it was asked
+/// from (`!invite`); the same rules and slots as on the settings page.
+pub(crate) async fn create_invite(st: &AppState, s: &crate::session::Session, matrix: Option<&str>) -> anyhow::Result<Result<String, String>> {
+    if invites_disabled(st) {
+        return Ok(Err("Invite system is disabled".into()));
+    }
+    if !crate::perms::can(st, Some(s), crate::perms::P::Invite) {
+        return Ok(Err(crate::perms::denied_msg(crate::perms::P::Invite)));
+    }
+    let user_id = s.id as i32;
+    if !s.admin {
+        let stats = invite_stats(st, user_id, &s.user).await?;
+        let c = invite_criteria(st);
+        let eligible = stats.uploads >= c.uploads && stats.age_days >= c.age_days && stats.comments >= c.comments && stats.tags >= c.tags;
+        if !eligible {
+            return Ok(Err("You do not meet the eligibility criteria".into()));
+        }
+    }
+    let mut tx = st.db.begin().await?;
+    if !s.admin {
+        // one at a time per account, so requests sent together can't share a free slot
+        sql!("SELECT pg_advisory_xact_lock(hashtext('invites'), ", user_id, ")").execute(&mut *tx).await?;
+        if invite_slots_used(&mut *tx, user_id).await? >= invite_slots(st) {
+            return Ok(Err("No invite slots available. A slot is free again 30 days after its invite was used, or when you delete an unused one.".into()));
+        }
+    }
+    let token = crate::util::random_hex(16).to_uppercase();
+    sql!(
+        "INSERT INTO invite_tokens (token, created_at, created_by, created_by_matrix) VALUES (",
+        token.clone(),
+        ", ",
+        crate::util::now_secs(),
+        ", ",
+        user_id,
+        ", ",
+        matrix.map(str::to_string),
+        ")"
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::info!("[INVITES] User {} ({}) generated an invite token", s.user, user_id);
+    Ok(Ok(token))
 }
 
 async fn invites_delete(st: AppState, mut req: Req) -> Res {

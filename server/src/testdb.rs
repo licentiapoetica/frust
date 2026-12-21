@@ -1762,6 +1762,66 @@ mod tests {
         t.finish().await;
     }
 
+    /// Unused invites take a slot, requests sent together can't share the last one, and invites
+    /// asked for on Matrix count the same.
+    #[tokio::test]
+    async fn invites_take_slots() {
+        let Some(t) = open(|c| {
+            c["websrv"]["enable_user_invites"] = true.into();
+            c["websrv"]["user_invite_slots"] = 2.into();
+            c["websrv"]["invite_criteria"] = serde_json::json!({ "uploads": 0, "age_days": 0, "comments": 0, "tags": 0 });
+        })
+        .await
+        else {
+            return;
+        };
+        let bob = format!("session={}", t.login(11).await);
+        let create = async || t.post("/api/v2/settings/invites/create", &[("csrf_token", "testcsrf")], &bob, true).await;
+        let made = futures::future::join_all((0..6).map(|_| create())).await;
+        assert_eq!(made.iter().filter(|r| r.status == 200).count(), 2, "{:?}", made.iter().map(|r| &r.body).collect::<Vec<_>>());
+        let b = t.get("/api/v2/settings/invites", Some(&bob)).await.body;
+        assert!(b.contains("\"slots_consumed\":2") && b.contains("\"slots_available\":0"), "{b}");
+        let session = crate::app::user_session(&t.st, 11).await.unwrap();
+        let matrix = async || crate::routes::apiv2::settings::create_invite(&t.st, &session, Some("@bob:example.org")).await.unwrap();
+        assert!(matrix().await.is_err());
+        // deleted: free again
+        let id: i32 = sqlx::query_scalar("SELECT min(id) FROM invite_tokens WHERE created_by = 11").fetch_one(t.db()).await.unwrap();
+        let r = t.post("/api/v2/settings/invites/delete", &[("csrf_token", "testcsrf"), ("id", &id.to_string())], &bob, true).await;
+        assert_eq!(r.status, 200, "{}", r.body);
+        assert!(matrix().await.is_ok() && matrix().await.is_err());
+        // used 31 days ago, or run out unused: free as well
+        sqlx::raw_sql(
+            "UPDATE invite_tokens SET is_used = true, used_at = now() - interval '31 days' WHERE created_by_matrix IS NOT NULL;
+             UPDATE invite_tokens SET created_at = 1 WHERE created_by_matrix IS NULL;",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        assert!(matrix().await.is_ok() && matrix().await.is_ok() && matrix().await.is_err());
+        // admins have no limit
+        let root = crate::app::user_session(&t.st, 12).await.unwrap();
+        for _ in 0..3 {
+            assert!(crate::routes::apiv2::settings::create_invite(&t.st, &root, None).await.unwrap().is_ok());
+        }
+        t.finish().await;
+    }
+
+    /// The criteria hold for `!invite` too.
+    #[tokio::test]
+    async fn invites_need_the_criteria() {
+        let Some(t) = open(|c| {
+            c["websrv"]["enable_user_invites"] = true.into();
+            c["websrv"]["invite_criteria"] = serde_json::json!({ "uploads": 100_000, "age_days": 0, "comments": 0, "tags": 0 });
+        })
+        .await
+        else {
+            return;
+        };
+        let bob = crate::app::user_session(&t.st, 11).await.unwrap();
+        assert!(crate::routes::apiv2::settings::create_invite(&t.st, &bob, Some("@bob:example.org")).await.unwrap().is_err());
+        t.finish().await;
+    }
+
     /// The API tells a file's original name and sums to its uploader and staff, unless switched on.
     #[tokio::test]
     async fn api_keeps_raw_data() {

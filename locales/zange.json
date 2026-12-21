@@ -949,7 +949,7 @@
   },
   "invites": {
     "section_title": "Einladungswesen",
-    "section_desc": "Laden Sie neue Nutzer ein, beizutreten. Sie müssen alle nachstehenden Kriterien erfüllen, um Einladungskots zu erzeugen.",
+    "section_desc": "Laden Sie neue Nutzer ein, beizutreten. Sie müssen alle nachstehenden Kriterien erfüllen, um Einladungskots zu erzeugen. Eine unbenutzte Einladung belegt einen Platz, bis sie abläuft oder Sie sie löschen.",
     "eligible": "✓ Sie sind berechtigt, Einladungen zu erzeugen.",
     "not_eligible": "✗ Sie erfüllen noch nicht alle Kriterien.",
     "slots_used": "{used} / {total} Einladungsplätze in Benutzung",
