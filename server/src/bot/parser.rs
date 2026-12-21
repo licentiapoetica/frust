@@ -555,6 +555,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
     // The linked website account's permissions (an unlinked IRC upload has the defaults)
     let mut large = false;
+    let mut skip_approval = false;
     if let Some((uid, _)) = &website_user {
         if let Some(sess) = crate::app::user_session(st, *uid).await {
             if sess.banned {
@@ -566,9 +567,10 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
                 return Ok(());
             }
             large = perms::can(st, Some(&sess), P::UploadLarge);
+            skip_approval = perms::can(st, Some(&sess), P::UploadSkipApproval);
         }
     }
-    let ctx = Upload { rt: rt.clone(), cfg: cfg.clone(), website_user, rating, tags, large };
+    let ctx = Upload { rt: rt.clone(), cfg: cfg.clone(), website_user, rating, tags, large, skip_approval };
     for link in links {
         if !ctx.process(&e, &link).await? {
             break;
@@ -602,6 +604,8 @@ struct Upload {
     website_user: Option<(i64, String)>,
     /// The big upload size (`upload_large` of the linked account)
     large: bool,
+    /// `upload_skip_approval` of the linked account
+    skip_approval: bool,
     rating: Option<Rating>,
     tags: Vec<String>,
 }
@@ -712,11 +716,13 @@ impl Upload {
         let template = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().to_string();
         let args = download_args(cfg, s, link, max_bytes, &template);
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let res =
-            crate::proc::spawn_with("yt-dlp", &argv, crate::proc::Opts { quiet: true, timeout: std::time::Duration::from_secs(1800), ..Default::default() })
-                .await;
+        let res = crate::proc::spawn_with("yt-dlp", &argv, self.download_opts(uuid, max_bytes, 1800)).await;
         let path = match res {
             Ok(out) => out.stdout_str().lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string),
+            Err(err) if err.is::<crate::proc::TooLarge>() => {
+                self.remove_partial(uuid);
+                return Err("too large lol".into());
+            }
             Err(err) => {
                 tracing::warn!(
                     "[PARSER] yt-dlp download failed for {}: {}",
@@ -739,6 +745,26 @@ impl Upload {
         match tokio::fs::canonicalize(&p).await {
             Ok(c) if c.starts_with(&canon_tmp) => Ok(c),
             _ => Err(fail),
+        }
+    }
+
+    /// A download that is stopped once more than `max_bytes` have arrived.
+    fn download_opts(&self, uuid: &str, max_bytes: f64, timeout_secs: u64) -> crate::proc::Opts {
+        crate::proc::Opts {
+            quiet: true,
+            timeout: std::time::Duration::from_secs(timeout_secs),
+            size_limit: Some(crate::proc::SizeLimit { dir: self.cfg.paths.tmp.clone(), prefix: format!("{uuid}."), max: max_bytes as u64 }),
+            ..Default::default()
+        }
+    }
+
+    /// Delete what a stopped download left in `tmp/`.
+    fn remove_partial(&self, uuid: &str) {
+        let prefix = format!("{uuid}.");
+        for f in std::fs::read_dir(&self.cfg.paths.tmp).into_iter().flatten().flatten() {
+            if f.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(f.path());
+            }
         }
     }
 
@@ -773,7 +799,7 @@ impl Upload {
         let proxy = crate::media::proxy_url(cfg);
         args.extend(["--proxy", proxy.as_str()]);
         args.extend(["--", link]);
-        if crate::proc::spawn("curl", &args).await.is_err() {
+        if crate::proc::spawn_with("curl", &args, self.download_opts(uuid, max_bytes, 600)).await.is_err() {
             let _ = tokio::fs::remove_file(&tmpfile).await;
             return None;
         }
@@ -868,7 +894,7 @@ impl Upload {
         }
 
         let filename = source.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-        let manual = st.settings.manual_approval();
+        let manual = self.needs_approval(e).await;
         let dest_dir = if manual { cfg.paths.pending.join("b") } else { cfg.paths.b.clone() };
         tokio::fs::copy(&source, dest_dir.join(&filename)).await?;
         let _ = tokio::fs::remove_file(&source).await;
@@ -905,6 +931,13 @@ impl Upload {
             Some((_, u)) => u.clone(),
             None => format!("{}:{chat_name}", e.kind.as_str()),
         }
+    }
+
+    /// The web upload's rule (crate::routes::uploads::needs_approval): manual approval, or too few
+    /// approved uploads under this name yet.
+    async fn needs_approval(&self, e: &Message) -> bool {
+        let st = &self.rt.st;
+        !self.skip_approval && (st.settings.manual_approval() || crate::routes::uploads::below_trust(st, &trunc(&self.username(e), 40)).await)
     }
 
     /// Insert the item, then comment subscription, rating/tags, thumbnails and notifications.
@@ -1000,7 +1033,7 @@ impl Upload {
             e.reply(&format!("repost motherf0cker (link): {}", super::item_url(st, id).await)).await;
             return Ok(true);
         }
-        let manual = st.settings.manual_approval();
+        let manual = self.needs_approval(e).await;
         let item = NewItem {
             src: yt_url.clone(),
             dest: format!("yt:{video_id}"),

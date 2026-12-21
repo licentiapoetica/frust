@@ -8,7 +8,7 @@ use crate::http::{Group, Req, Res, Router, json_resp, with_header};
 use crate::media::{self, mime, queue};
 use crate::perms::{self, P};
 use crate::routes::uploads::upload::validate_remote_url;
-use crate::routes::uploads::{assign_tag, ensure_tag};
+use crate::routes::uploads::{self, assign_tag, ensure_tag};
 use crate::session::Session;
 use crate::settings as s;
 use crate::social::helpers::{js_str, js_truthy};
@@ -242,6 +242,12 @@ struct UrlJob {
     expiry: Option<String>,
     /// Burn after read (crate::burn); such an upload is at least unlisted.
     burn: bool,
+    /// Uploads the account may have (crate::routes::uploads::insert_in_quota); `None`: no limit
+    quota: Option<i64>,
+}
+
+fn quota_msg(limit: i64) -> String {
+    format!("Upload limit reached ({limit} per {} hours)", uploads::QUOTA_HOURS)
 }
 
 async fn upload_url(st: AppState, mut req: Req) -> Res {
@@ -299,14 +305,12 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
         return Ok(j(json!({ "success": false, "msg": format!("At least {min_tags} tag{} required", if min_tags != 1 { "s" } else { "" }) }), 400));
     }
     let owner = s::session_owner_name(Some(&session)).unwrap_or_else(|| session.user.clone());
-    if !perms::can(st, Some(&session), P::UploadUnlimited) {
-        let since = (crate::util::now_secs() - 12 * 3600) as i32;
-        let n: i64 = sql!("SELECT count(*) as count FROM items WHERE username = ", owner.as_str(), " AND stamp > ", since, " AND is_deleted = false")
-            .fetch_scalar(&st.db)
-            .await?
-            .unwrap_or(0);
-        if n >= 69 {
-            return Ok(j(json!({ "success": false, "msg": "Upload limit reached (69 per 12 hours)" }), 429));
+    let quota = (!perms::can(st, Some(&session), P::UploadUnlimited)).then(|| uploads::upload_quota(cfg));
+    if let Some(limit) = quota {
+        // with the ones still downloading, so they don't all run just to be refused at the end
+        let running = JOBS.lock().values().filter(|j| j.owner == session.id && j.state.get("done") != Some(&Value::Bool(true))).count() as i64;
+        if uploads::count_recent_uploads(st, &owner).await? + running >= limit {
+            return Ok(j(json!({ "success": false, "msg": quota_msg(limit) }), 429));
         }
     }
 
@@ -365,6 +369,7 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
         slug: crate::util::generate_slug(11),
         expiry,
         burn,
+        quota,
     };
 
     if let Some(video_id) = yt.filter(|_| cfg.enabled("websrv.enable_youtube_upload")) {
@@ -393,6 +398,8 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     ))
 }
 
+/// `None`: the account's upload quota is used up.
+#[allow(clippy::too_many_arguments)]
 async fn insert_item(
     st: &AppState,
     cfg: &Config,
@@ -404,18 +411,43 @@ async fn insert_item(
     checksum: &str,
     phash: Option<String>,
     manual: bool,
-) -> anyhow::Result<i64> {
+) -> anyhow::Result<Option<i64>> {
     let now = crate::util::now_secs();
     let expires_at = media::calculate_expires_at(cfg, job.expiry.as_deref(), now);
-    let id: i32 = sql!(
+    let insert = sql!(
         "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, title, visibility, slug, expires_at, burn_after_read) VALUES (",
-        src, ", ", dest, ", ", mime, ", ", size as i32, ", ", checksum, ", ", phash, ", ", job.owner.as_str(), ", 'web', 'web', ", now as i32, ", ",
-        !manual, ", ", job.is_oc, ", ", job.title.clone(), ", ", job.visibility as i16, ", ", job.slug.as_str(), ", ", expires_at, ", ", job.burn, ") RETURNING id"
-    )
-    .fetch_scalar(&st.db)
-    .await?
-    .ok_or_else(|| anyhow::anyhow!("insert returned no id"))?;
-    let id = id as i64;
+        src,
+        ", ",
+        dest,
+        ", ",
+        mime,
+        ", ",
+        size as i32,
+        ", ",
+        checksum,
+        ", ",
+        phash,
+        ", ",
+        job.owner.as_str(),
+        ", 'web', 'web', ",
+        now as i32,
+        ", ",
+        !manual,
+        ", ",
+        job.is_oc,
+        ", ",
+        job.title.clone(),
+        ", ",
+        job.visibility as i16,
+        ", ",
+        job.slug.as_str(),
+        ", ",
+        expires_at,
+        ", ",
+        job.burn,
+        ") RETURNING id"
+    );
+    let Some(id) = uploads::insert_in_quota(st, &job.owner, job.quota, insert).await? else { return Ok(None) };
     st.invalidate_upload_count_cache(&job.owner);
     if job.visibility == 2 {
         crate::private_items::reload_item(st, id).await;
@@ -434,7 +466,7 @@ async fn insert_item(
             tracing::error!("[UPLOAD-URL] Auto-subscribe error: {e}");
         }
     }
-    Ok(id)
+    Ok(Some(id))
 }
 
 /// Rating tag, user + automatic tags, approval notice, comment, OC tags, `new_item` broadcast.
@@ -483,6 +515,7 @@ async fn youtube(st: &AppState, cfg: &Config, mut job: UrlJob, manual: bool, vid
     let checksum = format!("yt_{video_id}_{}", crate::util::now_ms());
     job.url = yt_url.clone();
     let id = insert_item(st, cfg, &job, &yt_url, &dest, "video/youtube", 0, &checksum, None, manual).await?;
+    let Some(id) = id else { return Ok(j(json!({ "success": false, "msg": quota_msg(job.quota.unwrap_or(0)) }), 429)) };
     queue::gen_thumbnail(cfg, &dest, "video/youtube", id, &yt_url, manual, 512).await;
     if job.rating.is_some() {
         queue::gen_blurred_thumbnail(cfg, id, manual).await;
@@ -499,11 +532,17 @@ async fn youtube(st: &AppState, cfg: &Config, mut job: UrlJob, manual: bool, vid
 struct CmdErr {
     msg: String,
     stderr: Option<String>,
+    /// Stopped for its size: another way of downloading it won't help
+    too_large: bool,
 }
 
 impl CmdErr {
     fn plain(msg: impl Into<String>) -> CmdErr {
-        CmdErr { msg: msg.into(), stderr: None }
+        CmdErr { msg: msg.into(), stderr: None, too_large: false }
+    }
+
+    fn too_large(max: f64) -> CmdErr {
+        CmdErr { too_large: true, ..CmdErr::plain(format!("File too large. Max: {}", crate::util::format_size_f(max))) }
     }
 }
 
@@ -550,9 +589,16 @@ fn sanitize_error(e: &CmdErr, url: &str) -> String {
 
 /// Run a tool; a non-zero exit is an error carrying its stderr.
 async fn run(cmd: &str, args: &[&str], timeout: Duration) -> Result<crate::proc::Output, CmdErr> {
-    let o = crate::proc::spawn_with(cmd, args, crate::proc::Opts { timeout, ignore_exit_code: true, quiet: true, ..Default::default() }).await?;
+    run_limited(cmd, args, timeout, None).await
+}
+
+/// [`run`], stopped when the files outgrow `size_limit`.
+async fn run_limited(cmd: &str, args: &[&str], timeout: Duration, size_limit: Option<crate::proc::SizeLimit>) -> Result<crate::proc::Output, CmdErr> {
+    let max = size_limit.as_ref().map(|l| l.max as f64).unwrap_or(0.0);
+    let opts = crate::proc::Opts { timeout, ignore_exit_code: true, quiet: true, size_limit, ..Default::default() };
+    let o = crate::proc::spawn_with(cmd, args, opts).await.map_err(|e| if e.is::<crate::proc::TooLarge>() { CmdErr::too_large(max) } else { e.into() })?;
     if o.code != Some(0) {
-        return Err(CmdErr { msg: format!("Command '{cmd}' failed with code {}", o.code.unwrap_or(1)), stderr: Some(o.stderr) });
+        return Err(CmdErr { msg: format!("Command '{cmd}' failed with code {}", o.code.unwrap_or(1)), stderr: Some(o.stderr), too_large: false });
     }
     Ok(o)
 }
@@ -579,16 +625,12 @@ fn parse_ytdlp_line(line: &str) -> Option<Value> {
 }
 
 /// yt-dlp with its stderr progress lines (split on `\r` and `\n`) fed into the job state.
-async fn ytdlp_with_progress(args: &[&str], job_id: &str) -> Result<String, CmdErr> {
+async fn ytdlp_with_progress(args: &[&str], job_id: &str, limit: &crate::proc::SizeLimit) -> Result<String, CmdErr> {
     use tokio::io::AsyncReadExt;
-    let mut child = tokio::process::Command::new("yt-dlp")
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| CmdErr::plain(format!("failed to start yt-dlp: {e}")))?;
+    let mut cmd = tokio::process::Command::new("yt-dlp");
+    cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    // with the ffmpeg it starts: dropped on the failures below, which kills both
+    let (mut child, group) = crate::proc::Group::spawn(&mut cmd).map_err(|e| CmdErr::plain(format!("failed to start yt-dlp: {e}")))?;
     let mut stdout = child.stdout.take().ok_or_else(|| CmdErr::plain("no stdout"))?;
     let mut stderr = child.stderr.take().ok_or_else(|| CmdErr::plain("no stderr"))?;
     let out_task = tokio::spawn(async move {
@@ -630,17 +672,16 @@ async fn ytdlp_with_progress(args: &[&str], job_id: &str) -> Result<String, CmdE
         }
         String::from_utf8_lossy(&all).into_owned()
     });
-    let status = match tokio::time::timeout(Duration::from_secs(3600), child.wait()).await {
-        Ok(s) => s.map_err(|e| CmdErr::plain(e.to_string()))?,
-        Err(_) => {
-            let _ = child.kill().await;
-            return Err(CmdErr::plain("Command 'yt-dlp' timed out"));
-        }
+    let status = tokio::select! {
+        s = child.wait() => s?,
+        _ = tokio::time::sleep(Duration::from_secs(3600)) => return Err(CmdErr::plain("Command 'yt-dlp' timed out")),
+        _ = limit.wait_exceeded() => return Err(CmdErr::too_large(limit.max as f64)),
     };
+    group.finished();
     let out = out_task.await.unwrap_or_default();
     let err = err_task.await.unwrap_or_default();
     if !status.success() {
-        return Err(CmdErr { msg: format!("Command 'yt-dlp' failed with code {}", status.code().unwrap_or(1)), stderr: Some(err) });
+        return Err(CmdErr { msg: format!("Command 'yt-dlp' failed with code {}", status.code().unwrap_or(1)), stderr: Some(err), too_large: false });
     }
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
@@ -676,6 +717,8 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     let tmp = cfg.paths.tmp.clone();
     let out_tpl = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().into_owned();
     let max_k = format!("{}k", crate::util::js_num(max / 1024.0));
+    // `--max-filesize` only knows the size the server announces; this one watches what arrives
+    let limit = crate::proc::SizeLimit { dir: tmp.clone(), prefix: format!("{uuid}."), max: max as u64 };
     // The SSRF guard (crate::net_guard), which goes out through main.socks when set
     let proxy = media::proxy_url(cfg);
     let mut base: Vec<&str> = vec![];
@@ -704,8 +747,9 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
         "--",
         url,
     ]);
-    let printed = match ytdlp_with_progress(&a1, job_id).await {
+    let printed = match ytdlp_with_progress(&a1, job_id, &limit).await {
         Ok(o) => last(o),
+        Err(e) if e.too_large => return Err(e),
         Err(e) => {
             tracing::warn!("[UPLOAD-URL-ASYNC] Stage 1 failed: {}", e.msg);
             if url.to_lowercase().contains("instagram.com") {
@@ -714,13 +758,14 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
             set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
             let mut a2 = base.clone();
             a2.extend(["--max-filesize", &max_k, "-o", &out_tpl, "--print", "after_move:filepath", "--", url]);
-            match ytdlp_with_progress(&a2, job_id).await {
+            match ytdlp_with_progress(&a2, job_id, &limit).await {
                 Ok(o) => last(o),
+                Err(e2) if e2.too_large => return Err(e2),
                 Err(e2) => {
                     tracing::warn!("[UPLOAD-URL-ASYNC] Stage 2 failed: {}", e2.msg);
                     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 3 (curl) fallback for {url}");
                     set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
-                    return curl_fallback(cfg, url, uuid, max, &proxy).await;
+                    return curl_fallback(cfg, url, uuid, &limit, &proxy).await;
                 }
             }
         }
@@ -731,7 +776,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     own_tmp_file(&tmp, uuid, &p).await.ok_or_else(|| CmdErr::plain("File too large or download failed"))
 }
 
-async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: &str) -> Result<PathBuf, CmdErr> {
+async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, limit: &crate::proc::SizeLimit, proxy: &str) -> Result<PathBuf, CmdErr> {
     let tmp = cfg.paths.tmp.join(format!("{uuid}.tmp"));
     let t = tmp.to_string_lossy().into_owned();
     let referer = url::Url::parse(url)
@@ -744,7 +789,7 @@ async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: &st
             format!("{}://{host}/", u.scheme())
         })
         .unwrap_or_else(|| url.to_string());
-    let max_b = crate::util::js_num(max);
+    let max_b = limit.max.to_string();
     let mut a: Vec<&str> = vec![
         "-s",
         "-S",
@@ -773,8 +818,8 @@ async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: &st
     ];
     a.extend(["--proxy", proxy]);
     a.extend(["--", url]);
-    if let Err(e) = run("curl", &a, Duration::from_secs(330)).await {
-        return Err(CmdErr::plain(sanitize_error(&e, url)));
+    if let Err(e) = run_limited("curl", &a, Duration::from_secs(330), Some(limit.clone())).await {
+        return Err(if e.too_large { e } else { CmdErr::plain(sanitize_error(&e, url)) });
     }
     let m = mime::detect(&tmp).await?;
     match mime::stored_ext(cfg, &tmp, &m).await {
@@ -917,6 +962,10 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
 
     let insert_sum = if bypass { format!("{checksum}_bypass_{}", crate::util::now_ms()) } else { checksum };
     let item_id = insert_item(st, cfg, job, &job.url, &filename, &mime_t, size as i64, &insert_sum, phash, manual).await?;
+    let Some(item_id) = item_id else {
+        let _ = tokio::fs::remove_file(&dest_path).await;
+        return Err(CmdErr::plain(quota_msg(job.quota.unwrap_or(0))));
+    };
     let t = queue::gen_thumbnail(cfg, &filename, &mime_t, item_id, &job.url, manual, 512).await;
     if mime_t.starts_with("audio/") && t.cover_extracted {
         let _ = sql!("UPDATE items SET has_coverart = TRUE WHERE id = ", item_id as i32).execute(&st.db).await;
@@ -935,9 +984,17 @@ mod tests {
 
     #[test]
     fn sanitizes_errors() {
-        let e = CmdErr { msg: "Command 'yt-dlp' failed with code 1".into(), stderr: Some("WARNING: x\nERROR: [generic] Unsupported URL: y\n".into()) };
+        let e = CmdErr {
+            msg: "Command 'yt-dlp' failed with code 1".into(),
+            stderr: Some("WARNING: x\nERROR: [generic] Unsupported URL: y\n".into()),
+            too_large: false,
+        };
         assert_eq!(sanitize_error(&e, "u"), "[generic] Unsupported URL: y");
-        let e = CmdErr { msg: "Command 'curl' failed with code 22".into(), stderr: Some("curl: (22) The requested URL returned error: 404".into()) };
+        let e = CmdErr {
+            msg: "Command 'curl' failed with code 22".into(),
+            stderr: Some("curl: (22) The requested URL returned error: 404".into()),
+            too_large: false,
+        };
         assert_eq!(sanitize_error(&e, "u"), "curl: (22) The requested URL returned error: 404");
         let e = CmdErr::plain("Command 'ffmpeg' failed with code 1");
         assert_eq!(sanitize_error(&e, "u"), "Process failed (code 1)");

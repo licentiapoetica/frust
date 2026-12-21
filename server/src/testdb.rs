@@ -1492,4 +1492,48 @@ mod tests {
         assert_eq!(find().await, None);
         t.finish().await;
     }
+
+    /// Only approved uploads count towards the trusted threshold.
+    #[tokio::test]
+    async fn pending_uploads_earn_no_trust() {
+        let Some(t) = open(|_| {}).await else { return };
+        t.st.settings.set_trusted_uploads(&serde_json::json!(3));
+        let below = async || crate::routes::uploads::below_trust(&t.st, "newbie").await;
+        assert!(below().await);
+        sqlx::raw_sql(
+            "INSERT INTO items (id, src, dest, mime, size, checksum, username, userchannel, usernetwork, stamp, active) \
+             SELECT i, '', 'n' || i, 'image/jpeg', 1, 'n-' || i, 'newbie', 'web', 'web', 1700000000, false FROM generate_series(900, 904) i",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        assert!(below().await, "five waiting uploads");
+        sqlx::query("UPDATE items SET active = true WHERE id IN (900, 901, 902)").execute(t.db()).await.unwrap();
+        assert!(!below().await, "three approved");
+        sqlx::query("UPDATE items SET is_deleted = true WHERE id = 900").execute(t.db()).await.unwrap();
+        assert!(below().await, "one of them deleted");
+        t.finish().await;
+    }
+
+    /// Uploads arriving together can't all slip under the quota.
+    #[tokio::test]
+    async fn upload_quota_holds_for_parallel_uploads() {
+        let Some(t) = open(|_| {}).await else { return };
+        let up = async |i: i32| {
+            let q = crate::sql!(
+                "INSERT INTO items (src, dest, mime, size, checksum, username, userchannel, usernetwork, stamp, active) VALUES ('', ",
+                format!("q{i}"),
+                ", 'image/jpeg', 1, ",
+                format!("q-{i}"),
+                ", 'eager', 'web', 'web', ",
+                crate::util::now_secs() as i32,
+                ", true) RETURNING id"
+            );
+            crate::routes::uploads::insert_in_quota(&t.st, "eager", Some(2), q).await.unwrap()
+        };
+        let ids = futures::future::join_all((0..6).map(up)).await;
+        assert_eq!(ids.iter().flatten().count(), 2, "{ids:?}");
+        assert_eq!(crate::routes::uploads::count_recent_uploads(&t.st, "eager").await.unwrap(), 2);
+        t.finish().await;
+    }
 }

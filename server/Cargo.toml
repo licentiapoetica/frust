@@ -33,6 +33,7 @@ too_many_arguments = "allow"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
+libc = "0.2"
 axum = { version = "0.8", features = ["multipart", "macros", "ws"] }
 tower = "0.5"
 tower-http = { version = "0.7", features = ["fs"] }
