@@ -516,6 +516,9 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
 
     let mime_type = mime::detect(&tmp.path).await?;
     let Some(ext) = mime::stored_ext(&cfg, &tmp.path, &mime_type).await else { anyhow::bail!("Unsupported file type: {mime_type}") };
+    if !mime::allowed_mimes(&cfg).contains(&mime_type) {
+        return Ok(fail(400, &format!("Unsupported file type: {mime_type}")));
+    }
     if media::sound_required(&cfg, &mime_type) && media::video_has_no_sound(&tmp.path).await {
         return Ok(fail(400, media::NO_SOUND_MSG));
     }
