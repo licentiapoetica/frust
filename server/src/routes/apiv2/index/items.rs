@@ -28,12 +28,6 @@ async fn unlink(path: std::path::PathBuf) {
     let _ = tokio::fs::remove_file(path).await;
 }
 
-/// Move `<dir>/<name>` to `deleted/<sub>/<name>` (copy + unlink, like the old code).
-async fn trash(from: std::path::PathBuf, to: std::path::PathBuf) {
-    let _ = tokio::fs::copy(&from, &to).await;
-    let _ = tokio::fs::remove_file(&from).await;
-}
-
 // ── PUT /tags/rename/:tagname ───────────────────────────────────────────────
 
 pub(super) async fn tags_rename(st: AppState, mut req: Req) -> Res {
@@ -111,7 +105,6 @@ async fn notify_uploader(st: &AppState, username: &str, by: i64, item_id: i32, r
 }
 
 pub(super) async fn delete_post(st: AppState, mut req: Req) -> Res {
-    let cfg = st.cfg();
     let post = req.post_value().await;
     let session = req.session().cloned().unwrap_or_default();
     let Some(raw) = present(post.get("postid")) else {
@@ -133,19 +126,13 @@ pub(super) async fn delete_post(st: AppState, mut req: Req) -> Res {
     sql!(r#"update "items" set active = 'false', is_deleted = true where id = "#, id).execute(&st.db).await?;
     crate::routes::reports::resolve_for_deleted_items(&st, vec![id], Some(session.id as i32)).await;
     let dest = f0ck.string("dest");
-    // keeps reposts that symlink to the file working (the old code just copied and unlinked)
-    mdel::move_to_deleted(&st, &dest, id as i64).await;
-    let thumb = format!("{id}.webp");
-    trash(cfg.paths.t.join(&thumb), cfg.paths.deleted.join("t").join(&thumb)).await;
+    mdel::trash_item(&st, id as i64, &dest).await?;
 
     let reason = js_str(post.get("reason")).filter(|r| !r.is_empty()).unwrap_or_else(|| "No reason provided".into());
     audit_log(&st, session.id, "delete_item", "item", &id.to_string(), Some(json!({ "filename": dest, "reason": reason }))).await;
     notify(&st, "delete_item", &json!({ "id": id })).await;
     if let Err(e) = notify_uploader(&st, &f0ck.string("username"), session.id, id, &reason).await {
         tracing::error!("[DELETEPOST] Failed to notify uploader: {e}");
-    }
-    if f0ck.string("mime").starts_with("audio") {
-        trash(cfg.paths.ca.join(&thumb), cfg.paths.deleted.join("ca").join(&thumb)).await;
     }
     j(json!({ "success": true }), 200)
 }
@@ -219,12 +206,7 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
     let reason = js_str(post.get("reason")).filter(|r| !r.is_empty()).unwrap_or_else(|| "No reason provided".into());
 
     if all.len() <= 1 {
-        mdel::safe_delete_media_file(&st, &item.string("dest"), postid as i64).await;
-        unlink(cfg.paths.t.join(format!("{postid}.webp"))).await;
-        unlink(cfg.paths.t.join(format!("{postid}_blur.webp"))).await;
-        if item.string("mime").starts_with("audio") {
-            unlink(cfg.paths.ca.join(format!("{postid}.webp"))).await;
-        }
+        mdel::purge_item(&st, postid as i64, &item.string("dest")).await?;
         let _ = sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", tid).execute(&st.db).await;
         let _ = sql!("DELETE FROM album_items WHERE id = ", tid).execute(&st.db).await;
         sql!("UPDATE items SET active = false, is_deleted = true WHERE id = ", postid).execute(&st.db).await?;
@@ -278,6 +260,7 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
     } else {
         sql!("UPDATE items SET album_count = ", count, " WHERE id = ", postid).execute(&st.db).await?;
     }
+    pi::reload_item(&st, postid as i64).await;
     audit_log(
         &st,
         session.id,
@@ -545,23 +528,6 @@ pub(super) async fn toggle_oc(st: AppState, mut req: Req) -> Res {
 
 // ── POST /item/visibility, /items/bulk-visibility ───────────────────────────
 
-fn apply_visibility_cache(st: &AppState, id: i64, dest: &str, username: &str, visibility: i64) {
-    match visibility {
-        2 => {
-            pi::add_private(st, id, dest, username);
-            pi::remove_unavailable(st, id, dest);
-        }
-        3 => {
-            pi::add_unavailable(st, id, dest, username);
-            pi::remove_private(st, id, dest);
-        }
-        _ => {
-            pi::remove_private(st, id, dest);
-            pi::remove_unavailable(st, id, dest);
-        }
-    }
-}
-
 fn visibility_param(post: &Value) -> Option<i64> {
     js_str(post.get("visibility")).and_then(|v| js_parse_int(&v)).filter(|v| (0..=3).contains(v))
 }
@@ -609,7 +575,7 @@ pub(super) async fn set_visibility(st: AppState, mut req: Req) -> Res {
     }
     let id = item.i64("id").unwrap_or(0);
     sql!("UPDATE items SET visibility = ", visibility as i16, " WHERE id = ", id as i32).execute(&st.db).await?;
-    apply_visibility_cache(&st, id, &item.string("dest"), &item.string("username"), visibility);
+    pi::reload_item(&st, id).await;
     crate::f0cklib::clear_count_cache(&st);
     j(json!({ "success": true, "itemid": id, "slug": item.val("slug"), "visibility": visibility }), 200)
 }
@@ -661,8 +627,8 @@ pub(super) async fn bulk_visibility(st: AppState, mut req: Req) -> Res {
         }
         let cids: Vec<i32> = changed.iter().filter_map(|it| it.i64("id")).map(|n| n as i32).collect();
         sql!("UPDATE items SET visibility = ", visibility as i16, " WHERE id = ANY(", cids.clone(), "::int[])").execute(&st.db).await?;
-        for it in &changed {
-            apply_visibility_cache(&st, it.i64("id").unwrap_or(0), &it.string("dest"), &it.string("username"), visibility);
+        for id in &cids {
+            pi::reload_item(&st, *id as i64).await;
         }
         crate::f0cklib::clear_count_cache(&st);
         // audit.log(..., 'items', null, ...): target_id NULL

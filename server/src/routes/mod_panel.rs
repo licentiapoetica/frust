@@ -13,7 +13,7 @@
 
 use crate::db::{Row, RowExt};
 use crate::http::{Req, Res, Router, files, html, json_raw, raw, reply};
-use crate::media::{self, delete as mdelete, is_plain_name, queue};
+use crate::media::{delete as mdelete, is_plain_name, queue};
 use crate::perms::P;
 use crate::social::helpers::{audit_log, js_number, js_str, notify};
 use crate::sql;
@@ -204,134 +204,25 @@ fn details(base: Value, extra: Map<String, Value>) -> Value {
     Value::Object(m)
 }
 
-async fn exists(p: &Path) -> bool {
-    tokio::fs::metadata(p).await.is_ok()
-}
-
-/// `moveSafe` of the old code: missing sources are skipped silently.
-async fn move_quiet(src: &Path, dst: &Path) {
-    if tokio::fs::symlink_metadata(src).await.is_ok() {
-        media::move_safe(src, dst).await;
-    }
-}
-
 async fn unlink(p: PathBuf) {
     let _ = tokio::fs::remove_file(p).await;
 }
 
-/// Move an item's media (and album sub-items) from the pending or deleted folder back to the public folders.
+/// Move an item's media (album entries included) from the pending or deleted folder to the public folders.
 async fn move_item_files_to_public(st: &AppState, item: &Row, id: i64) {
-    let cfg = st.cfg();
-    let dest = item.string("dest");
-    let mime = item.string("mime");
-    if !is_plain_name(&dest) {
-        return;
-    }
-    let is_youtube = mime == "video/youtube";
-    for (label, base) in [("pending", &cfg.paths.pending), ("deleted", &cfg.paths.deleted)] {
-        let b = base.join("b").join(&dest);
-        let t = base.join("t").join(format!("{id}.webp"));
-        let ca = base.join("ca").join(format!("{id}.webp"));
-        if !exists(if is_youtube { &t } else { &b }).await {
-            continue;
-        }
-        tracing::info!("[MOD MOVE] Moving files for item {id} from {label}");
-        if !is_youtube {
-            move_quiet(&b, &cfg.paths.b.join(&dest)).await;
-        }
-        move_quiet(&t, &cfg.paths.t.join(format!("{id}.webp"))).await;
-        move_quiet(&base.join("t").join(format!("{id}_blur.webp")), &cfg.paths.t.join(format!("{id}_blur.webp"))).await;
-        if mime.starts_with("audio") {
-            move_quiet(&ca, &cfg.paths.ca.join(format!("{id}.webp"))).await;
-        }
-        if item.bool("is_album") {
-            if let Ok(subs) = sql!("SELECT dest FROM album_items WHERE item_id = ", id as i32).fetch_all(&st.db).await {
-                for sub in subs {
-                    let sd = sub.string("dest");
-                    if !is_plain_name(&sd) {
-                        continue;
-                    }
-                    let sb = strip_ext(&sd);
-                    move_quiet(&cfg.paths.pending.join("b").join(&sd), &cfg.paths.b.join(&sd)).await;
-                    move_quiet(&cfg.paths.pending.join("t").join(format!("{sb}.webp")), &cfg.paths.t.join(format!("{sb}.webp"))).await;
-                }
-            }
-        }
-        break;
-    }
-}
-
-/// Move a live or pending item's files to the deleted folder (deny / soft delete).
-async fn move_item_files_to_deleted(st: &AppState, item: &Row, id: i64) {
-    let cfg = st.cfg();
-    let dest = item.string("dest");
-    let mime = item.string("mime");
-    if !is_plain_name(&dest) {
-        return;
-    }
-    let is_youtube = mime == "video/youtube";
-    let del = &cfg.paths.deleted;
-    for (pending, base) in [(true, cfg.paths.pending.clone()), (false, PathBuf::new())] {
-        let (b, t_dir, ca_dir) = if pending {
-            (base.join("b").join(&dest), base.join("t"), base.join("ca"))
-        } else {
-            (cfg.paths.b.join(&dest), cfg.paths.t.clone(), cfg.paths.ca.clone())
-        };
-        let t = t_dir.join(format!("{id}.webp"));
-        if !exists(if is_youtube { &t } else { &b }).await {
-            continue;
-        }
-        if !is_youtube {
-            if pending {
-                move_quiet(&b, &del.join("b").join(&dest)).await;
-            } else {
-                // Public file: keep reposts that symlink to it working
-                mdelete::move_to_deleted(st, &dest, id).await;
-            }
-        }
-        move_quiet(&t, &del.join("t").join(format!("{id}.webp"))).await;
-        move_quiet(&t_dir.join(format!("{id}_blur.webp")), &del.join("t").join(format!("{id}_blur.webp"))).await;
-        if mime.starts_with("audio") {
-            move_quiet(&ca_dir.join(format!("{id}.webp")), &del.join("ca").join(format!("{id}.webp"))).await;
-        }
-        break;
+    if let Err(e) = mdelete::publish_item(st, id, &item.string("dest")).await {
+        tracing::error!("[MOD MOVE] Moving the files of item {id} to the public folders failed: {e}");
     }
 }
 
 /// Permanently remove an item's files and comments and flag it purged (admin action).
 async fn purge_item(st: &AppState, item: &Row, id: i64) -> anyhow::Result<()> {
-    let cfg = st.cfg();
-    let dest = item.string("dest");
-    if is_plain_name(&dest) {
-        mdelete::safe_delete_media_file(st, &dest, id).await;
-        unlink(cfg.paths.pending.join("b").join(&dest)).await;
-        unlink(cfg.paths.deleted.join("b").join(&dest)).await;
-    }
-    unlink(cfg.paths.t.join(format!("{id}.webp"))).await;
-    unlink(cfg.paths.t.join(format!("{id}_blur.webp"))).await;
-    unlink(cfg.paths.pending.join("t").join(format!("{id}.webp"))).await;
-    unlink(cfg.paths.deleted.join("t").join(format!("{id}.webp"))).await;
-    unlink(cfg.paths.deleted.join("t").join(format!("{id}_blur.webp"))).await;
-    if item.string("mime").starts_with("audio") {
-        unlink(cfg.paths.ca.join(format!("{id}.webp"))).await;
-        unlink(cfg.paths.pending.join("ca").join(format!("{id}.webp"))).await;
-        unlink(cfg.paths.deleted.join("ca").join(format!("{id}.webp"))).await;
-    }
+    mdelete::purge_item(st, id, &item.string("dest")).await?;
     sql!(r#"update "items" set is_purged = true where id = "#, id as i32).execute(&st.db).await?;
     sql!("delete from comments where item_id = ", id as i32).execute(&st.db).await?;
+    crate::private_items::reload_item(st, id).await;
+    crate::burn::forget(id);
     Ok(())
-}
-
-fn update_private_index(st: &AppState, item: &Row, id: i64, live: bool) {
-    let dest = item.string("dest");
-    let owner = item.string("username");
-    match item.i64("visibility") {
-        Some(2) if live => crate::private_items::add_private(st, id, &dest, &owner),
-        Some(3) if live => crate::private_items::add_unavailable(st, id, &dest, &owner),
-        Some(2) => crate::private_items::remove_private(st, id, &dest),
-        Some(3) => crate::private_items::remove_unavailable(st, id, &dest),
-        _ => {}
-    }
 }
 
 fn new_item_payload(item: &Row, id: i64) -> Value {
@@ -658,11 +549,10 @@ async fn deny(st: AppState, mut req: Req) -> Res {
     }
 
     // Deny: move to the soft-deleted folder
-    move_item_files_to_deleted(&st, &item, id64).await;
+    mdelete::trash_item(&st, id64, &item.string("dest")).await?;
     let reason = js_str(body.get("reason")).filter(|r| !r.is_empty()).unwrap_or_else(|| "Denied by moderator".into());
     sql!(r#"update "items" set is_deleted = true, active = false where id = "#, id).execute(&st.db).await?;
     crate::hidden_items::invalidate();
-    update_private_index(&st, &item, id64, false);
     let _ = sql!("UPDATE notifications SET is_read = true WHERE type = 'admin_pending' AND item_id = ", id).execute(&st.db).await;
     super::reports::resolve_for_deleted_items(&st, vec![id], Some(sid(&req) as i32)).await;
 
@@ -719,10 +609,9 @@ async fn deny_multi(st: AppState, mut req: Req) -> Res {
             let info = uploader_info(&st, &item.string("username")).await;
             audit_log(&st, sid(&req), "purge_item_multi", "item", &id.to_string(), Some(details(json!({ "filename": item.val("dest") }), info))).await;
         } else {
-            move_item_files_to_deleted(&st, &item, id64).await;
+            mdelete::trash_item(&st, id64, &item.string("dest")).await?;
             sql!(r#"update "items" set is_deleted = true, active = false where id = "#, id).execute(&st.db).await?;
             crate::hidden_items::invalidate();
-            update_private_index(&st, &item, id64, false);
             let _ = sql!("UPDATE notifications SET is_read = true WHERE type = 'admin_pending' AND item_id = ", id).execute(&st.db).await;
             super::reports::resolve_for_deleted_items(&st, vec![id], Some(sid(&req) as i32)).await;
             let info = uploader_info(&st, &item.string("username")).await;
@@ -895,7 +784,7 @@ async fn trash_restore(st: AppState, mut req: Req) -> Res {
     if changed != 1 {
         return jr(409, json!({ "success": false, "msg": "Item was already restored" }));
     }
-    update_private_index(&st, &item, id as i64, true);
+    crate::private_items::reload_item(&st, id as i64).await;
     move_item_files_to_public(&st, &item, id as i64).await;
     let info = uploader_info(&st, &item.string("username")).await;
     audit_log(&st, sid(&req), "restore_item", "item", &id.to_string(), Some(details(json!({ "filename": item.val("dest") }), info))).await;

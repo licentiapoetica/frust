@@ -14,103 +14,87 @@ pub struct PrivateHit {
     pub owner: String,
 }
 
-pub async fn init(st: &AppState) {
-    let rows = match sql!("SELECT id, dest, LOWER(username) as username, visibility FROM items WHERE visibility IN (2, 3) AND is_deleted = false")
-        .fetch_all(&st.db)
-        .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!("[BOOT] Failed to load private/unavailable items into cache: {e}");
-            return;
-        }
-    };
+async fn query(st: &AppState, only: Option<i64>) -> anyhow::Result<PrivateItems> {
+    // Deleted items stay gated until they're purged: their files may not be in the trash yet
+    let mut q = sql!("SELECT id, dest, LOWER(username) as username, visibility FROM items WHERE visibility IN (2, 3) AND is_purged = false");
+    let mut a = sql!("SELECT a.item_id, a.dest FROM album_items a JOIN items i ON i.id = a.item_id WHERE i.visibility IN (2, 3) AND i.is_purged = false");
+    if let Some(id) = only {
+        q.push(" AND id = ").bind(id as i32);
+        a.push(" AND i.id = ").bind(id as i32);
+    }
     let mut p = PrivateItems::default();
-    for r in rows {
-        let u = r.string("username");
-        let id = r.i64("id");
-        let dest = r.str("dest").filter(|d| !d.is_empty()).map(str::to_string);
-        match r.i64("visibility") {
-            Some(2) => {
-                if let Some(d) = dest {
-                    p.private_dests.insert(d, u.clone());
-                }
-                if let Some(id) = id {
-                    p.private_ids.insert(id, u);
-                }
-            }
-            Some(3) => {
-                if let Some(d) = dest {
-                    p.unavailable_dests.insert(d, u.clone());
-                }
-                if let Some(id) = id {
-                    p.unavailable_ids.insert(id, u);
-                }
-            }
-            _ => {}
+    for r in q.fetch_all(&st.db).await? {
+        let Some(id) = r.i64("id") else { continue };
+        let ids = if r.i64("visibility") == Some(3) { &mut p.unavailable_ids } else { &mut p.private_ids };
+        ids.insert(id, r.string("username"));
+        if let Some(d) = r.str("dest").filter(|d| !d.is_empty()) {
+            p.files.insert(d.to_string(), id);
         }
     }
-    *st.caches.private_items.write() = p;
-}
-
-pub fn add_private(st: &AppState, id: i64, dest: &str, username: &str) {
-    let mut p = st.caches.private_items.write();
-    let u = username.to_lowercase();
-    if !dest.is_empty() {
-        p.private_dests.insert(dest.to_string(), u.clone());
-        p.unavailable_dests.remove(dest);
+    for r in a.fetch_all(&st.db).await? {
+        let (Some(id), dest) = (r.i64("item_id"), r.string("dest")) else { continue };
+        if !dest.is_empty() {
+            p.thumbs.insert(crate::media::mime::file_stem(&dest).to_string(), id);
+            p.files.insert(dest, id);
+        }
     }
-    p.private_ids.insert(id, u);
-    p.unavailable_ids.remove(&id);
+    Ok(p)
 }
 
-pub fn remove_private(st: &AppState, id: i64, dest: &str) {
-    let mut p = st.caches.private_items.write();
-    p.private_dests.remove(dest);
-    p.private_ids.remove(&id);
-}
-
-pub fn add_unavailable(st: &AppState, id: i64, dest: &str, username: &str) {
-    let mut p = st.caches.private_items.write();
-    let u = username.to_lowercase();
-    if !dest.is_empty() {
-        p.unavailable_dests.insert(dest.to_string(), u.clone());
-        p.private_dests.remove(dest);
+/// Load every private/unavailable item (boot, then every 30 s).
+pub async fn init(st: &AppState) {
+    match query(st, None).await {
+        Ok(p) => *st.caches.private_items.write() = p,
+        Err(e) => tracing::error!("[BOOT] Failed to load private/unavailable items into cache: {e}"),
     }
-    p.unavailable_ids.insert(id, u);
-    p.private_ids.remove(&id);
 }
 
-pub fn remove_unavailable(st: &AppState, id: i64, dest: &str) {
-    let mut p = st.caches.private_items.write();
-    p.unavailable_dests.remove(dest);
-    p.unavailable_ids.remove(&id);
+/// (Re)load one item after its visibility, files or album entries changed, or it was purged.
+pub async fn reload_item(st: &AppState, id: i64) {
+    match query(st, Some(id)).await {
+        Ok(new) => {
+            let mut p = st.caches.private_items.write();
+            p.private_ids.remove(&id);
+            p.unavailable_ids.remove(&id);
+            p.files.retain(|_, i| *i != id);
+            p.thumbs.retain(|_, i| *i != id);
+            p.private_ids.extend(new.private_ids);
+            p.unavailable_ids.extend(new.unavailable_ids);
+            p.files.extend(new.files);
+            p.thumbs.extend(new.thumbs);
+        }
+        Err(e) => tracing::error!("[PRIVATE ITEMS] Failed to load item #{id}: {e}"),
+    }
 }
 
+/// The id at the start of `<id>.webp` / `<id>_blur.webp` (album entries' names are hex and may
+/// start with digits too).
 fn leading_id(file: &str) -> Option<i64> {
-    let digits: String = file.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().ok()
+    let end = file.find(|c: char| !c.is_ascii_digit()).unwrap_or(file.len());
+    if !matches!(file.as_bytes().get(end), None | Some(b'.' | b'_')) {
+        return None;
+    }
+    file[..end].parse().ok()
 }
 
-/// Private/unavailable lookup for /b/<dest>, /t/<id>…, /ca/<id>….
+/// Private/unavailable lookup for /b/<dest>, /t/<id>…, /ca/<id>…, and /t/ and /ca/ of album entries
+/// (`<entry's file name>.webp`).
 pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
     let p = st.caches.private_items.read();
     let clean = |s: &str| {
         let d = crate::util::decode_lossy(s);
         d.split(['?', '#']).next().unwrap_or("").to_string()
     };
-    if let Some(rest) = path.strip_prefix("/b/") {
-        let dest = clean(rest);
-        if let Some(o) = p.private_dests.get(&dest) {
-            return Some(PrivateHit { is_unavailable: false, owner: o.clone() });
+    let id = if let Some(rest) = path.strip_prefix("/b/") {
+        *p.files.get(&clean(rest))?
+    } else {
+        let name = clean(path.strip_prefix("/t/").or_else(|| path.strip_prefix("/ca/"))?);
+        let entry = crate::media::mime::file_stem(&name);
+        match p.thumbs.get(entry.strip_suffix("_blur").unwrap_or(entry)) {
+            Some(id) => *id,
+            None => leading_id(&name)?,
         }
-        if let Some(o) = p.unavailable_dests.get(&dest) {
-            return Some(PrivateHit { is_unavailable: true, owner: o.clone() });
-        }
-        return None;
-    }
-    let rest = path.strip_prefix("/t/").or_else(|| path.strip_prefix("/ca/"))?;
-    let id = leading_id(&clean(rest))?;
+    };
     if let Some(o) = p.private_ids.get(&id) {
         return Some(PrivateHit { is_unavailable: false, owner: o.clone() });
     }

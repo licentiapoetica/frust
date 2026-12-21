@@ -114,18 +114,13 @@ async fn delete(rt: Arc<Runtime>, e: Message) -> Result<()> {
             e.reply(&format!("f0ck {arg}: f0ck not found")).await;
             continue;
         };
-        let Some(item) = sql!("SELECT dest, mime FROM items WHERE id = ", id, " AND active = true LIMIT 1").fetch_optional(&st.db).await? else {
+        let Some(item) = sql!("SELECT dest FROM items WHERE id = ", id, " AND active = true LIMIT 1").fetch_optional(&st.db).await? else {
             e.reply(&format!("f0ck {arg}: f0ck not found")).await;
             continue;
         };
         sql!("UPDATE items SET active = false, is_deleted = true WHERE id = ", id).execute(&st.db).await?;
         crate::routes::reports::resolve_for_deleted_items(st, vec![id], None).await;
-        pipeline::move_to_deleted(st, &item.string("dest"), id as i64).await?;
-        let thumb = format!("{id}.webp");
-        pipeline::move_file(&cfg.paths.t.join(&thumb), &cfg.paths.deleted.join("t").join(&thumb)).await;
-        if item.string("mime").starts_with("audio") {
-            pipeline::move_file(&cfg.paths.ca.join(&thumb), &cfg.paths.deleted.join("ca").join(&thumb)).await;
-        }
+        crate::media::delete::trash_item(st, id as i64, &item.string("dest")).await?;
         deleted.push(arg.clone());
     }
     e.reply(&format!("deleted {}/{} f0cks ({})", deleted.len(), e.args.len(), deleted.join(","))).await;
@@ -134,27 +129,18 @@ async fn delete(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
 async fn recover(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let st = &rt.st;
-    let cfg = st.cfg();
     let mut recovered = vec![];
     for arg in &e.args {
         let Some(id) = resolve_item(st, arg).await else {
             e.reply(&format!("f0ck {arg}: f0ck not found")).await;
             continue;
         };
-        let Some(item) = sql!("SELECT dest, mime FROM items WHERE id = ", id, " AND active = false LIMIT 1").fetch_optional(&st.db).await? else {
+        let Some(item) = sql!("SELECT dest FROM items WHERE id = ", id, " AND active = false AND is_purged = false LIMIT 1").fetch_optional(&st.db).await?
+        else {
             e.reply(&format!("f0ck {arg}: f0ck not found")).await;
             continue;
         };
-        let dest = item.string("dest");
-        if dest.is_empty() || dest.contains('/') || dest.contains("..") {
-            continue;
-        }
-        pipeline::move_file(&cfg.paths.deleted.join("b").join(&dest), &cfg.paths.b.join(&dest)).await;
-        let thumb = format!("{id}.webp");
-        pipeline::move_file(&cfg.paths.deleted.join("t").join(&thumb), &cfg.paths.t.join(&thumb)).await;
-        if item.string("mime").starts_with("audio") {
-            pipeline::move_file(&cfg.paths.deleted.join("ca").join(&thumb), &cfg.paths.ca.join(&thumb)).await;
-        }
+        crate::media::delete::publish_item(st, id as i64, &item.string("dest")).await?;
         // fix: also clear is_deleted (the old code left recovered items flagged as deleted)
         sql!("UPDATE items SET active = true, is_deleted = false WHERE id = ", id).execute(&st.db).await?;
         recovered.push(arg.clone());

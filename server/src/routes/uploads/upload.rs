@@ -531,7 +531,7 @@ async fn youtube_upload(st: &AppState, req: &Req, cfg: &Config, ctx: &Ctx, video
         log_anon_activity(st, req, "upload", Some(item_id), json!({ "type": "youtube", "videoId": video_id, "slug": ctx.slug })).await;
     }
     if ctx.visibility == 2 {
-        crate::private_items::add_private(st, item_id, &filename, &ctx.owner);
+        crate::private_items::reload_item(st, item_id).await;
     }
     subscribe_uploader(st, cfg, ctx, item_id).await;
 
@@ -931,7 +931,7 @@ async fn file_upload(
         log_anon_activity(st, req, "upload", Some(item_id), json!({ "filename": filename, "mime": actual, "slug": ctx.slug })).await;
     }
     if ctx.visibility == 2 {
-        crate::private_items::add_private(st, item_id, &filename, &ctx.owner);
+        crate::private_items::reload_item(st, item_id).await;
     }
     subscribe_uploader(st, cfg, ctx, item_id).await;
 

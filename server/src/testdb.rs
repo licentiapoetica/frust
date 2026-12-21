@@ -241,6 +241,24 @@ impl TestDb {
         Page { status, location, body: String::from_utf8_lossy(&body).into_owned(), cookies }
     }
 
+    /// Point the app's media folders at an empty scratch directory (returned; remove it afterwards).
+    pub fn scratch_storage(&self) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("f0ckm-store-{}", crate::util::random_hex(6)));
+        let mut cfg = (*self.st.cfg()).clone();
+        cfg.paths = crate::config::resolve_paths(&dir);
+        let p = &cfg.paths;
+        for d in [&p.b, &p.t, &p.ca] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        for base in [&p.pending, &p.deleted] {
+            for sub in ["b", "t", "ca"] {
+                std::fs::create_dir_all(base.join(sub)).unwrap();
+            }
+        }
+        self.st.cfg.store(Arc::new(cfg));
+        dir
+    }
+
     /// Drops the database. (Not in `Drop`: that can't wait for it.)
     pub async fn finish(self) {
         let TestDb { st, admin, name } = self;
@@ -270,7 +288,7 @@ mod tests {
     async fn the_data_set_loads() {
         let Some(t) = open(|_| {}).await else { return };
         let n: (i64,) = sqlx::query_as("SELECT count(*) FROM items").fetch_one(t.db()).await.unwrap();
-        assert_eq!(n.0, 14);
+        assert_eq!(n.0, 15);
         t.finish().await;
     }
 
@@ -1300,6 +1318,138 @@ mod tests {
         let as_bob = favs(&t.get("/2", Some(&format!("frontend=f0ckv2; session={bob}"))).await);
         assert!(as_bob.contains("/user/bob/favs"), "bob sees his own fav: {as_bob}");
         assert_eq!(as_bob.matches("tooltip=\"?\"").count(), 1, "only the anonymous fav: {as_bob}");
+        t.finish().await;
+    }
+
+    /// Files of album 14 (edge case 130): (folder, name).
+    const ALBUM_14: [(&str, &str); 9] = [
+        ("b", "edge14a.jpg"),
+        ("b", "2dge14b.jpg"),
+        ("b", "6dge14c.mp3"),
+        ("t", "14.webp"),
+        ("t", "14_blur.webp"),
+        ("t", "edge14a.webp"),
+        ("t", "2dge14b.webp"),
+        ("t", "6dge14c.webp"),
+        ("ca", "6dge14c.webp"),
+    ];
+
+    /// How many of album 14's files are in the public, pending and deleted folders.
+    fn album_14_files(st: &AppState) -> (usize, usize, usize) {
+        let p = &st.cfg().paths;
+        let public = |sub: &str| match sub {
+            "b" => p.b.clone(),
+            "t" => p.t.clone(),
+            _ => p.ca.clone(),
+        };
+        let n = |dir: &dyn Fn(&str) -> PathBuf| ALBUM_14.iter().filter(|(sub, f)| dir(sub).join(f).exists()).count();
+        (n(&public), n(&|s| p.pending.join(s)), n(&|s| p.deleted.join(s)))
+    }
+
+    fn write_album_14(st: &AppState, pending: bool) {
+        let p = &st.cfg().paths;
+        for (sub, f) in ALBUM_14 {
+            let dir = match sub {
+                _ if pending => p.pending.join(sub),
+                "b" => p.b.clone(),
+                "t" => p.t.clone(),
+                _ => p.ca.clone(),
+            };
+            std::fs::write(dir.join(f), f).unwrap();
+        }
+    }
+
+    /// A private album's entries are as private as the album, by file and by thumbnail, and follow
+    /// its visibility. An entry's name starting with an item's id isn't taken for that item.
+    #[tokio::test]
+    async fn private_albums_hide_their_entries() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        write_album_14(&t.st, false);
+        crate::private_items::init(&t.st).await;
+        let owner = format!("session={}", t.login(11).await);
+        let other = format!("session={}", t.login(10).await);
+        let urls: Vec<String> = ALBUM_14.iter().map(|(d, f)| format!("/{d}/{f}")).collect();
+        for u in &urls {
+            assert_eq!(t.get(u, None).await.status, 502, "guest {u}");
+            assert_eq!(t.get(u, Some(&other)).await.status, 502, "alice {u}");
+            assert_eq!(t.get(u, Some(&owner)).await.status, 200, "bob {u}");
+        }
+        assert!(crate::private_items::from_path(&t.st, "/t/6.webp").is_some());
+        assert!(crate::private_items::from_path(&t.st, "/t/6_blur.webp").is_some());
+        assert!(crate::private_items::from_path(&t.st, "/t/6abc.webp").is_none(), "another album's entry");
+        // unavailable, then public again
+        let root = format!("session={}", t.login(12).await);
+        for (visibility, status) in [("3", 451), ("0", 200)] {
+            let p = t.post("/api/v2/item/visibility", &[("csrf_token", "testcsrf"), ("postid", "14"), ("visibility", visibility)], &root, true).await;
+            assert!(p.body.contains("\"success\":true"), "{} {}", p.status, p.body);
+            for u in &urls {
+                assert_eq!(t.get(u, Some(&other)).await.status, status, "{u} at visibility {visibility}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        t.finish().await;
+    }
+
+    /// Deleting an album takes every entry's file off the public folders, restoring brings all of
+    /// them back, purging leaves none anywhere; the same for one denied while pending.
+    #[tokio::test]
+    async fn deleting_an_album_takes_all_its_files() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let all = ALBUM_14.len();
+        let root = format!("session={}", t.login(12).await);
+        let post = async |path: &str, id: &str| {
+            let p = t.post(path, &[("csrf_token", "testcsrf"), ("postid", id), ("id", id), ("reason", "test")], &root, true).await;
+            assert!(p.body.contains("\"success\":true"), "{path}: {} {}", p.status, p.body);
+        };
+        write_album_14(&t.st, false);
+        // a repost of the second entry keeps the data when the album goes
+        let b = t.st.cfg().paths.b.clone();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("2dge14b.jpg", b.join("edge2.jpg")).unwrap();
+        sqlx::query("UPDATE items SET dest = 'edge2.jpg' WHERE id = 2").execute(t.db()).await.unwrap();
+
+        post("/api/v2/admin/deletepost", "14").await;
+        assert_eq!(album_14_files(&t.st), (0, 0, all), "deleted");
+        assert_eq!(std::fs::read_to_string(b.join("edge2.jpg")).unwrap(), "2dge14b.jpg", "the repost has the file now");
+        post("/mod/trash/restore", "14").await;
+        assert_eq!(album_14_files(&t.st), (all, 0, 0), "restored");
+        post("/mod/deny", "14").await;
+        assert_eq!(album_14_files(&t.st), (0, 0, all), "deleted by a moderator");
+        post("/mod/trash/purge", "14").await;
+        assert_eq!(album_14_files(&t.st), (0, 0, 0), "purged");
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM album_items WHERE item_id = 14").fetch_one(t.db()).await.unwrap();
+        assert_eq!(left, 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+        t.finish().await;
+    }
+
+    /// The same for an album still waiting for approval, and `f0ckm clean-trash` for files an
+    /// earlier deletion left public.
+    #[tokio::test]
+    async fn pending_and_leftover_album_files() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let all = ALBUM_14.len();
+        sqlx::query("UPDATE items SET active = false WHERE id = 14").execute(t.db()).await.unwrap();
+        write_album_14(&t.st, true);
+        crate::media::delete::trash_item(&t.st, 14, "edge14a.jpg").await.unwrap();
+        assert_eq!(album_14_files(&t.st), (0, 0, all), "denied while pending");
+        crate::media::delete::publish_item(&t.st, 14, "edge14a.jpg").await.unwrap();
+        assert_eq!(album_14_files(&t.st), (all, 0, 0));
+
+        sqlx::query("UPDATE items SET is_deleted = true WHERE id = 14").execute(t.db()).await.unwrap();
+        let run = async |args: &[&str]| crate::cli::clean_trash_for_test(&t.st, args).await;
+        run(&["--dry-run"]).await;
+        assert_eq!(album_14_files(&t.st), (all, 0, 0), "a dry run changes nothing");
+        run(&["--yes"]).await;
+        assert_eq!(album_14_files(&t.st), (0, 0, all));
+        crate::media::delete::publish_item(&t.st, 14, "edge14a.jpg").await.unwrap();
+        sqlx::query("UPDATE items SET is_purged = true WHERE id = 14").execute(t.db()).await.unwrap();
+        run(&["--yes"]).await;
+        assert_eq!(album_14_files(&t.st), (0, 0, 0));
+        std::fs::remove_dir_all(&dir).unwrap();
         t.finish().await;
     }
 
