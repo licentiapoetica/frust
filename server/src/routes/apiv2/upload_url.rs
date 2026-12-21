@@ -631,6 +631,7 @@ fn parse_ytdlp_line(line: &str) -> Option<Value> {
 /// yt-dlp with its stderr progress lines (split on `\r` and `\n`) fed into the job state.
 async fn ytdlp_with_progress(args: &[&str], job_id: &str, limit: &crate::proc::SizeLimit) -> Result<String, CmdErr> {
     use tokio::io::AsyncReadExt;
+    let _turn = crate::proc::download_turn().await;
     let mut cmd = tokio::process::Command::new("yt-dlp");
     cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     // with the ffmpeg it starts: dropped on the failures below, which kills both
