@@ -180,12 +180,17 @@ impl TestDb {
     }
 
     /// A session cookie for a user of the data set (a `user_sessions` row, like a login).
+    ///
+    /// Its id is used by no other test: they run side by side in one process, each database counts its
+    /// sessions from 1, and what is kept in memory by session id (passkey confirmations) is shared.
     pub async fn login(&self, user_id: i32) -> String {
+        static NEXT_ID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1_000_000);
         let token = crate::util::random_hex(24);
         sqlx::query(
-            "INSERT INTO user_sessions (user_id, session, browser, created_at, last_used, last_action, kmsi, csrf_token) \
-             VALUES ($1, $2, 'testdb', extract(epoch from now())::int, extract(epoch from now())::int, '/', 0, 'testcsrf')",
+            "INSERT INTO user_sessions (id, user_id, session, browser, created_at, last_used, last_action, kmsi, csrf_token) \
+             VALUES ($1, $2, $3, 'testdb', extract(epoch from now())::int, extract(epoch from now())::int, '/', 0, 'testcsrf')",
         )
+        .bind(NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
         .bind(user_id)
         .bind(crate::util::sha256(&token))
         .execute(self.db())
