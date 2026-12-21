@@ -1302,4 +1302,29 @@ mod tests {
         assert_eq!(as_bob.matches("tooltip=\"?\"").count(), 1, "only the anonymous fav: {as_bob}");
         t.finish().await;
     }
+
+    /// Every failed login counts for the account, however the name is padded: a huge one used to
+    /// fail to be recorded, and the guess went uncounted.
+    #[tokio::test]
+    async fn padded_login_names_are_counted() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::query("UPDATE \"user\" SET email = 'alice@example.com' WHERE id = 10").execute(t.db()).await.unwrap();
+        for (i, pad) in [0usize, 50, 3000, 30_000].into_iter().enumerate() {
+            let name = format!("{0}Alice@example.com{0}", " ".repeat(pad));
+            let attempt = crate::security::begin_attempt(&t.st, "203.0.113.9", Some(&name), "login").await;
+            assert!(attempt.is_some(), "padding {pad}");
+            assert_eq!(crate::security::failed_attempts_for_user(&t.st, "alice@example.com", "login").await, i as i64 + 1, "padding {pad}");
+        }
+        for name in ["x".repeat(100_000), "ß\0".repeat(5000)] {
+            assert!(crate::security::begin_attempt(&t.st, "203.0.113.9", Some(&name), "login").await.is_some());
+        }
+        assert_eq!(crate::security::failed_attempts(&t.st, "203.0.113.9", "login").await, 6);
+        crate::security::clear_attempts(&t.st, Some("203.0.113.9"), " Alice@example.com ").await;
+        assert_eq!(crate::security::failed_attempts(&t.st, "203.0.113.9", "login").await, 2);
+        // through the login route: nothing recorded, no answer about the password
+        sqlx::query("ALTER TABLE login_attempts ADD CONSTRAINT nope CHECK (false) NOT VALID").execute(t.db()).await.unwrap();
+        let p = t.post("/login", &[("username", "alice"), ("password", "x")], "", true).await;
+        assert_eq!(p.status, 503, "{}", p.body);
+        t.finish().await;
+    }
 }

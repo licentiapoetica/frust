@@ -72,7 +72,7 @@ static DUMMY_HASH: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_
 async fn login(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let ip = req.real_ip();
-    let username = req.post_str("username").await;
+    let username = req.post_str("username").await.map(|u| u.trim().to_string());
     let password = req.post_str("password").await;
     let kmsi = req.post().await?.get("kmsi").is_some();
     let captcha_token = req.post_str("cap-token").await;
@@ -85,9 +85,13 @@ async fn login(st: AppState, mut req: Req) -> Res {
 
     // Counted as a failure from here on unless settled below (see security::begin_attempt)
     let attempt = crate::security::begin_attempt(&st, &ip, username.as_deref(), "login").await;
-    let pending = attempt.is_some();
+    if attempt.is_none() {
+        // An attempt that can't be counted isn't checked either
+        let msg = "Login is not available right now, please try again later.";
+        return Ok(if ajax { json_msg(false, msg, 503) } else { reply(503, "text/html", msg) });
+    }
     // After repeated failures from this IP a (hard) captcha is needed, much later a lockout
-    let (captcha_needed, failures) = match crate::security::auth_gate(&st, &ip, "login", captcha_on, pending).await {
+    let (captcha_needed, failures) = match crate::security::auth_gate(&st, &ip, "login", captcha_on, true).await {
         crate::security::AuthGate::Locked => {
             crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;
             let msg = "Too many attempts.";
@@ -101,7 +105,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
     // Failures at this account from any IP: guessing one password from many addresses also needs
     // the captcha (no lockout here, that would let anyone lock a victim out)
     let account_failures = match username.as_deref().filter(|u| !u.is_empty()) {
-        Some(u) => (crate::security::failed_attempts_for_user(&st, u, "login").await - i64::from(pending)).max(0),
+        Some(u) => (crate::security::failed_attempts_for_user(&st, u, "login").await - 1).max(0),
         None => 0,
     };
     let captcha_needed = captcha_needed || (captcha_on && account_failures >= crate::security::CAPTCHA_AFTER_FAILURES);

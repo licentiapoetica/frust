@@ -101,6 +101,17 @@ fn window(kind: &str) -> (i64, i64, bool) {
     }
 }
 
+/// Longest account name stored with an attempt (an email address has at most 254 characters).
+const ATTEMPT_NAME_MAX: usize = 254;
+
+/// The account name an attempt is counted under. Trimmed and capped, so padding neither gives the
+/// same account a fresh counter nor makes the row too big for its index, which would leave the
+/// attempt uncounted.
+fn attempt_name(username: Option<&str>) -> Option<String> {
+    let name: String = username?.trim().to_lowercase().chars().filter(|c| *c != '\0').take(ATTEMPT_NAME_MAX).collect();
+    (!name.is_empty()).then_some(name)
+}
+
 async fn count_attempts(st: &AppState, col: &str, value: &str, kind: &str) -> i64 {
     let (minutes, _, only_failures) = window(kind);
     let start = chrono::Utc::now() - chrono::Duration::minutes(minutes);
@@ -116,7 +127,7 @@ async fn count_attempts(st: &AppState, col: &str, value: &str, kind: &str) -> i6
 pub async fn record_attempt(st: &AppState, ip: &str, username: Option<&str>, kind: &str, success: bool) {
     let cfg = st.cfg();
     let ip_hash = hash_ip(&cfg, ip);
-    let uname = username.map(str::to_lowercase).filter(|u| !u.is_empty());
+    let uname = attempt_name(username);
     if let Err(e) =
         sql!("insert into login_attempts (ip_hash, username, type, success) values (", ip_hash.clone(), ", ", uname.clone(), ", ", kind, ", ", success, ")")
             .execute(&st.db)
@@ -134,7 +145,11 @@ pub async fn log_failed_attempt(st: &AppState, ip: &str, username: Option<&str>,
     let ip_hash = hash_ip(&st.cfg(), ip);
     let (_, max, _) = window(kind);
     let count = count_attempts(st, "ip_hash", &ip_hash, kind).await;
-    tracing::warn!("[SECURITY] Failed {kind} attempt: user={}, ip_hash={ip_hash}, ip_banned={} ({count}/{max})", username.unwrap_or(""), count >= max);
+    tracing::warn!(
+        "[SECURITY] Failed {kind} attempt: user={}, ip_hash={ip_hash}, ip_banned={} ({count}/{max})",
+        attempt_name(username).unwrap_or_default(),
+        count >= max
+    );
 }
 
 /// Forget failed attempts at `username`. With `ip`, only the ones from that IP: a successful login
@@ -142,7 +157,7 @@ pub async fn log_failed_attempt(st: &AppState, ip: &str, username: Option<&str>,
 /// between guesses at someone else's would otherwise reset the IP's count every time).
 pub async fn clear_attempts(st: &AppState, ip: Option<&str>, username: &str) {
     let cfg = st.cfg();
-    let mut q = sql!("delete from login_attempts where username = ", username.to_lowercase());
+    let mut q = sql!("delete from login_attempts where username = ", attempt_name(Some(username)));
     if let Some(ip) = ip {
         q.push(" and ip_hash = ").bind(hash_ip(&cfg, ip));
     }
@@ -153,10 +168,11 @@ pub async fn clear_attempts(st: &AppState, ip: Option<&str>, username: &str) {
 
 /// Record a `kind` attempt as failed *before* checking it, so parallel requests see each other in
 /// their counts (counting first and recording after the check let a burst of guesses all pass as
-/// "under the limit"). [`settle_attempt`] turns it into a success or takes it back.
+/// "under the limit"). [`settle_attempt`] turns it into a success or takes it back. `None`: it couldn't
+/// be recorded, so the caller must refuse, or guesses would go uncounted.
 pub async fn begin_attempt(st: &AppState, ip: &str, username: Option<&str>, kind: &str) -> Option<i64> {
     let cfg = st.cfg();
-    let uname = username.map(str::to_lowercase).filter(|u| !u.is_empty());
+    let uname = attempt_name(username);
     let q = sql!("insert into login_attempts (ip_hash, username, type, success) values (", hash_ip(&cfg, ip), ", ", uname, ", ", kind, ", false) returning id");
     match q.fetch_scalar::<i32, _>(&st.db).await {
         Ok(id) => id.map(i64::from),
@@ -188,7 +204,10 @@ pub async fn settle_attempt(st: &AppState, id: Option<i64>, how: Settle) {
 /// `kind` attempts at one account (any IP) within the kind's window: failed ones for login and
 /// register, all of them for the password-reset kinds.
 pub async fn failed_attempts_for_user(st: &AppState, username: &str, kind: &str) -> i64 {
-    count_attempts(st, "username", &username.to_lowercase(), kind).await
+    match attempt_name(Some(username)) {
+        Some(name) => count_attempts(st, "username", &name, kind).await,
+        None => 0,
+    }
 }
 
 pub async fn is_rate_limited(st: &AppState, ip: &str, username: Option<&str>, kind: &str) -> bool {
@@ -200,8 +219,8 @@ pub async fn is_rate_limited(st: &AppState, ip: &str, username: Option<&str>, ki
         tracing::warn!("[SECURITY] Rate limit hit for {kind}: ip_hash={ip_hash}, attempts={ip_count}/{max}");
         return true;
     }
-    if let Some(u) = username.filter(|u| !u.is_empty()) {
-        let c = count_attempts(st, "username", &u.to_lowercase(), kind).await;
+    if let Some(u) = attempt_name(username) {
+        let c = count_attempts(st, "username", &u, kind).await;
         if c >= max {
             tracing::warn!("[SECURITY] Rate limit hit for {kind}: user={u}, attempts={c}/{max}");
             return true;
