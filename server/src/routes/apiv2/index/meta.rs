@@ -74,6 +74,9 @@ pub(super) async fn extract_item(st: AppState, req: Req) -> Res {
     let Some(id) = req.param("id").and_then(|i| i.parse::<i32>().ok()) else {
         return j(json!({ "success": false, "msg": "Item not found" }), 404);
     };
+    if !crate::f0cklib::may_read_item(&st, &req, id).await? {
+        return j(json!({ "success": false, "msg": "Item not found" }), 404);
+    }
     match item_fields(&st, req.session(), id).await {
         Ok(fields) => j(json!({ "success": true, "fields": fields }), 200),
         Err((code, msg)) => j(json!({ "success": false, "msg": msg }), code),
@@ -338,6 +341,39 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
     let numeric = !item_id.is_empty() && item_id.bytes().all(|b| b.is_ascii_digit());
     if (!filename.is_empty() && !may_see(st, req, &format!("/b/{filename}"))) || (numeric && !may_see(st, req, &format!("/t/{item_id}"))) {
         return not_found();
+    }
+    // The number of someone's unlisted or burn-after-read item says nothing about it; a burn item's
+    // file name or slug doesn't either, except to its first viewer
+    if !filename.is_empty() {
+        if let Some(id) = crate::burn::item_for_path(&format!("/b/{filename}")) {
+            if !crate::f0cklib::may_read_item(st, req, id as i32).await? {
+                return not_found();
+            }
+        }
+    }
+    if !item_id.is_empty() {
+        let owner = if numeric {
+            let n = item_id.parse::<i32>().unwrap_or(0);
+            sql!(
+                "SELECT id AS item FROM items WHERE id = ",
+                n,
+                " UNION ALL SELECT item_id FROM album_items WHERE id = ",
+                n,
+                " AND NOT EXISTS (SELECT 1 FROM items WHERE id = ",
+                n,
+                ")"
+            )
+            .fetch_scalar::<i32, _>(&st.db)
+            .await?
+        } else {
+            // by slug, which is the link: only a burn item stays closed
+            sql!("SELECT id FROM items WHERE burn_after_read AND slug = ", item_id).fetch_scalar::<i32, _>(&st.db).await?
+        };
+        if let Some(id) = owner {
+            if !crate::f0cklib::may_read_item(st, req, id).await? {
+                return not_found();
+            }
+        }
     }
     let cache_key = if filename.is_empty() { format!("item_{item_id}") } else { filename.clone() };
     if let Some(v) = AUDIO_CACHE.lock().get(&cache_key).cloned() {

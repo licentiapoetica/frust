@@ -336,6 +336,12 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         return Ok(not_found());
     }
 
+    if visibility == 1 && !is_owner_or_admin {
+        if let Some(r) = o.req {
+            super::remember_link(st, r, itemid);
+        }
+    }
+
     // a prefetch isn't a view: the client counts it when it shows the item (cache-hit revalidation)
     if let Some(u) = uid.filter(|_| !o.prefetch) {
         let db = st.db.clone();

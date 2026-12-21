@@ -631,11 +631,12 @@ pub(crate) struct ItemAccess {
     active: bool,
     deleted: bool,
     pub visibility: i64,
+    burn: bool,
 }
 
 impl ItemAccess {
     /// Columns [`ItemAccess::from_row`] reads from `items`.
-    pub const COLUMNS: &str = "items.username, items.active, items.is_deleted, COALESCE(items.visibility, 0) AS visibility";
+    pub const COLUMNS: &str = "items.username, items.active, items.is_deleted, COALESCE(items.visibility, 0) AS visibility, items.burn_after_read";
 
     pub fn from_row(r: &Row) -> ItemAccess {
         ItemAccess {
@@ -643,6 +644,7 @@ impl ItemAccess {
             active: r.bool("active"),
             deleted: r.bool("is_deleted"),
             visibility: r.i64("visibility").unwrap_or(0),
+            burn: r.bool("burn_after_read"),
         }
     }
 
@@ -689,6 +691,59 @@ pub(crate) async fn has_item_link(st: &AppState, session: &Session, postid: i32)
     }
     let seen = sql!("SELECT 1 FROM user_video_views WHERE user_id = ", session.id as i32, " AND video_id = ", postid, " LIMIT 1");
     Ok(seen.fetch_optional(&st.db).await?.is_some())
+}
+
+/// Name of the cookie that says "opened item `id` by its link"; the value is [`link_proof`].
+const LINK_COOKIE: &str = "f0ck_link_";
+/// How many of them a browser keeps (they are sent with every request).
+const MAX_LINK_COOKIES: usize = 20;
+
+fn link_proof(st: &AppState, id: i64) -> String {
+    crate::util::hmac_sha256_hex(st.impersonation_secret().as_bytes(), format!("item-link:{id}").as_bytes())[..32].to_string()
+}
+
+/// The visitor opened unlisted item `id` by its link: their browser remembers it, so the page can load
+/// the item's comments and tags by number ([`may_read_item`]). Guests have nothing else that shows it.
+pub(crate) fn remember_link(st: &AppState, req: &crate::http::Req, id: i64) {
+    let cfg = st.cfg();
+    let proof = link_proof(st, id);
+    let name = format!("{LINK_COOKIE}{id}");
+    if req.cookie(&name) == Some(proof.as_str()) {
+        return;
+    }
+    let old: Vec<&String> = req.cookies.keys().filter(|k| k.starts_with(LINK_COOKIE) && **k != name).collect();
+    for k in old.iter().skip(MAX_LINK_COOKIES - 1) {
+        req.set_cookie(format!("{k}=; {}", crate::http::cookie_options(&cfg, crate::http::CookieExpiry::MaxAge(0), true)));
+    }
+    req.set_cookie(format!("{name}={proof}; {}", crate::http::cookie_options(&cfg, crate::http::CookieExpiry::MaxAge(86400), true)));
+}
+
+/// Whether this request may read what belongs to item `postid` (comments, tags, metadata) by its
+/// number: [`may_access_item`], someone else's unlisted item only with its link (opened before), a
+/// burn-after-read one only for its first viewer. Reading never burns it.
+pub(crate) async fn may_read_item(st: &AppState, req: &crate::http::Req, postid: i32) -> anyhow::Result<bool> {
+    let session = req.session();
+    let Some(item) = item_access(st, postid).await? else { return Ok(true) };
+    if !item.allows(session) {
+        return Ok(false);
+    }
+    if session.is_some_and(|s| s.is_admin_or_mod()) || item.owned_by(session) {
+        return Ok(true);
+    }
+    if item.visibility == 1 && crate::settings::enable_item_slugs(&st.cfg()) {
+        let id = i64::from(postid);
+        let opened = req.cookie(&format!("{LINK_COOKIE}{id}")).is_some_and(|c| crate::util::ct_eq(c, &link_proof(st, id)));
+        let opened = opened
+            || match session {
+                Some(s) => has_item_link(st, s, postid).await?,
+                None => false,
+            };
+        if !opened {
+            return Ok(false);
+        }
+    }
+    let id = i64::from(postid);
+    Ok(!item.burn || (crate::burn::reload_if_missing(st, id).await && crate::burn::may_view(st, req, id, false, false, true).await))
 }
 
 /// `and …` for items `session` can open from a link given to them: live public ones and their own,

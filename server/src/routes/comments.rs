@@ -84,7 +84,7 @@ async fn item_comments_html(st: AppState, req: Req) -> Res {
     if !cfg.enabled("enable_comments") || (req.session().is_none() && cfg.truthy("main.hide_comments_from_public")) {
         return Ok(crate::http::html_code("", 404));
     }
-    match crate::f0cklib::may_access_item(&st, req.session(), item_id).await {
+    match crate::f0cklib::may_read_item(&st, &req, item_id).await {
         Ok(true) => {}
         Ok(false) => return Ok(crate::http::html_code("", 404)),
         Err(e) => return Err(e.into()),
@@ -114,7 +114,7 @@ async fn get_item_comments(st: AppState, req: Req) -> Res {
     let sort = sc::Sort::from_query(req.query("sort").filter(|s| !s.is_empty()));
 
     // Comments of a private / unavailable item only for those who may see the item
-    match crate::f0cklib::may_access_item(&st, session, item_id).await {
+    match crate::f0cklib::may_read_item(&st, &req, item_id).await {
         Ok(true) => {}
         Ok(false) => return j(json!({ "success": false, "message": "Item not found" }), 404),
         Err(e) => {
@@ -172,7 +172,7 @@ async fn get_single_comment(st: AppState, req: Req) -> Res {
     let comment = sc::get_comment(&st, id, true).await;
     let item_id = comment.as_ref().and_then(|c| c.i64("item_id")).and_then(|i| i32::try_from(i).ok());
     let visible = match item_id {
-        Some(i) => crate::f0cklib::may_access_item(&st, req.session(), i).await.unwrap_or(false),
+        Some(i) => crate::f0cklib::may_read_item(&st, &req, i).await.unwrap_or(false),
         None => true,
     };
     match comment.filter(|_| visible) {
@@ -1135,6 +1135,11 @@ async fn activity(st: AppState, req: Req) -> Res {
     }
 }
 
+/// Comments (and their polls) aren't for this visitor: a guest, with `main.hide_comments_from_public`.
+fn hidden_from(st: &AppState, session: Option<&Session>) -> bool {
+    crate::settings::is_guest_session(session) && st.cfg().truthy("main.hide_comments_from_public")
+}
+
 async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::response::Response> {
     let cfg = st.cfg();
     let session = req.session();
@@ -1207,7 +1212,7 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
         q.push(" and not exists (select 1 from tags_assign where item_id = i.id and tag_id = any(").bind(excluded).push("::int[]))");
     }
     q.push(" ORDER BY c.created_at DESC LIMIT ").bind(limit).push(" OFFSET ").bind(offset);
-    let comments = q.fetch_all(&st.db).await?;
+    let comments = if hidden_from(st, session) { vec![] } else { q.fetch_all(&st.db).await? };
 
     let ids = sc::comment_ids(&comments);
     let mut files: HashMap<i64, Vec<Value>> = HashMap::new();
@@ -1735,7 +1740,10 @@ async fn subscribe_all_uploads(st: AppState, req: Req) -> Res {
 
 /// A poll, the comment it hangs on and that comment's item; `None` when the poll is gone, its
 /// comment deleted, or the item hidden from this visitor.
-async fn poll_context(st: &AppState, session: Option<&Session>, poll_id: i32) -> anyhow::Result<Option<Row>> {
+async fn poll_context(st: &AppState, req: &Req, poll_id: i32) -> anyhow::Result<Option<Row>> {
+    if hidden_from(st, req.session()) {
+        return Ok(None);
+    }
     let row = sql!(
         r#"SELECT cp.id, cp.comment_id, c.item_id, c.user_id AS author_id, cp.question,
                   (cp.expires_at IS NOT NULL AND cp.expires_at <= now()) AS is_closed
@@ -1748,7 +1756,7 @@ async fn poll_context(st: &AppState, session: Option<&Session>, poll_id: i32) ->
     .await?;
     let Some(row) = row else { return Ok(None) };
     let item_id = row.i64("item_id").and_then(|i| i32::try_from(i).ok()).unwrap_or(0);
-    Ok(if crate::f0cklib::may_access_item(st, session, item_id).await? { Some(row) } else { None })
+    Ok(if crate::f0cklib::may_read_item(st, req, item_id).await? { Some(row) } else { None })
 }
 
 async fn notify_poll(st: &AppState, kind: &str, ctx: &Row) {
@@ -1792,7 +1800,7 @@ async fn poll_attach(st: AppState, mut req: Req) -> Res {
             Err(e) => return Err(e),
         };
         let poll = polls::load_poll(&st, poll_id as i32, polls::Viewer::of(&st, Some(&session))).await?;
-        if let Some(ctx) = poll_context(&st, Some(&session), poll_id as i32).await? {
+        if let Some(ctx) = poll_context(&st, &req, poll_id as i32).await? {
             notify_poll(&st, "poll", &ctx).await;
         }
         Ok(json_resp(&json!({ "success": true, "poll": poll }), 200))
@@ -1812,7 +1820,7 @@ async fn poll_get(st: AppState, req: Req) -> Res {
     let Some(poll_id) = param_i32(&req, "pollId") else { return poll_error(404, "Poll not found") };
     let session = req.session();
     let r: anyhow::Result<Option<Value>> = async {
-        if poll_context(&st, session, poll_id).await?.is_none() {
+        if poll_context(&st, &req, poll_id).await?.is_none() {
             return Ok(None);
         }
         polls::load_poll(&st, poll_id, polls::Viewer::of(&st, session)).await
@@ -1837,7 +1845,7 @@ async fn poll_voters(st: AppState, req: Req) -> Res {
     let Some(option_id) = req.query("option").and_then(|o| o.parse::<i32>().ok()) else { return poll_error(400, "Pick an option") };
     let session = req.session();
     let r: anyhow::Result<Option<Value>> = async {
-        if poll_context(&st, session, poll_id).await?.is_none() {
+        if poll_context(&st, &req, poll_id).await?.is_none() {
             return Ok(None);
         }
         polls::option_voters(&st, poll_id, option_id, polls::Viewer::of(&st, session)).await
@@ -1878,7 +1886,7 @@ async fn poll_vote(st: AppState, mut req: Req) -> Res {
     }
     let me = session.id as i32;
     let r: anyhow::Result<axum::response::Response> = async {
-        let Some(ctx) = poll_context(&st, Some(&session), poll_id).await? else {
+        let Some(ctx) = poll_context(&st, &req, poll_id).await? else {
             return Ok(json_resp(&json!({ "success": false, "message": "Poll not found" }), 404));
         };
         if ctx.bool("is_closed") {
@@ -1928,7 +1936,7 @@ async fn poll_delete(st: AppState, req: Req) -> Res {
     }
     let Some(poll_id) = param_i32(&req, "pollId") else { return poll_error(404, "Poll not found") };
     let r: anyhow::Result<axum::response::Response> = async {
-        let Some(ctx) = poll_context(&st, Some(&session), poll_id).await? else {
+        let Some(ctx) = poll_context(&st, &req, poll_id).await? else {
             return Ok(json_resp(&json!({ "success": false, "message": "Poll not found" }), 404));
         };
         let own = ctx.i64("author_id") == Some(session.id);
