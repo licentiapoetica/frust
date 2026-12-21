@@ -404,6 +404,14 @@ async fn rehosted_already(st: &AppState, source: &chan_http::RehostSource) -> an
 
 /// The reply for a rehost of something already on the site: subscribe the user and link to it.
 async fn repost(st: &AppState, session: &crate::session::Session, id: i64, msg: &str) -> Response {
+    match crate::f0cklib::openable_id(st, Some(session), id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return fail(409, "This file already exists"),
+        Err(e) => {
+            tracing::error!("[REHOST] {e:#}");
+            return fail(500, "Rehost failed");
+        }
+    }
     auto_subscribe(st, session.id, id, "repost").await;
     let path = item_path(st, id).await;
     json(json!({ "success": true, "repost": true, "item_id": id, "item_path": path, "msg": msg }), 200)

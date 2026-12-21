@@ -298,6 +298,14 @@ pub fn get_level(cfg: &Config, user: &User) -> (i64, bool) {
     (0, false)
 }
 
+/// The address of an item someone uploaded again, for a chat others read: public items only.
+pub async fn repost_url(st: &AppState, id: i64) -> String {
+    match crate::f0cklib::openable_id(st, None, id).await {
+        Ok(Some(id)) => item_url(st, id).await,
+        _ => "not public".into(),
+    }
+}
+
 /// Public link to an item as the site itself links it: `<main.url.full>/<slug>` when item slugs are
 /// enabled (`enable_item_slugs`) and the item has one, else `<main.url.full>/<id>`. Used for every
 /// link the bot posts (replies, upload notices, webhooks).

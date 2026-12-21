@@ -1741,6 +1741,27 @@ mod tests {
         t.finish().await;
     }
 
+    /// "Already uploaded" names the existing item only to those who can open it.
+    #[tokio::test]
+    async fn duplicates_name_no_closed_item() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::query("UPDATE items SET src = 'https://example.com/' || id WHERE id IN (2, 5, 6)").execute(t.db()).await.unwrap();
+        let (alice, bob) = (t.login(10).await, t.login(11).await);
+        // 2 is public, 5 unlisted, 6 private; both of the latter are alice's
+        for (id, bob_sees) in [(2, true), (5, false), (6, false)] {
+            for (who, sees) in [(&alice, true), (&bob, bob_sees)] {
+                let url = format!("https://example.com/{id}");
+                let f = [("csrf_token", "testcsrf"), ("url", url.as_str()), ("rating", "sfw"), ("tags", "one,two,three,four,five")];
+                let r = t.post("/api/v2/upload-url", &f, &format!("session={who}"), true).await;
+                assert_eq!(r.status, 409, "{id}: {}", r.body);
+                assert_eq!(r.body.contains(&format!("\"repost\":{id}")), sees, "{id}: {}", r.body);
+            }
+            let public = crate::f0cklib::openable_id(&t.st, None, id).await.unwrap();
+            assert_eq!(public.is_some(), id == 2, "a chat is told of public ones: {id}");
+        }
+        t.finish().await;
+    }
+
     /// The API tells a file's original name and sums to its uploader and staff, unless switched on.
     #[tokio::test]
     async fn api_keeps_raw_data() {

@@ -702,6 +702,20 @@ pub(crate) fn openable_filter(session: Option<&Session>) -> Sql {
     q
 }
 
+/// `id` when `session` can open that item, for answers that point to an existing one ("already
+/// uploaded"): a private, waiting or unlisted item stays unnamed.
+pub(crate) async fn openable_id(st: &AppState, session: Option<&Session>, id: i64) -> anyhow::Result<Option<i64>> {
+    if let Some(s) = session {
+        if !has_item_link(st, s, id as i32).await? {
+            return Ok(None);
+        }
+        let q = sql!("SELECT id FROM items WHERE id = ", id as i32, " AND active = true AND is_deleted = false");
+        return Ok(q.fetch_optional(&st.db).await?.and_then(|r| r.i64("id")));
+    }
+    let q = sql!("SELECT items.id FROM items WHERE items.id = ", id as i32, @openable_filter(None));
+    Ok(q.fetch_optional(&st.db).await?.and_then(|r| r.i64("id")))
+}
+
 pub(crate) fn visibility_filter(session: Option<&Session>) -> Sql {
     if session.map(|s| s.admin).unwrap_or(false) {
         return Sql::empty();
