@@ -808,7 +808,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
     if cfg.truthy("websrv.private_society") && req.session.is_none() && !crate::share::is_share_path(&path) && !crate::share::is_look_switch_from_link(req) {
         // api/v2/settings/passkeys/login: the gate's "Sign in with Passkey" (login_begin/login_finish)
         static PUBLIC: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
-            regex::Regex::new(r"^/(s|login|logout|register|api/cap|api/csp-report|flash-frame|activate|forgot-password|reset-password|banned|api/v2/auth|api/v2/upload|api/v2/settings/passkeys/login|manifest\.json|sw\.js|robots\.txt|favicon\.(ico|png|gif)|s/img/duck-icon-(192|512)\.png)(/.*)?$").unwrap()
+            // Pages without anything below them only as themselves: what is below isn't part of them
+            regex::Regex::new(r"^/((login|logout|register|register/passkey|forgot-password|reset-password|banned|manifest\.json|sw\.js|robots\.txt|favicon\.(ico|png|gif))/?|(s|api/cap|api/csp-report|flash-frame|activate|api/v2/auth|api/v2/upload|api/v2/settings/passkeys/login)(/.*)?)$").unwrap()
         });
         // `/` in nginx mode: the index page shows the login itself
         if !PUBLIC.is_match(&path) && (path != "/" || req.is_xhr() || crate::gate::custom_template(st).is_some() || crate::gate::is_cloudflare_mode(st)) {

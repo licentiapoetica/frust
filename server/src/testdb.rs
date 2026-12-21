@@ -1962,4 +1962,28 @@ mod tests {
         assert_eq!(now, crate::routes::apiv2::settings::PASSWORD_DISABLED);
         t.finish().await;
     }
+
+    /// Private society and maintenance: nothing but the login page itself under the login page's address.
+    #[tokio::test]
+    async fn gates_have_no_way_around() {
+        const PATHS: [&str; 6] =
+            ["/activity?json=true", "/api/comments/2", "/api/comment/1", "/api/comments/2/html", "/user/alice/comments?json=true", "/messages/alice"];
+        for maintenance in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["private_society"] = (!maintenance).into()).await else { return };
+            let root = format!("session={}", t.login(12).await);
+            if maintenance {
+                t.st.settings.update(|s| s.maintenance.enabled = true);
+            }
+            for before in ["", "/login", "/logout", "/register", "/banned", "/forgot-password", "/api/cap", "/api/v2/auth", "/activate", "/x"] {
+                for path in PATHS {
+                    let p = t.get(&format!("{before}{path}"), None).await;
+                    assert!(p.status != 200 || !p.body.contains("alice"), "{before}{path}: {} {}", p.status, p.body);
+                    assert!(!p.body.contains("\"comments\"") && !p.body.contains("\"comment\""), "{before}{path}: {}", p.body);
+                }
+            }
+            assert_ne!(t.get("/login?form", None).await.status, 502, "signing in stays possible");
+            assert_eq!(t.get("/activity?json=true", Some(&root)).await.status, 200, "members still see it");
+            t.finish().await;
+        }
+    }
 }

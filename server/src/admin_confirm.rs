@@ -789,11 +789,12 @@ mod tests {
             assert_eq!(thief.get(path).await.status, 403, "{path}");
         }
         for path in
-            ["/api/v2/admin/users/set-role", "/x/api/v2/admin/emojis/1/delete", "/mod/trash/purge-all", "/api/v2/admin/settings", "/admin/brand_image/delete"]
+            ["/api/v2/admin/users/set-role", "/api/v2/admin/emojis/1/delete", "/mod/trash/purge-all", "/api/v2/admin/settings", "/admin/brand_image/delete"]
         {
             let (p, v) = thief.send(path, &[], true).await;
             assert_eq!((p.status, &v["reauth"]), (403, &json!("admin")), "{path}: {}", p.body);
         }
+        assert_eq!(thief.send("/x/api/v2/admin/emojis/1/delete", &[], true).await.0.status, 404, "no route in the middle of a path");
         assert_eq!(thief.post("/api/v2/admin/confirm", &[("current_password", PASSWORD)]).await["success"], false);
         assert_eq!(thief.add_key(0).await.err().unwrap()["reauth"], "admin", "no passkey of their own");
         let r = thief.post("/api/v2/settings/passkeys/delete", &[("credential_id", &one.0.id())]).await;

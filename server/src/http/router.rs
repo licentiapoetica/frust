@@ -110,8 +110,10 @@ fn escape_js_source(src: &str) -> String {
     out
 }
 
+/// A route always matches from the start of the path, also when its source has no `^`: `\/activity`
+/// must not answer `/login/activity`, which the gates let through as part of the login page.
 fn compile(src: &str) -> (fancy_regex::Regex, Vec<String>) {
-    let re = fancy_regex::Regex::new(&js_to_rust_regex(src)).unwrap_or_else(|e| panic!("invalid route regex {src:?}: {e}"));
+    let re = fancy_regex::Regex::new(&format!(r"\A(?:{})", js_to_rust_regex(src))).unwrap_or_else(|e| panic!("invalid route regex {src:?}: {e}"));
     let names = re.capture_names().flatten().map(str::to_string).collect();
     (re, names)
 }
@@ -452,6 +454,15 @@ mod tests {
     fn group_path_collapses_escaped_slashes() {
         assert_eq!(Router::group_path(r"^\/api\/v2", r"\/tags\/(?<id>\d+)$"), r"^/api/v2/tags/(?<id>\d+)$");
         assert_eq!(Router::group_path(r"^\/settings", "/"), r"^/settings$");
+    }
+
+    #[test]
+    fn routes_match_from_the_start_of_the_path() {
+        for src in [r"\/activity\/?", r"^\/activity\/?", r"^\/x$|\/activity"] {
+            let (re, _) = compile(src);
+            assert!(re.is_match("/activity").unwrap(), "{src}");
+            assert!(!re.is_match("/login/activity").unwrap(), "{src}");
+        }
     }
 
     #[test]
