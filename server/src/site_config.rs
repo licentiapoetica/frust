@@ -1083,7 +1083,14 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     // Private society
-    toggle("websrv.private_society", "private", "", "Private society", "Only logged-in visitors see the site; everyone else gets the gate.", false),
+    toggle(
+        "websrv.private_society",
+        "private",
+        "",
+        "Private society",
+        "Only logged-in visitors see the site and its files; everyone else gets the gate.",
+        false,
+    ),
     Setting {
         key: "websrv.private_society_gate",
         section: "private",

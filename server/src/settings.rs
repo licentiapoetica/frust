@@ -563,7 +563,8 @@ pub async fn load_from_db(st: &crate::state::AppState) {
         s.enable_pdf = cfg.truthy("enable_pdf");
         s.enable_cleanup = cfg.truthy("websrv.enable_cleanup");
         s.bypass_duplicate_check = cfg.get("websrv.bypass_duplicate_check") == &Value::Bool(true);
-        s.protect_files = cfg.get("websrv.protect_files") == &Value::Bool(true);
+        // A private society's files are as closed as its pages: thumbnails can be counted by number
+        s.protect_files = cfg.get("websrv.protect_files") == &Value::Bool(true) || cfg.truthy("websrv.private_society");
         s.nsfp_ids = cfg.nsfp();
         s.brand_image_url = config_brand_image(&cfg);
         s.brand_text = cfg.str_or("websrv.custom_navbar_brand_text", "").to_string();
