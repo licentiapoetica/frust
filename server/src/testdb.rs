@@ -1593,6 +1593,120 @@ mod tests {
         t.finish().await;
     }
 
+    /// With names hidden from guests, no page, API answer or frontend tells who uploaded, favourited,
+    /// tagged or commented.
+    #[tokio::test]
+    async fn anonymized_guests_see_no_names() {
+        let Some(t) = open(|c| {
+            c["main"]["guest_anonymize"] = true.into();
+            c["enable_anonymous_access"] = true.into();
+            c["anonymous_permissions"] = serde_json::json!({ "anonymize_users": true });
+            c["websrv"]["userhalls_enabled"] = true.into();
+            c["websrv"]["halls_enabled"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        sqlx::raw_sql(
+            r#"UPDATE items SET username = 'zqname' WHERE username = 'alice';
+               UPDATE "user" SET "user" = 'zqname', login = 'zqname' WHERE id = 10;
+               INSERT INTO user_options (user_id, display_name, mode, theme) VALUES (10, 'ZqName', 0, 'f0ck') ON CONFLICT (user_id) DO UPDATE SET display_name = 'ZqName';
+               INSERT INTO favorites (user_id, item_id) VALUES (10, 2), (10, 3) ON CONFLICT DO NOTHING;
+               INSERT INTO comments (item_id, user_id, content) VALUES (2, 10, 'hello there'), (3, 10, 'hi');
+               UPDATE tags_assign SET user_id = 10;
+               INSERT INTO "user" (id, login, "user", password, admin, is_moderator, activated) VALUES (77, 'anon_77', 'anon_77', '!', false, false, true);
+               INSERT INTO user_options (user_id, mode, theme) VALUES (77, 3, 'f0ck');
+               INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (77, 'c77', 'f77');
+               INSERT INTO notifications (user_id, type, reference_id, item_id) SELECT 77, 'mention', id, item_id FROM comments WHERE user_id = 10 AND content = 'hello there';"#,
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let anon = format!("; session={}", t.login(77).await);
+        let mut hits = vec![];
+        let pages = [
+            "/",
+            "/2",
+            "/3",
+            "/edgeItem002",
+            "/random",
+            "/ranking",
+            "/search?q=e",
+            "/search?q=user:zqnam",
+            "/tags",
+            "/tag/sfw",
+            "/tag/sfw/2",
+            "/tag/sfw?tagger=zqnam",
+            "/lists",
+            "/scroller",
+            "/abyss",
+            "/image",
+            "/audio",
+            "/video",
+            "/picdump",
+            "/upload",
+            "/about",
+            "/comments",
+            "/activity",
+            "/ajax/activity",
+            "/activity-frame",
+            "/ajax/items",
+            "/ajax/item/2",
+            "/ajax/item/3",
+            "/ajax/item/random",
+            "/ajax/search?q=e",
+            "/item-lists/2",
+            "/2?meta=1",
+            "/api/comments/2",
+            "/api/comments/2/html",
+            "/api/comments/3",
+            "/api/comments/recent",
+            "/api/activity",
+            "/api/notifications",
+            "/api/tags?q=s",
+            "/api/v2/random",
+            "/api/v2/items/get",
+            "/api/v2/item/2",
+            "/api/v2/item/3",
+            "/api/v2/item-page?id=2",
+            "/api/v2/orakel/user",
+            "/api/v2/favs-feed",
+            "/api/v2/random-pool",
+            "/api/v2/tag-feed?tag=sfw",
+            "/api/v2/recommendations",
+            "/api/v2/search/preview?q=e",
+            "/api/v2/items/suggest?q=2",
+            "/api/v2/users/suggest?q=zq",
+            "/api/v2/scroller/feed",
+            "/api/v2/scroller/tags",
+            "/api/v2/scroller/meta",
+            "/api/v2/tags/2",
+            "/api/v2/favs/2",
+            "/api/v2/item/2/favs",
+            "/api/v2/recommend",
+            "/api/v2/recommendations/2",
+            "/api/v2/search?q=zq",
+            "/api/v2/tags/suggest?q=s",
+            "/api/v2/user/zqnam",
+            "/api/v2/ranking",
+            "/api/v2/sidebar",
+            "/manifest.json",
+        ];
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+            for (who, p) in ["", anon.as_str()].into_iter().flat_map(|w| pages.map(|p| (w, p))) {
+                let r = t.get(p, Some(&format!("frontend={fe}{who}"))).await;
+                let low = r.body.to_lowercase();
+                if let Some(i) = low.find("zqname") {
+                    let from = (0..=i.saturating_sub(110)).rev().find(|n| low.is_char_boundary(*n)).unwrap_or(0);
+                    hits.push(format!("{fe}{} {p} ({}): …{}", if who.is_empty() { "" } else { " anon" }, r.status, low[from..i + 6].replace('\n', " ")));
+                }
+            }
+        }
+        assert!(hits.is_empty(), "{} pages show the name:\n{}", hits.len(), hits.join("\n"));
+        t.finish().await;
+    }
+
     /// `_` and `%` in a profile's address are letters, not wildcards.
     #[tokio::test]
     async fn profile_names_are_no_patterns() {
