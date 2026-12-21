@@ -2045,4 +2045,35 @@ mod tests {
             t.finish().await;
         }
     }
+
+    /// A moderator's ban of an address range doesn't reach admins, and can't be huge.
+    #[tokio::test]
+    async fn moderators_cannot_ban_admins_out() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(r#"UPDATE "user" SET is_moderator = true WHERE id = 11"#).execute(t.db()).await.unwrap();
+        let (alice, bob, root) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await), format!("session={}", t.login(12).await));
+        let ban = async |ip: &str, who: &str| {
+            let f = [("csrf_token", "testcsrf"), ("ip", ip), ("reason", "abuse"), ("duration", "24")];
+            t.post("/api/v2/admin/bans/ip/ban", &f, who, true).await.body
+        };
+        for (range, ok) in [("198.0.0.0/8", false), ("2001:d00::/24", false), ("198.51.0.0/16", true), ("2001:db8::/32", true)] {
+            let b = ban(range, &bob).await;
+            assert_eq!(b.contains("\"success\":true"), ok, "{range}: {b}");
+        }
+        assert!(ban("203.0.0.0/8", &root).await.contains("\"success\":true"));
+        let from = async |ip: &str, ck: &str| {
+            let req = axum::http::Request::builder()
+                .uri("/about")
+                .header("host", "localhost")
+                .header("x-real-ip", ip)
+                .header("cookie", ck)
+                .body(axum::body::Body::empty())
+                .unwrap();
+            crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await.status().as_u16()
+        };
+        assert_eq!(from("198.51.7.7", &alice).await, 307, "to /banned");
+        assert_eq!(from("192.0.2.1", &alice).await, 200);
+        assert_eq!(from("198.51.7.7", &root).await, 200);
+        t.finish().await;
+    }
 }
