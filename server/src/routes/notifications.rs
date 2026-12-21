@@ -306,10 +306,27 @@ struct Prefs {
     do_not_disturb: bool,
 }
 
+/// Whose session a socket belongs to and what that account may do.
+#[derive(Debug, Clone, PartialEq)]
+struct Rights {
+    id: i64,
+    admin: bool,
+    moderator: bool,
+}
+
+impl Rights {
+    fn from_row(r: &Row) -> Rights {
+        Rights { id: r.i64("id").unwrap_or(0), admin: r.bool("admin"), moderator: r.bool("is_moderator") }
+    }
+}
+
 pub struct Client {
     id: u64,
     user_id: Option<i64>,
     session: Option<Session>,
+    /// The session's own account when it connected (not the one an admin views the site as).
+    /// None: a guest, or not checked yet.
+    real: Mutex<Option<Rights>>,
     fingerprint: Option<String>,
     hw_fingerprint: Option<String>,
     username: Option<String>,
@@ -605,6 +622,7 @@ async fn socket(st: AppState, mut req: Req) -> Res {
         .or_else(|| req.query("fp").filter(|f| !f.is_empty()).map(str::to_string));
     let hw_fingerprint = if hw_fingerprint_enabled(&cfg) { req.query("hw").filter(|h| !h.is_empty()).map(str::to_string) } else { None };
     let s = session.as_ref();
+    let real = st.caches.session.get(&session_key).filter(|_| !is_guest).map(|r| Rights::from_row(&r));
     let (tx, rx) = mpsc::channel::<String>(CLIENT_QUEUE);
     let client = Arc::new(Client {
         id: HUB.next_id.fetch_add(1, Ordering::Relaxed),
@@ -624,6 +642,7 @@ async fn socket(st: AppState, mut req: Req) -> Res {
             do_not_disturb: s.and_then(|s| s.do_not_disturb) == Some(true),
         }),
         session: session.clone(),
+        real: Mutex::new(real),
         session_key,
         is_guest,
         bot,
@@ -770,7 +789,51 @@ const CHANNELS: [&str; 23] = [
 ];
 
 /// Startup cleanup of stale unread notifications, then the LISTEN loop (reconnects on failure).
+/// How often the open sockets are checked against their sessions ([`check_sessions`]).
+const SESSION_CHECK: Duration = Duration::from_secs(5);
+
+/// Closes the sockets whose session is gone (logout, ban, password change) or whose account's rights
+/// changed since they connected; the page connects again with what it has now. Reads the database, so
+/// it holds for changes made on another server or from the command line too.
+async fn check_sessions(st: &AppState) -> anyhow::Result<()> {
+    let clients: Vec<Arc<Client>> = HUB.snapshot().into_iter().filter(|c| !c.is_guest && c.session.is_some()).collect();
+    if clients.is_empty() {
+        return Ok(());
+    }
+    let keys: Vec<String> = clients.iter().map(|c| c.session_key.clone()).collect::<std::collections::HashSet<_>>().into_iter().collect();
+    let rows = sql!(
+        r#"SELECT s.session, u.id, COALESCE(u.admin, false) AS admin, COALESCE(u.is_moderator, false) AS is_moderator
+           FROM user_sessions s JOIN "user" u ON u.id = s.user_id WHERE s.session = ANY("#,
+        keys,
+        ")"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let now: HashMap<String, Rights> = rows.iter().map(|r| (r.string("session"), Rights::from_row(r))).collect();
+    for c in clients {
+        let is = now.get(&c.session_key);
+        let mut was = c.real.lock();
+        if was.is_none() {
+            *was = is.cloned();
+        }
+        if is.is_none() || is != was.as_ref() {
+            st.invalidate_session_cache(&c.session_key);
+            c.close();
+        }
+    }
+    Ok(())
+}
+
 pub fn spawn_listener(st: &AppState) {
+    let s = st.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(SESSION_CHECK).await;
+            if let Err(e) = check_sessions(&s).await {
+                tracing::warn!("[WS] Session check failed: {e:#}");
+            }
+        }
+    });
     let st = st.clone();
     tokio::spawn(async move {
         if let Err(e) = sql!("UPDATE notifications SET is_read = true WHERE type = 'report' AND reference_id IN (SELECT id FROM reports WHERE status != 'pending') AND is_read = false")
@@ -1218,6 +1281,35 @@ async fn enrich_activity(st: &AppState, data: &mut Value) {
 mod tests {
     use super::*;
 
+    /// A socket ends with its session, and when its account's rights change.
+    #[tokio::test]
+    async fn sockets_follow_their_session() {
+        let Some(t) = crate::testdb::open(|_| {}).await else { return };
+        let mut clients = vec![];
+        for uid in [10, 11, 12] {
+            let key = crate::util::sha256(&t.login(uid).await);
+            let (c, rx) = client(crate::app::user_session(&t.st, uid as i64).await);
+            HUB.clients.write().remove(&c.id);
+            let mut c = Arc::into_inner(c).unwrap();
+            c.session_key = key;
+            c.is_guest = false;
+            let c = Arc::new(c);
+            HUB.clients.write().insert(c.id, c.clone());
+            clients.push((c, rx));
+        }
+        let closed = async |i: usize| tokio::time::timeout(Duration::from_millis(50), clients[i].0.close.notified()).await.is_ok();
+        check_sessions(&t.st).await.unwrap();
+        assert!(!closed(0).await && !closed(1).await && !closed(2).await);
+        sqlx::query("DELETE FROM user_sessions WHERE user_id = 10").execute(t.db()).await.unwrap();
+        sqlx::query(r#"UPDATE "user" SET admin = false WHERE id = 12"#).execute(t.db()).await.unwrap();
+        check_sessions(&t.st).await.unwrap();
+        assert!(closed(0).await && !closed(1).await && closed(2).await);
+        for (c, _) in &clients {
+            HUB.clients.write().remove(&c.id);
+        }
+        t.finish().await;
+    }
+
     fn client(session: Option<Session>) -> (Arc<Client>, mpsc::Receiver<String>) {
         let (tx, rx) = mpsc::channel(64);
         let s = session.as_ref();
@@ -1228,6 +1320,7 @@ mod tests {
             admin: s.is_some_and(|s| s.admin),
             is_moderator: s.is_some_and(|s| s.is_moderator),
             session,
+            real: Mutex::new(None),
             fingerprint: None,
             hw_fingerprint: None,
             display_name: None,
