@@ -2025,4 +2025,24 @@ mod tests {
         assert!(login(attacker, pw, &crate::cap::test_token(true)).await.0);
         t.finish().await;
     }
+
+    /// A private society's files are as closed as its pages.
+    #[tokio::test]
+    async fn private_society_files_need_a_login() {
+        for private in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["private_society"] = private.into()).await else { return };
+            let dir = t.scratch_storage();
+            let paths = t.st.cfg().paths.clone();
+            std::fs::write(paths.t.join("2.webp"), "THUMBMARK").unwrap();
+            std::fs::write(paths.b.join("edge2.jpg"), "FILEMARK").unwrap();
+            let bob = format!("session={}", t.login(11).await);
+            for (path, mark) in [("/t/2.webp", "THUMBMARK"), ("/b/edge2.jpg", "FILEMARK")] {
+                assert_eq!(t.get(path, None).await.body.contains(mark), !private, "guest, private {private}: {path}");
+                assert!(t.get(path, Some("session=nonsense")).await.body.contains(mark) != private, "{path}");
+                assert!(t.get(path, Some(&bob)).await.body.contains(mark), "member, private {private}: {path}");
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+            t.finish().await;
+        }
+    }
 }
