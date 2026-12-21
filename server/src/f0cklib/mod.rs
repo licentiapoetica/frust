@@ -734,7 +734,7 @@ pub(crate) async fn user_hall_row(st: &AppState, owner: &str, slug: &str, viewer
       FROM user_halls uh
       JOIN "user" u ON u.id = uh.user_id
       WHERE u."user" ILIKE "#,
-        owner,
+        crate::util::escape_like(owner),
         " AND uh.slug = ",
         slug,
         "\n      LIMIT 1"

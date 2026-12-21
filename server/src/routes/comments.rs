@@ -603,7 +603,7 @@ async fn post_comment_inner(
     let uploader = sql!(
         r#"SELECT u.id as uploader_id
                 FROM items i
-                JOIN "user" u ON (i.username ILIKE u.login OR i.username ILIKE u.user)
+                JOIN "user" u ON (lower(i.username) = lower(u.login) OR lower(i.username) = lower(u.user))
                 WHERE i.id = "#,
         item_id,
         " LIMIT 1"

@@ -1593,6 +1593,18 @@ mod tests {
         t.finish().await;
     }
 
+    /// `_` and `%` in a profile's address are letters, not wildcards.
+    #[tokio::test]
+    async fn profile_names_are_no_patterns() {
+        let Some(t) = open(|_| {}).await else { return };
+        let bob = format!("session={}", t.login(11).await);
+        assert_eq!(t.get("/user/ALICE", Some(&bob)).await.status, 200);
+        for p in ["/user/a_ice", "/user/al%25"] {
+            assert_eq!(t.get(p, Some(&bob)).await.status, 404, "{p}");
+        }
+        t.finish().await;
+    }
+
     /// Only approved uploads count towards the trusted threshold.
     #[tokio::test]
     async fn pending_uploads_earn_no_trust() {
