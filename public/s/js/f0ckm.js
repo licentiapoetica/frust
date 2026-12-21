@@ -4804,7 +4804,7 @@ window.cancelAnimFrame = (function () {
     }
 
     const onMessage = (event) => {
-      if (typeof event.origin !== 'string' || !event.origin.includes('youtube.com')) return;
+      if (!['https://www.youtube.com', 'https://youtube.com', 'https://m.youtube.com', 'https://www.youtube-nocookie.com'].includes(event.origin)) return;
       let data;
       try {
         data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
