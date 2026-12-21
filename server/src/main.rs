@@ -21,6 +21,7 @@ mod errlog;
 mod f0cklib;
 mod fonts;
 mod gate;
+mod geocode;
 mod hidden_items;
 mod http;
 mod i18n;

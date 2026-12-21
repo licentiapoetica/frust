@@ -1741,6 +1741,20 @@ mod tests {
         t.finish().await;
     }
 
+    /// The API tells a file's original name and sums to its uploader and staff, unless switched on.
+    #[tokio::test]
+    async fn api_keeps_raw_data() {
+        for on in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["api_raw_data"] = on.into()).await else { return };
+            sqlx::query("UPDATE items SET original_filename = 'holiday.jpg', username = 'alice' WHERE id = 2").execute(t.db()).await.unwrap();
+            for (uid, own) in [(10, true), (11, false), (12, true)] {
+                let b = t.get("/api/v2/item/2", Some(&format!("session={}", t.login(uid).await))).await.body;
+                assert_eq!(b.contains("holiday.jpg") && b.contains("\"checksum\""), own || on, "user {uid}, on: {on}: {b}");
+            }
+            t.finish().await;
+        }
+    }
+
     /// `_` and `%` in a profile's address are letters, not wildcards.
     #[tokio::test]
     async fn profile_names_are_no_patterns() {

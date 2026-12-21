@@ -171,6 +171,17 @@ static YT_SRC_RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::n
     regex::Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?/?\?(?:\S*?&v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").unwrap()
 });
 
+/// Takes what only the file tells (its original name, checksum, image hash) out of an item's row,
+/// unless the site shares it (`websrv.api_raw_data`) or the visitor is its uploader or staff.
+fn hide_raw(cfg: &crate::config::Config, session: Option<&crate::session::Session>, row: &mut Row) {
+    let own = session.is_some_and(|x| x.is_admin_or_mod() || (!x.user.is_empty() && x.user.to_lowercase() == row.string("username").to_lowercase()));
+    if !own && !cfg.truthy("websrv.api_raw_data") {
+        for k in ["original_filename", "checksum", "phash"] {
+            row.shift_remove(k);
+        }
+    }
+}
+
 async fn random(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let parts: Vec<&str> = req.path.split('/').collect();
@@ -203,6 +214,7 @@ async fn random(st: AppState, req: Req) -> Res {
     };
     let slug = if s::enable_item_slugs(&cfg) && crate::config::truthy(item.val("slug")) { item.val("slug").clone() } else { Value::Null };
     let mut out: Row = item;
+    hide_raw(&cfg, req.session(), &mut out);
     out.shift_remove("username");
     out.shift_remove("src");
 
@@ -753,6 +765,7 @@ async fn item(st: AppState, req: Req) -> Res {
     let next = neighbour("> ", "").fetch_scalar::<i32, _>(&st.db).await?;
     let prev = neighbour("< ", "desc").fetch_scalar::<i32, _>(&st.db).await?;
     let mut rows: Row = actitem;
+    hide_raw(&cfg, session, &mut rows);
     rows.insert("next".into(), json!(next));
     rows.insert("prev".into(), json!(prev));
     if anonymize(&st, &req) {
