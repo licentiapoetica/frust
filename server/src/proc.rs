@@ -1,6 +1,7 @@
 //! Running external tools (ffmpeg, magick, yt-dlp, exiftool…) without a shell.
 
 use anyhow::{Result, bail};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
@@ -38,6 +39,121 @@ impl Output {
     }
 }
 
+/// A download that outgrew its [`SizeLimit`] and was stopped.
+#[derive(Debug)]
+pub struct TooLarge;
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the download is larger than the upload limit")
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
+/// Stops a download by what has arrived on disk: the size a server announces can be missing or wrong.
+#[derive(Clone)]
+pub struct SizeLimit {
+    pub dir: PathBuf,
+    /// The download's files are `<dir>/<prefix>…`
+    pub prefix: String,
+    /// Biggest size of one file, in bytes
+    pub max: u64,
+}
+
+impl SizeLimit {
+    const CHECK_EVERY: Duration = Duration::from_millis(250);
+
+    /// One file over the limit, or all of them over what a video needs while its sound is merged in
+    /// (picture, sound and the merged file).
+    fn exceeded(&self) -> bool {
+        let Ok(rd) = std::fs::read_dir(&self.dir) else { return false };
+        let mut total = 0u64;
+        for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&self.prefix)) {
+            let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+            total = total.saturating_add(len);
+            if len > self.max || total > self.max.saturating_mul(3) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns once the limit is passed.
+    pub async fn wait_exceeded(&self) {
+        loop {
+            tokio::time::sleep(Self::CHECK_EVERY).await;
+            if self.exceeded() {
+                return;
+            }
+        }
+    }
+}
+
+/// Process groups started by [`Group::spawn`] that still run.
+static GROUPS: parking_lot::Mutex<Option<HashSet<i32>>> = parking_lot::Mutex::new(None);
+
+fn kill_group(pgid: i32) {
+    // SAFETY: plain system call on a process group this process created
+    unsafe {
+        libc::killpg(pgid, libc::SIGKILL);
+    }
+}
+
+/// A tool and everything it starts itself (yt-dlp runs ffmpeg), as one process group: killed
+/// together when this is dropped before [`Group::finished`]. Killing only the tool left its ffmpeg
+/// running.
+pub struct Group(Option<i32>);
+
+impl Group {
+    pub fn spawn(c: &mut tokio::process::Command) -> std::io::Result<(tokio::process::Child, Group)> {
+        let child = c.process_group(0).kill_on_drop(true).spawn()?;
+        let pgid = child.id().and_then(|p| i32::try_from(p).ok()).filter(|p| *p > 1);
+        if let Some(p) = pgid {
+            GROUPS.lock().get_or_insert_default().insert(p);
+        }
+        Ok((child, Group(pgid)))
+    }
+
+    /// The tool ended by itself.
+    pub fn finished(mut self) {
+        self.forget();
+    }
+
+    fn forget(&mut self) -> Option<i32> {
+        let pgid = self.0.take()?;
+        if let Some(g) = GROUPS.lock().as_mut() {
+            g.remove(&pgid);
+        }
+        Some(pgid)
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(pgid) = self.forget() {
+            kill_group(pgid);
+        }
+    }
+}
+
+/// Ctrl+C and SIGTERM end the running tools too. Being process groups of their own, they no longer
+/// get the terminal's Ctrl+C themselves.
+pub fn stop_tools_on_exit() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut int), Ok(mut term)) = (signal(SignalKind::interrupt()), signal(SignalKind::terminate())) else {
+        tracing::warn!("[PROC] Could not listen for signals");
+        return;
+    };
+    tokio::spawn(async move {
+        let code = tokio::select! { _ = int.recv() => 130, _ = term.recv() => 143 };
+        if let Some(g) = GROUPS.lock().take() {
+            g.into_iter().for_each(kill_group);
+        }
+        std::process::exit(code);
+    });
+}
+
 pub struct Opts {
     /// Kill the process after this long (default 10 minutes).
     pub timeout: Duration,
@@ -50,11 +166,22 @@ pub struct Opts {
     pub stdin: Option<Vec<u8>>,
     /// The input is the admin's own (favicon SVG): run `magick` without the upload policy.
     pub trusted_input: bool,
+    /// Stop the tool with [`TooLarge`] when its files grow past this.
+    pub size_limit: Option<SizeLimit>,
 }
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { timeout: Duration::from_secs(600), ignore_exit_code: false, quiet: false, cwd: None, env: vec![], stdin: None, trusted_input: false }
+        Opts {
+            timeout: Duration::from_secs(600),
+            ignore_exit_code: false,
+            quiet: false,
+            cwd: None,
+            env: vec![],
+            stdin: None,
+            trusted_input: false,
+            size_limit: None,
+        }
     }
 }
 
@@ -65,7 +192,7 @@ pub async fn spawn(cmd: &str, args: &[&str]) -> Result<Output> {
 
 pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> {
     let mut c = tokio::process::Command::new(cmd);
-    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if opts.stdin.is_some() { Stdio::piped() } else { Stdio::null() }).kill_on_drop(true);
+    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if opts.stdin.is_some() { Stdio::piped() } else { Stdio::null() });
     if let Some(d) = &opts.cwd {
         c.current_dir(d);
     }
@@ -77,17 +204,26 @@ pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> 
             c.env("MAGICK_CONFIGURE_PATH", dir);
         }
     }
-    let mut child = c.spawn().map_err(|e| anyhow::anyhow!("failed to start {cmd}: {e}"))?;
+    let (mut child, group) = Group::spawn(&mut c).map_err(|e| anyhow::anyhow!("failed to start {cmd}: {e}"))?;
     if let Some(input) = opts.stdin {
         use tokio::io::AsyncWriteExt;
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(&input).await.ok();
         }
     }
-    let out = match tokio::time::timeout(opts.timeout, child.wait_with_output()).await {
-        Ok(r) => r?,
-        Err(_) => bail!("Command '{cmd}' timed out after {:?}", opts.timeout),
+    let outgrown = async {
+        match &opts.size_limit {
+            Some(l) => l.wait_exceeded().await,
+            None => std::future::pending().await,
+        }
     };
+    // `group` kills everything on the way out of the two failures (and when the caller gives up)
+    let out = tokio::select! {
+        r = child.wait_with_output() => r?,
+        _ = tokio::time::sleep(opts.timeout) => bail!("Command '{cmd}' timed out after {:?}", opts.timeout),
+        _ = outgrown => return Err(TooLarge.into()),
+    };
+    group.finished();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     if !out.status.success() && !opts.ignore_exit_code {
         bail!("Command '{cmd} {}' failed with code {:?}: {}", args.join(" "), out.status.code(), stderr.trim());
@@ -96,4 +232,62 @@ pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> 
         tracing::debug!("[{cmd}] {}", stderr.trim());
     }
     Ok(Output { stdout: out.stdout, stderr, code: out.status.code() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn running(pid: &str) -> bool {
+        // a killed process whose parent hasn't collected it yet is a zombie (state Z)
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'))
+    }
+
+    async fn gone(pid: &str) -> bool {
+        for _ in 0..50 {
+            if !running(pid) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    /// A tool that starts another one, whose process id ends up in `<dir>/child`.
+    fn script(dir: &Path, more: &str) -> String {
+        format!("sleep 60 & echo $! > {}/child; {more} wait", dir.display())
+    }
+
+    #[tokio::test]
+    async fn a_timeout_kills_what_the_tool_started() {
+        let dir = tempfile_dir();
+        let opts = Opts { timeout: Duration::from_millis(500), ..Default::default() };
+        let e = spawn_with("sh", &["-c", &script(&dir, "")], opts).await.err().unwrap();
+        assert!(e.to_string().contains("timed out"), "{e}");
+        let pid = std::fs::read_to_string(dir.join("child")).unwrap();
+        assert!(gone(pid.trim()).await, "the child still runs");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_download_is_stopped_at_the_limit() {
+        let dir = tempfile_dir();
+        let limit = |max| Some(SizeLimit { dir: dir.clone(), prefix: "dl.".into(), max });
+        let more = format!("head -c 300000 /dev/zero > {}/dl.part;", dir.display());
+        let e = spawn_with("sh", &["-c", &script(&dir, &more)], Opts { size_limit: limit(200_000), ..Default::default() }).await.err().unwrap();
+        assert!(e.is::<TooLarge>(), "{e}");
+        let pid = std::fs::read_to_string(dir.join("child")).unwrap();
+        assert!(gone(pid.trim()).await, "the child still runs");
+        // within the limit: untouched (other files in the folder don't count)
+        std::fs::write(dir.join("other"), vec![0; 900_000]).unwrap();
+        let o = spawn_with("sh", &["-c", "sleep 0.6; echo ok"], Opts { size_limit: limit(300_000), ..Default::default() }).await.unwrap();
+        assert_eq!(o.stdout_str().trim(), "ok");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn tempfile_dir() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("f0ckm-proc-{}", crate::util::random_hex(6)));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
 }

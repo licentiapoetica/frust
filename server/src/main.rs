@@ -410,6 +410,7 @@ async fn main() -> Result<()> {
             .init();
     }
     let _ = tls_provider().install_default();
+    proc::stop_tools_on_exit();
 
     let base = std::env::var("F0CKM_BASE").map(std::path::PathBuf::from).unwrap_or(std::env::current_dir()?);
     if command.is_some() {

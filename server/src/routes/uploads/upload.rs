@@ -74,6 +74,8 @@ struct Ctx {
     tags: Vec<String>,
     audit_ip: Option<String>,
     max_bytes: f64,
+    /// Uploads the account may have (super::insert_in_quota); `None`: no limit
+    quota: Option<i64>,
 }
 
 impl Ctx {
@@ -314,15 +316,10 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
 
     let owner = s::session_owner_name(Some(&session)).unwrap_or_else(|| session.user.clone());
     let manual = super::needs_approval(st, &session, &owner).await;
-    if !manual && !perms::can(st, Some(&session), P::UploadUnlimited) {
-        let since = now - 12 * 3600;
-        let c = sql!("SELECT count(*) as count FROM items WHERE username = ", owner.clone(), " AND stamp > ", since as i32, " AND is_deleted = false")
-            .fetch_scalar::<i64, _>(&st.db)
-            .await?
-            .unwrap_or(0);
-        let limit = cfg.int("main.upload_limit").unwrap_or(69);
-        if c >= limit {
-            return fail(429, &format!("Rate limit exceeded. You can only upload {limit} files every 12 hours."));
+    let quota = (!manual && !perms::can(st, Some(&session), P::UploadUnlimited)).then(|| super::upload_quota(cfg));
+    if let Some(limit) = quota {
+        if super::count_recent_uploads(st, &owner).await? >= limit {
+            return over_quota(limit);
         }
     }
 
@@ -344,6 +341,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         tags,
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: max,
+        quota,
     };
 
     if file.is_none() {
@@ -362,6 +360,10 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     }
 
     file_upload(st, req, cfg, &ctx, form, file, raw_files, input_url, album_urls).await
+}
+
+fn over_quota(limit: i64) -> Res {
+    fail(429, &format!("Rate limit exceeded. You can only upload {limit} files every {} hours.", super::QUOTA_HOURS))
 }
 
 /// Insert an `album_items` row; returns its id.
@@ -515,16 +517,38 @@ async fn youtube_upload(st: &AppState, req: &Req, cfg: &Config, ctx: &Ctx, video
     let yt_url = format!("https://www.youtube.com/watch?v={video_id}");
     let filename = format!("yt:{video_id}");
     let checksum = format!("yt_{video_id}_{}", crate::util::now_ms());
-    let item_id = sql!(
+    let insert = sql!(
         "insert into items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, title, visibility, slug, expires_at, uploader_ip, burn_after_read) values (",
-        yt_url.clone(), ", ", filename.clone(), ", 'video/youtube', 0, ", checksum, ", NULL, ", ctx.owner.clone(), ", 'web', 'web', ", ctx.now as i32, ", ",
-        !ctx.manual, ", ", ctx.is_oc, ", ", ctx.title.clone(), ", ", ctx.visibility as i32, ", ", ctx.slug.clone(), ", ", ctx.expires_at, ", ", ctx.audit_ip.clone(), ", ", ctx.burn,
+        yt_url.clone(),
+        ", ",
+        filename.clone(),
+        ", 'video/youtube', 0, ",
+        checksum,
+        ", NULL, ",
+        ctx.owner.clone(),
+        ", 'web', 'web', ",
+        ctx.now as i32,
+        ", ",
+        !ctx.manual,
+        ", ",
+        ctx.is_oc,
+        ", ",
+        ctx.title.clone(),
+        ", ",
+        ctx.visibility as i32,
+        ", ",
+        ctx.slug.clone(),
+        ", ",
+        ctx.expires_at,
+        ", ",
+        ctx.audit_ip.clone(),
+        ", ",
+        ctx.burn,
         ") RETURNING id"
-    )
-    .fetch_optional(&st.db)
-    .await?
-    .and_then(|r| r.i64("id"))
-    .ok_or_else(|| anyhow::anyhow!("insert returned no id"))?;
+    );
+    let Some(item_id) = super::insert_in_quota(st, &ctx.owner, ctx.quota, insert).await? else {
+        return over_quota(ctx.quota.unwrap_or(0));
+    };
     st.invalidate_upload_count_cache(&ctx.owner);
 
     if ctx.session.is_anon {
@@ -622,7 +646,10 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
-    let quiet = || crate::proc::Opts { quiet: true, ..Default::default() };
+    // `--max-filesize` only knows the size the server announces; this one watches what arrives
+    let size_limit = crate::proc::SizeLimit { dir: tmp.clone(), prefix: format!("{uuid}."), max: max as u64 };
+    let quiet = || crate::proc::Opts { quiet: true, size_limit: Some(size_limit.clone()), ..Default::default() };
+    const TOO_LARGE: Download = Download::Failed("File too large");
 
     let mut a1 = base.clone();
     a1.extend([
@@ -643,12 +670,14 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     ]);
     let mut downloaded = match crate::proc::spawn_with("yt-dlp", &a1, quiet()).await {
         Ok(o) => last_line(&o),
+        Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
         Err(_) if url.to_lowercase().contains("instagram.com") => return Download::Failed("Failed to download Instagram URL"),
         Err(_) => {
             let mut a2 = base.clone();
             a2.extend(["--max-filesize", &max_k, "-o", &out_tpl, "--print", "after_move:filepath", "--", url]);
             match crate::proc::spawn_with("yt-dlp", &a2, quiet()).await {
                 Ok(o) => last_line(&o),
+                Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
                 Err(_) => {
                     let fallback = tmp.join(format!("{uuid}.curl_tmp"));
                     let fb = fallback.to_string_lossy().into_owned();
@@ -691,8 +720,10 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
                         "Accept-Language: en-US,en;q=0.9",
                     ];
                     c.extend(["--proxy", proxy.as_str()]);
-                    if crate::proc::spawn("curl", &c).await.is_err() {
-                        return Download::Failed("Failed to download file from URL");
+                    match crate::proc::spawn_with("curl", &c, quiet()).await {
+                        Ok(_) => {}
+                        Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
+                        Err(_) => return Download::Failed("Failed to download file from URL"),
                     }
                     Some(fb)
                 }
@@ -742,6 +773,9 @@ async fn file_upload(
     } else if let Some(u) = &input_url {
         match download(cfg, u, &uuid, ctx.max_bytes).await {
             Download::Ok(p) => {
+                if tokio::fs::metadata(&p).await?.len() as f64 > ctx.max_bytes {
+                    return fail(400, "File too large");
+                }
                 if p != tmp.path {
                     media::move_file(&p, &tmp.path).await?;
                 }
@@ -880,18 +914,58 @@ async fn file_upload(
         _ => None,
     };
 
-    let item_id = sql!(
+    let insert = sql!(
         "insert into items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, original_filename, title, width, height, visibility, slug, expires_at, uploader_ip, is_album, album_count, burn_after_read) values (",
-        input_url.clone().unwrap_or_default(), ", ", filename.clone(), ", ", actual.clone(), ", ", size.min(i32::MAX as i64) as i32, ", ", insert_checksum.clone(), ", ", phash.clone(), ", ",
-        ctx.owner.clone(), ", 'web', 'web', ", ctx.now as i32, ", ", !ctx.manual, ", ", ctx.is_oc, ", ", original_filename, ", ", ctx.title.clone(), ", ",
-        dims.map(|d| d.0), ", ", dims.map(|d| d.1), ", ", ctx.visibility as i32, ", ", ctx.slug.clone(), ", ", ctx.expires_at, ", ", ctx.audit_ip.clone(), ", ",
-        ctx.is_album, ", ", if ctx.is_album { ctx.total_album_items as i32 } else { 0 }, ", ", ctx.burn,
+        input_url.clone().unwrap_or_default(),
+        ", ",
+        filename.clone(),
+        ", ",
+        actual.clone(),
+        ", ",
+        size.min(i32::MAX as i64) as i32,
+        ", ",
+        insert_checksum.clone(),
+        ", ",
+        phash.clone(),
+        ", ",
+        ctx.owner.clone(),
+        ", 'web', 'web', ",
+        ctx.now as i32,
+        ", ",
+        !ctx.manual,
+        ", ",
+        ctx.is_oc,
+        ", ",
+        original_filename,
+        ", ",
+        ctx.title.clone(),
+        ", ",
+        dims.map(|d| d.0),
+        ", ",
+        dims.map(|d| d.1),
+        ", ",
+        ctx.visibility as i32,
+        ", ",
+        ctx.slug.clone(),
+        ", ",
+        ctx.expires_at,
+        ", ",
+        ctx.audit_ip.clone(),
+        ", ",
+        ctx.is_album,
+        ", ",
+        if ctx.is_album { ctx.total_album_items as i32 } else { 0 },
+        ", ",
+        ctx.burn,
         ") RETURNING id"
-    )
-    .fetch_optional(&st.db)
-    .await?
-    .and_then(|r| r.i64("id"))
-    .ok_or_else(|| anyhow::anyhow!("insert returned no id"))?;
+    );
+    let Some(item_id) = super::insert_in_quota(st, &ctx.owner, ctx.quota, insert).await? else {
+        // Stored just above under a name of its own (or linked, see bypass)
+        for p in [&dest_path, &cfg.paths.b.join(&filename)] {
+            let _ = tokio::fs::remove_file(p).await;
+        }
+        return over_quota(ctx.quota.unwrap_or(0));
+    };
     st.invalidate_upload_count_cache(&ctx.owner);
 
     if ctx.is_album {

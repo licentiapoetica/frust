@@ -27,7 +27,7 @@ pub fn register(r: &mut Router) {
 }
 
 /// Does an upload by `owner` (the name its items carry) go to the approval queue? Manual
-/// approval, or fewer than the trusted threshold of their uploads live, unless the session has the
+/// approval, or fewer than the trusted threshold of their uploads approved, unless the session has the
 /// `upload_skip_approval` permission.
 pub(crate) async fn needs_approval(st: &AppState, session: &Session, owner: &str) -> bool {
     if crate::perms::can(st, Some(session), crate::perms::P::UploadSkipApproval) {
@@ -36,14 +36,55 @@ pub(crate) async fn needs_approval(st: &AppState, session: &Session, owner: &str
     if st.settings.manual_approval() {
         return true;
     }
+    below_trust(st, owner).await
+}
+
+/// `owner` has fewer approved uploads than the trusted threshold (off: 0). Uploads still waiting in
+/// the queue don't count, or sending in enough of them would skip it.
+pub(crate) async fn below_trust(st: &AppState, owner: &str) -> bool {
     let trusted = st.settings.trusted_uploads();
     if trusted <= 0 {
         return false;
     }
-    match sql!("SELECT count(*) as count FROM items WHERE username = ", owner.to_string(), " AND is_deleted = false").fetch_scalar::<i64, _>(&st.db).await {
+    let q = sql!("SELECT count(*) as count FROM items WHERE username = ", owner.to_string(), " AND active = true AND is_deleted = false");
+    match q.fetch_scalar::<i64, _>(&st.db).await {
         Ok(c) => c.unwrap_or(0) < trusted,
         Err(_) => true,
     }
+}
+
+/// Uploads per account within [`QUOTA_HOURS`] (`main.upload_limit`).
+pub(crate) fn upload_quota(cfg: &crate::config::Config) -> i64 {
+    cfg.int("main.upload_limit").unwrap_or(69)
+}
+
+pub(crate) const QUOTA_HOURS: i64 = 12;
+
+fn recent_uploads(owner: &str) -> crate::db::Sql {
+    let since = (crate::util::now_secs() - QUOTA_HOURS * 3600) as i32;
+    sql!("SELECT count(*) as count FROM items WHERE username = ", owner.to_string(), " AND stamp > ", since, " AND is_deleted = false")
+}
+
+/// `owner`'s uploads that count towards the quota. Only for an early answer: [`insert_in_quota`] decides.
+pub(crate) async fn count_recent_uploads(st: &AppState, owner: &str) -> anyhow::Result<i64> {
+    Ok(recent_uploads(owner).fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
+}
+
+/// Run the `insert into items … returning id` of an upload by `owner`; `None` when `quota` uploads
+/// are already there. Counting and inserting happen under a lock per account, so uploads sent at the
+/// same time can't all pass the check before the first one is stored.
+pub(crate) async fn insert_in_quota(st: &AppState, owner: &str, quota: Option<i64>, insert: crate::db::Sql) -> anyhow::Result<Option<i64>> {
+    let mut tx = st.db.begin().await?;
+    if let Some(max) = quota {
+        sql!("SELECT pg_advisory_xact_lock(hashtextextended(", format!("upload_quota:{owner}"), ", 0))").execute(&mut *tx).await?;
+        if recent_uploads(owner).fetch_scalar::<i64, _>(&mut *tx).await?.unwrap_or(0) >= max {
+            return Ok(None);
+        }
+    }
+    let row = insert.fetch_optional(&mut *tx).await?;
+    let id = row.and_then(|r| r.i64("id")).ok_or_else(|| anyhow::anyhow!("insert returned no id"))?;
+    tx.commit().await?;
+    Ok(Some(id))
 }
 
 /// `sendJson(res, data, code)`: `application/json` without charset.
