@@ -242,38 +242,8 @@ async fn exif_fields(st: &AppState, full: &Path, f: &mut Fields) {
     if has_text_location {
         return;
     }
-    // reverse geocode (best effort) through the proxy, DNS included
-    let url = format!(
-        "https://nominatim.openstreetmap.org/reverse?lat={}&lon={}&format=json&zoom=10&addressdetails=1",
-        crate::util::js_num(lat),
-        crate::util::js_num(lon)
-    );
-    let proxy = crate::media::proxy_url(&st.cfg());
-    let mut args: Vec<&str> = vec![];
-    args.extend(["--proxy", proxy.as_str()]);
-    args.extend(["-s", "--max-time", "10", "--user-agent", UA_124, &url]);
-    let geo = match spawn_with("curl", &args, opts(20, false)).await {
-        Ok(o) => o.stdout_str(),
-        Err(e) => {
-            if st.cfg().truthy("websrv.debug") {
-                tracing::warn!("[META-EXTRACT] Reverse geocode failed: {e}");
-            }
-            return;
-        }
-    };
-    let Ok(geo) = serde_json::from_str::<Value>(geo.trim()) else { return };
-    let addr = &geo["address"];
-    let s = |k: &str| addr.get(k).filter(|v| truthy(v)).map(value_text);
-    if let Some(city) = s("city").or_else(|| s("town")).or_else(|| s("village")).or_else(|| s("municipality")) {
-        f.add(&city);
-    }
-    for k in ["state", "country"] {
-        if let Some(v) = s(k) {
-            f.add(&v);
-        }
-    }
-    if let Some(cc) = s("country_code") {
-        f.add(&cc.to_uppercase());
+    for v in crate::geocode::places(&st.cfg(), lat, lon).await {
+        f.add(&v);
     }
 }
 

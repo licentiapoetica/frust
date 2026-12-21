@@ -196,8 +196,11 @@ pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
                 let parsed: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
                 if let Some(tags) = parsed.get(0).and_then(Value::as_object) {
                     let (has_text_location, gps) = exif_fields(tags, &mut results);
-                    if let (Some((lat, lon)), false, Some(socks)) = (gps, has_text_location, crate::media::socks(&cfg)) {
-                        reverse_geocode(&socks, lat, lon, &mut results).await;
+                    // (only through the configured proxy, as before)
+                    if let (Some((lat, lon)), false, true) = (gps, has_text_location, crate::media::socks(&cfg).is_some()) {
+                        for v in crate::geocode::places(&cfg, lat, lon).await {
+                            results.add(&json!(v));
+                        }
                     }
                 }
             }
@@ -218,36 +221,6 @@ pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
     static COORD: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^-?\d+\.\d+,-?\d+\.\d+$").unwrap());
     let has_gps = is_image && results.items.iter().any(|r| COORD.is_match(r));
     send(json!({ "success": true, "fields": results.items, "hasGpsData": has_gps }), 200)
-}
-
-/// City/state/country for GPS coordinates via Nominatim, through the configured SOCKS proxy only.
-async fn reverse_geocode(socks: &str, lat: f64, lon: f64, results: &mut Results) {
-    let proxy = if socks.to_lowercase().starts_with("socks5://") { format!("socks5h://{}", &socks[9..]) } else { socks.to_string() };
-    let url = format!("https://nominatim.openstreetmap.org/reverse?lat={}&lon={}&format=json", crate::util::js_num(lat), crate::util::js_num(lon));
-    let out = crate::proc::spawn_with(
-        "curl",
-        &[
-            "--proxy",
-            &proxy,
-            "-s",
-            "--max-time",
-            "10",
-            "--user-agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            &url,
-        ],
-        crate::proc::Opts { quiet: true, ..Default::default() },
-    )
-    .await;
-    let Ok(o) = out else { return };
-    let Ok(geo) = serde_json::from_slice::<Value>(&o.stdout) else { return };
-    let a = &geo["address"];
-    let place = ["city", "town", "village", "hamlet"].iter().map(|k| &a[*k]).find(|v| crate::config::truthy(v));
-    for v in [place, Some(&a["state"]), Some(&a["country"])].into_iter().flatten() {
-        if crate::config::truthy(v) {
-            results.add(v);
-        }
-    }
 }
 
 /// `Content-Disposition` with an ASCII fallback and an RFC 5987 `filename*` for the real name.
