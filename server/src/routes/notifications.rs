@@ -425,7 +425,14 @@ impl Hub {
         json!({ "type": "global_chat_presence", "data": { "users": users, "guestCount": guests } })
     }
 
-    /// Send the presence to everyone, unless nothing changed since the last one.
+    /// Send an event to every signed-in client (the chat is for them only, see routes/chat.rs).
+    fn broadcast_signed_in(&self, v: &Value) {
+        for c in self.snapshot().iter().filter(|c| c.session.is_some()) {
+            c.send(v);
+        }
+    }
+
+    /// Send the presence to everyone signed in, unless nothing changed since the last one.
     fn broadcast_presence(&self) {
         let clients = self.snapshot();
         let ev = self.presence_event(&clients);
@@ -437,7 +444,7 @@ impl Hub {
             }
             *last = text;
         }
-        for c in &clients {
+        for c in clients.iter().filter(|c| c.session.is_some()) {
             c.send(&ev);
         }
     }
@@ -696,7 +703,9 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
     HUB.clients.write().insert(client.id, client.clone());
     let _guard = ClientGuard(client.id);
     // The new client gets the presence right away; everyone else with the next batched update
-    client.send(&HUB.presence_event(&HUB.snapshot()));
+    if client.session.is_some() {
+        client.send(&HUB.presence_event(&HUB.snapshot()));
+    }
     HUB.schedule_presence();
 
     let (mut sink, mut incoming) = socket.split();
@@ -836,7 +845,7 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
         // settings changed in the admin panel (by any process): take them over
         "features" => crate::site_config::reload(st).await,
         "emojis_updated" => HUB.broadcast(&json!({ "type": "emojis_updated" })),
-        "global_chat_clear" => HUB.broadcast(&json!({ "type": "global_chat_clear" })),
+        "global_chat_clear" => HUB.broadcast_signed_in(&json!({ "type": "global_chat_clear" })),
         _ => {
             let Some(data) = parse(payload) else {
                 tracing::error!("[WS] {channel}: invalid payload");
@@ -896,6 +905,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                 }
             }
             let other = json!({ "type": "profile_update", "data": public });
+            let cfg = st.cfg();
             for c in HUB.snapshot() {
                 if same_user(&c, &data["user_id"]) {
                     let mut p = c.prefs.lock();
@@ -910,28 +920,31 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                     }
                     drop(p);
                     c.send(&own);
-                } else {
+                } else if !is_anonymize_session(&cfg, c.session.as_ref()) {
                     c.send(&other);
                 }
             }
         }
         "activity" => {
             enrich_activity(st, &mut data).await;
-            let vis = data["visibility"].as_i64().unwrap_or(0);
-            let ev = json!({ "type": "activity", "data": data });
-            let d = &ev["data"];
+            let to = Audience::load(st, &data["item_id"]).await;
+            let ev = CommentEvent::new(st, "activity", data);
             for c in HUB.snapshot() {
-                let author = same_user(&c, &d["user_id"]);
-                let owner = lower_eq(c.username.as_deref(), d["item_username"].as_str());
-                if vis == 0 || author || owner || c.admin || c.is_moderator {
-                    c.send(&ev);
+                // An unlisted item's comments don't show up in lists, only for its owner and staff
+                let listed = to.as_ref().is_some_and(|a| a.may_see(&c) && (a.item.visibility != 1 || a.has_link(&c)));
+                if listed || ev.is_author(&c) {
+                    ev.send(&c);
                 }
             }
         }
         "favorites" => {
             let cfg = st.cfg();
+            let Some(to) = Audience::load(st, &data["item_id"]).await else { return };
             let full = json!({ "type": "favorites", "data": data });
             for c in HUB.snapshot() {
+                if !to.may_see(&c) {
+                    continue;
+                }
                 if !is_anonymize_session(&cfg, c.session.as_ref()) {
                     c.send(&full);
                     continue;
@@ -991,36 +1004,34 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             HUB.broadcast(&json!({ "type": "brand_image", "data": d }));
         }
         "comments" => {
-            // Comments on a private / unavailable item reach only its owner, the author and staff
-            let iid = crate::config::as_int(&data["item_id"]).and_then(|i| i32::try_from(i).ok());
-            let item = match iid {
-                Some(i) => sql!("SELECT COALESCE(visibility, 0) AS visibility, LOWER(username) AS username FROM items WHERE id = ", i)
-                    .fetch_optional(&st.db)
-                    .await
-                    .unwrap_or_else(|e| {
-                        tracing::error!("Comment broadcast error: {e}");
-                        None
-                    }),
-                None => None,
-            };
-            let vis = item.as_ref().and_then(|r| r.i64("visibility")).unwrap_or(0);
-            let owner = item.as_ref().map(|r| r.string("username")).unwrap_or_default();
-            let ev = json!({ "type": "comments", "data": data });
+            // To those who may see the item, plus the comment's author
+            let to = Audience::load(st, &data["item_id"]).await;
+            let unlisted = to.as_ref().is_some_and(|a| a.item.visibility == 1);
+            let ev = CommentEvent::new(st, "comments", data.clone());
+            // Its page is open to everyone with the link, but the event must not hand the link out
+            data["item_slug"] = Value::Null;
+            let without_link = CommentEvent::new(st, "comments", data);
             for c in HUB.snapshot() {
-                let allowed = vis <= 1
-                    || c.admin
-                    || (vis != 3 && (c.is_moderator || same_user(&c, &ev["data"]["user_id"]) || lower_eq(c.username.as_deref(), Some(owner.as_str()))));
-                if allowed {
-                    c.send(&ev);
+                if ev.is_author(&c) {
+                    ev.send(&c);
+                } else if let Some(a) = to.as_ref().filter(|a| a.may_see(&c)) {
+                    if unlisted && !a.has_link(&c) { without_link.send(&c) } else { ev.send(&c) }
                 }
             }
         }
         "new_item" => {
             let vis = data["visibility"].as_i64().unwrap_or(0);
+            let cfg = st.cfg();
+            let to = Audience::load(st, &data["id"]).await;
             let ev = json!({ "type": "new_item", "data": data });
+            let mut nameless = ev.clone();
+            nameless["data"]["username"] = json!("anonymous");
+            nameless["data"]["display_name"] = Value::Null;
             for c in HUB.snapshot() {
-                if vis == 0 || lower_eq(c.username.as_deref(), ev["data"]["username"].as_str()) {
+                if lower_eq(c.username.as_deref(), ev["data"]["username"].as_str()) {
                     c.send(&ev);
+                } else if vis == 0 && to.as_ref().is_some_and(|a| a.may_see(&c)) {
+                    c.send(if is_anonymize_session(&cfg, c.session.as_ref()) { &nameless } else { &ev });
                 }
             }
         }
@@ -1050,10 +1061,110 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                     Err(e) => return tracing::error!("Global chat broadcast error: {e}"),
                 }
             }
-            HUB.broadcast(&json!({ "type": "global_chat", "data": data }));
+            HUB.broadcast_signed_in(&json!({ "type": "global_chat", "data": data }));
         }
-        // tags, delete_item, global_chat_delete, global_chat_background, rethumb, global_chat_topic
+        "global_chat_delete" | "global_chat_background" | "global_chat_topic" => HUB.broadcast_signed_in(&json!({ "type": channel, "data": data })),
+        "tags" => {
+            let Some(to) = Audience::load(st, &data["item_id"]).await else { return };
+            let ev = json!({ "type": "tags", "data": data });
+            for c in HUB.snapshot().iter().filter(|c| to.may_see(c)) {
+                c.send(&ev);
+            }
+        }
+        // delete_item, rethumb: only the item's number
         other => HUB.broadcast(&json!({ "type": other, "data": data })),
+    }
+}
+
+/// Who a live event about an item goes to: the same visitors who may see the item itself.
+struct Audience {
+    item: crate::f0cklib::ItemAccess,
+    /// Guests / anonymous accounts may see it, by its rating and tags (Site settings → Guests)
+    guests: bool,
+    anons: bool,
+}
+
+impl Audience {
+    /// `None`: no such item (or the query failed, logged): nobody.
+    async fn load(st: &AppState, item_id: &Value) -> Option<Audience> {
+        use crate::f0cklib::{ItemAccess, compute_base_mode, global_filter_sql};
+        let id = crate::config::as_int(item_id).and_then(|i| i32::try_from(i).ok())?;
+        let cfg = st.cfg();
+        let anon = Session { user: "anonymous".into(), is_anon: true, ..Default::default() };
+        let mut q = crate::db::Sql::new("SELECT ");
+        q.push(ItemAccess::COLUMNS);
+        for (name, session, mode) in [("guests", None, None), ("anons", Some(&anon), Some(3))] {
+            q.push(", (").push(&compute_base_mode(&cfg, mode, None, session)).push(" ").append(&global_filter_sql(st, &cfg, session)).push(") AS ").push(name);
+        }
+        q.push(" FROM items WHERE items.id = ").bind(id);
+        match q.fetch_optional(&st.db).await {
+            Ok(r) => r.map(|r| Audience { item: ItemAccess::from_row(&r), guests: r.bool("guests"), anons: r.bool("anons") }),
+            Err(e) => {
+                tracing::error!("[WS] Who may see item {id}: {e}");
+                None
+            }
+        }
+    }
+
+    fn may_see(&self, c: &Client) -> bool {
+        let s = c.session.as_ref();
+        self.item.allows(s)
+            && match s {
+                _ if self.item.owned_by(s) => true,
+                None => self.guests,
+                Some(_) if crate::settings::is_anon_session(s) => self.anons,
+                Some(_) => true,
+            }
+    }
+
+    /// The item's link is theirs to know: its owner and staff (for a public item it doesn't matter).
+    fn has_link(&self, c: &Client) -> bool {
+        c.admin || c.is_moderator || self.item.owned_by(c.session.as_ref())
+    }
+}
+
+/// A `comments` / `activity` event in the versions its receivers get.
+struct CommentEvent {
+    cfg: Arc<crate::config::Config>,
+    /// Guests don't see comments at all (`main.hide_comments_from_public`)
+    hidden_from_guests: bool,
+    full: Value,
+    /// For visitors who don't get to see names (`is_anonymize_session`)
+    nameless: Value,
+}
+
+impl CommentEvent {
+    fn new(st: &AppState, kind: &str, data: Value) -> CommentEvent {
+        let mut d = data.clone();
+        // only where there is a name: an edit or a pin has none
+        if let Some(m) = d.as_object_mut() {
+            for (k, v) in m.iter_mut() {
+                match k.as_str() {
+                    "username" => *v = json!("anonymous"),
+                    "display_name" | "username_color" | "avatar" | "avatar_file" | "banner_file" | "item_username" => *v = Value::Null,
+                    _ => {}
+                }
+            }
+        }
+        let cfg = st.cfg();
+        CommentEvent {
+            hidden_from_guests: cfg.truthy("main.hide_comments_from_public"),
+            cfg,
+            full: json!({ "type": kind, "data": data }),
+            nameless: json!({ "type": kind, "data": d }),
+        }
+    }
+
+    fn is_author(&self, c: &Client) -> bool {
+        same_user(c, &self.full["data"]["user_id"])
+    }
+
+    fn send(&self, c: &Client) {
+        if self.hidden_from_guests && c.session.is_none() {
+            return;
+        }
+        let nameless = !self.is_author(c) && is_anonymize_session(&self.cfg, c.session.as_ref());
+        c.send(if nameless { &self.nameless } else { &self.full });
     }
 }
 
@@ -1106,6 +1217,98 @@ async fn enrich_activity(st: &AppState, data: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn client(session: Option<Session>) -> (Arc<Client>, mpsc::Receiver<String>) {
+        let (tx, rx) = mpsc::channel(64);
+        let s = session.as_ref();
+        let c = Arc::new(Client {
+            id: HUB.next_id.fetch_add(1, Ordering::Relaxed),
+            user_id: s.map(|s| s.id),
+            username: s.map(|s| s.user.clone()),
+            admin: s.is_some_and(|s| s.admin),
+            is_moderator: s.is_some_and(|s| s.is_moderator),
+            session,
+            fingerprint: None,
+            hw_fingerprint: None,
+            display_name: None,
+            avatar_file: None,
+            avatar: None,
+            username_color: None,
+            prefs: Mutex::new(Prefs { receive_system: true, receive_user: true, do_not_disturb: false }),
+            session_key: String::new(),
+            is_guest: false,
+            bot: true,
+            tab_id: String::new(),
+            ip: String::new(),
+            ip_hash: String::new(),
+            tx,
+            close: Notify::new(),
+        });
+        HUB.clients.write().insert(c.id, c.clone());
+        (c, rx)
+    }
+
+    /// Everybody gets the events of what they may see on the site, and nothing else.
+    #[tokio::test]
+    async fn live_events_follow_the_item() {
+        let Some(t) = crate::testdb::open(|c| c["main"]["guest_anonymize"] = json!(true)).await else { return };
+        let mut clients = vec![("guest", client(None))];
+        for (name, id) in [("alice", 10), ("bob", 11), ("root", 12)] {
+            clients.push((name, client(crate::app::user_session(&t.st, id).await)));
+        }
+        // who got the event, and what
+        macro_rules! got {
+            ($channel:expr, $data:expr) => {{
+                dispatch_json(&t.st, $channel, $data).await;
+                let mut out: Vec<(&str, String)> = vec![];
+                for (name, (_, rx)) in clients.iter_mut() {
+                    while let Ok(m) = rx.try_recv() {
+                        out.push((*name, m));
+                    }
+                }
+                out
+            }};
+        }
+        let names = |g: &[(&'static str, String)]| g.iter().map(|(n, _)| *n).collect::<Vec<_>>();
+        let comment = |item: i64| json!({ "type": "new", "id": 1, "item_id": item, "item_slug": format!("slug{item}"), "body": "hi", "user_id": 77, "username": "carol" });
+        let everyone = ["guest", "alice", "bob", "root"];
+
+        // 2 public, 4 unrated, 5 unlisted, 6 private to alice, 7 admin-only, 8 inactive
+        let g = got!("comments", comment(2));
+        assert_eq!(names(&g), everyone);
+        assert!(!g[0].1.contains("carol") && g[2].1.contains("carol"), "guests see no names (guest_anonymize): {g:?}");
+        let g = got!("comments", comment(5));
+        let link: Vec<_> = g.iter().filter(|(_, m)| m.contains("slug5")).map(|(n, _)| *n).collect();
+        assert_eq!((names(&g), link), (everyone.to_vec(), vec!["alice", "root"]), "the link of an unlisted item");
+        for channel in ["comments", "tags", "favorites", "activity"] {
+            let data = |item| if channel == "favorites" { json!({ "item_id": item, "user_id": 77, "favs": [] }) } else { comment(item) };
+            assert_eq!(names(&got!(channel, data(6))), ["alice", "root"], "{channel}: private");
+            assert_eq!(names(&got!(channel, data(7))), ["root"], "{channel}: admin-only");
+            assert!(names(&got!(channel, data(99999))).is_empty(), "{channel}: no such item");
+            assert!(!names(&got!(channel, data(8))).contains(&"bob"), "{channel}: inactive");
+        }
+        assert_eq!(names(&got!("activity", comment(5))), ["alice", "root"], "unlisted items aren't in the activity list");
+        // an nsfw item is nothing for guests
+        sqlx::query("UPDATE tags_assign SET tag_id = 2 WHERE item_id = 3 AND tag_id = 1").execute(t.db()).await.unwrap();
+        assert_eq!(names(&got!("comments", comment(3))), ["alice", "bob", "root"]);
+        assert_eq!(names(&got!("new_item", json!({ "id": 3, "username": "carol" }))), ["alice", "bob", "root"]);
+        let g = got!("new_item", json!({ "id": 2, "username": "carol", "visibility": 0 }));
+        assert_eq!(names(&g), everyone);
+        assert!(!g[0].1.contains("carol"));
+        // the chat is for members
+        for channel in ["global_chat", "global_chat_delete", "global_chat_topic"] {
+            assert_eq!(names(&got!(channel, json!({ "id": 1, "message": "x" }))), ["alice", "bob", "root"], "{channel}");
+        }
+        // comments hidden from guests
+        let mut cfg = (*t.st.cfg()).clone();
+        cfg.raw["main"]["hide_comments_from_public"] = json!(true);
+        t.st.cfg.store(Arc::new(cfg));
+        assert_eq!(names(&got!("comments", comment(2))), ["alice", "bob", "root"]);
+        for (_, (c, _)) in &clients {
+            HUB.clients.write().remove(&c.id);
+        }
+        t.finish().await;
+    }
 
     #[test]
     fn guests_linger_after_leaving() {
