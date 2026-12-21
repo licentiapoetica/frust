@@ -616,12 +616,10 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     let tmp = &cfg.paths.tmp;
     let out_tpl = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().into_owned();
     let max_k = format!("{}k", crate::util::js_num(max / 1024.0));
-    // Configured SOCKS proxy, or the SSRF guard (crate::net_guard)
+    // The SSRF guard (crate::net_guard), which goes out through main.socks when set
     let proxy = media::proxy_url(cfg);
     let mut base: Vec<&str> = Vec::new();
-    if let Some(p) = &proxy {
-        base.extend(["--proxy", p.as_str()]);
-    }
+    base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
     let quiet = || crate::proc::Opts { quiet: true, ..Default::default() };
@@ -692,9 +690,7 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
                         "-H",
                         "Accept-Language: en-US,en;q=0.9",
                     ];
-                    if let Some(p) = &proxy {
-                        c.extend(["--proxy", p.as_str()]);
-                    }
+                    c.extend(["--proxy", proxy.as_str()]);
                     if crate::proc::spawn("curl", &c).await.is_err() {
                         return Download::Failed("Failed to download file from URL");
                     }

@@ -237,10 +237,9 @@ fn yt_dlp_base(cfg: &Config) -> Vec<String> {
     ["--js-runtimes", runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web"].iter().map(|s| s.to_string()).collect()
 }
 
-/// `--proxy` for sites that went through `main.socks`: the SOCKS proxy if configured, else the
-/// SSRF guard.
+/// `--proxy` for sites that go through `main.socks` when it's configured (by way of the SSRF guard).
 fn socks_or_guard(cfg: &Config) -> Vec<String> {
-    crate::media::proxy_url(cfg).map(|p| vec!["--proxy".into(), p]).unwrap_or_default()
+    vec!["--proxy".into(), crate::media::proxy_url(cfg)]
 }
 
 /// `--proxy` for the other sites: always the SSRF guard (they never used the SOCKS proxy).
@@ -324,9 +323,7 @@ async fn ext_via_curl(cfg: &Config, link: &str) -> Option<String> {
     let referer = referer_for(link, None);
     let mut args = vec!["-I", "-s", "-f", "-L", "--max-time", "60", "--user-agent", PC_UA, "--referer", &referer];
     let proxy = crate::media::proxy_url(cfg);
-    if let Some(p) = &proxy {
-        args.extend(["--proxy", p.as_str()]);
-    }
+    args.extend(["--proxy", proxy.as_str()]);
     args.extend(["--", link]);
     let out = crate::proc::spawn("curl", &args).await.ok()?.stdout_str();
     let ct = out.lines().find_map(|l| {
@@ -774,9 +771,7 @@ impl Upload {
             "Accept-Language: en-US,en;q=0.9",
         ];
         let proxy = crate::media::proxy_url(cfg);
-        if let Some(p) = &proxy {
-            args.extend(["--proxy", p.as_str()]);
-        }
+        args.extend(["--proxy", proxy.as_str()]);
         args.extend(["--", link]);
         if crate::proc::spawn("curl", &args).await.is_err() {
             let _ = tokio::fs::remove_file(&tmpfile).await;
@@ -1106,7 +1101,8 @@ mod tests {
     fn builds_ytdlp_args() {
         let cfg = test_cfg(json!({ "main": { "socks": "socks5://127.0.0.1:9050" } }));
         let a = meta_args(&cfg, Site::YouTube, "https://youtu.be/x");
-        assert_eq!(&a[..2], &["--proxy", "socks5://127.0.0.1:9050"]);
+        // always the guard, which goes on to main.socks: ffmpeg can't use a SOCKS proxy itself
+        assert!(a[0] == "--proxy" && a[1].starts_with("http://") && !a[1].contains("9050"), "{}", a[1]);
         assert_eq!(&a[a.len() - 2..], &["--", "https://youtu.be/x"]);
         assert!(a.windows(2).any(|w| w == ["-I", "1"]));
         let a = download_args(&cfg, Site::Generic, "https://e.org/v", 104857600.0 * 3.5, "/tmp/u.%(ext)s");

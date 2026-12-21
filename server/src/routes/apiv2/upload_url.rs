@@ -201,9 +201,7 @@ async fn extract_url(st: AppState, mut req: Req) -> Res {
     if validate_remote_url(&url).is_some() {
         let proxy = media::proxy_url(&st.cfg());
         let mut a: Vec<&str> = vec![];
-        if let Some(p) = &proxy {
-            a.extend(["--proxy", p.as_str()]);
-        }
+        a.extend(["--proxy", proxy.as_str()]);
         a.extend(["--get-title", "--get-description", "--no-playlist", "--skip-download", "--", &url]);
         let o = crate::proc::Opts { timeout: Duration::from_secs(5), quiet: true, ..Default::default() };
         if let Ok(r) = crate::proc::spawn_with("yt-dlp", &a, o).await {
@@ -679,12 +677,10 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     let tmp = cfg.paths.tmp.clone();
     let out_tpl = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().into_owned();
     let max_k = format!("{}k", crate::util::js_num(max / 1024.0));
-    // Configured SOCKS proxy, or the SSRF guard (crate::net_guard)
+    // The SSRF guard (crate::net_guard), which goes out through main.socks when set
     let proxy = media::proxy_url(cfg);
     let mut base: Vec<&str> = vec![];
-    if let Some(p) = &proxy {
-        base.extend(["--proxy", p.as_str()]);
-    }
+    base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
     let url = job.url.as_str();
@@ -725,7 +721,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
                     tracing::warn!("[UPLOAD-URL-ASYNC] Stage 2 failed: {}", e2.msg);
                     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 3 (curl) fallback for {url}");
                     set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
-                    return curl_fallback(cfg, url, uuid, max, proxy.as_deref()).await;
+                    return curl_fallback(cfg, url, uuid, max, &proxy).await;
                 }
             }
         }
@@ -736,7 +732,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     own_tmp_file(&tmp, uuid, &p).await.ok_or_else(|| CmdErr::plain("File too large or download failed"))
 }
 
-async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: Option<&str>) -> Result<PathBuf, CmdErr> {
+async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: &str) -> Result<PathBuf, CmdErr> {
     let tmp = cfg.paths.tmp.join(format!("{uuid}.tmp"));
     let t = tmp.to_string_lossy().into_owned();
     let referer = url::Url::parse(url)
@@ -776,9 +772,7 @@ async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, max: f64, proxy: Opt
         "-H",
         "Accept-Language: en-US,en;q=0.9",
     ];
-    if let Some(p) = proxy {
-        a.extend(["--proxy", p]);
-    }
+    a.extend(["--proxy", proxy]);
     a.extend(["--", url]);
     if let Err(e) = run("curl", &a, Duration::from_secs(330)).await {
         return Err(CmdErr::plain(sanitize_error(&e, url)));

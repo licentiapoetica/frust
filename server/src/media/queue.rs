@@ -353,9 +353,7 @@ async fn thumbnail_inner(
             for quality in ["maxresdefault", "sddefault", "hqdefault"] {
                 let url = format!("https://img.youtube.com/vi/{video_id}/{quality}.jpg");
                 let mut args = vec!["-s", "-L", url.as_str(), "-o", tf.as_str()];
-                if let Some(p) = &proxy {
-                    args.extend(["--proxy", p.as_str()]);
-                }
+                args.extend(["--proxy", proxy.as_str()]);
                 if proc::spawn("curl", &args).await.is_ok() && file_size(&tmp_file).await > 5000 {
                     fetched = true;
                     break;
@@ -413,9 +411,7 @@ async fn thumbnail_inner(
         if !link.is_empty() && link.contains("soundcloud") {
             let proxy = proxy_url(cfg);
             let mut args: Vec<&str> = Vec::new();
-            if let Some(p) = &proxy {
-                args.extend(["--proxy", p.as_str()]);
-            }
+            args.extend(["--proxy", proxy.as_str()]);
             args.extend(["--get-thumbnail", "--", link]);
             let cover_url = match proc::spawn_with("yt-dlp", &args, quiet()).await {
                 Ok(o) => o.stdout_str().lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string),
@@ -428,9 +424,7 @@ async fn thumbnail_inner(
                 static SIZE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"-(large|original)\.").unwrap());
                 let url = SIZE.replace(&url, "-t500x500.").into_owned();
                 let mut cargs = vec!["-s", "-L", url.as_str(), "-o", tj.as_str()];
-                if let Some(p) = &proxy {
-                    cargs.extend(["--proxy", p.as_str()]);
-                }
+                cargs.extend(["--proxy", proxy.as_str()]);
                 if proc::spawn("curl", &cargs).await.is_ok()
                     && file_size(&tmp_jpg).await > 0
                     && magick(&[&tj, &tf]).await.is_ok()

@@ -310,7 +310,7 @@ f0ckm and Anubis logs (rotated and compressed ones included), e.g. from before t
 
 ## Tor Hidden Service (.onion)
 
-Tor is bundled in `docker-compose.yml` and always runs next to f0ckm. It is the SOCKS proxy for outgoing fetches (`main.socks: socks5h://tor:9050` in `config.yaml`) and serves a hidden service pointing to the application's Tor port (`f0ckm:1338`, `websrv.tor_port`).
+Tor is bundled in `docker-compose.yml` and always runs next to f0ckm. It is the SOCKS proxy for outgoing fetches (`main.socks: socks5h://tor:9050` in `config.yaml`; link downloads reach it through the server's own request guard, which refuses private addresses) and serves a hidden service pointing to the application's Tor port (`f0ckm:1338`, `websrv.tor_port`).
 
 On that port Tor starts every connection with a PROXY line naming the visitor's circuit
 (`HiddenServiceExportCircuitID haproxy` in [config/tor/torrc](config/tor/torrc)). f0ckm uses the

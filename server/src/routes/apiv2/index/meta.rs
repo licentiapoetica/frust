@@ -40,16 +40,6 @@ fn opts(timeout_secs: u64, ignore_exit: bool) -> Opts {
     Opts { timeout: Duration::from_secs(timeout_secs), ignore_exit_code: ignore_exit, quiet: true, ..Default::default() }
 }
 
-/// `cfg.main.socks` as `socks5h://` (DNS through the proxy), else the SSRF guard proxy.
-fn socks_h(st: &AppState) -> Option<String> {
-    crate::media::socks(&st.cfg())
-        .map(|s| match s.strip_prefix("socks5://") {
-            Some(rest) => format!("socks5h://{rest}"),
-            None => s,
-        })
-        .or_else(crate::net_guard::proxy_url)
-}
-
 // ── GET /meta/extract/item/:id ──────────────────────────────────────────────
 
 struct Fields {
@@ -258,11 +248,9 @@ async fn exif_fields(st: &AppState, full: &Path, f: &mut Fields) {
         crate::util::js_num(lat),
         crate::util::js_num(lon)
     );
-    let proxy = socks_h(st);
+    let proxy = crate::media::proxy_url(&st.cfg());
     let mut args: Vec<&str> = vec![];
-    if let Some(p) = &proxy {
-        args.extend(["--proxy", p.as_str()]);
-    }
+    args.extend(["--proxy", proxy.as_str()]);
     args.extend(["-s", "--max-time", "10", "--user-agent", UA_124, &url]);
     let geo = match spawn_with("curl", &args, opts(20, false)).await {
         Ok(o) => o.stdout_str(),
@@ -533,20 +521,14 @@ async fn fetch_meta(st: &AppState, url: &str, may_fetch: bool) -> (Value, u16) {
     }
     let is_large = LARGE_SITE_RE.is_match(&url);
     let is_yt = YT_HOST_RE.is_match(&url);
-    let socks = crate::media::proxy_url(&cfg);
-    let socks_h = socks_h(&st);
+    let guard = crate::media::proxy_url(&cfg);
     let js_runtime = crate::media::ytdlp_js_runtime(&cfg);
-    let proxy: Vec<&str> = match &socks {
-        Some(p) => vec!["--proxy", p.as_str()],
-        None => vec![],
-    };
+    let proxy: Vec<&str> = vec!["--proxy", guard.as_str()];
 
     if is_yt {
         let oembed = format!("https://www.youtube.com/oembed?url={}&format=json", crate::util::encode_uri_component(&url));
         let mut a: Vec<&str> = vec!["-s", "--max-time", "15", "--user-agent", UA_126];
-        if let Some(p) = &socks_h {
-            a.extend(["--proxy", p.as_str()]);
-        }
+        a.extend(proxy.iter());
         a.push(&oembed);
         if let Ok(o) = spawn_with("curl", &a, opts(30, true)).await {
             let t = o.stdout_str();
