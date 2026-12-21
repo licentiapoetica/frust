@@ -731,7 +731,7 @@ class CommentSystem {
             // Update admin edit button data attribute
             const editBtn = el.querySelector('.admin-edit-btn');
             if (editBtn) {
-                editBtn.dataset.content = this.escapeHtml(data.content);
+                editBtn.dataset.content = data.content;
             }
         }
     }
@@ -3127,12 +3127,14 @@ class CommentSystem {
 
                 const originalHtml = contentEl.innerHTML;
                 contentEl.innerHTML = `
-                    <textarea class="edit-textarea">${currentContent}</textarea>
+                    <textarea class="edit-textarea"></textarea>
                     <div class="input-actions">
                         <button class="cancel-edit-btn" title="Cancel"><i class="fa-solid fa-comment-slash"></i></button>
                         <button class="save-edit-btn">Save</button>
                     </div>
                 `;
+                // The raw comment text: only ever set as the value, never as markup
+                contentEl.querySelector('.edit-textarea').value = currentContent;
 
                 this.setupEmojiPicker(contentEl);
 
