@@ -500,6 +500,10 @@ async fn post_comment_inner(
     if !crate::f0cklib::may_access_item(st, Some(session), item_id).await? {
         return Ok(json_resp(&json!({ "success": false, "message": "Item not found" }), 404));
     }
+    // Commenting subscribes, and the subscriptions lead back to the item
+    if !crate::f0cklib::has_item_link(st, session, item_id).await? {
+        return Ok(json_resp(&json!({ "success": false, "message": "Open this item through its link first, then try again" }), 403));
+    }
 
     if !mod_comments(st, session) {
         let lock = sql!("SELECT COALESCE(is_comments_locked, false) as is_locked FROM items WHERE id = ", item_id).fetch_optional(&st.db).await?;
@@ -792,8 +796,14 @@ async fn subscribe_toggle(st: AppState, mut req: Req) -> Res {
     if !crate::f0cklib::may_access_item(&st, Some(s), item_id).await.unwrap_or(false) {
         return j(json!({ "success": false, "msg": "Item not found" }), 404);
     }
-    // Unsubscribing always works; subscribing needs the permission
+    // Unsubscribing always works; subscribing needs the permission and the item's link (the
+    // subscriptions page would give an unlisted item's away)
     let may_subscribe = perms::can(&st, Some(s), P::Subscribe);
+    let has_link = crate::f0cklib::has_item_link(&st, s, item_id).await.unwrap_or(false);
+    if wanted == Some(true) && may_subscribe && !has_link {
+        return j(json!({ "success": false, "msg": "Open this item through its link first, then try again" }), 403);
+    }
+    let may_subscribe = may_subscribe && has_link;
     if wanted == Some(true) && !may_subscribe {
         return Ok(perms::denied(P::Subscribe));
     }
@@ -954,7 +964,7 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
         let domain = r"(?:https?://[^/\s]+)?";
         let md_re = regex::Regex::new(&format!(r"!?\[[^\]]*\]\({domain}/c/{esc}(?:#gif)?\)"))?;
         let bare_re = regex::Regex::new(&format!(r"{domain}/c/{esc}(?:#gif)?"))?;
-        let to_update = sql!("SELECT id, content FROM comments WHERE content LIKE ", format!("%{clean}%")).fetch_all(&st.db).await?;
+        let to_update = sql!("SELECT id, item_id, content FROM comments WHERE content LIKE ", format!("%{clean}%")).fetch_all(&st.db).await?;
         let mut final_content = comment.val("content").clone();
         for c in to_update {
             let original = c.string("content");
@@ -966,7 +976,7 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
                 if cid == comment_id {
                     final_content = json!(updated);
                 }
-                notify(&st, "comments", &json!({ "type": "edit", "comment_id": cid, "content": updated })).await;
+                notify(&st, "comments", &json!({ "type": "edit", "item_id": c.val("item_id"), "comment_id": cid, "content": updated })).await;
             }
         }
         sql!("DELETE FROM comment_files WHERE id = ", file_id).execute(&st.db).await?;
@@ -1699,11 +1709,13 @@ async fn subscribe_all_uploads(st: AppState, req: Req) -> Res {
     let r = sql!(
         "INSERT INTO comment_subscriptions (user_id, item_id) SELECT ",
         s.id as i32,
+        // uploads carry the user name; ones under the login name only when they are public (it can be
+        // someone else's user name)
         ", i.id FROM items i WHERE i.username ILIKE ",
-        crate::util::escape_like(&s.login),
-        " OR i.username ILIKE ",
         crate::util::escape_like(&s.user),
-        " ON CONFLICT DO NOTHING"
+        " OR (i.username ILIKE ",
+        crate::util::escape_like(&s.login),
+        " AND COALESCE(i.visibility, 0) = 0 AND i.active = true) ON CONFLICT DO NOTHING"
     )
     .execute(&st.db)
     .await;

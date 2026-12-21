@@ -156,7 +156,7 @@ async fn ranking(st: AppState, req: Req) -> Res {
     .unwrap_or(0);
     let total_anon: i64 = sql!("select count(distinct pubkey) from anon_identities").fetch_scalar(&st.db).await?.unwrap_or(0);
     let hoster = sql!(
-        "with t as (select split_part(substring(src, position('//' in src)+2), '/', 1) part from items)
+        "with t as (select split_part(substring(src, position('//' in src)+2), '/', 1) part from items where active = true and coalesce(visibility, 0) = 0)
         select t.part, count(t.part) as c from t group by t.part order by c desc limit 20"
     )
     .fetch_all(&st.db)
@@ -164,7 +164,7 @@ async fn ranking(st: AppState, req: Req) -> Res {
     let favotop = sql!(
         "select favorites.item_id as id, items.slug, count(*) favs
         from favorites join items on items.id = favorites.item_id
-        where items.active = true
+        where items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0
         group by favorites.item_id, items.slug
         having count(*) > 1
         order by favs desc

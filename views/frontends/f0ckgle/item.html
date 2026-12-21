@@ -292,7 +292,7 @@
 {%- set fg_vis = ((item.visibility or 0)|int) -%}
 {%- set fg_vis_opts = [
   ["Public", "Everyone sees it: on the front page, in search and in the rankings."],
-  ["Unlisted", "Not in any list; only who has the link sees it."],
+  ["Unlisted", "Left out of lists, search and rankings. Anyone with the link can open it."],
   ["Private", "Only you and the staff see it."],
   ["Unavailable (451)", "Only the staff see it; everyone else gets 451 Unavailable For Legal Reasons."]] -%}
 {%- set fg_meta_href = (url.pathname ~ (url.search ~ "&" if url.search else "?") ~ "meta=1") if (url and url.pathname and "meta=1" not in (url.search or "")) else here -%}
