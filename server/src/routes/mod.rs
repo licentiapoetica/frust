@@ -56,7 +56,6 @@ pub fn build() -> Router {
     wordfilter::register(&mut r);
     apiv2::tags::register(&mut r);
     apiv2::index::register(&mut r);
-    apiv2::ambient::register(&mut r);
     apiv2::upload_url::register(&mut r);
     static_files::register(&mut r);
     theme::register(&mut r);
