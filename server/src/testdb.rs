@@ -214,13 +214,18 @@ impl TestDb {
     /// page scripts send it (JSON answer); otherwise as a browser without JavaScript (crate::nojs
     /// answers with a redirect back).
     pub async fn post(&self, path: &str, fields: &[(&str, &str)], cookies: &str, json: bool) -> Page {
+        self.form("POST", path, fields, cookies, json).await
+    }
+
+    /// [`TestDb::post`] with another method (PUT, DELETE).
+    pub async fn form(&self, method: &str, path: &str, fields: &[(&str, &str)], cookies: &str, json: bool) -> Page {
         let body: String = fields
             .iter()
             .map(|(k, v)| format!("{}={}", crate::util::encode_uri_component(k), crate::util::encode_uri_component(v)))
             .collect::<Vec<_>>()
             .join("&");
         let mut b = axum::http::Request::builder()
-            .method("POST")
+            .method(method)
             .uri(path)
             .header("cookie", cookies)
             .header("content-type", "application/x-www-form-urlencoded")
@@ -1584,5 +1589,27 @@ mod tests {
             assert!(!banned("2001:db8:5:99::1").await, "run out");
             t.finish().await;
         }
+    }
+
+    /// An open session alone can't set a password on a passkey-only account.
+    #[tokio::test]
+    async fn passkey_only_accounts_confirm_a_new_password() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "INSERT INTO webauthn_credentials (id, user_id, cred_id, user_handle, passkey) VALUES (900, 11, 'x', '00000000-0000-0000-0000-000000000001', '{}')",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        sqlx::query(r#"UPDATE "user" SET password = $1 WHERE id = 11"#).bind(crate::routes::apiv2::settings::PASSWORD_DISABLED).execute(t.db()).await.unwrap();
+        let bob = format!("session={}", t.login(11).await);
+        let pw = "a long enough password 1";
+        let f = [("csrf_token", "testcsrf"), ("new_password", pw), ("new_password_confirm", pw)];
+        let p = t.form("PUT", "/api/v2/settings/password", &f, &bob, true).await;
+        assert_eq!(p.status, 403, "{}", p.body);
+        assert!(p.body.contains("\"reauth\":\"passkey\""), "{}", p.body);
+        let now: String = sqlx::query_scalar(r#"SELECT password FROM "user" WHERE id = 11"#).fetch_one(t.db()).await.unwrap();
+        assert_eq!(now, crate::routes::apiv2::settings::PASSWORD_DISABLED);
+        t.finish().await;
     }
 }
