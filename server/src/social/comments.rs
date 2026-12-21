@@ -254,8 +254,17 @@ pub async fn mark_notifications_read(st: &AppState, user_id: i64, item: &str) {
     }
 }
 
-/// Anonymized copy of a comment row (`isAnonymizeSession`), as in GET /api/comments.
-pub fn anonymize(mut c: Row) -> Row {
+/// Anonymized copy of a comment row (`isAnonymizeSession`), as in GET /api/comments. `viewer`: whose
+/// own comments keep their `user_id` (the page offers "delete" by it); any other tells two people apart
+/// and, with the avatar's number, names them.
+pub fn anonymize(mut c: Row, viewer: Option<i64>) -> Row {
+    let own = viewer.is_some_and(|v| v != 0 && c.i64("user_id") == Some(v));
+    for k in ["banner_file", "banner_position", "banner_size", "banner_repeat", "anon_short_fingerprint"] {
+        c.shift_remove(k);
+    }
+    if !own {
+        c.insert("user_id".into(), Value::Null);
+    }
     for (k, v) in [
         ("username", json!("anonymous")),
         ("display_name", Value::Null),

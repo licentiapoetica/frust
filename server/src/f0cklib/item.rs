@@ -165,6 +165,14 @@ pub(super) async fn context_list(st: &AppState, q: Option<Sql>) -> anyhow::Resul
 
 pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
+    // Someone's uploads as the context: the item opens without it
+    let plain;
+    let o = if o.names_someone(&cfg) {
+        plain = FeedOpts { user: None, tagger: None, user_hall: None, user_hall_owner: None, fav: false, ..o.clone() };
+        &plain
+    } else {
+        o
+    };
     let session = o.session;
     if o.fav {
         if let Some(u) = o.user.as_deref().filter(|u| !u.is_empty()) {

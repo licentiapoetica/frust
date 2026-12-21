@@ -1661,6 +1661,10 @@ mod tests {
             "/api/comments/2",
             "/api/comments/2/html",
             "/api/comments/3",
+            "/api/comment/1",
+            "/api/comment/2",
+            "/api/comment/3",
+            "/activity?json=true",
             "/api/comments/recent",
             "/api/activity",
             "/api/notifications",
@@ -1704,6 +1708,27 @@ mod tests {
             }
         }
         assert!(hits.is_empty(), "{} pages show the name:\n{}", hits.len(), hits.join("\n"));
+        // nor does the author's number or picture, or asking for the items of a name
+        for p in ["/api/comments/2", "/activity?json=true"] {
+            let v: Value = serde_json::from_str(&t.get(p, None).await.body).unwrap();
+            let list = v["comments"].as_array().unwrap();
+            assert!(!list.is_empty(), "{p}");
+            for c in list {
+                assert!(c["user_id"].is_null() && c["banner_file"].is_null() && c["avatar_file"].is_null(), "{p}: {c}");
+            }
+        }
+        for who in [None, Some(&anon[2..])] {
+            for p in ["/ajax/items?user=zqname", "/ajax/items?user=zqname&fav=true", "/ajax/items?tag=sfw&tagger=zqname"] {
+                let b = t.get(p, who).await.body;
+                assert!(!b.contains("edgeItem0"), "{p}: {b}");
+            }
+            assert!(t.get("/ajax/items", who).await.body.contains("edgeItem002"));
+            for p in ["/api/v2/random?user=zqname", "/api/v2/favs-feed?user=zqname"] {
+                let v: Value = serde_json::from_str(&t.get(p, who).await.body).unwrap();
+                assert!(v["items"].as_array().is_none_or(Vec::is_empty), "{p}: {v}");
+            }
+            assert_eq!(t.get("/ajax/item/2?user=zqname", who).await.status, 200, "the item itself opens");
+        }
         t.finish().await;
     }
 

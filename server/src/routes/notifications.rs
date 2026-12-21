@@ -1230,7 +1230,7 @@ impl CommentEvent {
             for (k, v) in m.iter_mut() {
                 match k.as_str() {
                     "username" => *v = json!("anonymous"),
-                    "display_name" | "username_color" | "avatar" | "avatar_file" | "banner_file" | "item_username" => *v = Value::Null,
+                    "display_name" | "username_color" | "avatar" | "avatar_file" | "banner_file" | "item_username" | "user_id" => *v = Value::Null,
                     _ => {}
                 }
             }

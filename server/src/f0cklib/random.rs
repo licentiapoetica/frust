@@ -135,6 +135,9 @@ async fn prepare(st: &AppState, cfg: &Config, o: &FeedOpts<'_>, pick: Pick) -> a
 /// `getRandom({...})` → `{ success, link, itemid, slug }`, or `null` for private favourites.
 pub async fn get_random(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
+    if o.names_someone(&cfg) {
+        return Ok(json!({ "success": false, "message": "no uploads found :(" }));
+    }
     if o.fav {
         if let Some(u) = o.user.as_deref().filter(|u| !u.is_empty()) {
             let (is_private, allowed) = check_favorites_access(st, u, o).await?;
@@ -168,6 +171,9 @@ pub async fn get_random(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value
 /// `getRandomPool({...})` → `{ items, id_map, total, sampled }` (ids/slugs for client-side random).
 pub async fn get_random_pool(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
+    if o.names_someone(&cfg) {
+        return Ok(json!({ "items": [], "total": 0 }));
+    }
     if o.fav {
         if let Some(u) = o.user.as_deref().filter(|u| !u.is_empty()) {
             let (is_private, allowed) = check_favorites_access(st, u, o).await?;
