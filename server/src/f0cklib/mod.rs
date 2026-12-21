@@ -77,6 +77,18 @@ pub struct FeedOpts<'a> {
 }
 
 impl FeedOpts<'_> {
+    /// The visitor doesn't get to see names (`is_anonymize_session`) and asks for what someone else
+    /// uploaded, liked, tagged or listed: which items those are would give the name away.
+    pub(crate) fn names_someone(&self, cfg: &Config) -> bool {
+        if self.shared || !crate::settings::is_anonymize_session(cfg, self.session) {
+            return false;
+        }
+        [&self.user, &self.tagger, &self.user_hall_owner].into_iter().flatten().filter(|n| !n.is_empty()).any(|n| {
+            let name = crate::http::decode_uri(n).to_lowercase();
+            !self.session.is_some_and(|s| [&s.user, &s.login].into_iter().any(|own| !own.is_empty() && own.to_lowercase() == name))
+        })
+    }
+
     fn user_id(&self) -> Option<i64> {
         self.user_id.filter(|&u| u != 0)
     }

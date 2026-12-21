@@ -38,6 +38,9 @@ const FAV_JOIN: &str = r#"inner join favorites on favorites.item_id = items.id i
 /// `getItemPage({...})` — the feed page (1-based) that contains `target_item_id`.
 pub async fn get_item_page(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<i64> {
     let cfg = st.cfg();
+    if o.names_someone(&cfg) {
+        return Ok(1);
+    }
     let Some(num_id) = resolve_numeric_item_id(st, o.target_item_id.as_deref().unwrap_or("")).await else {
         return Ok(1);
     };
@@ -81,6 +84,9 @@ fn not_found() -> Value {
 /// `getf0cks({...})` — one page of a feed grid.
 pub async fn getf0cks(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
+    if o.names_someone(&cfg) {
+        return Ok(json!({ "success": false, "message": "404 - no uploads found", "items": [], "total": 0 }));
+    }
     if o.fav {
         if let Some(u) = o.user.as_deref().filter(|u| !u.is_empty()) {
             let (is_private, allowed) = check_favorites_access(st, u, o).await?;

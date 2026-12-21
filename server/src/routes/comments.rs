@@ -138,7 +138,7 @@ async fn get_item_comments(st: AppState, req: Req) -> Res {
         polls::attach_polls(&st, &mut comments, polls::Viewer::of(&st, session)).await;
 
         let out: Vec<Value> = if is_anonymize_session(&cfg, session) {
-            comments.into_iter().map(|c| Value::Object(sc::anonymize(c))).collect()
+            comments.into_iter().map(|c| Value::Object(sc::anonymize(c, session.map(|s| s.id)))).collect()
         } else {
             comments.into_iter().map(Value::Object).collect()
         };
@@ -179,7 +179,10 @@ async fn get_single_comment(st: AppState, req: Req) -> Res {
         Some(c) => {
             let mut one = [c];
             polls::attach_polls(&st, &mut one, polls::Viewer::of(&st, req.session())).await;
-            let [c] = one;
+            let [mut c] = one;
+            if is_anonymize_session(&st.cfg(), req.session()) {
+                c = sc::anonymize(c, req.session().map(|s| s.id));
+            }
             j(json!({ "success": true, "comment": c }), 200)
         }
         None => j(json!({ "success": false, "message": "Comment not found" }), 404),
@@ -1242,16 +1245,7 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
                 c.insert("item_slug".into(), Value::Null);
             }
             if anonymized {
-                for (k, v) in [
-                    ("username", json!("anonymous")),
-                    ("display_name", Value::Null),
-                    ("username_color", Value::Null),
-                    ("avatar", Value::Null),
-                    ("avatar_file", Value::Null),
-                    ("banner_file", Value::Null),
-                ] {
-                    c.insert(k.into(), v);
-                }
+                c = sc::anonymize(c, session.map(|s| s.id));
             }
             c.insert("content".into(), json!(content));
             c.insert("item_rating_class".into(), json!(class));
