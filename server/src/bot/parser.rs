@@ -42,8 +42,8 @@ static RE_FLAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\s*-(nsfw|sfw|nsfl)
 static RE_T_FLAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\s*-t\b").unwrap());
 
 const PC_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
-const FMT: &str = "bv*[height<=1080]+ba/b[height<=1080] / wv*+ba/w";
-const FMT_IMGUR: &str = "bv*[height<=1080]+ba/b[height<=1080] / b[height<=1080]";
+const FMT: &str = crate::media::YTDLP_FORMAT;
+const FMT_IMGUR: &str = "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http]";
 const TG_MEDIA_KEYS: [&str; 7] = ["video", "audio", "photo", "document", "animation", "voice", "video_note"];
 
 /// Media groups (Telegram albums) whose first message carried `!w`.
@@ -282,6 +282,8 @@ pub fn download_args(cfg: &Config, s: Site, link: &str, max_bytes: f64, out_temp
         format!("{}k", crate::util::js_num(max_bytes / 1024.0)),
         "--postprocessor-args".into(),
         "ffmpeg:-bitexact".into(),
+        "--downloader-args".into(),
+        crate::media::YTDLP_FFMPEG_INPUT.into(),
         "-o".into(),
         out_template.to_string(),
         "--print".into(),
