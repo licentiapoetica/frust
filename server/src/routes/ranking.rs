@@ -117,6 +117,8 @@ async fn default_avatar(st: &AppState) -> Option<i32> {
 
 async fn ranking(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
+    // no user table for visitors who don't get to see names
+    let nameless = crate::settings::is_anonymize_session(&cfg, req.session());
     let list: Vec<Row> = sql!(
         r#"select
           "user".user, "user".admin,
@@ -130,7 +132,9 @@ async fn ranking(st: AppState, req: Req) -> Res {
         left join "user" on "user".id = "tags_assign".user_id
         left join "user_options" on "user_options".user_id = "user".id
         left join "anon_identities" on "anon_identities".user_id = "user".id
-        where "user".id is not null
+        where "user".id is not null and not "#,
+        nameless,
+        r#"
           and "anon_identities".id is null
           and "user".login not like 'anon_%'
           and "user".user != 'anonymous'

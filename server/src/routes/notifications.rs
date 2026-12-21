@@ -84,7 +84,13 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
 }
 
 /// `reason` from `data.reason`, slugs hidden when item slugs are off.
-fn process(st: &AppState, mut n: Row) -> Value {
+fn process(st: &AppState, s: &Session, mut n: Row) -> Value {
+    if is_anonymize_session(&st.cfg(), Some(s)) && n.val("from_user_id").as_i64().is_some_and(|i| i != 0) {
+        n.insert("from_user".into(), json!("anonymous"));
+        n.insert("from_display_name".into(), json!(""));
+        n.insert("from_user_id".into(), json!(0));
+        n.insert("username_color".into(), Value::Null);
+    }
     let data = match n.val("data") {
         Value::String(s) => serde_json::from_str::<Value>(s).unwrap_or(Value::Null),
         v => v.clone(),
@@ -162,7 +168,7 @@ async fn unread(st: AppState, req: Req) -> Res {
     let q = sql!(@select_head(nsfl), @unread_filter(s), " ORDER BY n.created_at DESC LIMIT 1000");
     match q.fetch_all(&st.db).await {
         Ok(rows) => {
-            let list: Vec<Value> = rows.into_iter().map(|n| process(&st, n)).collect();
+            let list: Vec<Value> = rows.into_iter().map(|n| process(&st, s, n)).collect();
             j(json!({ "success": true, "notifications": list }), 200)
         }
         Err(e) => {
@@ -215,10 +221,10 @@ async fn read_item(st: AppState, req: Req) -> Res {
 
 // ── History ─────────────────────────────────────────────────────────────────
 
-async fn history(st: &AppState, user_id: i64, page: i64, limit: i64, tab: Option<&str>) -> anyhow::Result<(Vec<Value>, bool)> {
+async fn history(st: &AppState, s: &Session, page: i64, limit: i64, tab: Option<&str>) -> anyhow::Result<(Vec<Value>, bool)> {
     let nsfl = st.cfg().nsfl_tag_id() as i32;
     let mut q = select_head(nsfl);
-    q.push(" WHERE n.user_id = ").bind(user_id as i32);
+    q.push(" WHERE n.user_id = ").bind(s.id as i32);
     if let Some(types) = type_filter(tab) {
         q.push(" AND n.type = ANY(").bind(types).push(")");
     }
@@ -229,7 +235,7 @@ async fn history(st: &AppState, user_id: i64, page: i64, limit: i64, tab: Option
     if has_more {
         rows.pop();
     }
-    Ok((rows.into_iter().map(|n| process(st, n)).collect(), has_more))
+    Ok((rows.into_iter().map(|n| process(st, s, n)).collect(), has_more))
 }
 
 fn comments_disabled(st: &AppState) -> bool {
@@ -239,7 +245,7 @@ fn comments_disabled(st: &AppState) -> bool {
 async fn page(st: AppState, req: Req) -> Res {
     let Some(s) = req.session() else { return Ok(crate::http::redirect("/login")) };
     let tab = if comments_disabled(&st) { "system".to_string() } else { req.query("tab").filter(|t| !t.is_empty()).unwrap_or("user").to_string() };
-    let (list, has_more) = history(&st, s.id, 1, 50, Some(&tab)).await?;
+    let (list, has_more) = history(&st, s, 1, 50, Some(&tab)).await?;
     let cfg = st.cfg();
     let data = json!({
         "notifications": list,
@@ -260,7 +266,7 @@ async fn ajax_history(st: AppState, req: Req) -> Res {
     let Some(s) = req.session() else { return j(json!({ "success": false }), 401) };
     let page = req.query("page").and_then(crate::social::helpers::js_parse_int).filter(|p| *p != 0).unwrap_or(1).clamp(1, 1_000_000);
     let tab = if comments_disabled(&st) { Some("system".to_string()) } else { req.query("tab").filter(|t| !t.is_empty()).map(str::to_string) };
-    let (list, has_more) = history(&st, s.id, page, 50, tab.as_deref()).await?;
+    let (list, has_more) = history(&st, s, page, 50, tab.as_deref()).await?;
     let data = json!({ "notifications": list, "hasMore": has_more, "page": page, "active_mode": s.mode.unwrap_or(0) });
     let body = crate::tpl::render(&st, Some(&req), "snippets/notifications-list", data);
     j(
