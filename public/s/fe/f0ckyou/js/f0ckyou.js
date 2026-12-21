@@ -38,13 +38,13 @@
   // ── snackbar ──
   const flashBox = () => document.getElementById('fy-flash');
   // type: 'success' | 'error' | 'info', or true / false (comments-shared.js: flash(msg, ok))
-  const flash = (message, type) => {
+  const flash = (message, type, link) => {
     const box = flashBox();
     if (!box) return;
     const el = document.createElement('div');
     const kind = type === true ? 'success' : type === false ? 'error' : (type || 'info');
     el.className = `fy-toast fy-toast-${kind}`;
-    el.textContent = String(message ?? '');
+    window.f0ckFlashText(el, message, link);
     box.appendChild(el);
     setTimeout(() => el.remove(), 5000);
   };

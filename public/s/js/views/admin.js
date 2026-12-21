@@ -5,7 +5,7 @@
 document.querySelectorAll('.adm .adm-nojs-only').forEach((el) => el.remove());
 
 F0ckActions.define({
-  saveAdminSettings: () => saveAdminSettings(),
+  saveAdminSettings: (el) => saveAdminSettings(el.closest('form')),
   saveBrandText: (form) => saveBrandText(form),
   fillBrandWeights: () => fillBrandWeights('brand-font-select', 'brand-weight-select'),
   saveBrandGlitch: (el) => saveBrandGlitch(el.closest('form')),
@@ -30,9 +30,8 @@ function setSettingsStatus(text, state) {
 }
 
 // The settings form (a plain form without JavaScript): every change is saved in place
-async function saveAdminSettings() {
-  const form = document.getElementById('admin-settings-form');
-  if (!form) return;
+async function saveAdminSettings(form) {
+  if (!form || form !== document.getElementById('admin-settings-form')) return;
   setSettingsStatus('Saving...', 'busy');
   try {
     const csrfToken = (window.f0ckSession && window.f0ckSession.csrf_token) || document.getElementById('settings-status').dataset.csrf;

@@ -387,13 +387,27 @@ window.F0ckLive = (() => {
   };
 })();
 
+// ── Text of a flash message ───────────────────────────────────────────────────────────────
+// Always text, never HTML: tag names, file names and server messages end up in it. `link`
+// ({ href, text }, an address on this site) is added after it.
+window.f0ckFlashText = (el, message, link) => {
+  el.textContent = String(message ?? '');
+  if (!link || !/^\/(?![\/\\])/.test(link.href || '')) return;
+  const a = document.createElement('a');
+  a.className = 'f0ck-flash-link';
+  a.href = link.href;
+  a.textContent = link.text || link.href;
+  if (el.textContent) el.append(' (', a, ')');
+  else el.append(a);
+};
+
 // ── Fallbacks for frontends without f0ckm.js ──────────────────────────────────────────────
 (() => {
   const fe = () => window.f0ckFrontend || {};
   const def = (name, fn) => { if (typeof window[name] === 'undefined') window[name] = fn; };
 
   // A plain toast when the frontend has no flash hook (styled in /s/css/f0ck-shell.css)
-  const toast = (message, type) => {
+  const toast = (message, type, link) => {
     let box = document.getElementById('f0ck-core-flash');
     if (!box) {
       box = document.createElement('div');
@@ -402,17 +416,17 @@ window.F0ckLive = (() => {
     }
     const el = document.createElement('div');
     el.className = `f0ck-core-toast f0ck-core-toast-${type || 'info'}`;
-    el.textContent = String(message);
+    window.f0ckFlashText(el, message, link);
     box.appendChild(el);
     setTimeout(() => el.remove(), 4000);
   };
-  const flash = (message, type) => {
-    if (typeof fe().flash === 'function') fe().flash(message, type || 'info');
-    else toast(message, type);
+  const flash = (message, type, link) => {
+    if (typeof fe().flash === 'function') fe().flash(message, type || 'info', link);
+    else toast(message, type, link);
   };
 
-  def('showFlash', (message, type = 'success') => flash(message, type));
-  def('flashMessage', (message, _duration, type = 'info') => flash(message, type));
+  def('showFlash', (message, type = 'success', link) => flash(message, type, link));
+  def('flashMessage', (message, _duration, type = 'info', link) => flash(message, type, link));
   // No AJAX navigation outside the default frontend: a normal page load
   def('loadPageAjax', (url) => { location.assign(url || location.href); return Promise.resolve(); });
   def('updateMotdUI', (text) => { if (typeof fe().motd === 'function') fe().motd(text); });

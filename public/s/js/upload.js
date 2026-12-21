@@ -3341,14 +3341,12 @@ window.initUploadForm = (selector) => {
                         const errMsg = res.msg || 'Upload failed';
                         if (isShitpost) {
                             // In shitpost mode there's no persistent statusDiv — use flash
-                            let flashMsg = `✕ ${errMsg}`;
-                            if (res.repost) {
-                                flashMsg += ` (<a href="/${res.repost}" style="color:#1fb2b0;text-decoration:underline;">view existing</a>)`;
-                            }
+                            const flashMsg = `✕ ${errMsg}`;
+                            const flashLink = res.repost ? { href: `/${res.repost}`, text: 'view existing' } : null;
                             if (typeof window.flashMessage === 'function') {
-                                window.flashMessage(flashMsg, 5000, 'error');
+                                window.flashMessage(flashMsg, 5000, 'error', flashLink);
                             } else if (typeof window.showFlash === 'function') {
-                                window.showFlash(res.repost ? errMsg + ` (<a href="/${res.repost}" style="color:#1fb2b0;text-decoration:underline;">view existing</a>)` : errMsg, 'error');
+                                window.showFlash(errMsg, 'error', flashLink);
                             }
                         } else {
                             const err = new Error(errMsg);
@@ -3370,14 +3368,12 @@ window.initUploadForm = (selector) => {
                         return;
                     } else {
                         // Shitpost mode: show via flash toast for general exceptions
-                        let flashMsg = `✕ ${err.message}`;
-                        if (err.repost) {
-                            flashMsg += ` (<a href="/${err.repost}" style="color:#1fb2b0;text-decoration:underline;">view existing</a>)`;
-                        }
+                        const flashMsg = `✕ ${err.message}`;
+                        const flashLink = err.repost ? { href: `/${err.repost}`, text: 'view existing' } : null;
                         if (typeof window.flashMessage === 'function') {
-                            window.flashMessage(flashMsg, 5000, 'error');
+                            window.flashMessage(flashMsg, 5000, 'error', flashLink);
                         } else if (typeof window.showFlash === 'function') {
-                            window.showFlash(err.repost ? err.message + ` (<a href="/${err.repost}" style="color:#1fb2b0;text-decoration:underline;">view existing</a>)` : err.message, 'error');
+                            window.showFlash(err.message, 'error', flashLink);
                         }
                     }
                 }
