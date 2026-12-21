@@ -412,20 +412,14 @@ async fn repost(st: &AppState, session: &crate::session::Session, id: i64, msg: 
 /// Bypass mode: symlink `link` to the newest stored copy of a file with this checksum.
 /// False when there is none or linking failed (the caller then stores the file itself).
 async fn link_existing_copy(st: &AppState, checksum: &str, link: &Path) -> bool {
-    let like = format!("{}_bypass_%", crate::util::escape_like(checksum));
-    let existing =
-        sql!("SELECT dest FROM items WHERE checksum = ", checksum, " OR checksum LIKE ", like, " ORDER BY id DESC LIMIT 1").fetch_optional(&st.db).await;
-    let dest = match existing {
-        Ok(Some(r)) => r.string("dest"),
+    let dest = match media::queue::existing_copy(st, checksum).await {
+        Ok(Some(d)) => d,
         Ok(None) => return false,
         Err(e) => {
             tracing::error!("[REHOST] bypass lookup failed: {e}");
             return false;
         }
     };
-    if !media::is_plain_name(&dest) {
-        return false;
-    }
     let r = async {
         let real = tokio::fs::canonicalize(st.cfg().paths.b.join(&dest)).await?;
         let dir = link.parent().map(Path::to_path_buf).unwrap_or_default();

@@ -844,33 +844,21 @@ async fn file_upload(
     // Bypass mode: link to an existing copy of the same file instead of storing it twice
     let mut linked = false;
     if bypass {
-        let existing = sql!(
-            "SELECT dest, checksum FROM items WHERE checksum = ",
-            checksum.clone(),
-            " OR checksum LIKE ",
-            format!("{checksum}_bypass_%"),
-            " ORDER BY id DESC LIMIT 1"
-        )
-        .fetch_optional(&st.db)
-        .await?;
-        if let Some(e) = existing {
-            let dest = e.string("dest");
-            if media::is_plain_name(&dest) {
-                let r = async {
-                    let real = tokio::fs::canonicalize(cfg.paths.b.join(&dest)).await?;
-                    let link = if ctx.manual { dest_path.clone() } else { cfg.paths.b.join(&filename) };
-                    let dir = link.parent().map(Path::to_path_buf).unwrap_or_default();
-                    let dir = tokio::fs::canonicalize(&dir).await.unwrap_or(dir);
-                    let rel = media::relative_path(&dir, &real);
-                    tokio::fs::symlink(&rel, &link).await?;
-                    tracing::info!("[UPLOAD] bypass: symlinked {} → {}", link.display(), rel.display());
-                    std::io::Result::Ok(())
-                }
-                .await;
-                match r {
-                    Ok(()) => linked = true,
-                    Err(e) => tracing::error!("[UPLOAD ERROR] bypass symlink failed: {e}"),
-                }
+        if let Some(dest) = queue::existing_copy(st, &checksum).await? {
+            let r = async {
+                let real = tokio::fs::canonicalize(cfg.paths.b.join(&dest)).await?;
+                let link = if ctx.manual { dest_path.clone() } else { cfg.paths.b.join(&filename) };
+                let dir = link.parent().map(Path::to_path_buf).unwrap_or_default();
+                let dir = tokio::fs::canonicalize(&dir).await.unwrap_or(dir);
+                let rel = media::relative_path(&dir, &real);
+                tokio::fs::symlink(&rel, &link).await?;
+                tracing::info!("[UPLOAD] bypass: symlinked {} → {}", link.display(), rel.display());
+                std::io::Result::Ok(())
+            }
+            .await;
+            match r {
+                Ok(()) => linked = true,
+                Err(e) => tracing::error!("[UPLOAD ERROR] bypass symlink failed: {e}"),
             }
         }
     }
