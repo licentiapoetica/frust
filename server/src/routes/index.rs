@@ -762,7 +762,7 @@ pub(crate) fn item_template_flags(st: &AppState, data: &mut Value, session: Opti
     let is_flash = mime.contains("flash") || mime.contains("shockwave");
     let has_dims = t("width") && t("height");
     let show_repost = (session.is_some() || cfg.truthy("websrv.expose_repost_links_to_guests") || cfg.truthy("websrv.expose_repost_links"))
-        && (t("is_repost") || item["reposts"].as_array().map(|r| !r.is_empty()).unwrap_or(false));
+        && item["reposts"].as_array().is_some_and(|r| !r.is_empty());
     let hall_slug = match &data["tmp"]["hall"] {
         Value::Object(m) => m.get("slug").cloned().unwrap_or(Value::Null),
         v if crate::config::truthy(v) => v.clone(),

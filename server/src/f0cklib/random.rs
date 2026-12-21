@@ -33,7 +33,7 @@ async fn prepare(st: &AppState, cfg: &Config, o: &FeedOpts<'_>, pick: Pick) -> a
 
     let mut user_hall_id: Option<i64> = None;
     if let (Some(slug), Some(owner)) = (o.user_hall.as_deref().filter(|s| !s.is_empty()), o.user_hall_owner.as_deref().filter(|s| !s.is_empty())) {
-        user_hall_id = user_hall_row(st, owner, slug).await?.and_then(|r| r.i64("id")).filter(|&i| i != 0);
+        user_hall_id = user_hall_row(st, owner, slug, session).await?.and_then(|r| r.i64("id")).filter(|&i| i != 0);
     }
 
     let (mime_parts, mime_sql) = resolve_mime_sql(cfg, Some(&mime), session, "items");

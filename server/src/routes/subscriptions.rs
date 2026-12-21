@@ -1,7 +1,9 @@
 //! Comment subscriptions overview (port of src/inc/routes/subscriptions.mjs).
 
-use crate::db::RowExt;
+use crate::db::{RowExt, Sql};
 use crate::http::{Req, Res, Router, html, json_resp, redirect, reply};
+use crate::session::Session;
+use crate::settings::{enable_item_slugs, session_owner_name};
 use crate::social::helpers::js_parse_int;
 use crate::sql;
 use crate::state::AppState;
@@ -23,17 +25,47 @@ struct Listing {
     pages: i64,
 }
 
+/// `and …` for the items (`i`) a member may be led back to: the ones they may see, someone else's
+/// unlisted item only once they opened it (as `f0cklib::has_item_link`).
+fn reachable(st: &AppState, s: &Session) -> Sql {
+    let mut q = Sql::new(" AND i.is_deleted = false ");
+    if s.admin {
+        return q;
+    }
+    if s.is_moderator {
+        q.push("AND COALESCE(i.visibility, 0) != 3 ");
+        return q;
+    }
+    let owner = session_owner_name(Some(s)).unwrap_or_default().to_lowercase();
+    q.append(&sql!(
+        "AND ((i.active = true AND COALESCE(i.visibility, 0) = 0) OR (LOWER(i.username) = ",
+        owner,
+        " AND COALESCE(i.visibility, 0) != 3) OR (i.active = true AND i.visibility = 1 AND (",
+        !enable_item_slugs(&st.cfg()),
+        " OR EXISTS (SELECT 1 FROM user_video_views v WHERE v.user_id = ",
+        s.id as i32,
+        " AND v.video_id = i.id)))) "
+    ));
+    q
+}
+
 /// One page of the viewer's active subscriptions (`eps` per page).
-async fn load(st: &AppState, user_id: i64, req: &Req) -> anyhow::Result<Listing> {
+async fn load(st: &AppState, session: &Session, req: &Req) -> anyhow::Result<Listing> {
     let cfg = st.cfg();
     let page = req.query("page").and_then(js_parse_int).filter(|p| *p != 0).unwrap_or(1);
     let eps = cfg.int("websrv.eps").filter(|e| *e != 0).unwrap_or(300);
     let offset = (page - 1) * eps;
-    let uid = user_id as i32;
-    let total = sql!("SELECT count(*) as total FROM comment_subscriptions WHERE user_id = ", uid, " AND is_subscribed = true")
-        .fetch_scalar::<i64, _>(&st.db)
-        .await?
-        .unwrap_or(0);
+    let uid = session.id as i32;
+    let reachable = reachable(st, session);
+    let total = sql!(
+        "SELECT count(*) as total FROM comment_subscriptions s JOIN items i ON s.item_id = i.id WHERE s.user_id = ",
+        uid,
+        " AND s.is_subscribed = true",
+        @reachable
+    )
+    .fetch_scalar::<i64, _>(&st.db)
+    .await?
+    .unwrap_or(0);
     let pages = (total + eps - 1) / eps;
     let subs = sql!(
         r#"SELECT
@@ -43,7 +75,9 @@ async fn load(st: &AppState, user_id: i64, req: &Req) -> anyhow::Result<Listing>
                 JOIN items i ON s.item_id = i.id
                 WHERE s.user_id = "#,
         uid,
-        " AND s.is_subscribed = true ORDER BY s.created_at DESC LIMIT ",
+        " AND s.is_subscribed = true",
+        @reachable,
+        " ORDER BY s.created_at DESC LIMIT ",
         eps,
         " OFFSET ",
         offset
@@ -79,8 +113,8 @@ async fn load(st: &AppState, user_id: i64, req: &Req) -> anyhow::Result<Listing>
 }
 
 async fn page(st: AppState, req: Req) -> Res {
-    let Some(uid) = req.session().map(|s| s.id) else { return Ok(redirect("/login")) };
-    match load(&st, uid, &req).await {
+    let Some(s) = req.session() else { return Ok(redirect("/login")) };
+    match load(&st, s, &req).await {
         Ok(l) => {
             let cfg = st.cfg();
             let data = json!({
@@ -105,8 +139,8 @@ async fn page(st: AppState, req: Req) -> Res {
 }
 
 async fn ajax(st: AppState, req: Req) -> Res {
-    let Some(uid) = req.session().map(|s| s.id) else { return Ok(json_resp(&json!({ "success": false }), 401)) };
-    match load(&st, uid, &req).await {
+    let Some(s) = req.session() else { return Ok(json_resp(&json!({ "success": false }), 401)) };
+    match load(&st, s, &req).await {
         Ok(l) => {
             let grid = crate::tpl::render(&st, Some(&req), "snippets/subscriptions-grid", json!({ "items": l.items }));
             let pag = crate::tpl::render(&st, Some(&req), "snippets/pagination", json!({ "pagination": l.pagination, "link": l.link }));

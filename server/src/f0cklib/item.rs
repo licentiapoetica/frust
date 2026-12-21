@@ -55,9 +55,10 @@ async fn extract_coverart(audio: &Path, ca: &Path, t: &Path) -> bool {
     }
 }
 
-/// `queue.findallrepostphash(phash, excludeId)` — items whose perceptual hash is close.
+/// `queue.findallrepostphash(phash, excludeId)` — items whose perceptual hash is close, of those
+/// `session` can open.
 /// TODO(port): move to the queue port once it exists.
-pub async fn find_all_repost_phash(st: &AppState, phash: &str, exclude_id: Option<i64>) -> anyhow::Result<Vec<Row>> {
+async fn find_all_repost_phash(st: &AppState, phash: &str, exclude_id: Option<i64>, session: Option<&Session>) -> anyhow::Result<Vec<Row>> {
     let hashes: Vec<&str> = phash.split('_').filter(|s| !s.is_empty() && !s.starts_with("00000000")).collect();
     if hashes.is_empty() {
         return Ok(vec![]);
@@ -81,7 +82,7 @@ pub async fn find_all_repost_phash(st: &AppState, phash: &str, exclude_id: Optio
             .bind(h(i))
             .push(")::bit(1024)) <= 15 ELSE false END::int");
     }
-    q.push(" >= 1) ORDER BY id ASC");
+    q.push(" >= 1) ").append(&openable_filter(session)).push(" ORDER BY id ASC");
     let rows = q.fetch_all(&st.db).await?;
     Ok(rows
         .into_iter()
@@ -197,7 +198,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let user_hall_slug = o.user_hall.clone();
     let user_hall_owner = o.user_hall_owner.clone();
     let user_hall_obj = match (user_hall_slug.as_deref().filter(|s| !s.is_empty()), user_hall_owner.as_deref().filter(|s| !s.is_empty())) {
-        (Some(slug), Some(owner)) => user_hall_row(st, owner, slug).await?,
+        (Some(slug), Some(owner)) => user_hall_row(st, owner, slug, session).await?,
         _ => None,
     };
     let mime = o.mime.clone().unwrap_or_default();
@@ -553,13 +554,13 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let reposts_fut = async {
         match &repost_base {
             Some(base) => {
-                let mut q = sql!("SELECT id, slug, username, stamp FROM items WHERE active = true AND id != ", id32, " AND ");
+                let mut q = sql!("SELECT id, slug, username, stamp FROM items WHERE id != ", id32, " AND ");
                 if has_bypass {
                     q.push("(checksum = ").bind(base.as_str()).push(" OR checksum LIKE ").bind(format!("{base}_bypass_%")).push(")");
                 } else {
                     q.push("checksum LIKE ").bind(format!("{base}_bypass_%"));
                 }
-                q.push(" ORDER BY id ASC");
+                q.append(&openable_filter(session)).push(" ORDER BY id ASC");
                 q.fetch_all(&st.db).await
             }
             None => Ok(vec![]),
@@ -568,7 +569,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let phash = actitem.string("phash");
     let phash_fut = async {
         if !phash.is_empty() && phash != "ERROR" && phash != "MISSING" {
-            find_all_repost_phash(st, &phash, Some(itemid)).await.unwrap_or_default()
+            find_all_repost_phash(st, &phash, Some(itemid), session).await.unwrap_or_default()
         } else {
             vec![]
         }
@@ -770,8 +771,9 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let timefull = chrono::DateTime::from_timestamp(stamp, 0).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default();
     let or_null = |v: &Value| if crate::config::truthy(v) { v.clone() } else { Value::Null };
     let is_repost = checksum.contains("_bypass_");
-    let show_repost_row = (session.is_some() || cfg.truthy("websrv.expose_repost_links_to_guests") || cfg.truthy("websrv.expose_repost_links"))
-        && (is_repost || !reposts.is_empty());
+    // Only with something to list: an empty box would tell there is a duplicate the viewer can't see
+    let show_repost_row =
+        (session.is_some() || cfg.truthy("websrv.expose_repost_links_to_guests") || cfg.truthy("websrv.expose_repost_links")) && !reposts.is_empty();
     let slug_val = actitem.val("slug").clone();
     let has_slug = slugs && crate::config::truthy(&slug_val);
     let pick = |rows: &Vec<Row>, fallback: Value| nav_ref(rows.first(), slugs, fallback);

@@ -625,31 +625,81 @@ pub(crate) fn tag_filter_sql(tag: &str, is_strict: bool, tagger: Option<&str>, w
     q
 }
 
-/// Whether `session` may see item `postid`: public and unlisted items for everyone, private ones for
-/// their owner and staff, unavailable (takedown) ones for admins. A missing item counts as accessible
-/// (the caller reports "not found" itself).
+/// Who may see an item, by its row.
+pub(crate) struct ItemAccess {
+    owner: String,
+    active: bool,
+    deleted: bool,
+    pub visibility: i64,
+}
+
+impl ItemAccess {
+    /// Columns [`ItemAccess::from_row`] reads from `items`.
+    pub const COLUMNS: &str = "items.username, items.active, items.is_deleted, COALESCE(items.visibility, 0) AS visibility";
+
+    pub fn from_row(r: &Row) -> ItemAccess {
+        ItemAccess {
+            owner: r.str("username").unwrap_or("").to_lowercase(),
+            active: r.bool("active"),
+            deleted: r.bool("is_deleted"),
+            visibility: r.i64("visibility").unwrap_or(0),
+        }
+    }
+
+    pub fn owned_by(&self, session: Option<&Session>) -> bool {
+        !self.owner.is_empty() && session_owner_name(session).is_some_and(|o| o.to_lowercase() == self.owner)
+    }
+
+    /// Public and unlisted items for everyone, private and pending ones for their owner and staff,
+    /// deleted ones for staff, unavailable (takedown) ones for admins.
+    pub fn allows(&self, session: Option<&Session>) -> bool {
+        if self.active && !self.deleted && self.visibility <= 1 {
+            return true;
+        }
+        let Some(s) = session else { return false };
+        if self.visibility == 3 {
+            return s.admin;
+        }
+        s.admin || s.is_moderator || (self.owned_by(session) && !self.deleted)
+    }
+}
+
+async fn item_access(st: &AppState, postid: i32) -> anyhow::Result<Option<ItemAccess>> {
+    let mut q = Sql::new("SELECT ");
+    q.push(ItemAccess::COLUMNS).push(" FROM items WHERE id = ").bind(postid).push(" LIMIT 1");
+    Ok(q.fetch_optional(&st.db).await?.map(|r| ItemAccess::from_row(&r)))
+}
+
+/// Whether `session` may see item `postid` ([`ItemAccess::allows`]). A missing item counts as
+/// accessible (the caller reports "not found" itself).
 pub(crate) async fn may_access_item(st: &AppState, session: Option<&Session>, postid: i32) -> anyhow::Result<bool> {
-    let Some(item) = sql!("SELECT username, active, is_deleted, COALESCE(visibility, 0) AS visibility FROM items WHERE id = ", postid, " LIMIT 1")
-        .fetch_optional(&st.db)
-        .await?
-    else {
+    Ok(item_access(st, postid).await?.is_none_or(|i| i.allows(session)))
+}
+
+/// Whether `session` has the link of item `postid`: [`may_access_item`], and someone else's unlisted
+/// item only after opening its page, which takes the link (its number doesn't open it). For actions
+/// that lead back to the link, like subscribing. Without slugs the number is the link.
+pub(crate) async fn has_item_link(st: &AppState, session: &Session, postid: i32) -> anyhow::Result<bool> {
+    let Some(item) = item_access(st, postid).await? else { return Ok(true) };
+    if !item.allows(Some(session)) {
+        return Ok(false);
+    }
+    if item.visibility != 1 || session.is_admin_or_mod() || item.owned_by(Some(session)) || !crate::settings::enable_item_slugs(&st.cfg()) {
         return Ok(true);
+    }
+    let seen = sql!("SELECT 1 FROM user_video_views WHERE user_id = ", session.id as i32, " AND video_id = ", postid, " LIMIT 1");
+    Ok(seen.fetch_optional(&st.db).await?.is_some())
+}
+
+/// `and …` for items `session` can open from a link given to them: live public ones and their own,
+/// for staff every one [`ItemAccess::allows`] them.
+pub(crate) fn openable_filter(session: Option<&Session>) -> Sql {
+    let mut q = Sql::new(" and items.active = true and items.is_deleted = false ");
+    match session {
+        Some(s) if s.is_moderator && !s.admin => q.push("and coalesce(items.visibility, 0) != 3"),
+        _ => q.append(&visibility_filter(session)),
     };
-    let visibility = item.i64("visibility").unwrap_or(0);
-    let public = item.bool("active") && !item.bool("is_deleted") && visibility <= 1;
-    if public {
-        return Ok(true);
-    }
-    let Some(s) = session else { return Ok(false) };
-    if visibility == 3 {
-        return Ok(s.admin);
-    }
-    if s.admin || s.is_moderator {
-        return Ok(true);
-    }
-    let owner = session_owner_name(session).map(|o| o.to_lowercase());
-    let item_user = item.str("username").unwrap_or("").to_lowercase();
-    Ok(!item_user.is_empty() && owner.as_deref() == Some(item_user.as_str()) && !item.bool("is_deleted"))
+    q
 }
 
 pub(crate) fn visibility_filter(session: Option<&Session>) -> Sql {
@@ -677,8 +727,9 @@ pub(crate) fn split_title_tag(raw_tag: Option<&str>) -> (String, bool, Option<St
     (decoded, is_title, title_query, tag)
 }
 
-pub(crate) async fn user_hall_row(st: &AppState, owner: &str, slug: &str) -> anyhow::Result<Option<Row>> {
-    sql!(
+/// A member's list; a private one only for its owner and admins (as on its page, routes/user_halls.rs).
+pub(crate) async fn user_hall_row(st: &AppState, owner: &str, slug: &str, viewer: Option<&Session>) -> anyhow::Result<Option<Row>> {
+    let row = sql!(
         r#"SELECT uh.id, uh.name, uh.slug, uh.description, uh.is_private, u."user" as owner_name
       FROM user_halls uh
       JOIN "user" u ON u.id = uh.user_id
@@ -689,7 +740,11 @@ pub(crate) async fn user_hall_row(st: &AppState, owner: &str, slug: &str) -> any
         "\n      LIMIT 1"
     )
     .fetch_optional(&st.db)
-    .await
+    .await?;
+    Ok(row.filter(|r| {
+        let is_owner = || viewer.is_some_and(|s| !s.user.is_empty() && s.user.to_lowercase() == r.string("owner_name").to_lowercase());
+        !r.bool("is_private") || viewer.is_some_and(|s| s.admin) || is_owner()
+    }))
 }
 
 pub(crate) async fn hall_obj(st: &AppState, hall: &str) -> anyhow::Result<Option<Value>> {
@@ -711,7 +766,7 @@ pub(crate) async fn build_feed_filters(st: &AppState, cfg: &Config, o: &FeedOpts
     let user_hall_slug = o.user_hall.clone();
     let user_hall_owner = o.user_hall_owner.clone();
     let user_hall_obj = match (user_hall_slug.as_deref().filter(|s| !s.is_empty()), user_hall_owner.as_deref().filter(|s| !s.is_empty())) {
-        (Some(slug), Some(owner)) => user_hall_row(st, owner, slug).await?,
+        (Some(slug), Some(owner)) => user_hall_row(st, owner, slug, o.session).await?,
         _ => None,
     };
     let mime = o.mime.clone();

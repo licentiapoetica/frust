@@ -1498,6 +1498,96 @@ mod tests {
         t.finish().await;
     }
 
+    /// A private list, seen through an item page and the feed: for its owner and admins only.
+    #[tokio::test]
+    async fn private_lists_stay_private() {
+        let Some(t) = open(|c| c["websrv"]["userhalls_enabled"] = true.into()).await else { return };
+        let (alice, bob, root) = (t.login(10).await, t.login(11).await, t.login(12).await);
+        sqlx::raw_sql(
+            "INSERT INTO user_halls (id, user_id, name, slug, description, is_private) VALUES (900, 10, 'Hush Hush', 'hush', 'nobody knows', true);
+             INSERT INTO user_halls_assign (hall_id, item_id, user_id) VALUES (900, 2, 10);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        for (who, ck, sees) in [("guest", None, false), ("bob", Some(&bob), false), ("alice", Some(&alice), true), ("root", Some(&root), true)] {
+            let ck = ck.map(|c| format!("session={c}"));
+            let mut seen = false;
+            for path in ["/user/alice/list/hush", "/user/alice/list/hush/2", "/ajax/items?userHall=hush&userHallOwner=alice"] {
+                let b = t.get(path, ck.as_deref()).await.body;
+                seen |= b.contains("Hush Hush") || b.contains("nobody knows");
+            }
+            assert_eq!(seen, sees, "{who}");
+            let viewer = match who {
+                "alice" => crate::app::user_session(&t.st, 10).await,
+                "bob" => crate::app::user_session(&t.st, 11).await,
+                "root" => crate::app::user_session(&t.st, 12).await,
+                _ => None,
+            };
+            let row = crate::f0cklib::user_hall_row(&t.st, "alice", "hush", viewer.as_ref()).await.unwrap();
+            assert_eq!(row.is_some(), sees, "{who}");
+        }
+        t.finish().await;
+    }
+
+    /// Unlisted items aren't in the ranking, and their number doesn't lead to their link.
+    #[tokio::test]
+    async fn unlisted_links_are_not_given_away() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql("INSERT INTO favorites (user_id, item_id) VALUES (10, 5), (11, 5), (12, 5), (13, 5), (10, 6), (11, 6), (12, 6), (13, 6)")
+            .execute(t.db())
+            .await
+            .unwrap();
+        let (alice, bob, root) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await), format!("session={}", t.login(12).await));
+        for ck in [Some(alice.as_str()), Some(root.as_str())] {
+            let b = t.get("/ranking", ck).await.body;
+            assert!(b.contains("edgeItem002") && !b.contains("edgeItem005") && !b.contains("edgeItem006"), "{b}");
+        }
+        // bob guesses the number: no subscription, no comment
+        let on = [("csrf_token", "testcsrf"), ("subscribed", "1")];
+        assert_eq!(t.post("/api/subscribe/5", &on, &bob, true).await.status, 403);
+        let comment = [("csrf_token", "testcsrf"), ("item_id", "5"), ("content", "hello")];
+        assert_eq!(t.post("/api/comments", &comment, &bob, true).await.status, 403);
+        // one from before that check doesn't show the link either
+        sqlx::query("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (11, 5), (11, 6), (11, 2)").execute(t.db()).await.unwrap();
+        let b = t.get("/subscriptions", Some(&bob)).await.body;
+        assert!(b.contains("edgeItem002") && !b.contains("edgeItem005") && !b.contains("edgeItem006"), "{b}");
+        // through the link everything works
+        assert_eq!(t.get("/edgeItem005", Some(&bob)).await.status, 200);
+        for _ in 0..50 {
+            let seen: i64 = sqlx::query_scalar("SELECT count(*) FROM user_video_views WHERE user_id = 11 AND video_id = 5").fetch_one(t.db()).await.unwrap();
+            if seen > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(t.post("/api/subscribe/5", &on, &bob, true).await.status, 200);
+        assert_eq!(t.post("/api/comments", &comment, &bob, true).await.status, 200);
+        assert!(t.get("/subscriptions", Some(&bob)).await.body.contains("edgeItem005"));
+        // the owner needs no link
+        assert_eq!(t.post("/api/subscribe/5", &on, &alice, true).await.status, 200);
+        assert!(t.get("/subscriptions", Some(&alice)).await.body.contains("edgeItem005"));
+        t.finish().await;
+    }
+
+    /// The duplicates box lists only what the viewer can open.
+    #[tokio::test]
+    async fn duplicates_box_hides_what_the_viewer_cannot_open() {
+        let Some(t) = open(|_| {}).await else { return };
+        // 2 and 3 public, 5 unlisted, 6 private (both alice's), 7 admin-only, 8 inactive
+        sqlx::query("UPDATE items SET phash = $1 WHERE id IN (2, 3, 5, 6, 7, 8)").bind("a7".repeat(128)).execute(t.db()).await.unwrap();
+        // and an exact copy of item 2, private to alice
+        sqlx::query("UPDATE items SET checksum = 'edge-2_bypass_1', visibility = 2, username = 'alice' WHERE id = 10").execute(t.db()).await.unwrap();
+        for (uid, ids) in [(11, vec![3]), (10, vec![3, 5, 6, 10]), (12, vec![3, 5, 6, 7, 10])] {
+            let s = crate::app::user_session(&t.st, uid).await.unwrap();
+            let o = crate::f0cklib::FeedOpts { itemid: Some("2".into()), session: Some(&s), mode: Some(3), ..Default::default() };
+            let v = crate::f0cklib::getf0ck(&t.st, &o).await.unwrap();
+            let got: Vec<i64> = v["item"]["reposts"].as_array().unwrap().iter().filter_map(|r| r["id"].as_i64()).collect();
+            assert_eq!(got, ids, "user {uid}: {v}");
+        }
+        t.finish().await;
+    }
+
     /// Only approved uploads count towards the trusted threshold.
     #[tokio::test]
     async fn pending_uploads_earn_no_trust() {
