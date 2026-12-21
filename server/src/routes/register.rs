@@ -108,6 +108,10 @@ async fn login(st: AppState, mut req: Req) -> Res {
         Some(u) => (crate::security::failed_attempts_for_user(&st, u, "login").await - 1).max(0),
         None => 0,
     };
+    // Hard only for failures of this very IP: that's also when the visitor gets a hard one
+    // (security::needs_hard_captcha). Asking for a hard one because of the account's failures would
+    // let anyone lock its owner out, who is never given one.
+    let hard_captcha = captcha_needed;
     let captcha_needed = captcha_needed || (captcha_on && account_failures >= crate::security::CAPTCHA_AFTER_FAILURES);
     // Whether the next try needs the captcha, counting this one as failed
     let captcha_next = captcha_on && failures.max(account_failures) + 1 >= crate::security::CAPTCHA_AFTER_FAILURES;
@@ -141,7 +145,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
     // Checked before the password, so guesses without a solved captcha learn nothing. A missing or
     // wrong captcha isn't counted as a failed login (it would only push the lockout closer).
     if captcha_needed {
-        match crate::cap::verify_form(captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), true) {
+        match crate::cap::verify_form(captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha) {
             Captcha::Ok => {}
             Captcha::Missing => {
                 crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;

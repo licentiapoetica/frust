@@ -101,6 +101,14 @@ fn check(token: Option<&str>, need_hard: bool) -> Captcha {
     }
 }
 
+/// A solved captcha's token, for tests of what asks for one.
+#[cfg(test)]
+pub(crate) fn test_token(hard: bool) -> String {
+    let id = crate::util::random_hex(8);
+    TOKENS.insert(format!("{id}:{}", crate::util::sha256("ver")), Redeemed { expires: crate::util::now_ms() + 60_000, hard });
+    format!("{id}:ver")
+}
+
 pub fn register(r: &mut Router) {
     r.post(r"^\/api\/cap\/challenge\/?$", challenge);
     r.post(r"^\/api\/cap\/redeem\/?$", redeem);
