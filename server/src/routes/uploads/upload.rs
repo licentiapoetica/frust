@@ -353,7 +353,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
             }
             if !st.settings.bypass_duplicate_check() {
                 if let Some(id) = queue::check_repost_link(st, u).await? {
-                    return send(json!({ "success": false, "msg": "This URL has already been uploaded", "repost": id }), 409);
+                    return already(st, &ctx.session, "This URL has already been uploaded", id).await;
                 }
             }
         }
@@ -871,10 +871,10 @@ async fn file_upload(
     if !bypass {
         let (by_sum, by_phash) = tokio::join!(queue::check_repost_sum(st, &checksum), queue::check_repost_phash(st, phash.as_deref()));
         if let Some(id) = by_sum? {
-            return send(json!({ "success": false, "msg": "This file already exists", "repost": id }), 409);
+            return already(st, &ctx.session, "This file already exists", id).await;
         }
         if let Some(id) = by_phash? {
-            return send(json!({ "success": false, "msg": "This file is a visual duplicate", "repost": id }), 409);
+            return already(st, &ctx.session, "This file is a visual duplicate", id).await;
         }
     }
 
@@ -1092,6 +1092,14 @@ async fn file_upload(
         crate::burn::reload_item(st, item_id).await;
     }
     success(cfg, ctx, item_id, &filename, &actual, file_url)
+}
+
+/// The refusal of a duplicate; names the existing item only to those who can open it.
+async fn already(st: &AppState, session: &Session, msg: &str, id: i64) -> Res {
+    match crate::f0cklib::openable_id(st, Some(session), id).await? {
+        Some(id) => send(json!({ "success": false, "msg": msg, "repost": id }), 409),
+        None => send(json!({ "success": false, "msg": msg }), 409),
+    }
 }
 
 /// Custom thumbnail for Flash items: must be a raster image (checked by content).

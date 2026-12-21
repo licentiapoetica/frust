@@ -334,7 +334,11 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     let bypass = st.settings.bypass_duplicate_check();
     if yt.is_none() && !bypass {
         if let Some(rep) = queue::check_repost_link(st, &url).await? {
-            return Ok(j(json!({ "success": false, "msg": "This URL has already been uploaded", "repost": rep }), 409));
+            let mut v = json!({ "success": false, "msg": "This URL has already been uploaded" });
+            if let Some(id) = crate::f0cklib::openable_id(st, Some(&session), rep).await? {
+                v["repost"] = json!(id);
+            }
+            return Ok(j(v, 409));
         }
     }
     let manual = crate::routes::uploads::needs_approval(st, &session, &owner).await;
@@ -920,9 +924,12 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
     let checksum = queue::sha256_file(&source).await?;
     let bypass = st.settings.bypass_duplicate_check();
     let duplicate = |item: i64, msg: &'static str| async move {
+        // named only when the uploader can open it
+        let uploader = crate::app::user_session(st, job.user_id).await;
+        let item = crate::f0cklib::openable_id(st, uploader.as_ref(), item).await.unwrap_or(None);
         set_progress(job_id, json!({ "stage": "error", "done": true, "error": msg, "itemId": item }));
         cleanup_job(job_id);
-        notify_user(st, job.user_id, "upload_error", Some(item), json!({ "jobId": job_id, "url": job.url, "msg": msg })).await;
+        notify_user(st, job.user_id, "upload_error", item, json!({ "jobId": job_id, "url": job.url, "msg": msg })).await;
     };
     if !bypass {
         if let Some(rep) = queue::check_repost_sum(st, &checksum).await? {

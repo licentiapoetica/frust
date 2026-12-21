@@ -620,7 +620,7 @@ impl Upload {
 
         if s != Site::Mxc {
             if let Some(id) = pipeline::check_repost_link(st, &shown).await.unwrap_or(None) {
-                e.reply(&format!("repost motherf0cker (link): {}", super::item_url(st, id).await)).await;
+                e.reply(&format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)).await;
                 return Ok(true);
             }
         }
@@ -894,7 +894,7 @@ impl Upload {
         }
         if let Some(id) = repost {
             let _ = tokio::fs::remove_file(&source).await;
-            progress.say(&format!("repost motherf0cker (checksum): {}", super::item_url(st, id).await)).await;
+            progress.say(&format!("repost motherf0cker (checksum): {}", super::repost_url(st, id).await)).await;
             return Ok(false);
         }
 
@@ -1035,7 +1035,7 @@ impl Upload {
         }
         let yt_url = format!("https://www.youtube.com/watch?v={video_id}");
         if let Some(id) = pipeline::check_repost_link(st, &yt_url).await.unwrap_or(None) {
-            e.reply(&format!("repost motherf0cker (link): {}", super::item_url(st, id).await)).await;
+            e.reply(&format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)).await;
             return Ok(true);
         }
         let manual = self.needs_approval(e).await;
