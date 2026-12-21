@@ -3806,7 +3806,8 @@ CREATE TABLE IF NOT EXISTS banned_ips (
     reason TEXT DEFAULT 'Banned by administrator',
     banned_by INT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    expires_at TIMESTAMP WITH TIME ZONE
+    expires_at TIMESTAMP WITH TIME ZONE,
+    subnet CIDR
 );
 
 CREATE INDEX IF NOT EXISTS idx_banned_ips_hash ON banned_ips (ip_hash);

@@ -59,9 +59,9 @@ function openBanModal(type, targetValue = '', userId = null) {
         targetInput.placeholder = 'HW:...';
         cascadeGroup.style.display = 'flex';
     } else {
-        modalTitle.innerHTML = '<i class="fa-solid fa-network-wired adm-bans-icon-ip"></i> Ban IP Address';
-        valueLabel.innerText = 'IP Address (IPv4 or IPv6 or Hash)';
-        targetInput.placeholder = '198.51.100.42';
+        modalTitle.innerHTML = '<i class="fa-solid fa-network-wired adm-bans-icon-ip"></i> Ban IP Address or Range';
+        valueLabel.innerText = 'IP address, range (198.51.100.0/24, 2001:db8:1::/48) or hash';
+        targetInput.placeholder = '198.51.100.42 or 198.51.100.0/24';
         cascadeGroup.style.display = 'none';
     }
 

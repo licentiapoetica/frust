@@ -1536,4 +1536,53 @@ mod tests {
         assert_eq!(crate::routes::uploads::count_recent_uploads(&t.st, "eager").await.unwrap(), 2);
         t.finish().await;
     }
+
+    /// Attempts from one IPv6 network count together.
+    #[tokio::test]
+    async fn login_attempts_count_per_ipv6_network() {
+        let Some(t) = open(|_| {}).await else { return };
+        for i in 1..=5 {
+            crate::security::record_attempt(&t.st, &format!("2001:db8:1:2::{i}"), Some(&format!("user{i}")), "login", false).await;
+        }
+        assert!(crate::security::is_rate_limited(&t.st, "2001:db8:1:2:ffff::9", None, "login").await);
+        assert!(!crate::security::is_rate_limited(&t.st, "2001:db8:1:3::1", None, "login").await);
+        t.finish().await;
+    }
+
+    /// Address ranges can be banned and unbanned, with hashed IPs as well.
+    #[tokio::test]
+    async fn subnet_bans() {
+        for hashed in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["hash_user_ips"] = hashed.into()).await else { return };
+            let root = format!("session={}", t.login(12).await);
+            let banned = async |ip: &str| crate::security::is_ip_banned(&t.st, ip).await.is_some();
+            let ban = async |ip: &str| {
+                let f = [("csrf_token", "testcsrf"), ("ip", ip), ("reason", "abuse"), ("duration", "24")];
+                t.post("/api/v2/admin/bans/ip/ban", &f, &root, true).await.body
+            };
+            for ip in ["203.0.113.77/24", "2001:db8:5::1/48", "198.51.100.7", "192.0.2.4/32"] {
+                let b = ban(ip).await;
+                assert!(b.contains("\"success\":true"), "{ip}: {b}");
+            }
+            for ip in ["203.0.113.1", "::ffff:203.0.113.200", "2001:db8:5:99::1", "198.51.100.7", "192.0.2.4"] {
+                assert!(banned(ip).await, "{ip} (hashed: {hashed})");
+            }
+            for ip in ["203.0.114.1", "2001:db8:6::1", "198.51.100.8", "192.0.2.5", "unknown"] {
+                assert!(!banned(ip).await, "{ip} (hashed: {hashed})");
+            }
+            // refused: nonsense, half the internet, the admin's own network
+            for ip in ["203.0.113.0/99", "0.0.0.0/0", "127.0.0.0/8"] {
+                let b = ban(ip).await;
+                assert!(b.contains("\"success\":false"), "{ip}: {b}");
+            }
+            let page = t.get("/admin/bans", Some(&root)).await.body;
+            assert!(page.contains("203.0.113.0/24"), "{page}");
+            assert_eq!(page.contains("192.0.2.4"), !hashed, "a /32 is a single address");
+            t.post("/api/v2/admin/bans/ip/unban", &[("csrf_token", "testcsrf"), ("ip", "203.0.113.0/24")], &root, true).await;
+            assert!(!banned("203.0.113.1").await);
+            sqlx::query("UPDATE banned_ips SET expires_at = now() - interval '1 minute'").execute(t.db()).await.unwrap();
+            assert!(!banned("2001:db8:5:99::1").await, "run out");
+            t.finish().await;
+        }
+    }
 }

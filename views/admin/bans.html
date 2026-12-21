@@ -220,7 +220,7 @@
                 <table class="responsive-table clean-table adm-bans-table">
                     <thead>
                         <tr>
-                            <th>IP / Hash</th>
+                            <th>IP / Range / Hash</th>
                             <th>Reason</th>
                             <th>Banned By</th>
                             <th>Date</th>
@@ -232,7 +232,7 @@
                         {% if (bannedIps and (bannedIps|length > 0)) %}
                             {% for key, item in bannedIps|entries %}
                             <tr>
-                                <td data-label="IP / Hash">
+                                <td data-label="IP / Range / Hash">
                                     <div class="adm-bans-code-row">
                                         <code class="clickable-code" data-on="click:copyText" data-arg="{{ item.ip }}" title="Click to copy IP">
                                             {{ item.ip }}
@@ -241,6 +241,9 @@
                                             <i class="fa-regular fa-copy"></i>
                                         </button>
                                     </div>
+                                    {% if item.subnet %}
+                                        <div class="adm-bans-ip-hash">Range</div>
+                                    {% endif %}
                                     {% if (item.ip_hash and item.ip_hash != item.ip) %}
                                         <div class="adm-bans-ip-hash">
                                             Hash: {{ item.ip_hash[0:16] }}...
