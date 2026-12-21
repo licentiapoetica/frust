@@ -1707,6 +1707,40 @@ mod tests {
         t.finish().await;
     }
 
+    /// An item someone can't open: no fav, no list entry, and a notification about it says so.
+    #[tokio::test]
+    async fn closed_items_stay_closed() {
+        let Some(t) = open(|c| c["websrv"]["userhalls_enabled"] = true.into()).await else { return };
+        let bob = format!("session={}", t.login(11).await);
+        sqlx::raw_sql(
+            "INSERT INTO user_halls (user_id, name, slug) VALUES (11, 'Mine', 'mine');
+             INSERT INTO comments (id, item_id, user_id, content) VALUES (9001, 6, 10, 'private words'), (9002, 2, 10, 'open words');
+             INSERT INTO notifications (user_id, type, reference_id, item_id) VALUES (11, 'mention', 9001, 6), (11, 'mention', 9002, 2);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        // 2 is public, 5 unlisted (bob doesn't have its link), 6 private
+        for (id, open) in [("2", true), ("5", false), ("6", false)] {
+            let r = t.post("/api/v2/togglefav", &[("csrf_token", "testcsrf"), ("postid", id), ("action", "add")], &bob, true).await;
+            assert_eq!(r.status == 200, open, "fav {id}: {}", r.body);
+            let r = t.post("/api/v2/me/list-items", &[("csrf_token", "testcsrf"), ("item_id", id), ("hall", "mine"), ("action", "add")], &bob, true).await;
+            assert_eq!(r.status == 200, open, "list {id}: {}", r.body);
+        }
+        let favs: Vec<i32> = sqlx::query_scalar("SELECT item_id FROM favorites WHERE user_id = 11 AND item_id IN (5, 6)").fetch_all(t.db()).await.unwrap();
+        assert!(favs.is_empty());
+        let b = t.get("/api/notifications", Some(&bob)).await.body;
+        assert!(b.contains("open words") && b.contains("\"unavailable\":true") && !b.contains("private words") && !b.contains("edgeItem006"), "{b}");
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+            let b = t.get("/notifications?tab=user", Some(&format!("{bob}; frontend={fe}"))).await.body;
+            assert!(
+                b.to_lowercase().contains("unavailable") && b.contains("edgeItem002") && !b.contains("edgeItem006") && !b.contains("private words"),
+                "{fe}"
+            );
+        }
+        t.finish().await;
+    }
+
     /// `_` and `%` in a profile's address are letters, not wildcards.
     #[tokio::test]
     async fn profile_names_are_no_patterns() {

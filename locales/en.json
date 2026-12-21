@@ -360,6 +360,7 @@
     "show_help": "show help"
   },
   "notifications": {
+    "unavailable": "Unavailable post",
     "system": "System",
     "admin": "Admin",
     "moderation": "Moderation",

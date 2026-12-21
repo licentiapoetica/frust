@@ -350,6 +350,7 @@
     "show_help": "Hilfe anzeigen"
   },
   "notifications": {
+    "unavailable": "Pfosten nicht mehr verfügbar",
     "system": "System",
     "admin": "Administrator",
     "moderation": "Moderation",

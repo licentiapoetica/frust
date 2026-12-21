@@ -623,6 +623,14 @@ async fn api_delete(st: AppState, req: Req) -> Res {
     jr(result, code)
 }
 
+/// Someone else's private item, or an unlisted one whose link the visitor doesn't have, goes on no list.
+async fn has_link(st: &AppState, req: &Req, item: i64) -> anyhow::Result<bool> {
+    match (req.session(), i32::try_from(item)) {
+        (Some(s), Ok(id)) => crate::f0cklib::has_item_link(st, s, id).await,
+        _ => Ok(false),
+    }
+}
+
 async fn api_add_item(st: AppState, mut req: Req) -> Res {
     let uid = match require_lists(&st, &req) {
         Ok(s) => s.id,
@@ -643,6 +651,9 @@ async fn api_add_item(st: AppState, mut req: Req) -> Res {
         // the old query failed on non-integer ids
         json!({ "success": false, "message": "invalid input syntax for type integer" })
     } else {
+        if !has_link(&st, &req, item_id as i64).await? {
+            return jr(json!({ "success": false, "msg": "Item not found or not active" }), 404);
+        }
         halls::add_item_to_user_hall(&st, hall.i64("id").unwrap_or(0), item_id as i64, uid).await
     };
     if crate::config::truthy(&result["success"]) {
@@ -692,6 +703,9 @@ async fn api_item_form(st: AppState, mut req: Req) -> Res {
     let Some(hall) = halls::get_user_hall(&st, uid, &slug).await else {
         return jr(json!({ "success": false, "msg": "List not found" }), 404);
     };
+    if !remove && !has_link(&st, &req, item_id).await? {
+        return jr(json!({ "success": false, "msg": "Item not found or not active" }), 404);
+    }
     let hall_id = hall.i64("id").unwrap_or(0);
     let mut result =
         if remove { halls::remove_item_from_user_hall(&st, hall_id, item_id).await } else { halls::add_item_to_user_hall(&st, hall_id, item_id, uid).await };

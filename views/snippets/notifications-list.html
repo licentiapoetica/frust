@@ -1,5 +1,13 @@
 {% for key, n in notifications|entries %}
-{% if n.type == "approve" %}
+{% if n.unavailable %}
+<div class="notif-item {{ ("" if n.is_read else "unread") }}" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="">
+    <div class="notif-content">
+        <div class="notif-user"><strong>{{ (n.from_display_name or n.from_user) }}</strong></div>
+        <div class="notif-msg">{{ t("notifications.unavailable") }}</div>
+        <div class="notif-time">{{ n.created_at|locale_string }}</div>
+    </div>
+</div>
+{% elif n.type == "approve" %}
 <a href="/{{ (n.item_slug or n.item_id) }}" class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="{{ (n.item_id or "") }}" data-item-slug="{{ (n.item_slug or "") }}">
     <div class="notif-thumb" data-mode="{{ (n.item_mode or "") }}">
         <img src="/t/{{ n.item_id }}{{ ("_blur" if (((active_mode == 0 and (n.item_mode == "nsfw" or n.item_mode == "nsfl")) or (active_mode == 1 and n.item_mode == "nsfl")) or (active_mode == 4 and (n.item_mode == "sfw" or n.item_mode == "nsfw"))) else "") }}.webp" data-orig-src="/t/{{ n.item_id }}.webp" alt="thumb" data-on="error:img-fallback" data-fallback="/pending/t/{{ n.item_id }}.webp /mod/deleted/t/{{ n.item_id }}.webp" data-fallback-hide/>
