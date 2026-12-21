@@ -346,6 +346,9 @@ pub(super) async fn toggle_fav(st: AppState, mut req: Req) -> Res {
     } else {
         !existing
     };
+    if should_fav && !existing && !crate::f0cklib::has_item_link(&st, &session, postid).await? {
+        return j(json!({ "success": false, "msg": "Item not found" }), 404);
+    }
     if !should_fav {
         if existing {
             sql!(r#"delete from "favorites" where user_id = "#, uid, " and item_id = ", postid).execute(&st.db).await?;
@@ -433,8 +436,20 @@ pub(super) async fn favorites_import(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": true, "imported": 0 }), 200);
     }
     let r: anyhow::Result<i64> = async {
-        let valid: Vec<i32> =
-            sql!("SELECT id FROM items WHERE id = ANY(", ids, "::int[]) AND active = true AND is_deleted = false").fetch_scalar_list(&st.db).await?;
+        // items the visitor can open: public ones, their own, unlisted ones they have the link of
+        let valid: Vec<i32> = sql!(
+            "SELECT items.id FROM items WHERE items.id = ANY(",
+            ids.clone(),
+            "::int[]) ",
+            @crate::f0cklib::openable_filter(Some(&session)),
+            " UNION SELECT items.id FROM items JOIN user_video_views v ON v.video_id = items.id AND v.user_id = ",
+            session.id as i32,
+            " WHERE items.id = ANY(",
+            ids,
+            "::int[]) AND items.active = true AND items.is_deleted = false AND items.visibility = 1"
+        )
+        .fetch_scalar_list(&st.db)
+        .await?;
         let mut count = 0;
         for item_id in valid {
             let inserted =

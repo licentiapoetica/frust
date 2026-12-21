@@ -68,7 +68,7 @@
           report: 'new report', admin_pending: 'pending upload', warning: 'warning'
         })[n.type] || n.type;
         const href = n.item_id ? `/${ref}${['comment', 'comment_reply', 'mention', 'subscription', 'upload_comment'].includes(n.type) && n.reference_id ? '#c' + n.reference_id : ''}` : '/notifications';
-        li.innerHTML = `<a href="${esc(href)}" data-notif="${+n.id}">${esc(who)}: ${esc(what)}${n.item_id ? ' #' + esc(ref) : ''}</a>`;
+        li.innerHTML = `<a href="${esc(href)}" data-notif="${+n.id}">${esc(who)}: ${esc(what)}${n.unavailable ? ' (unavailable post)' : n.item_id ? ' #' + esc(ref) : ''}</a>`;
         menu.insertAdjacentElement('afterbegin', li);
       });
       if(list.length && !menu.querySelector('.v2-notif-readall')) {

@@ -20727,6 +20727,19 @@ class NotificationSystem {
   }
 
   renderHistoryItem(n) {
+    if (n.unavailable) {
+      // the item isn't open to the reader any more: no link, no picture
+      return `
+        <div class="notif-item ${n.is_read ? '' : 'unread'}" data-id="${n.id}" data-type="${escHTML(n.type)}" data-item-id="">
+            <div class="notif-content">
+                <div class="notif-user"><strong>${escHTML(n.from_display_name || n.from_user || 'System')}</strong></div>
+                <div class="notif-msg">${escHTML(window.f0ckI18n?.notif_unavailable || 'Unavailable post')}</div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </div>
+      `;
+    }
+
     const itemKey = n.item_slug || n.slug || n.item_id;
     let link = `/${itemKey}`;
     let msg = '';
@@ -20882,6 +20895,19 @@ class NotificationSystem {
   }
 
   renderItem(n) {
+    if (n.unavailable) {
+      // the item isn't open to the reader any more: no link, no picture
+      return `
+        <div class="notif-item ${n.is_read ? '' : 'unread'}" data-id="${n.id}" data-type="${escHTML(n.type)}" data-item-id="">
+            <div class="notif-content">
+                <div class="notif-user"><strong>${escHTML(n.from_display_name || n.from_user || 'System')}</strong></div>
+                <div class="notif-msg">${escHTML(window.f0ckI18n?.notif_unavailable || 'Unavailable post')}</div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </div>
+      `;
+    }
+
     const itemKey = n.item_slug || n.slug || n.item_id;
 
     if (n.type === 'server_error') {

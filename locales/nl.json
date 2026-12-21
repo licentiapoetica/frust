@@ -358,6 +358,7 @@
     "show_help": "help tonen"
   },
   "notifications": {
+    "unavailable": "Bericht niet meer beschikbaar",
     "system": "Systeem",
     "admin": "Admin",
     "moderation": "Moderatie",

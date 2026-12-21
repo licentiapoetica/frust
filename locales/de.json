@@ -360,6 +360,7 @@
     "show_help": "Hilfe anzeigen"
   },
   "notifications": {
+    "unavailable": "Beitrag nicht mehr verfügbar",
     "system": "System",
     "admin": "Admin",
     "moderation": "Moderation",

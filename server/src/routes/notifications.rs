@@ -11,7 +11,7 @@
 use crate::db::{Row, RowExt};
 use crate::http::{Req, Res, Router, html, json_resp};
 use crate::session::Session;
-use crate::settings::{enable_item_slugs, hw_fingerprint_enabled, is_anonymize_session};
+use crate::settings::{enable_item_slugs, hw_fingerprint_enabled, is_anonymize_session, session_owner_name};
 use crate::sql;
 use crate::state::AppState;
 use axum::extract::FromRequestParts;
@@ -69,7 +69,7 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
                COALESCE(u.id, 0) as from_user_id,
                uo.username_color,
                CASE WHEN c.is_deleted THEN NULL ELSE c.content END as comment_content,
-               i.dest, i.mime,
+               i.dest, i.mime, COALESCE(i.visibility, 0)::int as item_visibility, lower(i.username) as item_owner,
                CASE (SELECT ta.tag_id FROM tags_assign ta WHERE ta.item_id = n.item_id AND ta.tag_id IN (1, 2, "#,
         nsfl,
         ") LIMIT 1) WHEN 1 THEN 'sfw' WHEN 2 THEN 'nsfw' WHEN ",
@@ -85,11 +85,25 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
 
 /// `reason` from `data.reason`, slugs hidden when item slugs are off.
 fn process(st: &AppState, s: &Session, mut n: Row) -> Value {
+    // About an item its reader can't open any more (made private since): no link, nothing of it
+    let hidden = match n.val("item_visibility").as_i64() {
+        Some(3) => !s.admin,
+        Some(2) => !s.is_admin_or_mod() && session_owner_name(Some(s)).map(|o| o.to_lowercase()) != n.val("item_owner").as_str().map(str::to_string),
+        _ => false,
+    };
     if is_anonymize_session(&st.cfg(), Some(s)) && n.val("from_user_id").as_i64().is_some_and(|i| i != 0) {
         n.insert("from_user".into(), json!("anonymous"));
         n.insert("from_display_name".into(), json!(""));
         n.insert("from_user_id".into(), json!(0));
         n.insert("username_color".into(), Value::Null);
+    }
+    n.shift_remove("item_visibility");
+    n.shift_remove("item_owner");
+    if hidden && matches!(n.val("type").as_str(), Some("comment" | "comment_reply" | "mention" | "subscription" | "upload_comment")) {
+        for k in ["item_id", "item_slug", "reference_id", "comment_content", "dest", "mime", "item_mode"] {
+            n.insert(k.into(), Value::Null);
+        }
+        n.insert("unavailable".into(), json!(true));
     }
     let data = match n.val("data") {
         Value::String(s) => serde_json::from_str::<Value>(s).unwrap_or(Value::Null),
