@@ -139,25 +139,22 @@ pub fn configured_proxy(cfg: &Config) -> Option<String> {
     socks(cfg).map(|s| if s.contains("://") { s } else { format!("socks5h://{s}") })
 }
 
-/// Proxy for curl/yt-dlp `--proxy` when fetching user-supplied URLs: the configured SOCKS proxy
-/// (e.g. Tor, which refuses internal addresses itself), otherwise the SSRF guard
-/// (`crate::net_guard`). Always `Some` once the guard runs, so tools never fetch unguarded.
-pub fn proxy_url(cfg: &Config) -> Option<String> {
-    configured_proxy(cfg).or_else(crate::net_guard::proxy_url)
+/// Proxy for curl/yt-dlp `--proxy` when fetching user-supplied URLs: always the SSRF guard
+/// (`crate::net_guard`), which itself connects through `main.socks` when that is set.
+pub fn proxy_url(cfg: &Config) -> String {
+    crate::net_guard::proxy_url_via(configured_proxy(cfg).as_deref())
 }
 
-/// `main.socks` takes the SSRF guard's place for user-supplied URLs. Tor can't reach this host's
-/// network, any other proxy may (a redirect or a name resolving to 10.x would go through): warn at
-/// startup when the proxy doesn't look like Tor (port 9050/9150 or a host named tor).
-pub fn warn_if_socks_not_tor(cfg: &Config) {
+/// Startup notes about `main.socks`: a value the SSRF guard can't dial through (link uploads fail
+/// then), and proxies that aren't Tor, whose host names are resolved here (see `net_guard`).
+pub fn check_socks(cfg: &Config) {
     let Some(p) = configured_proxy(cfg) else { return };
-    let Ok(u) = url::Url::parse(&p) else { return };
-    let tor_like = matches!(u.port(), Some(9050 | 9150)) || u.host_str().is_some_and(|h| h.eq_ignore_ascii_case("tor"));
-    if !tor_like {
-        tracing::warn!(
-            "[BOOT] main.socks ({}) is used instead of the SSRF guard for user-supplied URLs. Use Tor, or a proxy that can't reach your internal network.",
-            u.host_str().unwrap_or("?")
-        );
+    match crate::net_guard::Upstream::parse(&p) {
+        None => tracing::error!("[BOOT] main.socks is not usable: only socks5://, socks5h:// and http:// proxies work. Link uploads will fail."),
+        Some(u) if !u.is_tor() => {
+            tracing::info!("[BOOT] main.socks doesn't look like Tor: host names of fetched URLs are resolved and checked by this server, not by the proxy")
+        }
+        Some(_) => {}
     }
 }
 

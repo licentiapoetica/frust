@@ -8,8 +8,9 @@ main:
   onion: http://your-onion-address.onion
   # Tor SOCKS proxy for outgoing fetches; socks5h resolves DNS through Tor. The tor container in Docker,
   # socks5h://127.0.0.1:9050 when running the server outside Docker.
-  # Fetches of user-supplied URLs go through this proxy instead of the built-in SSRF guard, so it must
-  # be Tor (or another proxy that can't reach your internal network). Leave it unset to use the guard.
+  # Fetches of user-supplied URLs always pass the built-in SSRF guard, which connects through this proxy.
+  # Tor (port 9050/9150 or a host named tor) resolves the host names itself; for any other proxy
+  # (socks5://, socks5h:// or http://) this server resolves and checks them. Unset: direct connections.
   socks: socks5h://tor:9050
   # JavaScript runtime yt-dlp uses for YouTube (link uploads): deno (default, in the Docker image), node, bun or quickjs
   # ytdlp_js_runtime: deno

@@ -58,14 +58,12 @@ pub async fn get_or_extract_youtube_ambient(cfg: &Config, video_id: &str) -> any
 }
 
 /// Download `url` and scale it to `w`x`h` RGB pixels.
-async fn sample(cfg: &Config, url: &str, size: &str, proxy: Option<&str>) -> anyhow::Result<Vec<Value>> {
+async fn sample(cfg: &Config, url: &str, size: &str, proxy: &str) -> anyhow::Result<Vec<Value>> {
     let work = crate::media::WorkDir::new(cfg, "ambient").await?;
     let img = work.join("sb.jpg").to_string_lossy().into_owned();
     let rgb = work.join("sb.rgb");
     let mut args: Vec<&str> = vec!["-s", "-L", "--proto", "=http,https", "--proto-redir", "=http,https", "--max-filesize", "20971520", "-o", &img];
-    if let Some(p) = proxy {
-        args.extend(["--proxy", p]);
-    }
+    args.extend(["--proxy", proxy]);
     args.extend(["--", url]);
     spawn_with("curl", &args, opts(10)).await?;
     let out = format!("rgb:{}", rgb.to_string_lossy());
@@ -78,9 +76,7 @@ async fn extract(cfg: &Config, video_id: &str) -> anyhow::Result<Value> {
     let proxy = crate::media::proxy_url(cfg);
     let yt_url = format!("https://www.youtube.com/watch?v={video_id}");
     let mut args: Vec<&str> = vec!["-j", "--skip-download", "--no-playlist"];
-    if let Some(p) = &proxy {
-        args.extend(["--proxy", p.as_str()]);
-    }
+    args.extend(["--proxy", proxy.as_str()]);
     args.extend(["--", &yt_url]);
     let out = spawn_with("yt-dlp", &args, opts(15)).await?;
     let info: Value = serde_json::from_slice(&out.stdout)?;
@@ -106,13 +102,13 @@ async fn extract(cfg: &Config, video_id: &str) -> anyhow::Result<Value> {
         let frag = f.get("fragments").and_then(|a| a.get(0)).and_then(|x| x.get("url")).and_then(Value::as_str).filter(|u| !u.is_empty());
         let img_url = frag.map(str::to_string).or_else(|| f.get("url").and_then(Value::as_str).filter(|u| !u.is_empty()).map(|u| u.replacen("$M", "0", 1)));
         if let Some(u) = img_url {
-            colors = sample(cfg, &u, "10x10!", proxy.as_deref()).await?;
+            colors = sample(cfg, &u, "10x10!", &proxy).await?;
         }
     }
     if colors.is_empty() {
         // no storyboard: a 3x3 palette of the thumbnail
         let thumb = format!("https://img.youtube.com/vi/{video_id}/hqdefault.jpg");
-        colors = match sample(cfg, &thumb, "3x3!", None).await {
+        colors = match sample(cfg, &thumb, "3x3!", &proxy).await {
             Ok(c) if !c.is_empty() => c,
             _ => vec![json!([30, 30, 35])],
         };
