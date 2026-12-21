@@ -352,7 +352,7 @@ async fn import_one(st: &AppState, opts: &Opts, path: &Path, allowed: &[String],
     };
     st.invalidate_upload_count_cache(username);
     if visibility == 2 {
-        crate::private_items::add_private(st, item_id, &filename, username);
+        crate::private_items::reload_item(st, item_id).await;
     }
 
     let _ = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", user_id as i32, ", ", item_id as i32, ") ON CONFLICT DO NOTHING")

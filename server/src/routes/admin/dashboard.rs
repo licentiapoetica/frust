@@ -759,15 +759,11 @@ async fn cleanup_run(st: AppState, mut req: Req) -> Res {
 
         let mut count = 0i64;
         if !old.is_empty() {
+            let mut reposts = crate::media::delete::Reposts::load(&st).await?;
             for item in &old {
                 let id = item.i64("id").unwrap_or(0);
                 let res: anyhow::Result<()> = async {
-                    crate::media::delete::safe_delete_media_file(&st, &item.string("dest"), id).await;
-                    let _ = tokio::fs::remove_file(cfg.paths.t.join(format!("{id}.webp"))).await;
-                    let _ = tokio::fs::remove_file(cfg.paths.t.join(format!("{id}_blur.webp"))).await;
-                    if item.string("mime").starts_with("audio") {
-                        let _ = tokio::fs::remove_file(cfg.paths.ca.join(format!("{id}.webp"))).await;
-                    }
+                    crate::media::delete::purge_item_with(&st, &mut reposts, id, &item.string("dest")).await?;
                     sql!("DELETE FROM tags_assign WHERE item_id = ", id as i32).execute(&st.db).await?;
                     sql!("UPDATE items SET is_deleted = true, is_purged = true, active = false WHERE id = ", id as i32).execute(&st.db).await?;
                     Ok(())

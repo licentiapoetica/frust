@@ -55,13 +55,16 @@ impl<V: Clone> TtlCache<V> {
     }
 }
 
-/// In-memory owner maps for private (visibility 2) and unavailable (visibility 3) items.
+/// In-memory index of private (visibility 2) and unavailable (visibility 3) items.
 #[derive(Default)]
 pub struct PrivateItems {
-    pub private_dests: HashMap<String, String>,
+    /// item -> owner
     pub private_ids: HashMap<i64, String>,
-    pub unavailable_dests: HashMap<String, String>,
     pub unavailable_ids: HashMap<i64, String>,
+    /// File name in `b/` (item and album entries) -> item.
+    pub files: HashMap<String, i64>,
+    /// Album entry's file name without extension (its thumbnail and cover art) -> item.
+    pub thumbs: HashMap<String, i64>,
 }
 
 pub struct Caches {

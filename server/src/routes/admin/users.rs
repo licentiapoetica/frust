@@ -694,6 +694,20 @@ async fn reassign_uploads(st: AppState, mut req: Req) -> Res {
     answer(r, 200)
 }
 
+async fn trash_items(st: &AppState, items: &[crate::db::Row]) {
+    use crate::media::delete::{Reposts, trash_item_with};
+    let mut reposts = match Reposts::load(st).await {
+        Ok(r) => r,
+        Err(e) => return tracing::error!("[ADMIN] Moving the files of deleted items to the trash failed: {e}"),
+    };
+    for item in items.iter().filter(|i| !i.bool("is_purged")) {
+        let id = item.i64("id").unwrap_or(0);
+        if let Err(e) = trash_item_with(st, &mut reposts, id, &item.string("dest")).await {
+            tracing::error!("[ADMIN] Moving the files of deleted item {id} to the trash failed: {e}");
+        }
+    }
+}
+
 async fn bulk_delete_items(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
@@ -713,14 +727,24 @@ async fn bulk_delete_items(st: AppState, mut req: Req) -> Res {
             names = Some((username.clone(), username.clone()));
         }
         let (login, user) = names.ok_or_else(|| anyhow::anyhow!("User not found"))?;
-        let ids: Vec<i32> =
-            sql!("UPDATE items SET is_deleted = true, active = false WHERE username ILIKE ", like(&login), " OR username ILIKE ", like(&user), " RETURNING id")
-                .fetch_all(&st.db)
-                .await?
-                .iter()
-                .filter_map(|r| r.i64("id").map(|i| i as i32))
-                .collect();
+        let items = sql!(
+            "UPDATE items SET is_deleted = true, active = false WHERE username ILIKE ",
+            like(&login),
+            " OR username ILIKE ",
+            like(&user),
+            " RETURNING id, dest, is_purged"
+        )
+        .fetch_all(&st.db)
+        .await?;
+        crate::hidden_items::invalidate();
+        let ids: Vec<i32> = items.iter().filter_map(|r| r.i64("id").map(|i| i as i32)).collect();
         let count = ids.len() as u64;
+        // Their files leave the public folders too; that can take a while. What a restart cuts off
+        // is caught by `f0ckm clean-trash`.
+        {
+            let st = st.clone();
+            tokio::spawn(async move { trash_items(&st, &items).await });
+        }
         crate::routes::reports::resolve_for_deleted_items(&st, ids, Some(sid(&req) as i32)).await;
         crate::audit::log(&st, sid(&req), "admin_bulk_delete_items", "user", uid.map(|i| i.to_string()), json!({ "target_login": login, "count": count }))
             .await;

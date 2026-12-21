@@ -8,6 +8,7 @@ use super::is_plain_name;
 use crate::db::RowExt;
 use crate::sql;
 use crate::state::AppState;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -28,50 +29,47 @@ pub(crate) fn resolve_link(link: &Path, target: &Path) -> PathBuf {
     out
 }
 
-/// Live items (other than `deleted_id`) whose `b/<dest>` is a symlink to `file_path`.
-async fn symlink_survivors(st: &AppState, b_dir: &Path, file_path: &Path, deleted_id: i64) -> Vec<String> {
-    let rows = match sql!(
-        "SELECT id, dest FROM items WHERE id != ",
-        deleted_id as i32,
-        " AND is_deleted = false AND is_purged = false AND active = true AND dest IS NOT NULL"
-    )
-    .fetch_all(&st.db)
-    .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!("[DELETE] survivor lookup failed: {e}");
-            return vec![];
-        }
-    };
-    let mut out = Vec::new();
-    for r in rows {
-        let dest = r.string("dest");
-        if !is_plain_name(&dest) {
-            continue;
-        }
-        let p = b_dir.join(&dest);
-        let Ok(meta) = tokio::fs::symlink_metadata(&p).await else { continue };
-        if !meta.file_type().is_symlink() {
-            continue;
-        }
-        if let Ok(target) = tokio::fs::read_link(&p).await {
-            if resolve_link(&p, &target) == file_path {
-                out.push(dest);
+/// Live reposts by the file in `b/` they link to. Read once per operation: finding them looks at
+/// every item's file.
+pub struct Reposts(HashMap<PathBuf, Vec<(i64, String)>>);
+
+impl Reposts {
+    pub async fn load(st: &AppState) -> anyhow::Result<Reposts> {
+        let b_dir = st.cfg().paths.b.clone();
+        let rows = sql!("SELECT id, dest FROM items WHERE is_deleted = false AND is_purged = false AND active = true AND dest IS NOT NULL ORDER BY id")
+            .fetch_all(&st.db)
+            .await?;
+        let mut map: HashMap<PathBuf, Vec<(i64, String)>> = HashMap::new();
+        for r in rows {
+            let (Some(id), dest) = (r.i64("id"), r.string("dest")) else { continue };
+            if !is_plain_name(&dest) {
+                continue;
+            }
+            let p = b_dir.join(&dest);
+            // fails for anything but a symlink
+            if let Ok(target) = tokio::fs::read_link(&p).await {
+                map.entry(resolve_link(&p, &target)).or_default().push((id, dest));
             }
         }
+        Ok(Reposts(map))
     }
-    out
+
+    /// Take the reposts (not of `deleted_id`) that link to `file`.
+    fn take(&mut self, file: &Path, deleted_id: i64) -> Vec<(i64, String)> {
+        let mut v = self.0.remove(file).unwrap_or_default();
+        v.retain(|(id, _)| *id != deleted_id);
+        v
+    }
 }
 
 /// Promote the first survivor to hold the real file and re-target the rest.
-async fn promote(b_dir: &Path, file_path: &Path, survivors: &[String], dest: &str) -> std::io::Result<()> {
-    let promoted = &survivors[0];
+async fn promote(reposts: &mut Reposts, b_dir: &Path, file_path: &Path, survivors: Vec<(i64, String)>, dest: &str) -> std::io::Result<()> {
+    let promoted = &survivors[0].1;
     let promoted_path = b_dir.join(promoted);
     tokio::fs::remove_file(&promoted_path).await?;
-    tokio::fs::rename(file_path, &promoted_path).await?;
+    super::move_file(file_path, &promoted_path).await?;
     tracing::info!("[DELETE] Promoted b/{promoted} as new canonical file (was b/{dest})");
-    for s in &survivors[1..] {
+    for (_, s) in &survivors[1..] {
         let sp = b_dir.join(s);
         let r = async {
             tokio::fs::remove_file(&sp).await?;
@@ -83,11 +81,19 @@ async fn promote(b_dir: &Path, file_path: &Path, survivors: &[String], dest: &st
             Err(e) => tracing::error!("[DELETE] Failed to re-target b/{s}: {e}"),
         }
     }
+    reposts.0.insert(promoted_path, survivors[1..].to_vec());
     Ok(())
 }
 
 /// Remove `b/<dest>` of a deleted item without breaking reposts that symlink to it.
 pub async fn safe_delete_media_file(st: &AppState, dest: &str, deleted_id: i64) {
+    match Reposts::load(st).await {
+        Ok(mut r) => delete_media_file(st, &mut r, dest, deleted_id).await,
+        Err(e) => tracing::error!("[DELETE] survivor lookup failed, b/{dest} stays: {e}"),
+    }
+}
+
+async fn delete_media_file(st: &AppState, reposts: &mut Reposts, dest: &str, deleted_id: i64) {
     if !is_plain_name(dest) {
         return;
     }
@@ -99,23 +105,20 @@ pub async fn safe_delete_media_file(st: &AppState, dest: &str, deleted_id: i64) 
         tracing::info!("[DELETE] Unlinked symlink b/{dest}");
         return;
     }
-    let survivors = symlink_survivors(st, &b_dir, &file_path, deleted_id).await;
+    let survivors = reposts.take(&file_path, deleted_id);
     if survivors.is_empty() {
         let _ = tokio::fs::remove_file(&file_path).await;
         tracing::info!("[DELETE] Unlinked real file b/{dest} (no surviving references)");
         return;
     }
-    if let Err(e) = promote(&b_dir, &file_path, &survivors, dest).await {
-        tracing::error!("[DELETE] Failed to promote b/{}: {e}", survivors[0]);
+    if let Err(e) = promote(reposts, &b_dir, &file_path, survivors, dest).await {
+        tracing::error!("[DELETE] Failed to promote a repost of b/{dest}: {e}");
         let _ = tokio::fs::remove_file(&file_path).await;
     }
 }
 
 /// Move `b/<dest>` to `deleted/b/<dest>` (trash), keeping reposts that symlink to it working.
-pub async fn move_to_deleted(st: &AppState, dest: &str, deleted_id: i64) {
-    if !is_plain_name(dest) {
-        return;
-    }
+async fn move_to_deleted(st: &AppState, reposts: &mut Reposts, dest: &str, deleted_id: i64) {
     let cfg = st.cfg();
     let b_dir = cfg.paths.b.clone();
     let src = b_dir.join(dest);
@@ -128,44 +131,144 @@ pub async fn move_to_deleted(st: &AppState, dest: &str, deleted_id: i64) {
         tracing::info!("[DELETE] Moved symlink b/{dest} to deleted/ (copied real data)");
         return;
     }
-    let survivors = symlink_survivors(st, &b_dir, &src, deleted_id).await;
-    let _ = tokio::fs::copy(&src, &dst).await;
+    let survivors = reposts.take(&src, deleted_id);
     if survivors.is_empty() {
-        let _ = tokio::fs::remove_file(&src).await;
-        tracing::info!("[DELETE] Moved real file b/{dest} to deleted/");
+        match super::move_file(&src, &dst).await {
+            Ok(()) => tracing::info!("[DELETE] Moved real file b/{dest} to deleted/"),
+            Err(e) => tracing::error!("[DELETE] Failed to move b/{dest} to deleted/, it is still public: {e}"),
+        }
         return;
     }
-    if let Err(e) = promote(&b_dir, &src, &survivors, dest).await {
-        tracing::error!("[DELETE] Promotion failed for b/{}: {e}", survivors[0]);
+    if let Err(e) = tokio::fs::copy(&src, &dst).await {
+        tracing::error!("[DELETE] Failed to copy b/{dest} to deleted/: {e}");
+    }
+    if let Err(e) = promote(reposts, &b_dir, &src, survivors, dest).await {
+        tracing::error!("[DELETE] Promotion failed for a repost of b/{dest}: {e}");
         let _ = tokio::fs::remove_file(&src).await;
     }
 }
 
-/// Delete all album sub-item files (and their thumbnails) of an item, then the rows.
-pub async fn safe_delete_album_files(st: &AppState, item_id: i64) {
-    let rows = match sql!("SELECT dest FROM album_items WHERE item_id = ", item_id as i32).fetch_all(&st.db).await {
-        Ok(r) => r,
-        Err(e) => return tracing::error!("[DELETE] Failed to delete album files for item #{item_id}: {e}"),
-    };
-    let cfg = st.cfg();
-    let (t_dir, pending) = (cfg.paths.t.clone(), cfg.paths.pending.clone());
-    for r in rows {
-        let dest = r.string("dest");
-        if dest.is_empty() {
+/// Names of every file an item can have: its own and its album entries'.
+struct ItemFiles {
+    /// in `b/`
+    media: Vec<String>,
+    /// in `t/`
+    thumbs: Vec<String>,
+    /// in `ca/`
+    covers: Vec<String>,
+}
+
+async fn item_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<ItemFiles> {
+    let mut f = ItemFiles { media: vec![], thumbs: vec![format!("{id}.webp"), format!("{id}_blur.webp")], covers: vec![format!("{id}.webp")] };
+    if is_plain_name(dest) && !dest.starts_with("yt:") {
+        f.media.push(dest.to_string());
+    }
+    for r in sql!("SELECT dest FROM album_items WHERE item_id = ", id as i32, " ORDER BY order_index").fetch_all(&st.db).await? {
+        let sub = r.string("dest");
+        if !is_plain_name(&sub) || sub.starts_with("yt:") {
             continue;
         }
-        safe_delete_media_file(st, &dest, item_id).await;
-        let thumb = album_thumb_name(&dest);
-        if is_plain_name(&thumb) {
-            let _ = tokio::fs::remove_file(t_dir.join(&thumb)).await;
-            let _ = tokio::fs::remove_file(pending.join("t").join(&thumb)).await;
+        let thumb = album_thumb_name(&sub);
+        if thumb != sub || sub.ends_with(".webp") {
+            f.thumbs.push(thumb.clone());
+            f.covers.push(thumb);
         }
-        // Sub-files of items still pending approval
-        if is_plain_name(&dest) {
-            let _ = tokio::fs::remove_file(pending.join("b").join(&dest)).await;
+        // the first entry is usually the item's own file
+        if !f.media.contains(&sub) {
+            f.media.push(sub);
         }
     }
-    let _ = sql!("DELETE FROM album_items WHERE item_id = ", item_id as i32).execute(&st.db).await;
+    Ok(f)
+}
+
+/// Move `src` if it exists.
+async fn move_if_there(src: &Path, dst: &Path) {
+    if tokio::fs::symlink_metadata(src).await.is_ok() {
+        super::move_safe(src, dst).await;
+    }
+}
+
+/// Move all files of a deleted item (live or pending, album entries included) to the trash.
+pub async fn trash_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<()> {
+    trash_item_with(st, &mut Reposts::load(st).await?, id, dest).await
+}
+
+/// [`trash_item`] for several items: `reposts` is loaded once, after they're marked deleted.
+pub async fn trash_item_with(st: &AppState, reposts: &mut Reposts, id: i64, dest: &str) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    let (pending, deleted) = (&cfg.paths.pending, &cfg.paths.deleted);
+    let f = item_files(st, id, dest).await?;
+    for name in &f.media {
+        move_if_there(&pending.join("b").join(name), &deleted.join("b").join(name)).await;
+        // Public file: keep reposts that symlink to it working
+        move_to_deleted(st, reposts, name, id).await;
+    }
+    for (public, sub, names) in [(&cfg.paths.t, "t", &f.thumbs), (&cfg.paths.ca, "ca", &f.covers)] {
+        for name in names {
+            for from in [pending.join(sub), public.clone()] {
+                move_if_there(&from.join(name), &deleted.join(sub).join(name)).await;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Move all files of an item (album entries included) from the trash or the approval queue to the
+/// public folders.
+pub async fn publish_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    let f = item_files(st, id, dest).await?;
+    for from in [&cfg.paths.deleted, &cfg.paths.pending] {
+        for (public, sub, names) in [(&cfg.paths.b, "b", &f.media), (&cfg.paths.t, "t", &f.thumbs), (&cfg.paths.ca, "ca", &f.covers)] {
+            for name in names {
+                move_if_there(&from.join(sub).join(name), &public.join(name)).await;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Permanently delete all files of an item, wherever they are, and its album entries.
+pub async fn purge_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<()> {
+    purge_item_with(st, &mut Reposts::load(st).await?, id, dest).await
+}
+
+/// [`purge_item`] for several items.
+pub async fn purge_item_with(st: &AppState, reposts: &mut Reposts, id: i64, dest: &str) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    let (pending, deleted) = (&cfg.paths.pending, &cfg.paths.deleted);
+    let f = item_files(st, id, dest).await?;
+    for name in &f.media {
+        delete_media_file(st, reposts, name, id).await;
+        for dir in [pending, deleted] {
+            let _ = tokio::fs::remove_file(dir.join("b").join(name)).await;
+        }
+    }
+    for (public, sub, names) in [(&cfg.paths.t, "t", &f.thumbs), (&cfg.paths.ca, "ca", &f.covers)] {
+        for name in names {
+            for dir in [public.clone(), pending.join(sub), deleted.join(sub)] {
+                let _ = tokio::fs::remove_file(dir.join(name)).await;
+            }
+        }
+    }
+    sql!("DELETE FROM album_items WHERE item_id = ", id as i32).execute(&st.db).await?;
+    Ok(())
+}
+
+/// Which of an item's files are still in the public folders (`f0ckm clean-trash`).
+pub async fn public_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<Vec<PathBuf>> {
+    let cfg = st.cfg();
+    let f = item_files(st, id, dest).await?;
+    let mut out = vec![];
+    for (dir, names) in [(&cfg.paths.b, &f.media), (&cfg.paths.t, &f.thumbs), (&cfg.paths.ca, &f.covers)] {
+        for name in names {
+            let p = dir.join(name);
+            if tokio::fs::symlink_metadata(&p).await.is_ok() {
+                out.push(p);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `dest.replace(/\.[^.]+$/, '.webp')`
@@ -181,7 +284,7 @@ pub fn album_thumb_name(dest: &str) -> String {
 pub async fn purge_expired_uploads(st: &AppState) {
     let cfg = st.cfg();
     let now = crate::util::now_secs();
-    let mut q = sql!("SELECT id, dest, mime FROM items WHERE expires_at IS NOT NULL AND expires_at <= ", now, " AND is_purged = false");
+    let mut q = sql!("SELECT id, dest FROM items WHERE expires_at IS NOT NULL AND expires_at <= ", now, " AND is_purged = false");
     // Opened burn-after-read items go even with the feature switched off since
     if !crate::settings::enable_expiring_uploads(&cfg) {
         q.push(" AND burn_after_read");
@@ -198,26 +301,9 @@ pub async fn purge_expired_uploads(st: &AppState) {
         let Some(id) = item.i64("id") else { continue };
         let dest = item.string("dest");
         let res = async {
-            if !dest.is_empty() {
-                safe_delete_media_file(st, &dest, id).await;
-            }
-            safe_delete_album_files(st, id).await;
-            let _ = tokio::fs::remove_file(cfg.paths.t.join(format!("{id}.webp"))).await;
-            let _ = tokio::fs::remove_file(cfg.paths.t.join(format!("{id}_blur.webp"))).await;
-            if item.string("mime").starts_with("audio") {
-                let _ = tokio::fs::remove_file(cfg.paths.ca.join(format!("{id}.webp"))).await;
-            }
-            // Items that expired while still pending approval: their files live in pending/
-            // (never a symlink target — reposts only link to files in b/).
-            let p = &cfg.paths.pending;
-            if is_plain_name(&dest) {
-                let _ = tokio::fs::remove_file(p.join("b").join(&dest)).await;
-            }
-            for f in [p.join("t").join(format!("{id}.webp")), p.join("t").join(format!("{id}_blur.webp")), p.join("ca").join(format!("{id}.webp"))] {
-                let _ = tokio::fs::remove_file(f).await;
-            }
+            purge_item(st, id, &dest).await?;
             sql!("UPDATE items SET is_deleted = true, is_purged = true, active = false WHERE id = ", id as i32).execute(&st.db).await?;
-            crate::private_items::remove_private(st, id, &dest);
+            crate::private_items::reload_item(st, id).await;
             crate::burn::forget(id);
             anyhow::Ok(())
         }

@@ -419,7 +419,7 @@ async fn insert_item(
     let id = id as i64;
     st.invalidate_upload_count_cache(&job.owner);
     if job.visibility == 2 {
-        crate::private_items::add_private(st, id, dest, &job.owner);
+        crate::private_items::reload_item(st, id).await;
     }
     if job.burn {
         crate::burn::reload_item(st, id).await;

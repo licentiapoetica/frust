@@ -41,6 +41,8 @@ Media:
   find-duplicates                           List visual duplicates by perceptual hash
   autotag <from_id> [<to_id>] [--dry-run]   Rate untagged images sfw/nsfw via the configured NSFW APIs
   clean [--dry-run] [--yes]                 Find missing media and delete unreferenced files
+  clean-trash [--dry-run] [--yes]           Files of deleted items that are still public (albums deleted
+                                            before 2026-12): move them to the trash, delete purged items'
 
 Remote source (config.yaml `remote:`, a f0ck-rs site seen through your account there):
   remote-sync [--full] [--limit <n>] [--thumbs]
@@ -67,6 +69,12 @@ Build / development:
 
 Passwords left out on the command line are read from stdin. Environment: STORAGE_DIR, DB_HOST,
 DB_PORT, DB_USER, DB_PASS, DB_NAME, F0CKM_BASE (project root, default: current directory).";
+
+#[cfg(test)]
+pub(crate) async fn clean_trash_for_test(st: &AppState, args: &[&str]) {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    maintenance::clean_trash(st, &Args::parse(&args, &["--dry-run", "--yes"], &[]).unwrap()).await.unwrap();
+}
 
 /// Runs a command; returns the process exit code.
 pub async fn run(base: &Path, args: &[String]) -> i32 {
@@ -111,7 +119,20 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     }
 
     // Everything else needs the config and the database.
-    let known = ["seed", "create-admin", "admin-passkey-reset", "users", "import", "regen", "rehash", "find-duplicates", "autotag", "clean", "remote-sync"];
+    let known = [
+        "seed",
+        "create-admin",
+        "admin-passkey-reset",
+        "users",
+        "import",
+        "regen",
+        "rehash",
+        "find-duplicates",
+        "autotag",
+        "clean",
+        "clean-trash",
+        "remote-sync",
+    ];
     if !known.contains(&cmd) {
         eprintln!("Unknown command: {cmd}\n\n{HELP}");
         return Ok(2);
@@ -138,6 +159,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "find-duplicates" => maintenance::find_duplicates(&st).await,
         "autotag" => maintenance::autotag(&st, &Args::parse(args, &["--dry-run"], &[])?).await,
         "clean" => maintenance::clean(&st, &Args::parse(args, &["--dry-run", "--yes", "-y"], &[])?).await,
+        "clean-trash" => maintenance::clean_trash(&st, &Args::parse(args, &["--dry-run", "--yes", "-y"], &[])?).await,
         "remote-sync" => {
             remote_sync(&st, &Args::parse(args, &["--full", "--thumbs", "--purge", "--prune", "--yes", "-y", "--watch"], &["--limit", "--every"])?).await
         }

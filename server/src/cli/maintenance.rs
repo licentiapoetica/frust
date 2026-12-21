@@ -348,6 +348,46 @@ pub async fn clean(st: &AppState, args: &Args) -> Result<i32> {
     Ok(0)
 }
 
+/// Files of deleted items that are still in the public folders: deleting an album used to leave its
+/// entries' files there, and deleting all uploads of a user all of them. Soft-deleted items' files
+/// go to the trash (restoring brings them back), purged items' files are deleted.
+pub async fn clean_trash(st: &AppState, args: &Args) -> Result<i32> {
+    use crate::media::delete::{Reposts, public_files, purge_item_with, trash_item_with};
+    let dry = args.flag(&["--dry-run"]);
+    let yes = args.flag(&["--yes", "-y"]);
+    let rows = sql!("SELECT id, dest, is_purged FROM items WHERE is_deleted = true AND active = false ORDER BY id").fetch_all(&st.db).await?;
+    let (mut trash, mut purge) = (Vec::new(), Vec::new());
+    for r in &rows {
+        let Some(id) = r.i64("id") else { continue };
+        let files = public_files(st, id, &r.string("dest")).await?;
+        if files.is_empty() {
+            continue;
+        }
+        let purged = r.bool("is_purged");
+        println!("item {id} ({}): {} public file(s)", if purged { "purged" } else { "deleted" }, files.len());
+        for f in &files {
+            println!("  {}", f.display());
+        }
+        if purged { &mut purge } else { &mut trash }.push((id, r.string("dest")));
+    }
+    println!("deleted items with public files: {}, purged ones: {}", trash.len(), purge.len());
+    if dry {
+        return Ok(0);
+    }
+    let mut reposts = Reposts::load(st).await?;
+    if !trash.is_empty() && (yes || confirm(&format!("move the files of {} deleted item(s) to the trash?", trash.len()))) {
+        for (id, dest) in &trash {
+            trash_item_with(st, &mut reposts, *id, dest).await?;
+        }
+    }
+    if !purge.is_empty() && (yes || confirm(&format!("permanently delete the files of {} purged item(s)?", purge.len()))) {
+        for (id, dest) in &purge {
+            purge_item_with(st, &mut reposts, *id, dest).await?;
+        }
+    }
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
