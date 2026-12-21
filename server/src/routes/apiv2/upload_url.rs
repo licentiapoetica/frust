@@ -904,7 +904,7 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
         source = out;
         mime_t = "audio/ogg".into();
     }
-    if !cfg.mimes().contains_key(&mime_t) {
+    if !mime::allowed_mimes(cfg).contains(&mime_t) {
         let _ = tokio::fs::remove_file(&source).await;
         return Err(CmdErr::plain(format!("Unsupported file type: {mime_t}")));
     }
