@@ -224,7 +224,8 @@ preference shows. w0bm: `views/frontends/w0bm/settings-prefs.html`.
 ```js
 window.f0ckFrontend = {
   itemId,            // id of the item on screen, if any
-  flash(message, type),  // show a message ('success' | 'error' | 'info'); shared scripts call showFlash/flashMessage
+  flash(message, type, link),  // show a message ('success' | 'error' | 'info'); shared scripts call showFlash/flashMessage.
+                     // Text only: fill the element with f0ckFlashText(el, message, link) (f0ck-core.js)
   notify(data),      // a notification arrived: refresh the notification badge/list
   comments(data),    // comments of data.item_id changed (the comment section updates itself);
                      // for anything else the page shows of them

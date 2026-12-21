@@ -5,7 +5,7 @@ F0ckActions.define({
 });
 window.f0ckDebug = window.f0ckDebug || (() => {});
 
-// Invite requests are written by visitors: everything from them goes into innerHTML escaped
+// Invite requests and account names are written by visitors: everything goes into innerHTML escaped
 // (var: this runs again on every visit; a second top-level const would stop the whole script)
 var escHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -142,16 +142,16 @@ window.loadTokens = async () => {
             if (!tbody) return;
             tbody.innerHTML = data.tokens.map(t =>
                 '<tr>' +
-                '<td data-label="Token" class="adm-tokens-token">' + t.token + '</td>' +
+                '<td data-label="Token" class="adm-tokens-token">' + escHtml(t.token) + '</td>' +
                 '<td data-label="Status">' +
                 (t.is_used ? '<span class="adm-tokens-used">Used</span>' : '<span class="adm-tokens-available">Available</span>') +
                 '</td>' +
                 '<td data-label="Source">' +
-                (t.created_by_matrix ? '<span class="adm-tokens-src-matrix">[Matrix] ' + t.created_by_matrix + '</span>' :
-                 (t.created_by_discord ? '<span class="adm-tokens-src-discord"><i class="fab fa-discord"></i> ' + t.created_by_discord + '</span>' :
-                  (t.created_by_name ? '<span class="adm-tokens-src-user">' + t.created_by_name + '</span>' : '<span class="adm-tokens-src-admin">Admin</span>'))) +
+                (t.created_by_matrix ? '<span class="adm-tokens-src-matrix">[Matrix] ' + escHtml(t.created_by_matrix) + '</span>' :
+                 (t.created_by_discord ? '<span class="adm-tokens-src-discord"><i class="fab fa-discord"></i> ' + escHtml(t.created_by_discord) + '</span>' :
+                  (t.created_by_name ? '<span class="adm-tokens-src-user">' + escHtml(t.created_by_name) + '</span>' : '<span class="adm-tokens-src-admin">Admin</span>'))) +
                 '</td>' +
-                '<td data-label="Used By">' + (t.used_by_name || '—') + '</td>' +
+                '<td data-label="Used By">' + escHtml(t.used_by_name || '—') + '</td>' +
                 '<td data-label="Created">' + (t.created_at ? new Date(parseInt(t.created_at) * 1000).toLocaleString() : '—') + '</td>' +
                 '<td data-label="Used At">' + (t.used_at ? new Date(t.used_at).toLocaleString() : '—') + '</td>' +
                 '<td data-label="Actions">' +

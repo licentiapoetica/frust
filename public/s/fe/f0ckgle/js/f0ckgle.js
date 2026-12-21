@@ -21,12 +21,12 @@
 
   // ── snackbar ──
   const flashBox = () => document.getElementById('fg-flash');
-  const flash = (message, type) => {
+  const flash = (message, type, link) => {
     const box = flashBox();
     if (!box) return;
     const el = document.createElement('div');
     el.className = `fg-toast fg-toast-${type || 'info'}`;
-    el.textContent = String(message ?? '');
+    window.f0ckFlashText(el, message, link);
     box.appendChild(el);
     setTimeout(() => el.remove(), 5000);
   };
@@ -229,7 +229,7 @@
   window.f0ckFrontend = {
     itemId: page.itemId || null,
     // f0ck-core.js passes a type ('success', 'error', 'info'), comments-shared.js ok = true / false
-    flash: (message, type) => flash(message, type === true ? 'success' : type === false ? 'error' : type),
+    flash: (message, type, link) => flash(message, type === true ? 'success' : type === false ? 'error' : type, link),
     // plain text; `[label](#bad-apple)` becomes the link that starts Bad Apple!! (f0ck-core.js)
     motd(text) {
       document.querySelectorAll('.fg-motd').forEach(el => {

@@ -158,7 +158,7 @@
 
   // ── Flash messages: toasts in the bottom right corner (#w0bm-flash, partials/body-end.html) ──
   // `key`: a message with the same key is updated in place instead of stacking a new one
-  function flash(type, message, key) {
+  function flash(type, message, key, link) {
     if (type === 'error') type = 'danger';
     const box = $('#w0bm-flash > .flash-inner');
     if (!box) return;
@@ -173,7 +173,9 @@
       div.setAttribute('role', 'alert');
       if (key) div.dataset.flashKey = key;
       div.innerHTML = '<button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>';
-      div.append(document.createTextNode(message));
+      const text = document.createElement('span');
+      window.f0ckFlashText(text, message, link);
+      div.append(text);
       box.appendChild(div);
     }
     const n = box.children.length;
@@ -2622,7 +2624,7 @@
   pageHooks.reconnected = () => pollBadges();
   window.f0ckFrontend = Object.assign(window.f0ckFrontend || {}, {
     itemId: ITEM ? ITEM.id : null,
-    flash: (message, type) => flash(type === true ? 'success' : type === false ? 'error' : (flashTypes[type] || 'info'), String(message ?? '')),
+    flash: (message, type, link) => flash(type === true ? 'success' : type === false ? 'error' : (flashTypes[type] || 'info'), String(message ?? ''), null, link),
     notify: () => { pollBadges(); refreshNotifList(); },
     seek: (secs) => {
       if (!player || !isFinite(secs) || (player.duration() && secs > player.duration())) return;

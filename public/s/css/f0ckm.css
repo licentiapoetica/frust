@@ -13526,6 +13526,11 @@ input#s_avatar {
   }
 }
 
+.f0ck-flash-link {
+  color: #1fb2b0;
+  text-decoration: underline;
+}
+
 .flash-message.flash-success {
   border-color: var(--accent);
   color: var(--accent);

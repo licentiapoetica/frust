@@ -775,7 +775,8 @@ window.cancelAnimFrame = (function () {
     if (overlay) overlay.classList[show ? 'remove' : 'add']('v0ck_hidden');
   };
 
-  window.flashMessage = (text, duration = 2000, type = 'info') => {
+  // `link` ({ href, text }): shown after the text, which is never HTML (f0ckFlashText, f0ck-core.js)
+  window.flashMessage = (text, duration = 2000, type = 'info', link = null) => {
     // Ensure the stacking container exists
     const fsEl = document.fullscreenElement;
     const targetParent = fsEl || document.body;
@@ -793,11 +794,7 @@ window.cancelAnimFrame = (function () {
     }
 
     const flash = document.createElement('div');
-    if (typeof text === 'string' && text.includes('<a ')) {
-      flash.innerHTML = text;
-    } else {
-      flash.textContent = text;
-    }
+    window.f0ckFlashText(flash, text, link);
 
     let baseStyle = 'color:#fff;padding:10px 18px;border-radius:6px;font-size:0.8125rem;opacity:0;transition:opacity 0.3s,transform 0.3s;box-shadow:0 4px 12px rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.1);transform:translateY(6px);pointer-events:auto;';
     if (type === 'error') {
@@ -22495,17 +22492,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Start global timer
     // Global Flash Message Helper
-    window.showFlash = (message, type = 'success') => {
+    window.showFlash = (message, type = 'success', link = null) => {
         const container = document.getElementById('flash-container');
         if (!container) return;
 
         const flash = document.createElement('div');
         flash.className = `flash-message flash-${type}`;
-        if (typeof message === 'string' && message.includes('<a ')) {
-            flash.innerHTML = message;
-        } else {
-            flash.textContent = message;
-        }
+        window.f0ckFlashText(flash, message, link);
         
         // Add close behavior on click
         flash.onclick = (e) => {

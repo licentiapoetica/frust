@@ -611,7 +611,7 @@ window.v2Page.onPage(() => {
   if(itemBox) fe.itemId = itemBox.dataset.itemId;
   // toasts in f0ckv2's #flash colours (showFlash / flashMessage of the shared scripts end up here;
   // comments-shared.js passes true / false for success / error)
-  fe.flash = (message, type) => {
+  fe.flash = (message, type, link) => {
     if(type === true) type = 'success';
     else if(type === false) type = 'error';
     let box = document.getElementById('v2-toasts');
@@ -624,9 +624,7 @@ window.v2Page.onPage(() => {
     const el = document.createElement('div');
     const kind = ({ success: 'success', error: 'error', warning: 'warn', warn: 'warn' })[type] || 'info';
     el.className = 'v2-toast v2-toast-' + kind;
-    const text = message == null ? '' : String(message);
-    if(text.includes('<a ') && window.Sanitizer?.clean) el.innerHTML = Sanitizer.clean(text);
-    else el.textContent = text;
+    window.f0ckFlashText(el, message, link);
     el.addEventListener('click', ev => { if(ev.target.tagName !== 'A') el.remove(); });
     box.appendChild(el);
     requestAnimationFrame(() => el.classList.add('v2-toast-in'));

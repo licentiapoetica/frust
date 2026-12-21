@@ -30,7 +30,7 @@
       const firstPage = !document.querySelector('.pagination > .prev:not(.disabled)');
       if(!grid || !firstPage || newShown) return;
       newShown = true;
-      window.flashMessage?.('<a href="' + esc(location.pathname + location.search) + '">new f0cks, click to reload</a>', 15000, 'info');
+      window.flashMessage?.('', 15000, 'info', { href: location.pathname + location.search, text: 'new f0cks, click to reload' });
     }
     else if(msg.type === 'warning') {
       window.flashMessage?.(`Warning from the moderators: ${msg.data?.reason || ''}`, 10000, 'error');
