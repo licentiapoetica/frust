@@ -1986,4 +1986,43 @@ mod tests {
             t.finish().await;
         }
     }
+
+    /// Wrong logins from elsewhere can't lock an account's owner out: the captcha they then need is
+    /// one the server gives them.
+    #[tokio::test]
+    async fn failed_logins_elsewhere_dont_lock_the_owner_out() {
+        let Some(t) = open(|_| {}).await else { return };
+        let pw = "correct horse battery staple 1";
+        sqlx::query(r#"UPDATE "user" SET password = $1 WHERE id = 11"#).bind(crate::util::hash_password(pw.into()).await).execute(t.db()).await.unwrap();
+        let login = async |ip: &str, pw: &str, token: &str| {
+            let req = axum::http::Request::builder()
+                .method("POST")
+                .uri("/login")
+                .header("host", "localhost")
+                .header("x-real-ip", ip)
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(axum::body::Body::from(format!("username=bob&password={}&cap-token={token}", pw.replace(' ', "+"))))
+                .unwrap();
+            let r = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+            let signed_in =
+                r.headers().get_all("set-cookie").iter().any(|c| c.to_str().is_ok_and(|c| c.starts_with("session=") && !c.starts_with("session=;")));
+            let body = http_body_util::BodyExt::collect(r.into_body()).await.unwrap().to_bytes();
+            (signed_in, String::from_utf8_lossy(&body).into_owned())
+        };
+        let (owner, attacker) = ("203.0.113.50", "198.51.100.10");
+        for _ in 0..5 {
+            assert!(!login(attacker, "wrong", "").await.0);
+        }
+        // the owner needs a captcha, and the kind their address gets is enough
+        let (ok, body) = login(owner, pw, "").await;
+        assert!(!ok && body.contains("\"captcha\":true"), "{body}");
+        assert!(!crate::security::needs_hard_captcha(&t.st, owner).await);
+        assert!(login(owner, pw, &crate::cap::test_token(false)).await.0);
+        // the address with the failures still needs a hard one
+        assert!(crate::security::needs_hard_captcha(&t.st, attacker).await);
+        assert!(!login(attacker, pw, &crate::cap::test_token(false)).await.0);
+        assert!(login(attacker, pw, &crate::cap::test_token(true)).await.0);
+        t.finish().await;
+    }
 }
