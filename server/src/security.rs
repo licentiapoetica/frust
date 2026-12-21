@@ -85,6 +85,67 @@ pub fn rate_key(ip: &str) -> String {
     }
 }
 
+/// The IP under which attempts are counted and stored (`login_attempts`): hashed, a whole IPv6 /64 as
+/// one client (see [`rate_key`]).
+fn attempt_hash(cfg: &Config, ip: &str) -> String {
+    hash_ip(cfg, &rate_key(ip))
+}
+
+/// An address range that can be banned: `198.51.100.0/24`, `2001:db8:1::/48`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Subnet {
+    net: std::net::IpAddr,
+    prefix: u8,
+}
+
+impl Subnet {
+    /// Biggest ranges taken (a slip like `/1` would lock out half the internet)
+    const MIN_V4: u8 = 8;
+    const MIN_V6: u8 = 16;
+
+    /// `None`: not written as a range. Bits past the prefix are dropped (`198.51.100.7/24`).
+    pub fn parse(s: &str) -> Option<Result<Subnet, String>> {
+        let (addr, prefix) = s.trim().split_once('/')?;
+        let invalid = || format!("\"{}\" is not an address range like 198.51.100.0/24 or 2001:db8:1::/48", s.trim());
+        let (Ok(addr), Ok(prefix)) = (addr.trim().parse::<std::net::IpAddr>(), prefix.trim().parse::<u8>()) else { return Some(Err(invalid())) };
+        let (max, min) = if addr.is_ipv4() { (32, Self::MIN_V4) } else { (128, Self::MIN_V6) };
+        if prefix > max {
+            return Some(Err(invalid()));
+        }
+        if prefix < min {
+            return Some(Err(format!("This range is too big: the biggest one is /{min}")));
+        }
+        Some(Ok(Subnet { net: mask(addr, prefix), prefix }))
+    }
+
+    /// The range is one address.
+    pub fn single(&self) -> Option<std::net::IpAddr> {
+        (self.prefix == if self.net.is_ipv4() { 32 } else { 128 }).then_some(self.net)
+    }
+
+    pub fn contains(&self, ip: &str) -> bool {
+        plain_addr(ip).is_some_and(|a| a.is_ipv4() == self.net.is_ipv4() && mask(a, self.prefix) == self.net)
+    }
+}
+
+impl std::fmt::Display for Subnet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.net, self.prefix)
+    }
+}
+
+fn mask(ip: std::net::IpAddr, prefix: u8) -> std::net::IpAddr {
+    match ip {
+        std::net::IpAddr::V4(a) => std::net::Ipv4Addr::from_bits(a.to_bits() & u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)).into(),
+        std::net::IpAddr::V6(a) => std::net::Ipv6Addr::from_bits(a.to_bits() & u128::MAX.checked_shl(128 - u32::from(prefix)).unwrap_or(0)).into(),
+    }
+}
+
+/// The address, an IPv4 one written as IPv6 (`::ffff:198.51.100.7`) as IPv4.
+pub fn plain_addr(ip: &str) -> Option<std::net::IpAddr> {
+    ip.trim().parse::<std::net::IpAddr>().ok().map(|a| a.to_canonical())
+}
+
 /// The form in which an IP may be stored: `None` when logging is off, hashed or raw otherwise.
 pub fn storable_ip(cfg: &Config, ip: &str) -> Option<String> {
     if !cfg.truthy("websrv.log_user_ips") || ip.is_empty() || ip == "unknown" {
@@ -126,7 +187,7 @@ async fn count_attempts(st: &AppState, col: &str, value: &str, kind: &str) -> i6
 
 pub async fn record_attempt(st: &AppState, ip: &str, username: Option<&str>, kind: &str, success: bool) {
     let cfg = st.cfg();
-    let ip_hash = hash_ip(&cfg, ip);
+    let ip_hash = attempt_hash(&cfg, ip);
     let uname = attempt_name(username);
     if let Err(e) =
         sql!("insert into login_attempts (ip_hash, username, type, success) values (", ip_hash.clone(), ", ", uname.clone(), ", ", kind, ", ", success, ")")
@@ -142,7 +203,7 @@ pub async fn record_attempt(st: &AppState, ip: &str, username: Option<&str>, kin
 
 /// Warn about a failed `kind` attempt (already recorded) with the IP's count.
 pub async fn log_failed_attempt(st: &AppState, ip: &str, username: Option<&str>, kind: &str) {
-    let ip_hash = hash_ip(&st.cfg(), ip);
+    let ip_hash = attempt_hash(&st.cfg(), ip);
     let (_, max, _) = window(kind);
     let count = count_attempts(st, "ip_hash", &ip_hash, kind).await;
     tracing::warn!(
@@ -159,7 +220,7 @@ pub async fn clear_attempts(st: &AppState, ip: Option<&str>, username: &str) {
     let cfg = st.cfg();
     let mut q = sql!("delete from login_attempts where username = ", attempt_name(Some(username)));
     if let Some(ip) = ip {
-        q.push(" and ip_hash = ").bind(hash_ip(&cfg, ip));
+        q.push(" and ip_hash = ").bind(attempt_hash(&cfg, ip));
     }
     if let Err(e) = q.execute(&st.db).await {
         tracing::error!("[SECURITY] Failed to clear attempts: {e}");
@@ -173,7 +234,15 @@ pub async fn clear_attempts(st: &AppState, ip: Option<&str>, username: &str) {
 pub async fn begin_attempt(st: &AppState, ip: &str, username: Option<&str>, kind: &str) -> Option<i64> {
     let cfg = st.cfg();
     let uname = attempt_name(username);
-    let q = sql!("insert into login_attempts (ip_hash, username, type, success) values (", hash_ip(&cfg, ip), ", ", uname, ", ", kind, ", false) returning id");
+    let q = sql!(
+        "insert into login_attempts (ip_hash, username, type, success) values (",
+        attempt_hash(&cfg, ip),
+        ", ",
+        uname,
+        ", ",
+        kind,
+        ", false) returning id"
+    );
     match q.fetch_scalar::<i32, _>(&st.db).await {
         Ok(id) => id.map(i64::from),
         Err(e) => {
@@ -212,7 +281,7 @@ pub async fn failed_attempts_for_user(st: &AppState, username: &str, kind: &str)
 
 pub async fn is_rate_limited(st: &AppState, ip: &str, username: Option<&str>, kind: &str) -> bool {
     let cfg = st.cfg();
-    let ip_hash = hash_ip(&cfg, ip);
+    let ip_hash = attempt_hash(&cfg, ip);
     let (_, max, _) = window(kind);
     let ip_count = count_attempts(st, "ip_hash", &ip_hash, kind).await;
     if ip_count >= max {
@@ -231,7 +300,7 @@ pub async fn is_rate_limited(st: &AppState, ip: &str, username: Option<&str>, ki
 
 /// Failed `kind` attempts from this IP within the rate-limit window.
 pub async fn failed_attempts(st: &AppState, ip: &str, kind: &str) -> i64 {
-    let ip_hash = hash_ip(&st.cfg(), ip);
+    let ip_hash = attempt_hash(&st.cfg(), ip);
     count_attempts(st, "ip_hash", &ip_hash, kind).await
 }
 
@@ -253,13 +322,13 @@ pub enum AuthGate {
 }
 
 /// Rate limit for login / register (`kind`) from this IP. `captcha_on`: Cap is required for this
-/// request (`cap::required`). Without a captcha the old lockout after `MAX_ATTEMPTS` failures stays.
+/// request (`cap::enabled`). Without a captcha the old lockout after `MAX_ATTEMPTS` failures stays.
 /// `pending`: this request's own attempt, already recorded by [`begin_attempt`] (not counted).
 pub async fn auth_gate(st: &AppState, ip: &str, kind: &str, captcha_on: bool, pending: bool) -> AuthGate {
     let failures = (failed_attempts(st, ip, kind).await - i64::from(pending)).max(0);
     let lockout = if captcha_on { LOCKOUT_WITH_CAPTCHA } else { MAX_ATTEMPTS };
     if failures >= lockout {
-        tracing::warn!("[SECURITY] Rate limit hit for {kind}: ip_hash={}, attempts={failures}/{lockout}", hash_ip(&st.cfg(), ip));
+        tracing::warn!("[SECURITY] Rate limit hit for {kind}: ip_hash={}, attempts={failures}/{lockout}", attempt_hash(&st.cfg(), ip));
         return AuthGate::Locked;
     }
     AuthGate::Open { captcha: captcha_on && failures >= CAPTCHA_AFTER_FAILURES, failures }
@@ -287,6 +356,7 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
     if cfg.development() && ip == "127.0.0.1" && !cfg.truthy("test_ban_localhost") {
         return None;
     }
+    // Ranges are compared with the address itself: they work with hashed IPs too
     let hashes = hash_ip_candidates(&cfg, ip);
     sql!(
         "select id, ip, ip_hash, reason, expires_at as expires from banned_ips where (ip = ",
@@ -297,7 +367,9 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
         hashes,
         ") or ip_hash = ",
         ip,
-        ") and (expires_at is null or expires_at > now()) limit 1"
+        " or subnet >>= ",
+        plain_addr(ip).map(|a| a.to_string()),
+        "::text::inet) and (expires_at is null or expires_at > now()) limit 1"
     )
     .fetch_optional(&st.db)
     .await
@@ -553,6 +625,25 @@ pub fn ban_response(req: &crate::http::Req, reason: Option<&str>, expires: Optio
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn subnets() {
+        let p = |s: &str| Subnet::parse(s).unwrap();
+        assert!(Subnet::parse("198.51.100.7").is_none(), "a single address");
+        let n = p("198.51.100.7/24").unwrap();
+        assert_eq!(n.to_string(), "198.51.100.0/24");
+        assert!(n.contains("198.51.100.255") && n.contains("::ffff:198.51.100.1") && !n.contains("198.51.101.0") && !n.contains("unknown"));
+        assert!(!n.contains("2001:db8::1"));
+        let n = p(" 2001:DB8:1:2::9/48 ").unwrap();
+        assert_eq!(n.to_string(), "2001:db8:1::/48");
+        assert!(n.contains("2001:db8:1:ffff::1") && !n.contains("2001:db8:2::1") && !n.contains("198.51.100.1"));
+        assert_eq!(p("198.51.100.7/32").unwrap().single(), plain_addr("198.51.100.7"));
+        assert_eq!(n.single(), None);
+        for bad in ["198.51.100.0/33", "198.51.100.0/", "x/24", "0.0.0.0/0", "10.0.0.0/7", "::/0", "2001::/129", "2001::/-1"] {
+            assert!(p(bad).is_err(), "{bad}");
+        }
+    }
     #[test]
     fn rate_key_groups_ipv6_by_64() {
         assert_eq!(super::rate_key("2001:db8:1:2:aaaa::1"), super::rate_key("2001:db8:1:2:bbbb::9"));
