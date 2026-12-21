@@ -2203,4 +2203,29 @@ mod tests {
             t.finish().await;
         }
     }
+
+    /// The thumbnail of an album entry is made once, and a file that gives none isn't tried again.
+    #[tokio::test]
+    async fn album_thumbnails_are_made_once() {
+        let Some(t) = open(|_| {}).await else { return };
+        if std::process::Command::new("magick").arg("-version").output().is_err() {
+            eprintln!("no ImageMagick: skipped");
+            return t.finish().await;
+        }
+        let dir = t.scratch_storage();
+        let paths = t.st.cfg().paths.clone();
+        std::fs::write(paths.b.join("edge11b.jpg"), "not a picture").unwrap();
+        assert_eq!(t.get("/t/edge11b.webp", None).await.status, 404);
+        let make =
+            |name: &str| assert!(std::process::Command::new("magick").args(["-size", "40x30", "xc:red"]).arg(paths.b.join(name)).status().unwrap().success());
+        make("edge11b.jpg");
+        assert_eq!(t.get("/t/edge11b.webp", None).await.status, 404, "not tried again for a while");
+        make("edge11c.jpg");
+        let all = futures::future::join_all((0..8).map(|_| t.get("/t/edge11c.webp", None))).await;
+        assert!(all.iter().all(|p| p.status == 200 && p.body.contains("WEBP")));
+        let left: Vec<_> = std::fs::read_dir(&paths.t).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        assert_eq!(left, ["edge11c.webp"], "nothing half made stays behind");
+        std::fs::remove_dir_all(dir).unwrap();
+        t.finish().await;
+    }
 }

@@ -130,6 +130,52 @@ async fn cover(st: AppState, req: Req) -> Res {
     if p.is_file() { Ok(image(&req, &p, &file).await) } else { Ok(not_found_plain()) }
 }
 
+/// Album entries whose thumbnail is being made, or couldn't be: when that was.
+type Attempt = std::sync::Arc<tokio::sync::Mutex<Option<std::time::Instant>>>;
+static ATTEMPTS: once_cell::sync::Lazy<dashmap::DashMap<String, Attempt>> = once_cell::sync::Lazy::new(dashmap::DashMap::new);
+/// A file that gave no thumbnail isn't tried again for this long.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// The thumbnail `<base>.webp` of an album entry, made from its file `src` if it isn't there. One run
+/// per file however many visitors ask for it, and a file that can't be read isn't tried on every view.
+async fn album_thumb(dir: &std::path::Path, base: &str, src: &std::path::Path, mime: &str) -> Option<std::path::PathBuf> {
+    let there = async |p: &std::path::Path| tokio::fs::metadata(p).await.is_ok_and(|m| m.len() > 0);
+    let dest = dir.join(format!("{base}.webp"));
+    if there(&dest).await {
+        return Some(dest);
+    }
+    if !there(src).await {
+        return None;
+    }
+    let attempt = ATTEMPTS.entry(base.to_string()).or_default().clone();
+    let mut failed = attempt.lock().await;
+    if there(&dest).await {
+        return Some(dest);
+    }
+    if failed.is_some_and(|t| t.elapsed() < RETRY_AFTER) {
+        return None;
+    }
+    // Under another name until it's complete: a half written one would be served. Always the same
+    // name, so a run cut off (the visitor left) leaves nothing that piles up.
+    let tmp = dir.join(format!("{base}.tmp.webp"));
+    let (s, d) = (src.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned());
+    let opts = || crate::proc::Opts { timeout: std::time::Duration::from_secs(60), quiet: true, ..Default::default() };
+    if mime.starts_with("image/") {
+        let first = format!("{s}[0]");
+        let _ = crate::proc::spawn_with("magick", &[&first, "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &d], opts()).await;
+    } else if mime.starts_with("video/") && crate::proc::spawn_with("ffmpegthumbnailer", &["-i", &s, "-s", "256", "-o", &d], opts()).await.is_err() {
+        let vf = "scale=256:256:force_original_aspect_ratio=increase,crop=256:256";
+        let _ = crate::proc::spawn_with("ffmpeg", &["-y", "-ss", "00:00:01", "-i", &s, "-vframes", "1", "-vf", vf, &d], opts()).await;
+    }
+    if there(&tmp).await && crate::media::move_file(&tmp, &dest).await.is_ok() {
+        ATTEMPTS.remove(base);
+        return Some(dest);
+    }
+    let _ = tokio::fs::remove_file(&tmp).await;
+    *failed = Some(std::time::Instant::now());
+    None
+}
+
 async fn thumb(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let Some(file) = media_file(&req) else { return Ok(not_found_plain()) };
@@ -157,25 +203,9 @@ async fn thumb(st: AppState, req: Req) -> Res {
     let sub = sql!("SELECT id, item_id, dest, mime FROM album_items WHERE dest LIKE ", like, " LIMIT 1").fetch_optional(&st.db).await;
     if let Ok(Some(sub)) = sub {
         use crate::db::RowExt;
-        let thumb_dest = cfg.paths.t.join(format!("{base}.webp"));
         if let Some(src) = safe_join(&cfg.paths.b, &sub.string("dest")) {
-            let ok = tokio::fs::metadata(&src).await.map(|m| m.len() > 0).unwrap_or(false);
-            if ok {
-                let mime = sub.string("mime");
-                let (s, d) = (src.to_string_lossy().into_owned(), thumb_dest.to_string_lossy().into_owned());
-                if mime.starts_with("image/") {
-                    let first = format!("{s}[0]");
-                    let _ = crate::proc::spawn("magick", &[&first, "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &d]).await;
-                } else if mime.starts_with("video/") && crate::proc::spawn("ffmpegthumbnailer", &["-i", &s, "-s", "256", "-o", &d]).await.is_err() {
-                    let _ = crate::proc::spawn(
-                        "ffmpeg",
-                        &["-y", "-ss", "00:00:01", "-i", &s, "-vframes", "1", "-vf", "scale=256:256:force_original_aspect_ratio=increase,crop=256:256", &d],
-                    )
-                    .await;
-                }
-                if tokio::fs::metadata(&thumb_dest).await.map(|m| m.len() > 0).unwrap_or(false) {
-                    return Ok(image(&req, &thumb_dest, "x.webp").await);
-                }
+            if let Some(made) = album_thumb(&cfg.paths.t, &base, &src, &sub.string("mime")).await {
+                return Ok(image(&req, &made, "x.webp").await);
             }
         }
         let parent = cfg.paths.t.join(format!("{}.webp", sub.i64("item_id").unwrap_or(0)));

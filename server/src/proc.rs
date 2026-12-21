@@ -190,9 +190,43 @@ pub async fn spawn(cmd: &str, args: &[&str]) -> Result<Output> {
     spawn_with(cmd, args, Opts::default()).await
 }
 
+type Lane = once_cell::sync::Lazy<tokio::sync::Semaphore>;
+
+fn lane(per_core: fn(usize) -> usize) -> tokio::sync::Semaphore {
+    tokio::sync::Semaphore::new(per_core(std::thread::available_parallelism().map_or(2, |n| n.get())))
+}
+
 /// How many ImageMagick runs may go at the same time on this server.
-static PICTURES: once_cell::sync::Lazy<tokio::sync::Semaphore> =
-    once_cell::sync::Lazy::new(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 6)));
+static PICTURES: Lane = Lane::new(|| lane(|n| (n / 2).clamp(2, 6)));
+/// The same for ffmpeg and ffmpegthumbnailer,
+static VIDEOS: Lane = Lane::new(|| lane(|n| (n / 2).clamp(2, 6)));
+/// for the tools that only read a file's data,
+static PROBES: Lane = Lane::new(|| lane(|n| n.clamp(4, 12)));
+/// for yt-dlp asking about a page,
+static LOOKUPS: Lane = Lane::new(|| tokio::sync::Semaphore::new(6));
+/// and for its downloads, apart from the lookups so that neither keeps the other waiting.
+static DOWNLOADS: Lane = Lane::new(|| tokio::sync::Semaphore::new(8));
+/// yt-dlp runs up to this long are lookups.
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Wait for a download's turn; it lasts until the returned value is dropped.
+pub async fn download_turn() -> Option<tokio::sync::SemaphorePermit<'static>> {
+    DOWNLOADS.acquire().await.ok()
+}
+
+/// Wait for the turn of `cmd` (its timeout counts from then on).
+async fn turn(cmd: &str, timeout: Duration) -> Option<tokio::sync::SemaphorePermit<'static>> {
+    let lane = match cmd {
+        // Pictures unpack in memory
+        "magick" => &PICTURES,
+        "ffmpeg" | "ffmpegthumbnailer" => &VIDEOS,
+        "ffprobe" | "exiftool" => &PROBES,
+        "yt-dlp" if timeout <= LOOKUP_TIMEOUT => &LOOKUPS,
+        "yt-dlp" => &DOWNLOADS,
+        _ => return None,
+    };
+    lane.acquire().await.ok()
+}
 
 pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> {
     let mut c = tokio::process::Command::new(cmd);
@@ -208,11 +242,8 @@ pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> 
             c.env("MAGICK_CONFIGURE_PATH", dir);
         }
     }
-    // Pictures unpack in memory: only a few at once, the others wait for their turn
-    let _turn = match cmd {
-        "magick" => PICTURES.acquire().await.ok(),
-        _ => None,
-    };
+    // Only a few at once, the others wait for their turn
+    let _turn = turn(cmd, opts.timeout).await;
     let (mut child, group) = Group::spawn(&mut c).map_err(|e| anyhow::anyhow!("failed to start {cmd}: {e}"))?;
     if let Some(input) = opts.stdin {
         use tokio::io::AsyncWriteExt;
@@ -292,6 +323,21 @@ mod tests {
         let o = spawn_with("sh", &["-c", "sleep 0.6; echo ok"], Opts { size_limit: limit(300_000), ..Default::default() }).await.unwrap();
         assert_eq!(o.stdout_str().trim(), "ok");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// No more than a lane's tools at once; lookups and downloads don't wait for each other.
+    #[tokio::test]
+    async fn tools_take_turns() {
+        let long = Duration::from_secs(600);
+        let mut held = vec![];
+        for _ in 0..DOWNLOADS.available_permits() {
+            held.push(download_turn().await);
+        }
+        assert!(tokio::time::timeout(Duration::from_millis(100), turn("yt-dlp", long)).await.is_err(), "downloads are full");
+        assert!(tokio::time::timeout(Duration::from_secs(5), turn("yt-dlp", LOOKUP_TIMEOUT)).await.unwrap().is_some());
+        assert!(tokio::time::timeout(Duration::from_secs(5), turn("ffprobe", long)).await.unwrap().is_some());
+        held.pop();
+        assert!(tokio::time::timeout(Duration::from_secs(5), turn("yt-dlp", long)).await.unwrap().is_some());
     }
 
     fn tempfile_dir() -> PathBuf {
