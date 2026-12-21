@@ -859,7 +859,7 @@ async fn users_suggest(st: AppState, req: Req) -> Res {
     let Some(q) = qs(&req, "q") else {
         return j(json!({ "success": false, "suggestions": [] }), 200);
     };
-    let pat = format!("{q}%");
+    let pat = format!("{}%", crate::util::escape_like(q));
     match sql!(
         r#"SELECT "user".user, "user_options".display_name, "user_options".avatar, "user_options".avatar_file
         FROM "user" LEFT JOIN "user_options" ON "user".id = "user_options".user_id

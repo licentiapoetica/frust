@@ -96,6 +96,8 @@ async fn user_profile(st: AppState, req: Req) -> Res {
         }
     }
     let user = crate::util::decode_lossy(raw_user);
+    // the name itself: `_` and `%` are no wildcards
+    let user_like = crate::util::escape_like(&user);
     let mime = match req.cookie("mime") {
         Some(m) => Some(crate::util::decode_lossy(m)),
         None => req.query("mime").filter(|m| !m.is_empty()).map(str::to_string),
@@ -106,9 +108,9 @@ async fn user_profile(st: AppState, req: Req) -> Res {
       from "user"
       left join user_options on "user".id = user_options.user_id
       where "user".user ilike "#,
-        user.as_str(),
+        user_like.as_str(),
         r#" OR "user".login ilike "#,
-        user.as_str(),
+        user_like.as_str(),
         " limit 1"
     )
     .fetch_optional(&st.db)
@@ -119,7 +121,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
         None => {
             let ghost = sql!(
                 "SELECT username, MIN(stamp) as first_upload FROM items WHERE username ILIKE ",
-                user.as_str(),
+                user_like.as_str(),
                 " AND active = true GROUP BY username LIMIT 1"
             )
             .fetch_optional(&st.db)
