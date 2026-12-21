@@ -285,6 +285,9 @@ async fn import_one(st: &AppState, opts: &Opts, path: &Path, allowed: &[String],
     if !allowed.contains(&actual) {
         return Ok(Outcome::Skipped(format!("Unsupported MIME type: '{actual}'")));
     }
+    if mime::too_many_pixels(&tmp.path, &actual).await {
+        return Ok(Outcome::Skipped(mime::TOO_MANY_PIXELS.into()));
+    }
     if mime::needs_transcode(&actual) {
         let converted = media::TempPath::new(cfg.paths.tmp.join(format!("{uuid}.mp4")));
         media::transcode::transcode_to_mp4(&tmp.path, &converted.path).await.context("transcode to mp4")?;

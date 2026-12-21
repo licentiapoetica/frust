@@ -865,6 +865,11 @@ impl Upload {
             progress.say(&format!("lol, go f0ck yourself (blocked type: {mime})")).await;
             return Ok(false);
         }
+        if crate::media::mime::too_many_pixels(&source, &mime).await {
+            let _ = tokio::fs::remove_file(&source).await;
+            progress.say("this picture is too large").await;
+            return Ok(false);
+        }
         if crate::media::sound_required(cfg, &mime) && crate::media::video_has_no_sound(&source).await {
             let _ = tokio::fs::remove_file(&source).await;
             progress.say("this video has no sound").await;

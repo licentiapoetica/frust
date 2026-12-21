@@ -190,6 +190,10 @@ pub async fn spawn(cmd: &str, args: &[&str]) -> Result<Output> {
     spawn_with(cmd, args, Opts::default()).await
 }
 
+/// How many ImageMagick runs may go at the same time on this server.
+static PICTURES: once_cell::sync::Lazy<tokio::sync::Semaphore> =
+    once_cell::sync::Lazy::new(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 6)));
+
 pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> {
     let mut c = tokio::process::Command::new(cmd);
     c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if opts.stdin.is_some() { Stdio::piped() } else { Stdio::null() });
@@ -204,6 +208,11 @@ pub async fn spawn_with(cmd: &str, args: &[&str], opts: Opts) -> Result<Output> 
             c.env("MAGICK_CONFIGURE_PATH", dir);
         }
     }
+    // Pictures unpack in memory: only a few at once, the others wait for their turn
+    let _turn = match cmd {
+        "magick" => PICTURES.acquire().await.ok(),
+        _ => None,
+    };
     let (mut child, group) = Group::spawn(&mut c).map_err(|e| anyhow::anyhow!("failed to start {cmd}: {e}"))?;
     if let Some(input) = opts.stdin {
         use tokio::io::AsyncWriteExt;

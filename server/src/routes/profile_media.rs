@@ -128,6 +128,7 @@ async fn check_image(file: &FilePart) -> Result<&'static str, Res> {
         }
     };
     match coder(&actual).filter(|_| DETECTED.contains(&actual.as_str())) {
+        Some(_) if crate::media::mime::too_many_pixels(&file.path, &actual).await => Err(fail(400, crate::media::mime::TOO_MANY_PIXELS)),
         Some(c) => Ok(c),
         None => Err(fail(400, &format!("Invalid file type detected: {actual}"))),
     }
@@ -927,6 +928,9 @@ async fn favicon_store(st: &AppState, s: &Session, form: &multipart::Form) -> Re
                 return fail(500, "Failed to process image");
             }
         };
+        if crate::media::mime::too_many_pixels(&file.path, &detected).await {
+            return fail(400, crate::media::mime::TOO_MANY_PIXELS);
+        }
         let Some(ext) = favicon_ext(&detected) else {
             return fail(400, &format!("Invalid file type. Allowed: ico, png, gif, jpg, webp, svg. Got: {detected}"));
         };
@@ -1031,6 +1035,9 @@ async fn setting_image_store(st: &AppState, s: &Session, form: &multipart::Form)
                 return fail(500, "Failed to process image");
             }
         };
+        if crate::media::mime::too_many_pixels(&file.path, &detected).await {
+            return fail(400, crate::media::mime::TOO_MANY_PIXELS);
+        }
         let ext = match detected.as_str() {
             "image/png" => "png",
             "image/jpeg" => "jpg",

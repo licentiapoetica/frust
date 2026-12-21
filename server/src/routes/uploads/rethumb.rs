@@ -67,6 +67,9 @@ pub async fn handle_rethumb_upload(st: AppState, mut req: Req) -> Res {
     if !DETECTED.contains(&actual.as_str()) {
         return fail(400, &format!("Invalid file type detected: {actual}"));
     }
+    if mime::too_many_pixels(&file.path, &actual).await {
+        return fail(400, mime::TOO_MANY_PIXELS);
+    }
 
     let active = item.bool("active");
     let id = item.i64("id").unwrap_or(item_id as i64);
