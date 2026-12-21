@@ -92,6 +92,9 @@ pub(crate) async fn convert_to_webp(cfg: &Config, src: &Path, dst: &Path) -> any
     if !RASTER_IMAGES.contains(&mime.as_str()) {
         anyhow::bail!("Unsupported file type: {mime}");
     }
+    if crate::media::mime::too_many_pixels(src, &mime).await {
+        anyhow::bail!("{}", crate::media::mime::TOO_MANY_PIXELS);
+    }
     let (s, d) = (src.display().to_string(), dst.display().to_string());
     if mime == "image/webp" {
         tokio::fs::copy(src, dst).await?;

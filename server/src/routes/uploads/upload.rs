@@ -792,6 +792,9 @@ async fn file_upload(
     if actual == "application/pdf" && !st.settings.enable_pdf() {
         return fail(403, "PDF uploads are currently disabled.");
     }
+    if mime::too_many_pixels(&tmp.path, &actual).await {
+        return fail(400, mime::TOO_MANY_PIXELS);
+    }
     let archive = mime::is_archive_mime(cfg, &actual);
     if archive && cfg.is_false("websrv.enable_archive") {
         return fail(403, "Archive uploads are currently disabled.");
@@ -1097,6 +1100,9 @@ async fn custom_flash_thumb(cfg: &Config, thumb: &FilePart, item_id: i64, pendin
     if !m.starts_with("image/") || m.contains("svg") {
         anyhow::bail!("thumbnail is not a raster image ({m})");
     }
+    if mime::too_many_pixels(&thumb.path, &m).await {
+        anyhow::bail!("{}", mime::TOO_MANY_PIXELS);
+    }
     let (_, t_dir, _) = queue::dirs(cfg, pending).await;
     let dest = t_dir.join(format!("{item_id}.webp"));
     let src = format!("{}[0]", thumb.path.display());
@@ -1161,6 +1167,10 @@ async fn album_items(
             (sub_mime == "application/pdf" && !st.settings.enable_pdf()) || (mime::is_archive_mime(cfg, &sub_mime) && cfg.is_false("websrv.enable_archive"));
         if disabled {
             tracing::warn!("[UPLOAD] Skipping album item #{} ({sub_mime} uploads are disabled)", i + 1);
+            continue;
+        }
+        if mime::too_many_pixels(&sub_tmp.path, &sub_mime).await {
+            tracing::warn!("[UPLOAD] Skipping album item #{} (too many pixels)", i + 1);
             continue;
         }
         let (sum, sub_phash, sub_dims) = analyse_sub(&sub_tmp.path, &sub_mime).await;

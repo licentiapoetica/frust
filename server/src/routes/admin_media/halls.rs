@@ -112,6 +112,9 @@ async fn image_upload(st: AppState, mut req: Req) -> Res {
     if !["image/gif", "image/jpeg", "image/png", "image/webp"].contains(&actual.as_str()) {
         return msg(400, &format!("Invalid file type: {actual}"));
     }
+    if crate::media::mime::too_many_pixels(&file.path, &actual).await {
+        return msg(400, crate::media::mime::TOO_MANY_PIXELS);
+    }
     let dir = custom_dir(&st);
     tokio::fs::create_dir_all(&dir).await?;
     // `public/s/../hall_custom`: ImageMagick's policy refuses paths containing `..`

@@ -164,6 +164,9 @@ async fn store_meme_file(st: &AppState, template_id: &str, file: &crate::media::
     let cfg = st.cfg();
     let mime = crate::media::mime::detect(&file.path).await?;
     let Some(ext) = meme_ext(&mime) else { return Ok(Err(format!("Unsupported file type: {mime}"))) };
+    if crate::media::mime::too_many_pixels(&file.path, &mime).await {
+        return Ok(Err(crate::media::mime::TOO_MANY_PIXELS.into()));
+    }
     tokio::fs::create_dir_all(&cfg.paths.memes).await?;
     let filename = format!("{template_id}_{}.{ext}", crate::util::random_hex(4));
     let dest = cfg.paths.memes.join(&filename);

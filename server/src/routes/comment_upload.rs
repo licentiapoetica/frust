@@ -199,6 +199,9 @@ async fn upload(st: AppState, mut req: Req) -> Res {
         if !allowed.contains(&m) {
             return fail(400, &format!("Invalid file type detected: {m}"));
         }
+        if crate::media::mime::too_many_pixels(&f.path, &m).await {
+            return fail(400, crate::media::mime::TOO_MANY_PIXELS);
+        }
         detected.push(m);
     }
     // Files waiting to be attached count against a per-user quota until a comment uses them (or

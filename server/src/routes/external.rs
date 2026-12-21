@@ -519,6 +519,9 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
     if !mime::allowed_mimes(&cfg).contains(&mime_type) {
         return Ok(fail(400, &format!("Unsupported file type: {mime_type}")));
     }
+    if mime::too_many_pixels(&tmp.path, &mime_type).await {
+        return Ok(fail(400, mime::TOO_MANY_PIXELS));
+    }
     if media::sound_required(&cfg, &mime_type) && media::video_has_no_sound(&tmp.path).await {
         return Ok(fail(400, media::NO_SOUND_MSG));
     }

@@ -908,6 +908,10 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
         let _ = tokio::fs::remove_file(&source).await;
         return Err(CmdErr::plain(format!("Unsupported file type: {mime_t}")));
     }
+    if mime::too_many_pixels(&source, &mime_t).await {
+        let _ = tokio::fs::remove_file(&source).await;
+        return Err(CmdErr::plain(mime::TOO_MANY_PIXELS));
+    }
     if media::sound_required(cfg, &mime_t) && media::video_has_no_sound(&source).await {
         let _ = tokio::fs::remove_file(&source).await;
         return Err(CmdErr::plain(media::NO_SOUND_MSG));

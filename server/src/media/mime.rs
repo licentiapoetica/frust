@@ -12,6 +12,46 @@ pub async fn detect(path: &Path) -> anyhow::Result<String> {
     Ok(out.stdout_str().trim().to_string())
 }
 
+/// The most pixels a picture may have, and all frames of an animation together.
+const MAX_PIXELS: u64 = 100_000_000;
+const MAX_ANIMATION_PIXELS: u64 = 4_000_000_000;
+
+pub const TOO_MANY_PIXELS: &str = "This picture is too large (100 megapixels at most).";
+
+/// Whether a picture would unpack to more than the server takes on: a few kilobytes can hold
+/// gigabytes of pixels. Reads the sizes in the file's headers only. Ask it before ImageMagick or
+/// ffmpeg get the file.
+pub async fn too_many_pixels(path: &Path, mime: &str) -> bool {
+    let Some(kind) = mime.strip_prefix("image/").filter(|k| !k.contains("svg")) else { return false };
+    let coder = match kind {
+        "png" | "jpeg" | "gif" | "webp" | "avif" | "heic" | "tiff" | "bmp" => format!("{kind}:"),
+        _ => String::new(),
+    };
+    let file = format!("{coder}{}", path.to_string_lossy());
+    let opts = crate::proc::Opts { quiet: true, ignore_exit_code: true, timeout: std::time::Duration::from_secs(20), ..Default::default() };
+    match crate::proc::spawn_with("magick", &["identify", "-ping", "-format", "%w %h %W %H\n", &file], opts).await {
+        // past the upload policy's own limit there is an error instead of a size
+        Ok(o) => exceeds(&o.stdout_str()) || o.stderr.contains("exceeds limit") || o.stderr.contains("exhausted"),
+        // no answer in time: not one to unpack either
+        Err(_) => true,
+    }
+}
+
+/// `identify`'s lines (frame width, height, canvas width, height) against the limits.
+fn exceeds(lines: &str) -> bool {
+    let mut all = 0u64;
+    for l in lines.lines() {
+        let n: Vec<u64> = l.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        let [w, h, cw, ch] = n[..] else { continue };
+        let pixels = w.saturating_mul(h).max(cw.saturating_mul(ch));
+        all = all.saturating_add(pixels);
+        if pixels > MAX_PIXELS || all > MAX_ANIMATION_PIXELS {
+            return true;
+        }
+    }
+    false
+}
+
 /// MIME types uploads may have: `cfg.mimes` filtered by `cfg.allowedMimes` categories
 /// (`image` matches `image/*`, `image/png` matches exactly). No `allowedMimes` → all of `cfg.mimes`.
 /// The types of a switched-on kind (PDF, archives, Flash) are always in ([`implied_types`]).
@@ -212,6 +252,41 @@ pub fn sniff_image(magic: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pixel_limits() {
+        assert!(!exceeds("9984 9984 9984 9984\n") && exceeds("30016 30016 30016 30016\n"));
+        assert!(exceeds("1 1 60000 60000\n"), "a small frame on a huge canvas");
+        assert!(!exceeds(&"800 600 800 600\n".repeat(1000)) && exceeds(&"3000 3000 3000 3000\n".repeat(1200)));
+        assert!(!exceeds("") && !exceeds("nonsense\n"));
+    }
+
+    /// 110 KB that unpack to 900 megapixels.
+    #[tokio::test]
+    async fn a_picture_bomb_is_seen_from_its_header() {
+        if std::process::Command::new("magick").arg("-version").output().is_err() {
+            return;
+        }
+        let chunk = |kind: &[u8], data: &[u8]| {
+            let mut crc = !0u32;
+            for b in kind.iter().chain(data) {
+                crc ^= u32::from(*b);
+                for _ in 0..8 {
+                    crc = if crc & 1 == 1 { crc >> 1 ^ 0xEDB8_8320 } else { crc >> 1 };
+                }
+            }
+            [&(data.len() as u32).to_be_bytes()[..], kind, data, &(!crc).to_be_bytes()].concat()
+        };
+        for (side, too_many) in [(30_000u32, true), (64, false)] {
+            let head = [&side.to_be_bytes()[..], &side.to_be_bytes(), &[1, 0, 0, 0, 0]].concat();
+            let png = [b"\x89PNG\r\n\x1a\n".to_vec(), chunk(b"IHDR", &head), chunk(b"IDAT", &[0x78, 0x9c, 3, 0, 0, 0, 0, 1]), chunk(b"IEND", b"")].concat();
+            let p = std::env::temp_dir().join(format!("f0ckm-px-{}", crate::util::random_hex(6)));
+            std::fs::write(&p, png).unwrap();
+            assert_eq!(too_many_pixels(&p, "image/png").await, too_many, "{side}");
+            let _ = std::fs::remove_file(&p);
+        }
+        assert!(!too_many_pixels(Path::new("/nonexistent"), "video/mp4").await);
+    }
 
     /// Switching PDF, archives or Flash on is enough: their media types come along, even when
     /// config.yaml lists none of them; switched off they aren't there. Archive types config.yaml

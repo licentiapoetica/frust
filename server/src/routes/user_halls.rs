@@ -852,6 +852,10 @@ async fn upload_inner(st: &AppState, body: &[u8], boundary: &str, uid: i64, slug
         let _ = tokio::fs::remove_file(&tmp).await;
         return Ok(json_raw(&json!({ "success": false, "msg": format!("Invalid file type: {actual}") }), 400));
     }
+    if crate::media::mime::too_many_pixels(&tmp, &actual).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Ok(json_raw(&json!({ "success": false, "msg": crate::media::mime::TOO_MANY_PIXELS }), 400));
+    }
     let out = final_path.display().to_string();
     let magick = crate::proc::spawn(
         "magick",
