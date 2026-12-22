@@ -678,13 +678,7 @@ async fn import_telegram_pack(st: AppState, mut req: Req) -> Res {
         return msg(400, "pack_name is required");
     };
     let cfg = st.cfg();
-    let token = cfg
-        .get("clients")
-        .as_array()
-        .and_then(|a| a.iter().find(|c| c["type"] == "tg"))
-        .and_then(|c| c["token"].as_str())
-        .filter(|t| !t.is_empty())
-        .map(str::to_string);
+    let token = cfg.client("tg").and_then(|c| c["token"].as_str()).filter(|t| !t.is_empty()).map(str::to_string);
     let Some(token) = token else { return msg(500, "Telegram bot not configured") };
     let tg_name = tg_pack_name(pack_name);
     if tg_name.is_empty() {

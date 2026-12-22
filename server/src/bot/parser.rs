@@ -49,8 +49,8 @@ const TG_MEDIA_KEYS: [&str; 7] = ["video", "audio", "photo", "document", "animat
 /// Media groups (Telegram albums) whose first message carried `!w`.
 static MEDIA_GROUPS: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
 
-fn trigger_word(cfg: &Config) -> String {
-    cfg.str_or("main.trigger", "!w").to_string()
+pub fn trigger_word(cfg: &Config) -> String {
+    cfg.str_or("main.trigger", "!w").split_whitespace().next().unwrap_or("!w").to_string()
 }
 
 /// Trigger pattern: any link, or a message starting with the trigger word.

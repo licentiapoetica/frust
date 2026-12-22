@@ -24,6 +24,7 @@ async fn page(st: AppState, req: Req) -> Res {
     if let Value::Object(m) = &mut data {
         m.insert("session".into(), req.session_value());
         m.insert("tmp".into(), Value::Null);
+        m.insert("settings_page".into(), json!("/admin/settings"));
     }
     Ok(html(crate::tpl::render(&st, Some(&req), "admin/site-settings", data)))
 }

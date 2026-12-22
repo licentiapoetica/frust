@@ -2594,4 +2594,192 @@ mod tests {
         t.finish().await;
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    /// Admin → Chat bots: the bots are taken over from config.yaml once, then the page decides; what
+    /// it saves reaches the config the bots use, tokens never come back out, members stay out.
+    #[tokio::test]
+    async fn chat_bots_are_set_on_their_page() {
+        use serde_json::{Value, json};
+        let Some(t) = open(|c| {
+            c["clients"] = json!([
+                { "type": "tg", "enabled": false, "token": "" },
+                { "type": "irc", "enabled": true, "network": "n", "host": "127.0.0.1", "port": 1, "nickname": "bot", "password": "SECRETPW", "channels": ["#a"] },
+            ]);
+            c["admins"] = json!([{}, { "prefix": "al!1@Telegram", "level": 100 }]);
+        })
+        .await
+        else {
+            return;
+        };
+        let st = &t.st;
+        let ck = format!("session={}", t.login(12).await);
+        let page = async || t.get("/admin/chatbots", Some(&ck)).await;
+        let send = async |what: &str, fields: &[(&str, &str)]| {
+            let mut f = vec![("csrf_token", "testcsrf")];
+            f.extend(fields);
+            t.post(&format!("/api/v2/admin/chatbots/{what}"), &f, &ck, true).await.body
+        };
+        let bots = || st.cfg().get("clients").as_array().unwrap().clone();
+        assert_eq!(bots().len(), 1, "the example's empty entry is left out");
+        let p = page().await;
+        assert_eq!(p.status, 200);
+        assert!(p.body.contains("IRC: n") && p.body.contains("al!1@Telegram") && p.body.contains("set:main.telegram_forwards"));
+        assert!(!p.body.contains("SECRETPW") && p.body.contains("empty keeps it"));
+        let site = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(!site.contains("set:main.telegram_forwards") && site.contains("<code>clients</code>") && site.contains("<code>admins</code>"));
+
+        // a new one: off, then filled in
+        assert!(send("add", &[("type", "matrix")]).await.contains("\"success\":true"));
+        assert!(send("add", &[("type", "icq")]).await.contains("Unknown kind"));
+        let (irc, id) = (bots()[0]["id"].as_str().unwrap().to_string(), bots()[1]["id"].as_str().unwrap().to_string());
+        assert_eq!(bots()[1]["enabled"], json!(false));
+        assert!(send("save", &[("id", &id), ("enabled", "off"), ("enabled", "on")]).await.contains("\"field\":\"token\""), "not without a token");
+        let r = send(
+            "save",
+            &[
+                ("id", &id),
+                ("enabled", "off"),
+                ("enabled", "on"),
+                ("baseUrl", "http://127.0.0.1:1/"),
+                ("token", "SECRETTOKEN"),
+                ("notification_channel_id", "!r:x"),
+            ],
+        )
+        .await;
+        assert!(r.contains("\"success\":true") && !r.contains("SECRET"), "{r}");
+        assert_eq!(st.cfg().client("matrix").unwrap()["token"], json!("SECRETTOKEN"));
+        // an address of someone else's doesn't get the saved token
+        let r = send("save", &[("id", &id), ("enabled", "on"), ("baseUrl", "https://evil.example"), ("token", "")]).await;
+        assert!(r.contains("\"field\":\"token\"") && st.cfg().client("matrix").unwrap()["baseUrl"] == json!("http://127.0.0.1:1"), "{r}");
+        assert!(!page().await.body.contains("SECRET"));
+        let log: Vec<String> = sqlx::query_scalar("SELECT details::text FROM audit_log WHERE action = 'update_chatbots'").fetch_all(t.db()).await.unwrap();
+        assert!(log.len() == 2 && log.iter().any(|l| l.contains("token")) && !log.iter().any(|l| l.contains("SECRET")), "{log:?}");
+
+        // the running bots follow: those not touched keep running, one that is switched off stops
+        crate::bot::start(st);
+        let state = async |id: &str| {
+            let r: Value = serde_json::from_str(&t.get("/api/v2/admin/chatbots/status", Some(&ck)).await.body).unwrap();
+            r["bots"][id]["state"].as_str().unwrap().to_string()
+        };
+        assert_eq!(st.bot.clients().len(), 2);
+        for _ in 0..100 {
+            if state(&irc).await == "error" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(state(&irc).await, "error", "nothing listens there");
+        send("save", &[("id", &id), ("enabled", "off")]).await;
+        assert_eq!((st.bot.clients().len(), state(&id).await.as_str(), state(&irc).await.as_str()), (1, "off", "error"));
+        // the upload settings are saved like the site's
+        let f = [("csrf_token", "testcsrf"), ("section", "bots"), ("set:main.trigger", "!up")];
+        assert!(t.post("/api/v2/admin/settings", &f, &ck, true).await.body.contains("\"success\":true"));
+        assert_eq!(st.cfg().str("main.trigger"), Some("!up"));
+
+        // a second start, config.yaml still saying otherwise: the page's bots stay
+        let mut file = example_config(&root());
+        file.raw["clients"] = json!([{ "type": "tg", "enabled": true, "token": "old" }]);
+        st.cfg.store(Arc::new(file));
+        crate::site_config::init(st).await;
+        assert!(st.cfg().client("tg").is_none() && bots().len() == 2);
+
+        // without JavaScript, and the bot admins
+        let back = [("csrf_token", "testcsrf"), ("back", "/admin/chatbots#bots-list"), ("id", irc.as_str())];
+        let p = t.post("/api/v2/admin/chatbots/remove", &back, &ck, false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some("/admin/chatbots#bots-list")));
+        assert!(st.bot.clients().is_empty() && bots().len() == 1);
+        send("admins/set", &[("prefix", "al!1@Telegram"), ("level", "50")]).await;
+        send("admins/set", &[("prefix", "bo!2@Telegram"), ("level", "20")]).await;
+        assert!(send("admins/set", &[("prefix", "bo"), ("level", "20")]).await.contains("\"field\":\"prefix\""));
+        let level = |p: &str| crate::bot::get_level(&st.cfg(), &crate::bot::User { prefix: p.into(), ..Default::default() }).0;
+        assert_eq!((level("al!1@Telegram"), level("bo!2@Telegram")), (50, 20));
+        send("admins/remove", &[("prefix", "al!1@Telegram")]).await;
+        assert_eq!(level("al!1@Telegram"), 0);
+
+        // members can't
+        let alice = format!("session={}", t.login(10).await);
+        for p in ["/admin/chatbots", "/api/v2/admin/chatbots/status"] {
+            assert_ne!(t.get(p, Some(&alice)).await.status, 200, "{p}");
+        }
+        t.post("/api/v2/admin/chatbots/remove", &[("csrf_token", "testcsrf"), ("id", &id)], &alice, true).await;
+        assert_eq!(bots().len(), 1);
+        t.finish().await;
+    }
+
+    /// A bot follows its settings while the server runs: it connects when it is switched on, comes
+    /// back with a new nick, stays connected when nothing about its connection changed, and says
+    /// goodbye when it is removed. (A small IRC server that notes what it is told.)
+    #[tokio::test]
+    async fn a_chat_bot_follows_its_settings() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let Some(t) = open(|_| {}).await else { return };
+        let irc = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = irc.local_addr().unwrap().port().to_string();
+        let (heard, mut told) = tokio::sync::mpsc::unbounded_channel::<String>();
+        tokio::spawn(async move {
+            while let Ok((sock, _)) = irc.accept().await {
+                let heard = heard.clone();
+                tokio::spawn(async move {
+                    let (rd, mut wr) = sock.into_split();
+                    let mut lines = BufReader::new(rd).lines();
+                    let mut nick = String::new();
+                    while let Ok(Some(l)) = lines.next_line().await {
+                        if let Some(n) = l.strip_prefix("NICK ") {
+                            nick = n.to_string();
+                        }
+                        if l.starts_with("USER ") {
+                            wr.write_all(format!(":srv 001 {nick} :Welcome\r\n").as_bytes()).await.unwrap();
+                        }
+                        let _ = heard.send(l);
+                    }
+                    let _ = heard.send("gone".into());
+                });
+            }
+        });
+        let mut until = async |want: &str| {
+            let wait = async { while told.recv().await.unwrap() != want {} };
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(10), wait).await.is_ok(), "never heard: {want}");
+        };
+        let ck = format!("session={}", t.login(12).await);
+        let send = async |what: &str, fields: &[(&str, &str)]| {
+            let mut f = vec![("csrf_token", "testcsrf")];
+            f.extend(fields);
+            let r = t.post(&format!("/api/v2/admin/chatbots/{what}"), &f, &ck, true).await.body;
+            assert!(r.contains("\"success\":true"), "{r}");
+        };
+        let status = || crate::bot::config::page(&t.st)["bots"][0]["status"].clone();
+        crate::bot::start(&t.st);
+        send("add", &[("type", "irc")]).await;
+        let id = t.st.cfg().get("clients")[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(status()["state"], "off");
+        let bot = |nick: &'static str| {
+            vec![
+                ("id", id.as_str()),
+                ("enabled", "on"),
+                ("network", "n"),
+                ("host", "127.0.0.1"),
+                ("port", port.as_str()),
+                ("nickname", nick),
+                ("channels", "#a\n#b"),
+            ]
+        };
+        send("save", &bot("bot")).await;
+        until("NICK bot").await;
+        until("JOIN #a,#b").await;
+        assert_eq!(status(), serde_json::json!({ "state": "online", "text": "Connected as bot" }));
+        // the same again, or another setting: still the same connection
+        send("save", &bot("bot")).await;
+        crate::site_config::save(&t.st, &[("main.trigger", serde_json::json!("!up"))]).await.unwrap();
+        assert_eq!(status()["state"], "online");
+        send("save", &bot("other")).await;
+        until("QUIT :bye").await;
+        until("gone").await;
+        until("NICK other").await;
+        until("JOIN #a,#b").await;
+        assert_eq!(status()["text"], "Connected as other");
+        send("remove", &[("id", &id)]).await;
+        until("QUIT :bye").await;
+        until("gone").await;
+        t.finish().await;
+    }
 }

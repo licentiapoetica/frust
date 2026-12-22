@@ -1052,7 +1052,7 @@ async fn file_upload(
         tokio::spawn(async move {
             let link = crate::bot::item_url(&st, item_id).await;
             if visibility == 0 {
-                if let Some(hook) = cfg.client("discord").and_then(|c| c["webhook_url"].as_str()).filter(|h| !h.is_empty()) {
+                if let Some(hook) = cfg.discord_webhook() {
                     let kind = mime_type.split('/').next().unwrap_or("");
                     let msg = format!("{owner} uploaded a new {kind}: {link}");
                     if let Err(e) = st.http.post(hook).json(&json!({ "content": msg })).send().await {

@@ -26792,6 +26792,68 @@ html.no-js :where(.adm) .adm-site-search {
   }
 }
 
+/* Chat bots (admin/chatbots.html): one panel per bot, its status under its name */
+:where(.adm) .adm-bot + .adm-bot {
+  margin-top: 16px;
+}
+
+:where(.adm) .adm-bot {
+  scroll-margin-top: 70px;
+}
+
+:where(.adm) .adm-bot-head {
+  background: rgba(128, 128, 128, 0.08);
+  border-bottom: 1px solid var(--adm-border);
+}
+
+:where(.adm) .adm-bot-status {
+  overflow-wrap: anywhere;
+}
+
+:where(.adm) .adm-bot-head .adm-bot-status.is-online {
+  color: #28a745;
+}
+
+:where(.adm) .adm-bot-head .adm-bot-status.is-warning,
+:where(.adm) .adm-bot-head .adm-bot-status.is-connecting {
+  color: #ffc107;
+}
+
+:where(.adm) .adm-bot-head .adm-bot-status.is-error {
+  color: #ff6b6b;
+}
+
+:where(.adm) .adm-bot-actions {
+  border-top: 1px solid var(--adm-border);
+}
+
+:where(.adm) .adm-bot-secret {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+:where(.adm) .adm-bot-add,
+:where(.adm) .adm-bot-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:where(.adm) .adm-bot-add {
+  margin-top: 12px;
+}
+
+:where(.adm) .adm-bot-admin {
+  overflow-wrap: anywhere;
+}
+
+:where(.adm) .adm-text.adm-bot-prefix {
+  width: 100%;
+}
+
 /* a value that didn't fit (site-settings.js) */
 :where(.adm) .adm-site-row-error {
   outline: 1px solid #ff6b6b;

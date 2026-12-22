@@ -115,7 +115,7 @@ impl Telegram {
     }
 
     fn emit(&self, ev: Event) {
-        let _ = self.events.send(ev);
+        self.events.send(ev);
     }
 
     fn arc(&self) -> Option<Arc<Telegram>> {
@@ -145,10 +145,12 @@ impl Telegram {
         loop {
             if self.token.is_empty() {
                 self.emit(Event::Error("[tg] no token configured".into()));
+                self.events.offline("no token".into());
                 return;
             }
             match self.connect().await {
                 Ok(()) => {
+                    self.events.connecting();
                     self.emit(Event::Ready("tg".into()));
                     backoff.reset();
                     loop {
@@ -156,12 +158,16 @@ impl Telegram {
                             Ok(()) => backoff.reset(),
                             Err(e) => {
                                 self.emit(Event::Error(format!("[tg] {e:#}")));
+                                self.events.offline(format!("{e:#}"));
                                 break;
                             }
                         }
                     }
                 }
-                Err(e) => self.emit(Event::Error(format!("[tg] {e:#}"))),
+                Err(e) => {
+                    self.emit(Event::Error(format!("[tg] {e:#}")));
+                    self.events.offline(format!("{e:#}"));
+                }
             }
             tokio::time::sleep(self.pollrate.max(backoff.next())).await;
         }

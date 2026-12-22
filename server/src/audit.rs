@@ -143,6 +143,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("run_cleanup_manual", "site", "Ran cleanup"),
     ("update_motd", "site", "Changed MOTD"),
     ("update_settings", "site", "Changed site settings"),
+    ("update_chatbots", "site", "Changed the chat bots"),
     ("update_features", "site", "Changed feature switches"),
     ("update_about_text", "site", "Changed about page"),
     ("update_rules_text", "site", "Changed rules"),
