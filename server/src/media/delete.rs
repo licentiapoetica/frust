@@ -171,6 +171,7 @@ async fn item_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<ItemFi
         let thumb = album_thumb_name(&sub);
         if thumb != sub || sub.ends_with(".webp") {
             f.thumbs.push(thumb.clone());
+            f.thumbs.push(format!("{}_blur.webp", thumb.trim_end_matches(".webp")));
             f.covers.push(thumb);
         }
         // the first entry is usually the item's own file

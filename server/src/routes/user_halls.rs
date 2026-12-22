@@ -494,7 +494,9 @@ async fn user_hall_image(st: AppState, req: Req) -> Res {
         q.push(mosaic_mode_join(mode))
             .push(" WHERE uha.hall_id = ")
             .bind(hall.i64("id").unwrap_or(0) as i32)
-            .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0 ORDER BY RANDOM() LIMIT 3");
+            .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
+            .append(&super::halls::mosaic_not_nsfp(&st))
+            .push(" ORDER BY RANDOM() LIMIT 3");
         let ids: Vec<i64> = q.fetch_all(&st.db).await?.iter().filter_map(|r| r.i64("id")).collect();
         if ids.is_empty() {
             return Ok(None);

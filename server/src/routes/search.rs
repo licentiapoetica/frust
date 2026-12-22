@@ -111,7 +111,7 @@ impl Prepared {
     async fn new(st: &AppState, req: &Req, input: &str, strict: bool) -> anyhow::Result<Result<Prepared, query::Query>> {
         let session = req.session();
         let mut q = parse_for(st, req, input, strict);
-        let Ok(related_id) = related_id(st, &mut q).await? else { return Ok(Err(q)) };
+        let Ok(related_id) = related_id(st, session, &mut q).await? else { return Ok(Err(q)) };
         let cfg = st.cfg();
         let admin = session.map(|s| s.admin).unwrap_or(false);
         let day = crate::util::now_secs() / 86_400;
@@ -383,10 +383,17 @@ fn parse_for(st: &AppState, req: &Req, input: &str, strict: bool) -> query::Quer
 }
 
 /// `related:<id or slug>` as an item id: Ok(None) without one, Err(()) (and a note) when it names no f0ck.
-async fn related_id(st: &AppState, q: &mut query::Query) -> anyhow::Result<Result<Option<i64>, ()>> {
+async fn related_id(st: &AppState, session: Option<&crate::session::Session>, q: &mut query::Query) -> anyhow::Result<Result<Option<i64>, ()>> {
     let Some(r) = q.related.clone() else { return Ok(Ok(None)) };
     // items.id is an integer: as int8 for the i64 it's read into
     let id: Option<i64> = sql!("SELECT id::int8 FROM items WHERE id::text = ", r.as_str(), " OR slug = ", r.as_str(), " LIMIT 1").fetch_scalar(&st.db).await?;
+    // Its tags show in what is found: only an item the visitor can open (its slug is its link)
+    let by_number = id.is_some_and(|id| id.to_string() == r);
+    let id = match id {
+        Some(id) if by_number => crate::f0cklib::openable_id(st, session, id).await?,
+        Some(id) if !crate::f0cklib::may_access_item(st, session, id as i32).await? => None,
+        id => id,
+    };
     Ok(match id {
         Some(id) => Ok(Some(id)),
         None => {
@@ -405,7 +412,7 @@ pub async fn preview(st: &AppState, req: &Req, input: &str, strict: bool) -> any
     if q.is_empty() {
         return Ok((q, None));
     }
-    let Ok(related_id) = related_id(st, &mut q).await? else { return Ok((q, Some(0))) };
+    let Ok(related_id) = related_id(st, session, &mut q).await? else { return Ok((q, Some(0))) };
     let owner = crate::settings::session_owner_name(session);
     let admin = session.map(|s| s.admin).unwrap_or(false);
     let viewer =

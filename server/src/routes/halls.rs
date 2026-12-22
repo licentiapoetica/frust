@@ -305,6 +305,15 @@ pub fn mosaic_mode_join(mode: Option<i64>) -> &'static str {
     }
 }
 
+/// No NSFP items in the mosaics (items `i`): guests, who don't see those, get the same pictures.
+pub fn mosaic_not_nsfp(st: &AppState) -> crate::db::Sql {
+    let ids: Vec<i32> = st.settings.nsfp_ids().into_iter().map(|n| n as i32).collect();
+    if ids.is_empty() {
+        return crate::db::Sql::empty();
+    }
+    sql!(" AND NOT EXISTS (SELECT 1 FROM tags_assign nf WHERE nf.item_id = i.id AND nf.tag_id = ANY(", ids, "::int[]))")
+}
+
 async fn hall_image(st: AppState, req: Req) -> Res {
     let slug = basename(&crate::util::decode_lossy(req.param("hallSlug").unwrap_or("")));
     let m = norm_mode(mosaic_mode_for(&st.cfg(), &req, mode_param(&req).0));
@@ -329,7 +338,9 @@ async fn hall_image(st: AppState, req: Req) -> Res {
         q.push(mosaic_mode_join(mode))
             .push(" WHERE h.slug = ")
             .bind(slug.as_str())
-            .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0 ORDER BY RANDOM() LIMIT 3");
+            .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
+            .append(&mosaic_not_nsfp(&st))
+            .push(" ORDER BY RANDOM() LIMIT 3");
         let ids: Vec<i64> = q.fetch_all(&st.db).await?.iter().filter_map(|r| crate::db::RowExt::i64(r, "id")).collect();
         if ids.is_empty() {
             return Ok(None);

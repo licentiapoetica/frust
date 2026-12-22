@@ -769,6 +769,57 @@ pub(crate) fn openable_filter(session: Option<&Session>) -> Sql {
     q
 }
 
+/// A row of an item's favs as `viewer` (a user id) gets it: anonymous accounts have no name, and
+/// neither has anyone who hides their fav (`hide_fav_badge`, shown as a ghost), except to themselves.
+pub(crate) fn mask_fav(f: &mut Row, viewer: Option<i64>) {
+    let own = viewer.is_some_and(|v| v != 0 && f.i64("user_id") == Some(v));
+    let user = f.str("user").unwrap_or("");
+    let anon = f.bool("anon_fingerprint") || user == "anonymous" || user.starts_with("anon_");
+    if !anon && (own || !f.bool("hide_fav_badge")) {
+        return;
+    }
+    for (k, v) in [
+        ("is_anon", json!(true)),
+        ("user", json!("anonymous")),
+        ("login", json!("anonymous")),
+        ("display_name", json!("Anonymous")),
+        ("avatar", Value::Null),
+        ("avatar_file", Value::Null),
+        ("username_color", Value::Null),
+        ("hide_fav_badge", json!(true)),
+    ] {
+        f.insert(k.into(), v);
+    }
+    if !own {
+        f.insert("user_id".into(), Value::Null);
+    }
+}
+
+/// `and …` for `items`: only ratings a guest or anonymous user may see at all (guest:
+/// `websrv.public_*`, anon: `allowed_modes`; [`SubVisibility::permitted`] in SQL). Empty for members.
+pub(crate) fn permitted_ratings_sql(cfg: &Config, session: Option<&Session>) -> Sql {
+    if !is_anon_session(session) {
+        return Sql::empty();
+    }
+    let (sfw, nsfw, nsfl, untagged) = if session.is_none() {
+        (true, cfg.truthy("websrv.public_nsfw"), false, cfg.truthy("websrv.public_untagged"))
+    } else {
+        let allowed = anon_allowed_modes(cfg);
+        let has = |m: &str| allowed.iter().any(|x| x == m);
+        (has("sfw"), has("nsfw"), has("nsfl"), has("untagged"))
+    };
+    let nsfl_tag = nsfl_id(cfg) as i32;
+    let blocked: Vec<i32> = [(sfw, 1), (nsfw, 2), (nsfl, nsfl_tag)].into_iter().filter(|(open, _)| !open).map(|(_, tag)| tag).collect();
+    let mut q = Sql::empty();
+    if !blocked.is_empty() {
+        q.append(&sql!("and not exists (select 1 from tags_assign where item_id = items.id and tag_id = any(", blocked, "::int[])) "));
+    }
+    if !untagged {
+        q.append(&sql!("and exists (select 1 from tags_assign where item_id = items.id and tag_id in (1, 2, ", nsfl_tag, ")) "));
+    }
+    q
+}
+
 /// `id` when `session` can open that item, for answers that point to an existing one ("already
 /// uploaded"): a private, waiting or unlisted item stays unnamed.
 pub(crate) async fn openable_id(st: &AppState, session: Option<&Session>, id: i64) -> anyhow::Result<Option<i64>> {

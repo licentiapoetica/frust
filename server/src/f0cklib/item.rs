@@ -618,17 +618,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     }
 
     for f in favorites.iter_mut() {
-        let u = f.string("user");
-        if f.bool("anon_fingerprint") || u == "anonymous" || u.starts_with("anon_") {
-            f.insert("is_anon".into(), json!(true));
-            f.insert("user".into(), json!("anonymous"));
-            f.insert("login".into(), json!("anonymous"));
-            f.insert("display_name".into(), json!("Anonymous"));
-            f.insert("avatar".into(), Value::Null);
-            f.insert("avatar_file".into(), Value::Null);
-            f.insert("username_color".into(), Value::Null);
-            f.insert("hide_fav_badge".into(), json!(true));
-        }
+        super::mask_fav(f, uid);
     }
 
     // Reposts: checksum matches + perceptual-hash matches

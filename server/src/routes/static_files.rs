@@ -176,6 +176,24 @@ async fn album_thumb(dir: &std::path::Path, base: &str, src: &std::path::Path, m
     None
 }
 
+/// `<base>_blur.webp` of an album entry, made from its thumbnail (like
+/// `queue::gen_blurred_thumbnail` for an item's own).
+async fn album_blur(dir: &std::path::Path, base: &str, thumb: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dest = dir.join(format!("{base}_blur.webp"));
+    if tokio::fs::metadata(&dest).await.is_ok_and(|m| m.len() > 0) {
+        return Some(dest);
+    }
+    // (a name of its own per run: two visitors at once each make one, the last stays)
+    let tmp = dir.join(format!("{base}_blur.{}.tmp.webp", crate::util::random_hex(6)));
+    let (s, d) = (thumb.to_string_lossy(), tmp.to_string_lossy());
+    let opts = crate::proc::Opts { timeout: std::time::Duration::from_secs(60), quiet: true, ..Default::default() };
+    let made = crate::proc::spawn_with("magick", &[&s, "-blur", "0x48", &d], opts).await.is_ok() && crate::media::move_file(&tmp, &dest).await.is_ok();
+    if !made {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    made.then_some(dest)
+}
+
 async fn thumb(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let Some(file) = media_file(&req) else { return Ok(not_found_plain()) };
@@ -205,8 +223,18 @@ async fn thumb(st: AppState, req: Req) -> Res {
         use crate::db::RowExt;
         if let Some(src) = safe_join(&cfg.paths.b, &sub.string("dest")) {
             if let Some(made) = album_thumb(&cfg.paths.t, &base, &src, &sub.string("mime")).await {
-                return Ok(image(&req, &made, "x.webp").await);
+                if !file.ends_with("_blur.webp") {
+                    return Ok(image(&req, &made, "x.webp").await);
+                }
+                // never the sharp one for a blurred address
+                return Ok(match album_blur(&cfg.paths.t, &base, &made).await {
+                    Some(blurred) => image(&req, &blurred, "x.webp").await,
+                    None => not_found_plain(),
+                });
             }
+        }
+        if file.ends_with("_blur.webp") {
+            return Ok(not_found_plain());
         }
         let parent = cfg.paths.t.join(format!("{}.webp", sub.i64("item_id").unwrap_or(0)));
         if tokio::fs::metadata(&parent).await.map(|m| m.len() > 0).unwrap_or(false) {
