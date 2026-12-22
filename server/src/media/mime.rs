@@ -14,6 +14,8 @@ pub async fn detect(path: &Path) -> anyhow::Result<String> {
 
 /// The most pixels a picture may have, and all frames of an animation together.
 const MAX_PIXELS: u64 = 100_000_000;
+/// The same for ffmpeg: `-max_pixels` before `-i` makes it refuse a bigger picture (cover art).
+pub const MAX_PIXELS_ARG: &str = "100000000";
 const MAX_ANIMATION_PIXELS: u64 = 4_000_000_000;
 
 pub const TOO_MANY_PIXELS: &str = "This picture is too large (100 megapixels at most).";

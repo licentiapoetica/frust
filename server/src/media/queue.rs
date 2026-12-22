@@ -277,6 +277,11 @@ pub struct ThumbResult {
     pub cover_extracted: bool,
 }
 
+/// Whether cover art is there and small enough to unpack ([`mime::too_many_pixels`]).
+async fn cover_fits(path: &Path) -> bool {
+    file_size(path).await > 0 && !mime::too_many_pixels(path, "image/unknown").await
+}
+
 /// `genThumbnail(filename, mime, itemid, link, pending, size)`: writes `t/<itemid>.webp`
 /// (and `ca/<itemid>.webp` for audio cover art). Never fails; falls back to placeholders.
 pub async fn gen_thumbnail(cfg: &Config, filename: &str, mime: &str, itemid: i64, link: &str, pending: bool, size: u32) -> ThumbResult {
@@ -433,7 +438,7 @@ async fn thumbnail_inner(
                 let mut cargs = vec!["-s", "-L", url.as_str(), "-o", tj.as_str()];
                 cargs.extend(["--proxy", proxy.as_str()]);
                 if proc::spawn("curl", &cargs).await.is_ok()
-                    && file_size(&tmp_jpg).await > 0
+                    && cover_fits(&tmp_jpg).await
                     && magick(&[&tj, &tf]).await.is_ok()
                     && magick(&[&tj, &ca]).await.is_ok()
                 {
@@ -442,13 +447,15 @@ async fn thumbnail_inner(
             }
             if !*cover {
                 let ok = proc::spawn_with("ffmpeg", &["-i", &src, "-an", "-vcodec", "copy", "-frames:v", "1", "-update", "1", &tj], quiet()).await.is_ok();
-                if ok && file_size(&tmp_jpg).await > 0 && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
+                if ok && cover_fits(&tmp_jpg).await && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
                     *cover = true;
                 }
             }
         } else {
             // Embedded cover art (video stream in the audio file)
-            if proc::spawn_with("ffmpeg", &["-y", "-i", &src, "-an", "-vcodec", "webp", "-frames:v", "1", &ca], quiet()).await.is_ok()
+            if proc::spawn_with("ffmpeg", &["-y", "-max_pixels", mime::MAX_PIXELS_ARG, "-i", &src, "-an", "-vcodec", "webp", "-frames:v", "1", &ca], quiet())
+                .await
+                .is_ok()
                 && file_size(&ca_out).await > 0
                 && magick(&[&format!("{ca}[0]"), &tf]).await.is_ok()
             {
@@ -457,13 +464,13 @@ async fn thumbnail_inner(
             if !*cover {
                 let ok =
                     proc::spawn_with("ffmpeg", &["-y", "-i", &src, "-an", "-vcodec", "copy", "-frames:v", "1", "-update", "1", &tj], quiet()).await.is_ok();
-                if ok && file_size(&tmp_jpg).await > 0 && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
+                if ok && cover_fits(&tmp_jpg).await && magick(&[&tj, &tf]).await.is_ok() && magick(&[&tj, &ca]).await.is_ok() {
                     *cover = true;
                 }
             }
         }
         // Cover art saved earlier (e.g. a beatmap background)
-        if !*cover && file_size(&ca_out).await > 0 && magick(&[&ca, &tf]).await.is_ok() {
+        if !*cover && cover_fits(&ca_out).await && magick(&[&ca, &tf]).await.is_ok() {
             *cover = true;
         }
         if !*cover {

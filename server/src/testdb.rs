@@ -2520,4 +2520,28 @@ mod tests {
         }
         t.finish().await;
     }
+
+    /// Cover art of more pixels than an uploaded picture may have isn't unpacked; a normal one is.
+    #[tokio::test]
+    async fn huge_cover_art_is_left_alone() {
+        if ["ffmpeg", "magick"].iter().any(|c| std::process::Command::new(c).arg("-version").output().is_err()) {
+            return;
+        }
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let cfg = t.st.cfg();
+        for (id, side, fits) in [(9001, "11000", false), (9002, "300", true)] {
+            let (png, audio) = (dir.join("cover.png"), cfg.paths.b.join(format!("{id}.mp3")));
+            let (png, audio) = (png.to_string_lossy().into_owned(), audio.to_string_lossy().into_owned());
+            // one bit a pixel: small as a file, and quick to write
+            let size = format!("{side}x{side}");
+            crate::proc::spawn("magick", &["-size", &size, "xc:white", "-monochrome", "-depth", "1", &png]).await.unwrap();
+            let args = ["-y", "-f", "lavfi", "-i", "anullsrc", "-i", &png, "-map", "0", "-map", "1", "-c:v", "copy", "-c:a", "libmp3lame", "-t", "1", &audio];
+            crate::proc::spawn("ffmpeg", &args).await.unwrap();
+            let made = crate::media::queue::gen_thumbnail(&cfg, &format!("{id}.mp3"), "audio/mpeg", id, "", false, 128).await;
+            assert_eq!((made.cover_extracted, made.ok), (fits, true), "{side}");
+        }
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
