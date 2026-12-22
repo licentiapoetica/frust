@@ -20818,7 +20818,7 @@ class NotificationSystem {
                 <div class="notif-user"><strong>${userLabel}</strong></div>
                 <div class="notif-msg">
                     <strong>${label} #${itemKey}</strong>
-                    <div class="notif-reason">${i18n.notif_reason_label || 'Reason:'} ${n.reason || (i18n.notif_no_reason || 'No reason provided')}</div>
+                    <div class="notif-reason">${i18n.notif_reason_label || 'Reason:'} ${escHTML(n.reason || i18n.notif_no_reason || 'No reason provided')}</div>
                 </div>
                 <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
             </div>
@@ -20834,8 +20834,8 @@ class NotificationSystem {
       user = (window.f0ckI18n && window.f0ckI18n.notif_system) || 'System';
     } else if (n.type === 'upload_error') {
       msg = (window.f0ckI18n && window.f0ckI18n.notif_upload_error) || 'Your background upload failed.';
-      if (n.data?.msg) msg += ` <br><span style="color: #ff6060; font-size: 0.9em;">${n.data.msg}</span>`;
-      if (n.data?.url) msg += ` <br><small style="opacity: 0.6; word-break: break-all;">${n.data.url}</small>`;
+      if (n.data?.msg) msg += ` <br><span style="color: #ff6060; font-size: 0.9em;">${escHTML(n.data.msg)}</span>`;
+      if (n.data?.url) msg += ` <br><small style="opacity: 0.6; word-break: break-all;">${escHTML(n.data.url)}</small>`;
       user = (window.f0ckI18n && window.f0ckI18n.notif_system) || 'System';
       link = n.item_id ? `/${itemKey}` : '#';
     } else if (n.type === 'admin_pending') {
@@ -20850,7 +20850,7 @@ class NotificationSystem {
       link = `/notifications?tab=system#notif-${n.id}`;
       user = (window.f0ckI18n && window.f0ckI18n.notif_system) || 'System';
       msg = (window.f0ckI18n && window.f0ckI18n.account_warning && window.f0ckI18n.account_warning.title) || 'Account Warning';
-      if (n.reason) msg += `<br><div class="notif-reason" style="font-size: 0.85em; color: #ffb8b8; margin-top: 3px;">${n.reason}</div>`;
+      if (n.reason) msg += `<br><div class="notif-reason" style="font-size: 0.85em; color: #ffb8b8; margin-top: 3px;">${escHTML(n.reason)}</div>`;
     } else {
       // Comment notification
       link = `/${itemKey}#c${n.comment_id || n.reference_id}`;
@@ -20867,7 +20867,7 @@ class NotificationSystem {
         <div class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
             <div class="notif-thumb" style="display:flex;align-items:center;justify-content:center;background:var(--bg-lighter);color:var(--danger);font-size:1.5em;"><i class="fa-solid fa-triangle-exclamation"></i></div>
             <div class="notif-content">
-              <div class="notif-user"><strong ${n.username_color ? `style="color: ${n.username_color}"` : ''}>${user}</strong></div>
+              <div class="notif-user"><strong ${n.username_color ? `style="color: ${n.username_color}"` : ''}>${escHTML(user)}</strong></div>
               <div class="notif-msg">${msg}</div>
               <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
             </div>
@@ -20883,7 +20883,7 @@ class NotificationSystem {
       <a href="${link}" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
           ${thumb}
           <div class="notif-content">
-            <div class="notif-user"><strong ${n.username_color ? `style="color: ${n.username_color}"` : ''}>${user}</strong></div>
+            <div class="notif-user"><strong ${n.username_color ? `style="color: ${n.username_color}"` : ''}>${escHTML(user)}</strong></div>
             <div class="notif-msg">${msg}</div>
             <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
           </div>
@@ -21079,7 +21079,7 @@ class NotificationSystem {
                 <div class="notif-content">
                     <div>
                         <strong>${(window.f0ckI18n && window.f0ckI18n.account_warning && window.f0ckI18n.account_warning.title) || 'Account Warning'}</strong>
-                        <div style="font-size: 0.85em; color: #ffb8b8; margin-top: 3px;">${n.reason || 'No reason provided'}</div>
+                        <div style="font-size: 0.85em; color: #ffb8b8; margin-top: 3px;">${escHTML(n.reason || 'No reason provided')}</div>
                     </div>
                     <small class="notif-time">${new Date(n.created_at).toLocaleString()}</small>
                 </div>

@@ -590,22 +590,43 @@ async fn unlock(st: AppState, mut req: Req) -> Res {
         }
         return Ok(back);
     }
-    if let Some(secs) = pw_locked(&r, now) {
-        let mins = (secs + 59) / 60;
-        return Ok(password_page(
-            &st,
-            &req,
-            &r,
-            Some(format!("Too many wrong passwords. Try again in {mins} {}.", if mins == 1 { "minute" } else { "minutes" })),
-            429,
-        ));
-    }
     let body = req.post().await?.clone();
     let password = match &body["password"] {
         Value::String(p) => p.clone(),
         Value::Array(a) => a.last().and_then(Value::as_str).unwrap_or("").to_string(),
         _ => String::new(),
     };
+    let locked = |secs: i64| {
+        let mins = (secs + 59) / 60;
+        let msg = format!("Too many wrong passwords. Try again in {mins} {}.", if mins == 1 { "minute" } else { "minutes" });
+        password_page(&st, &req, &r, Some(msg), 429)
+    };
+    if let Some(secs) = pw_locked(&r, now) {
+        return Ok(locked(secs));
+    }
+    // Counted as wrong before it is checked, so tries sent together can't all pass as the last one
+    let over = now - PW_WINDOW_SECS;
+    let counted = sql!(
+        // (a new window when the last one is over)
+        "UPDATE item_shares SET pw_fails = CASE WHEN pw_fails_at IS NULL OR pw_fails_at <= ",
+        over,
+        " THEN 1 ELSE pw_fails + 1 END, pw_fails_at = CASE WHEN pw_fails_at IS NULL OR pw_fails_at <= ",
+        over,
+        " THEN ",
+        now,
+        " ELSE pw_fails_at END WHERE token = ",
+        token.clone(),
+        " AND (pw_fails < ",
+        PW_TRIES,
+        " OR pw_fails_at IS NULL OR pw_fails_at <= ",
+        over,
+        ") RETURNING token"
+    )
+    .fetch_optional(&st.db)
+    .await?;
+    if counted.is_none() {
+        return Ok(locked(PW_WINDOW_SECS));
+    }
     let hash = sql!("SELECT password_hash FROM item_shares WHERE token = ", token.clone())
         .fetch_optional(&st.db)
         .await?
@@ -615,22 +636,10 @@ async fn unlock(st: AppState, mut req: Req) -> Res {
         _ => false,
     };
     if !right {
-        // a new window when the last one is over
-        sql!(
-            "UPDATE item_shares SET pw_fails = CASE WHEN pw_fails_at IS NULL OR pw_fails_at <= ",
-            now - PW_WINDOW_SECS,
-            " THEN 1 ELSE pw_fails + 1 END, pw_fails_at = CASE WHEN pw_fails_at IS NULL OR pw_fails_at <= ",
-            now - PW_WINDOW_SECS,
-            " THEN ",
-            now,
-            " ELSE pw_fails_at END WHERE token = ",
-            token.clone()
-        )
-        .execute(&st.db)
-        .await?;
         tracing::info!("[SHARE] Wrong password for link {}…", &token[..4]);
         return Ok(password_page(&st, &req, &r, Some("Wrong password.".to_string()), 403));
     }
+    sql!("UPDATE item_shares SET pw_fails = GREATEST(pw_fails - 1, 0) WHERE token = ", token.clone()).execute(&st.db).await?;
     // A taken view shows the page; none left: the page says the link expired
     claim(&st, &req, &token, r.i64("item_id").unwrap_or(0), now, false).await?;
     Ok(back)
