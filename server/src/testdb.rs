@@ -1223,6 +1223,44 @@ mod tests {
         t.finish().await;
     }
 
+    /// Items with a tag on the NSFP list get no link preview at all (no og:, twitter: or description
+    /// tags, no thumbnail) in any frontend, on the "not visible" page, on an unlisted item's page and
+    /// in the scroller. Discord once showed the blurred thumbnail.
+    #[tokio::test]
+    async fn nsfp_items_have_no_link_preview() {
+        let Some(t) = open(|_| {}).await else { return };
+        t.st.settings.set_nsfp_ids(&[2, 3]);
+        // unlisted alone is no reason: 5 has a preview until it gets the tag
+        for fe in ["f0ckm", "f0ckv2", "w0bm", "f0ckgle", "f0ckyou"] {
+            let p = t.get("/edgeItem005", Some(&format!("frontend={fe}"))).await;
+            assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains("/t/5.webp")), "{fe}");
+        }
+        // 3 (public) and 5 (unlisted) by their own tag, 11 by the tag of one album entry
+        sqlx::query("INSERT INTO tags_assign (item_id, tag_id) VALUES (3, 3), (5, 3)").execute(t.db()).await.unwrap();
+        sqlx::query("INSERT INTO album_items_tags_assign (album_item_id, tag_id) SELECT id, 3 FROM album_items WHERE dest = 'edge11b.jpg'")
+            .execute(t.db())
+            .await
+            .unwrap();
+        let preview = |b: &str| ["property=\"og:", "\"twitter:", "name=\"description\"", "_blur.webp"].into_iter().find(|m| b.contains(m));
+        for fe in ["f0ckm", "f0ckv2", "w0bm", "f0ckgle", "f0ckyou"] {
+            let ck = format!("frontend={fe}");
+            for path in ["/3", "/edgeItem003", "/edgeItem005", "/11", "/13", "/abyss/3", "/abyss/11", "/abyss/13"] {
+                let p = t.get(path, Some(&ck)).await;
+                assert_eq!(p.status, 200, "{fe} {path}");
+                assert_eq!(preview(&p.body), None, "{fe} {path}");
+            }
+            for (path, image) in [("/2", "/t/2.webp"), ("/abyss/2", "/t/2.webp")] {
+                let p = t.get(path, Some(&ck)).await;
+                assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains(image)), "{fe} {path}");
+            }
+        }
+        // off the list: the blurred preview of a rating guests may not see stays
+        t.st.settings.set_nsfp_ids(&[3]);
+        let p = t.get("/13", None).await;
+        assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains("/t/13_blur.webp")), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Someone else's private item: the "not visible" page (it once was an nginx 502 for guests), the
     /// gate for guests of a private society; its owner sees it.
     #[tokio::test]

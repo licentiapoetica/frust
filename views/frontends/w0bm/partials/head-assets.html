@@ -6,6 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <meta name="keywords" content="Random WebMs, WebMs, Internet Videos">
     <meta name="robots" content="noindex">
+    {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+    {% if not (no_preview is defined and no_preview) %}
     <meta property="og:site_name" content="{{ domain }}" />
     {% if item is defined and item and item.id %}
     <meta property="og:title" content="{{ (item.title or (item.slug if (enable_item_slugs and item.slug) else item.id)) }}">
@@ -17,6 +19,7 @@
     <meta property="og:title" content="{% if (page_meta is defined and page_meta.title) %}{{ page_meta.title }} - {% endif %}{{ domain }}">
     {% endif %}
     <meta name="description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
+    {% endif %}
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="{% if (custom_favicon and (custom_favicon|length > 0)) %}{{ custom_favicon }}{% else %}/s/fe/w0bm/img/favicon.png{% endif %}">
     <script src="/s/fe/w0bm/js/early.js?v={{ mtime("/public/s/fe/w0bm/js/early.js") }}"></script>

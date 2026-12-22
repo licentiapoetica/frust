@@ -408,6 +408,12 @@ async fn generic(st: AppState, req: Req) -> Res {
     };
     let mut data = if is_item { f0cklib::getf0ck(&st, &opts).await? } else { f0cklib::getf0cks(&st, &opts).await? };
 
+    // NSFP items: no link preview, neither on the item page nor on the "not visible" one
+    let no_preview = match data["item"]["id"].as_i64() {
+        Some(id) if is_item && sref.is_none() => f0cklib::no_link_preview(&st, id).await,
+        _ => false,
+    };
+
     if !data["success"].as_bool().unwrap_or(false) {
         let is_private = crate::config::truthy(&data["is_private"]);
         let message = data["message"].as_str().unwrap_or("").to_string();
@@ -479,6 +485,7 @@ async fn generic(st: AppState, req: Req) -> Res {
                 "item": item,
                 "item_id": item_id,
                 "item_slug": item_slug,
+                "no_preview": no_preview,
                 "domain": cfg.str_or("main.url.domain", ""),
                 "tmp": null,
                 "session": session_value(sref),
@@ -495,6 +502,7 @@ async fn generic(st: AppState, req: Req) -> Res {
     }
 
     if is_item {
+        data["no_preview"] = json!(no_preview);
         data["hidePagination"] = json!(true);
         let item = &mut data["item"];
         if let Some(halls) = item["halls"].as_array().filter(|h| !h.is_empty()).cloned() {
