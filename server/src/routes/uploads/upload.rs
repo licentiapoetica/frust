@@ -1247,7 +1247,13 @@ async fn album_items(
             } else if sub_mime.starts_with("audio/") {
                 let ca = c_dir.join(format!("{sub_uuid}.webp")).to_string_lossy().into_owned();
                 let quiet = crate::proc::Opts { quiet: true, ..Default::default() };
-                if crate::proc::spawn_with("ffmpeg", &["-y", "-i", &sd, "-an", "-vcodec", "webp", "-frames:v", "1", &ca], quiet).await.is_ok()
+                if crate::proc::spawn_with(
+                    "ffmpeg",
+                    &["-y", "-max_pixels", mime::MAX_PIXELS_ARG, "-i", &sd, "-an", "-vcodec", "webp", "-frames:v", "1", &ca],
+                    quiet,
+                )
+                .await
+                .is_ok()
                     && tokio::fs::metadata(&ca).await.map(|m| m.len() > 0).unwrap_or(false)
                 {
                     let _ = crate::proc::spawn(

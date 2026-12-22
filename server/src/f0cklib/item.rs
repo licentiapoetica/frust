@@ -44,7 +44,7 @@ async fn quiet(cmd: &str, args: &[&str]) {
 /// Extract the cover art of an audio file to `ca`, and a 256px square thumbnail to `t` on success.
 async fn extract_coverart(audio: &Path, ca: &Path, t: &Path) -> bool {
     let (a, c, tt) = (audio.to_string_lossy(), ca.to_string_lossy(), t.to_string_lossy());
-    quiet("ffmpeg", &["-y", "-i", &a, "-an", "-vcodec", "webp", "-frames:v", "1", &c]).await;
+    quiet("ffmpeg", &["-y", "-max_pixels", crate::media::mime::MAX_PIXELS_ARG, "-i", &a, "-an", "-vcodec", "webp", "-frames:v", "1", &c]).await;
     if nonempty_file(ca) {
         let src = format!("{c}[0]");
         quiet("magick", &[&src, "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &tt]).await;

@@ -544,7 +544,9 @@ async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Pa
         let c = coder(mime).ok_or_else(|| anyhow::anyhow!("no thumbnailer for {mime}"))?;
         magick(&[&format!("{c}:{src}[0]"), &format!("png:{tf}")]).await?;
     } else if mime.starts_with("audio/") {
-        let cover = tool("ffmpeg", &["-y", "-i", &src, "-an", "-frames:v", "1", "-update", "1", &tf]).await.is_ok() && file_size(&tmp_png).await > 0;
+        let cover =
+            tool("ffmpeg", &["-y", "-max_pixels", crate::media::mime::MAX_PIXELS_ARG, "-i", &src, "-an", "-frames:v", "1", "-update", "1", &tf]).await.is_ok()
+                && file_size(&tmp_png).await > 0;
         if !cover {
             magick(&["-size", &spec, "xc:#1a1a1a", "-gravity", "center", "-fill", "#ffffff", "-pointsize", "48", "-annotate", "0", "♪", &format!("png:{tf}")])
                 .await?;
