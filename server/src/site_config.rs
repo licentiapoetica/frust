@@ -160,6 +160,11 @@ pub const SECTIONS: &[Section] = &[
         intro: "An extra lock on the dashboard, so a stolen login cookie doesn't open it. Moderation outside the dashboard (deleting posts, bans) stays as it is.",
     },
     Section {
+        id: "bots",
+        title: "Chat bots",
+        intro: "What the Telegram bot takes. The bots themselves (logins, servers, channels) are set in config.yaml (clients).",
+    },
+    Section {
         id: "captcha",
         title: "Captcha",
         intro: "Cap, the proof-of-work captcha (the browser solves small puzzles, nothing is sent to anyone else). Without JavaScript an image captcha stands in.",
@@ -266,6 +271,10 @@ fn pick_gate_status(_: &AppState) -> Vec<(String, String)> {
 
 fn pick_gate_source(_: &AppState) -> Vec<(String, String)> {
     [("browser", "Browser"), ("cloudflare", "Cloudflare"), ("host", "Host")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_forwards(_: &AppState) -> Vec<(String, String)> {
+    [("anyone", "Anyone"), ("linked", "Linked accounts"), ("off", "Off")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
 
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
@@ -928,6 +937,17 @@ pub const SETTINGS: &[Setting] = &[
         description: "What an admin confirms with before the dashboard opens for 10 minutes. Resetting passwords, changing roles, viewing as another user and this setting ask every time. \"Passkey or hardware key\" takes both, a password manager's passkeys too; \"Hardware key only\" just those that can't leave their device (a YubiKey, Windows Hello). These two need JavaScript and two passkeys on every admin's account, and ask for two different ones when you switch them on. Lost them all? Run f0ckm admin-passkey-reset <user> on the server.",
         kind: Kind::Pick { options: crate::admin_confirm::pick_levels, many: false },
         default: r#""off""#,
+        restart: false,
+    },
+    // Chat bots
+    Setting {
+        key: crate::bot::parser::FORWARDS,
+        section: "bots",
+        group: "",
+        label: "Messages forwarded to the Telegram bot",
+        description: "A forwarded message with a file or a link is uploaded without !w, a rating or tags. Anyone: also from people without an account here (the upload carries their Telegram name). Linked accounts: only from members who linked their Telegram account in their settings; it counts as their upload. Off: forwarded messages are ignored.",
+        kind: Kind::Pick { options: pick_forwards, many: false },
+        default: r#""anyone""#,
         restart: false,
     },
     // Captcha
