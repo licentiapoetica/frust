@@ -156,6 +156,24 @@ pub(crate) fn global_filter(st: &AppState, cfg: &Config, session: Option<&Sessio
     Some(format!("tag_id = any('{{{}}}'::int[])", tags.iter().map(i64::to_string).collect::<Vec<_>>().join(",")))
 }
 
+/// No link preview (Discord, ...) for this item: it, or an entry of its album, has a tag on the NSFP
+/// list guests don't get to see. Preview bots are guests. A failed lookup counts as NSFP.
+pub(crate) async fn no_link_preview(st: &AppState, item_id: i64) -> bool {
+    let Some(gf) = global_filter(st, &st.cfg(), None) else { return false };
+    let Ok(id) = i32::try_from(item_id) else { return false };
+    let mut q = sql!("select 1 from tags_assign where item_id = ", id, " and ");
+    q.push(&gf);
+    q.append(&sql!(" union all select 1 from album_items_tags_assign where album_item_id in (select id from album_items where item_id = ", id, ") and "));
+    q.push(&gf).push(" limit 1");
+    match q.fetch_optional(&st.db).await {
+        Ok(r) => r.is_some(),
+        Err(e) => {
+            tracing::error!("[F0CKLIB] NSFP lookup for the link preview of {item_id} failed: {e}");
+            true
+        }
+    }
+}
+
 /// `<col> not in (items carrying a filtered tag)` for a [`global_filter`] condition. The subquery
 /// runs once and is hashed; a correlated `not exists (… item_id = items.id …)` probed tags_assign
 /// again for every item the listing looked at. (tags_assign.item_id is part of its primary key, so

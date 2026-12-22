@@ -23,12 +23,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ fy_doc_title }}</title>
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if not (no_preview is defined and no_preview) %}
   <meta name="description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
+  {% endif %}
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="theme-color" content="{{ ("#ffffff" if fy_scheme == "light" else "#0f0f0f") }}" data-light="#ffffff" data-dark="#0f0f0f">
   <meta name="color-scheme" content="{{ ("light dark" if fy_scheme == "auto" else fy_scheme) }}">
   <script src="/s/js/scheme-early.js?v={{ mtime("/public/s/js/scheme-early.js") }}"></script>
   <link rel="manifest" href="/manifest.json">
+  {% if not (no_preview is defined and no_preview) %}
   {% if fy_item_ref %}
   <link rel="canonical" href="https://{{ domain }}/{{ fy_item_ref }}">
   <meta property="og:site_name" content="{{ domain }}">
@@ -36,6 +40,7 @@
   <meta property="og:url" content="https://{{ domain }}/{{ fy_item_ref }}">
   <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
   <meta property="og:type" content="website">
+  {% endif %}
   {% endif %}
   <link rel="icon" {% if custom_favicon %}href="{{ custom_favicon }}"{% else %}type="image/svg+xml" href="/s/fe/f0ckyou/img/favicon.svg?v={{ mtime("/public/s/fe/f0ckyou/img/favicon.svg") }}"{% endif %}>
   {#- the site chat (structure; skinned by this frontend's CSS) -#}

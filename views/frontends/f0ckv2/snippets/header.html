@@ -10,11 +10,15 @@
 <head>
   <meta charset="utf-8" />
   {% if (page_meta is defined and page_meta.title) %}<title>{{ domain }} - {{ page_meta.title }}</title>{% elif (item is defined and item) %}<title>{{ domain }} - {{ item_ref }}</title>{% else %}<title>{{ domain }}</title>{% endif %}
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if not (no_preview is defined and no_preview) %}
   <meta name="description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}"/>
+  {% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="theme-color" content="{{ theme_color or "#9f0" }}">
   <link rel="manifest" href="/manifest.json">
+  {% if not (no_preview is defined and no_preview) %}
   {% if (item is defined and item) %}
   <link rel="canonical" href="https://{{ domain }}/{{ item_ref }}" />
   <meta property="og:site_name" content="{{ domain }}" />
@@ -24,6 +28,7 @@
   <meta property="og:type" content="website" />
   {% else %}
   <meta property="og:image" content="{% if (page_meta is defined and page_meta.image) %}{{ page_meta.image }}{% else %}{{ (custom_favicon or "/s/fe/f0ckv2/img/favicon.gif") }}{% endif %}">
+  {% endif %}
   {% endif %}
   <link rel="icon" {% if custom_favicon %}href="{{ custom_favicon }}"{% else %}type="image/gif" href="/s/fe/f0ckv2/img/favicon.gif"{% endif %} />
   {#- the site chat (structure; skinned by this frontend's CSS) -#}

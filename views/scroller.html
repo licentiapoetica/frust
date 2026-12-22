@@ -11,7 +11,8 @@
   <link rel="icon" {% if (custom_favicon and (custom_favicon|length > 0)) %}href="{{ custom_favicon }}"{% else %} type="image/gif" href="/s/img/favicon.gif"{% endif %} />
   <link rel="stylesheet" href="/s/fa/all.min.css">
   <link rel="preload" href="/s/vcr.ttf" as="font" type="font/ttf" crossorigin>
-  {% if page_meta is defined %}
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if page_meta is defined and not (no_preview is defined and no_preview) %}
   <meta property="og:site_name" content="{{ domain }}" />
   <meta property="og:title" content="{{ page_meta.title }}" />
   <meta property="og:url" content="{{ page_meta.url }}" />

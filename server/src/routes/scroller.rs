@@ -109,6 +109,7 @@ async fn abyss(st: AppState, req: Req) -> Res {
         "description": "Scroll through content endlessly",
         "url": format!("https://{domain}/abyss"),
     });
+    let mut no_preview = false;
     if let Some(id) = id.as_deref() {
         let tid = id.trim();
         if !tid.is_empty() && tid.bytes().all(|b| b.is_ascii_digit()) {
@@ -118,6 +119,7 @@ async fn abyss(st: AppState, req: Req) -> Res {
                     .fetch_optional(&st.db)
                     .await;
                 match found {
+                    Ok(Some(_)) if crate::f0cklib::no_link_preview(&st, n as i64).await => no_preview = true,
                     Ok(Some(_)) => {
                         let tag_ids: Vec<i32> = sql!("select tag_id from tags_assign where item_id = ", n).fetch_scalar_list(&st.db).await.unwrap_or_default();
                         let nsfl = match cfg.int("nsfl_tag_id") {
@@ -146,6 +148,7 @@ async fn abyss(st: AppState, req: Req) -> Res {
         "enable_nsfl": cfg.enable_nsfl(),
         "enable_swf": cfg.truthy("websrv.enable_swf"),
         "page_meta": page_meta,
+        "no_preview": no_preview,
     });
     if let Value::Object(m) = &mut data {
         m.extend(scroller_flags(&cfg, req.session()));

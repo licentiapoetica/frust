@@ -73,7 +73,9 @@
   <script src="/s/js/csp-actions.js?v={{ mtime("/public/s/js/csp-actions.js") }}"></script>
   {% if enable_swf %}<script src="/s/js/flash-embed.js?v={{ mtime("/public/s/js/flash-embed.js") }}"></script>{% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" />
-  {% if item is defined %}
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if (no_preview is defined and no_preview) %}
+  {% elif item is defined %}
   <link rel="canonical" href="https://{{ domain }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
   <meta property="og:site_name" content="{{ domain }}" />
   <meta property="og:title" content="{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />

@@ -27,11 +27,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ fg_doc_title }}</title>
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if not (no_preview is defined and no_preview) %}
   <meta name="description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
+  {% endif %}
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="theme-color" content="{{ ("#202124" if fg_scheme == "dark" else "#ffffff") }}" data-light="#ffffff" data-dark="#202124">
   <script src="/s/js/scheme-early.js?v={{ mtime("/public/s/js/scheme-early.js") }}"></script>
   <link rel="manifest" href="/manifest.json">
+  {% if not (no_preview is defined and no_preview) %}
   {% if fg_item_ref %}
   <link rel="canonical" href="https://{{ domain }}/{{ fg_item_ref }}">
   <meta property="og:site_name" content="{{ domain }}">
@@ -39,6 +43,7 @@
   <meta property="og:url" content="https://{{ domain }}/{{ fg_item_ref }}">
   <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
   <meta property="og:type" content="website">
+  {% endif %}
   {% endif %}
   <link rel="icon" {% if custom_favicon %}href="{{ custom_favicon }}"{% else %}type="image/svg+xml" href="/s/fe/f0ckgle/img/favicon.svg?v={{ mtime("/public/s/fe/f0ckgle/img/favicon.svg") }}"{% endif %}>
   {#- the site chat (structure; skinned by this frontend's CSS) -#}
