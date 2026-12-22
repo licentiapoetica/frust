@@ -2276,6 +2276,30 @@ mod tests {
         t.finish().await;
     }
 
+    /// Following a link never rebuilds the tag pictures; the dashboard's button does.
+    #[tokio::test]
+    async fn tag_pictures_are_rebuilt_by_a_post_only() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let admin = format!("session={}", t.login(12).await);
+        for path in ["/admin/tag_image/regenerate_all", "/admin/tag_image/regenerate/sfw"] {
+            let p = t.get(path, Some(&admin)).await;
+            assert!(!p.body.contains("\"success\":true"), "GET {path}: {} {}", p.status, p.body);
+            let p = t.post(path, &[], &admin, true).await;
+            assert_eq!(p.status, 403, "without the token {path}: {}", p.body);
+        }
+        let bob = format!("session={}", t.login(11).await);
+        let p = t.post("/admin/tag_image/regenerate_all", &[("csrf_token", "testcsrf")], &bob, true).await;
+        assert!(!p.body.contains("\"success\":true"), "members can't: {}", p.body);
+        let p = t.post("/admin/tag_image/regenerate_all", &[("csrf_token", "testcsrf")], &admin, true).await;
+        assert!(p.status == 200 && p.body.contains("\"success\":true"), "{} {}", p.status, p.body);
+        // without JavaScript: back to the dashboard
+        let p = t.post("/admin/tag_image/regenerate_all", &[("csrf_token", "testcsrf"), ("back", "/admin")], &admin, false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some("/admin")));
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Who favourited a closed post stays unknown, and so does who hides behind the ghost.
     #[tokio::test]
     async fn favs_name_nobody_who_hides() {
