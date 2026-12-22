@@ -877,7 +877,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("enable_userhall_image_upload", json!(cfg.enabled("websrv.enable_userhall_image_upload")));
     put("enable_oc", json!(cfg.enabled("websrv.enable_oc")));
     put("abyss_enabled", json!(cfg.enabled("websrv.abyss_enabled")));
-    put("smtp_enabled", json!(cfg.truthy("smtp") && cfg.truthy("smtp.enabled") && cfg.truthy("smtp.mail_reset_password")));
+    put("smtp_enabled", json!(crate::smtp::resets_passwords(cfg)));
     put("captcha_enabled", json!(crate::cap::enabled(cfg)));
     put("show_background_cfg", json!(cfg.enabled("websrv.background")));
     put("allowed_mimes", json!(allowed_mimes));

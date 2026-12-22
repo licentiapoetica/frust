@@ -558,6 +558,14 @@ pub const SETTINGS: &[Setting] = &[
         false,
     ),
     toggle(
+        "websrv.session_browser_check",
+        "registration",
+        "",
+        "Logins stay in their browser",
+        "A login that suddenly shows up in another browser (say, a copied cookie in Firefox instead of Chrome) is ended everywhere. Browser updates and a phone's \"desktop site\" switch don't count. It stops a careless thief, not one who also copies the browser's name.",
+        true,
+    ),
+    toggle(
         "smtp.mail_reset_password",
         "registration",
         "",

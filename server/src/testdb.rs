@@ -2228,4 +2228,208 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
         t.finish().await;
     }
+
+    /// A raw request with exactly these headers (plus a body, as a form).
+    async fn raw_request(t: &TestDb, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Page {
+        let mut b = axum::http::Request::builder().method(method).uri(path).header("host", "localhost");
+        if method != "GET" {
+            b = b.header("content-type", "application/x-www-form-urlencoded");
+        }
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let req = b.body(axum::body::Body::from(body.to_string())).unwrap();
+        let resp = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        let status = resp.status().as_u16();
+        let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
+        let body = http_body_util::BodyExt::collect(resp.into_body()).await.unwrap().to_bytes();
+        Page { status, location, body: String::from_utf8_lossy(&body).into_owned(), cookies }
+    }
+
+    async fn set_password(t: &TestDb, user_id: i32, password: &str) {
+        let hash = crate::util::hash_password(password.to_string()).await;
+        sqlx::query(r#"UPDATE "user" SET password = $1 WHERE id = $2"#).bind(hash).bind(user_id).execute(t.db()).await.unwrap();
+    }
+
+    async fn count(t: &TestDb, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql).fetch_one(t.db()).await.unwrap()
+    }
+
+    /// Another site's form can't log a visitor in, however the address is written.
+    #[tokio::test]
+    async fn other_sites_cant_log_visitors_in() {
+        let Some(t) = open(|c| c["cap"]["enabled"] = false.into()).await else { return };
+        set_password(&t, 11, "a password of bob's own").await;
+        let body = "username=bob&password=a%20password%20of%20bob%27s%20own";
+        for path in ["/login", "/login/", "/login?x=1", "/login/?x=1", "/login//?x=1", "/login/.?x=1", "/login/."] {
+            let p = raw_request(&t, "POST", path, &[("origin", "https://evil.example"), ("user-agent", BROWSER_UA)], body).await;
+            assert!(!p.cookies.iter().any(|c| c.starts_with("session=") && !c.starts_with("session=;")), "{path}: {} {:?}", p.status, p.cookies);
+        }
+        let p = raw_request(&t, "POST", "/login/?x=1", &[("origin", "http://localhost"), ("user-agent", BROWSER_UA)], body).await;
+        assert!(p.cookies.iter().any(|c| c.starts_with("session=") && !c.starts_with("session=;")), "the site's own form works: {} {}", p.status, p.body);
+        t.finish().await;
+    }
+
+    /// Forgot password: nothing happens without a mail server, and asking tells nobody whose
+    /// address it is.
+    #[tokio::test]
+    async fn forgot_password_gives_nothing_away() {
+        const ALICE: &str = "alice@example.org";
+        async fn ask(t: &TestDb, email: &str) -> String {
+            t.post("/forgot-password", &[("email", email)], "", true).await.body
+        }
+        for on in [false, true] {
+            let Some(t) = open(|c| {
+                c["smtp"] = serde_json::json!({ "enabled": true, "host": "127.0.0.1", "port": 1, "from": "a@example.org", "mail_reset_password": on });
+            })
+            .await
+            else {
+                return;
+            };
+            sqlx::query(r#"UPDATE "user" SET email = $1 WHERE id = 10"#).bind(ALICE).execute(t.db()).await.unwrap();
+            set_password(&t, 10, "a password of alice's own").await;
+            let attempts = async |name: &'static str| {
+                sqlx::query("DELETE FROM login_attempts").execute(t.db()).await.unwrap();
+                sqlx::query("INSERT INTO login_attempts (ip_hash, username, type, success) SELECT 'other' || n, $1, 'password_reset_request', true FROM generate_series(1, 3) n")
+                    .bind(name)
+                    .execute(t.db())
+                    .await
+                    .unwrap();
+            };
+            if !on {
+                let b = ask(&t, ALICE).await;
+                assert!(b.contains("\"success\":false"), "{b}");
+                assert_eq!(count(&t, r#"SELECT count(*) FROM "user" WHERE reset_token IS NOT NULL"#).await, 0);
+                t.finish().await;
+                continue;
+            }
+            // requests with the login name don't use up the address's
+            attempts("alice").await;
+            let b = ask(&t, ALICE).await;
+            assert!(b.contains("\"success\":true"), "{b}");
+            assert_eq!(count(&t, r#"SELECT count(*) FROM "user" WHERE reset_token IS NOT NULL"#).await, 1);
+            // and the limit answers the same for an address nobody has
+            attempts(ALICE).await;
+            let known = ask(&t, ALICE).await;
+            attempts("nobody@example.org").await;
+            assert_eq!(known, ask(&t, "nobody@example.org").await);
+            assert!(known.contains("\"success\":false"), "{known}");
+            t.finish().await;
+        }
+    }
+
+    /// A stolen session can't try passwords: after a few wrong ones it is over. The owner's other
+    /// session stays.
+    #[tokio::test]
+    async fn guessing_the_password_ends_the_session() {
+        let Some(t) = open(|_| {}).await else { return };
+        set_password(&t, 10, "a password of alice's own").await;
+        let (stolen, own) = (t.login(10).await, t.login(10).await);
+        let (stolen, own) = (format!("session={stolen}"), format!("session={own}"));
+        let change = |current: &'static str| {
+            [
+                ("csrf_token", "testcsrf"),
+                ("current_password", current),
+                ("new_password", "the next password of alice"),
+                ("new_password_confirm", "the next password of alice"),
+            ]
+        };
+        // sent together, so none of them sees the others' result; one of each kind of question
+        let (wrong, fields) = (change("wrong"), [("csrf_token", "testcsrf"), ("current_password", "wrong"), ("email", "thief@example.org")]);
+        let mut guesses = vec![];
+        for i in 0..9 {
+            guesses.push(match i % 3 {
+                0 => t.form("PUT", "/api/v2/settings/password", &wrong, &stolen, true),
+                1 => t.form("PUT", "/api/v2/settings/email", &fields, &stolen, true),
+                _ => t.form("POST", "/api/v2/settings/password/disable", &fields, &stolen, true),
+            });
+        }
+        let out = futures::future::join_all(guesses).await;
+        let tried = out.iter().filter(|p| p.body.contains("Incorrect current password")).count();
+        assert!(tried <= 5, "{tried} guesses: {:?}", out.iter().map(|p| (p.status, p.body.clone())).collect::<Vec<_>>());
+        assert_eq!(count(&t, "SELECT count(*) FROM user_sessions WHERE user_id = 10").await, 1, "the guessing session is over");
+        let p = t.form("PUT", "/api/v2/settings/password", &change("a password of alice's own"), &own, true).await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        t.finish().await;
+    }
+
+    /// A new password takes the API key away, whoever sets it; a banned address can't use one.
+    #[tokio::test]
+    async fn api_keys_end_with_the_password() {
+        let Some(t) = open(|c| {
+            c["websrv"]["enable_user_api_keys"] = true.into();
+            c["test_ban_localhost"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        let key = |uid: i32| {
+            let hash = crate::util::sha256(&format!("key{uid}"));
+            sqlx::query("INSERT INTO user_api_keys (user_id, key_hash, key_tail, created_at) VALUES ($1, $2, 'tail', now()) ON CONFLICT DO NOTHING")
+                .bind(uid)
+                .bind(hash)
+                .execute(t.db())
+        };
+        set_password(&t, 10, "a password of alice's own").await;
+        key(10).await.unwrap();
+        key(11).await.unwrap();
+        // the key works: an upload without a file is only missing the file
+        let upload = |k: &'static str| async {
+            let p = raw_request(&t, "POST", "/api/v2/upload", &[("x-api-key", k)], "").await;
+            (p.status, p.body)
+        };
+        let (status, body) = upload("key10").await;
+        assert!(status == 400, "{status} {body}");
+        sqlx::query("INSERT INTO banned_ips (ip, reason) VALUES ('127.0.0.1', 'spam')").execute(t.db()).await.unwrap();
+        let (status, body) = upload("key10").await;
+        assert_eq!(status, 403, "{body}");
+        let p = raw_request(&t, "GET", "/api/v2/uploads/2/status", &[("x-api-key", "key10")], "").await;
+        assert!(!p.body.contains("\"success\":true"), "{}", p.body);
+        sqlx::query("DELETE FROM banned_ips").execute(t.db()).await.unwrap();
+
+        let alice = format!("session={}", t.login(10).await);
+        let f = [
+            ("csrf_token", "testcsrf"),
+            ("current_password", "a password of alice's own"),
+            ("new_password", "the next password of alice"),
+            ("new_password_confirm", "the next password of alice"),
+        ];
+        let p = t.form("PUT", "/api/v2/settings/password", &f, &alice, true).await;
+        assert!(p.body.contains("\"success\":true") && p.body.contains("API key"), "{}", p.body);
+        assert_eq!(count(&t, "SELECT count(*) FROM user_api_keys WHERE user_id = 10").await, 0);
+        assert_eq!(upload("key10").await.0, 401);
+        let root = format!("session={}", t.login(12).await);
+        let p = t
+            .post("/api/v2/admin/users/set-password", &[("csrf_token", "testcsrf"), ("user_id", "11"), ("password", "set by an admin just now")], &root, true)
+            .await;
+        assert!(p.body.contains("\"success\":true"), "{} {}", p.status, p.body);
+        assert_eq!(count(&t, "SELECT count(*) FROM user_api_keys").await, 0);
+        t.finish().await;
+    }
+
+    /// A session used in another browser than its own is over; an update or the "desktop site"
+    /// switch isn't another browser.
+    #[tokio::test]
+    async fn a_session_stays_in_its_browser() {
+        const ANDROID: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+        const DESKTOP_SITE: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+        const FIREFOX: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+        for check in [true, false] {
+            let Some(t) = open(|c| c["websrv"]["session_browser_check"] = check.into()).await else { return };
+            let cookie = format!("session={}", t.login(10).await);
+            let sessions = || count(&t, "SELECT count(*) FROM user_sessions WHERE user_id = 10");
+            sqlx::query("UPDATE user_sessions SET browser = $1 WHERE user_id = 10").bind(ANDROID).execute(t.db()).await.unwrap();
+            for ua in [ANDROID, DESKTOP_SITE] {
+                let p = raw_request(&t, "GET", "/settings", &[("cookie", &cookie), ("user-agent", ua)], "").await;
+                assert_eq!((p.status, sessions().await), (200, 1), "{ua}");
+            }
+            for ua in [FIREFOX, "curl/8.9.1"] {
+                let p = raw_request(&t, "GET", "/settings", &[("cookie", &cookie), ("user-agent", ua)], "").await;
+                assert_eq!((p.status == 200, sessions().await), (!check, i64::from(!check)), "{ua}: {}", p.status);
+            }
+            t.finish().await;
+        }
+    }
 }

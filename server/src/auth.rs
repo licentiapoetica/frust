@@ -104,6 +104,13 @@ pub async fn destroy_user_sessions(st: &AppState, user_id: i64) -> anyhow::Resul
     Ok(())
 }
 
+/// Take a user's API key away: with a new password, one someone else made must stop working too.
+/// True when there was one.
+pub async fn revoke_api_key(st: &AppState, user_id: i64) -> anyhow::Result<bool> {
+    let gone = sql!("delete from user_api_keys where user_id = ", user_id as i32, " returning user_id").fetch_all(&st.db).await?;
+    Ok(!gone.is_empty())
+}
+
 /// `x-requested-with: XMLHttpRequest` or an `Accept` that includes JSON (the old `isAJAX`).
 pub fn is_ajax(req: &Req) -> bool {
     req.is_xhr() || req.accepts_json()

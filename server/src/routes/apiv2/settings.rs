@@ -132,24 +132,10 @@ pub(crate) async fn reauth_check(st: &AppState, req: &Req, body: &Value) -> anyh
         }
         return Ok(Some(json_resp(&json!({ "success": false, "msg": "Please confirm with your passkey.", "reauth": "passkey" }), 403)));
     }
-    match reauth_error_password(&hash, body).await {
-        Some((msg, code)) => Ok(refuse(msg, code)),
-        None => Ok(None),
+    match crate::security::check_session_password(st, req, post_string(body, "current_password"), hash).await {
+        Err((msg, code)) => Ok(refuse(msg, code)),
+        Ok(()) => Ok(None),
     }
-}
-
-/// The current-password part of [`reauth_check`].
-async fn reauth_error_password(hash: &str, body: &Value) -> Option<(&'static str, u16)> {
-    let hash = hash.to_string();
-    let Some(current) = post_string(body, "current_password").filter(|p| !p.is_empty()) else {
-        return Some(("Current password is required", 400));
-    };
-    if !crate::util::verify_password(current, hash).await {
-        // Slows down guessing through a session that isn't the owner's
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        return Some(("Incorrect current password", 401));
-    }
-    None
 }
 
 /// `x === true || x === 'true'`
@@ -543,13 +529,8 @@ async fn password_disable(st: AppState, mut req: Req) -> Res {
         if hash == PASSWORD_DISABLED {
             return Ok(fail("Password login is already disabled", 400));
         }
-        let current = post_string(&body, "current_password").filter(|p| !p.is_empty());
-        let ok = match current {
-            Some(p) => crate::util::verify_password(p, hash).await,
-            None => false,
-        };
-        if !ok {
-            return Ok(fail("Incorrect current password", 401));
+        if let Err((msg, code)) = crate::security::check_session_password(&st, &req, post_string(&body, "current_password"), hash).await {
+            return Ok(fail(msg, code));
         }
         if crate::webauthn::count(&st, s.id).await? < 1 {
             return Ok(fail("Add a passkey first, otherwise you could not log in anymore", 400));
@@ -557,9 +538,14 @@ async fn password_disable(st: AppState, mut req: Req) -> Res {
         sql!(r#"update "user" set password = "#, PASSWORD_DISABLED, ", force_password_change = false where id = ", s.id as i32).execute(&st.db).await?;
         // Sessions elsewhere may have been opened with the password: end them, keep this one
         end_other_sessions(&st, s.id as i32, s.sess_id).await?;
+        let key_gone = crate::auth::revoke_api_key(&st, s.id).await?;
         refresh_session(&st, &req);
         let _ = sql!("delete from login_attempts where username = ", s.login.clone()).execute(&st.db).await;
-        Ok(j(json!({ "success": true, "msg": "Password login disabled. Use your passkey to sign in." }), 200))
+        let mut msg = "Password login disabled. Use your passkey to sign in.".to_string();
+        if key_gone {
+            msg.push_str(KEY_GONE);
+        }
+        Ok(j(json!({ "success": true, "msg": msg, "api_key_revoked": key_gone }), 200))
     }
     .await;
     match r {
@@ -571,11 +557,17 @@ async fn password_disable(st: AppState, mut req: Req) -> Res {
 async fn password_change(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     match change_password(&st, &req, &body).await? {
-        Ok(()) => j(json!({ "success": true, "msg": "Password updated successfully" }), 200),
+        Ok(key_gone) => {
+            let msg = format!("Password updated successfully{}", if key_gone { format!(".{KEY_GONE}") } else { String::new() });
+            j(json!({ "success": true, "msg": msg, "api_key_revoked": key_gone }), 200)
+        }
         Err(PwRefused::Msg(msg, code)) => fail(msg, code),
         Err(PwRefused::Confirm(r)) => Ok(r),
     }
 }
+
+/// Said after a password change that took the account's API key along.
+const KEY_GONE: &str = " Your API key stopped working too: make a new one if you need it.";
 
 /// Why [`change_password`] didn't.
 pub(crate) enum PwRefused {
@@ -588,8 +580,8 @@ pub(crate) enum PwRefused {
 /// `current_password`, or a passkey confirmation on a passkey-only account, unless an admin forced
 /// the change). Shared by
 /// the API above and the forced-change page (routes/password_change.rs). `Err`
-/// refuses.
-pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> anyhow::Result<Result<(), PwRefused>> {
+/// refuses; `Ok(true)`: the account's API key is gone with the old password.
+pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> anyhow::Result<Result<bool, PwRefused>> {
     let new_password = post_string(body, "new_password").filter(|p| !p.is_empty());
     let confirm = post_string(body, "new_password_confirm").filter(|p| !p.is_empty());
     let (Some(new_password), Some(confirm)) = (new_password, confirm) else {
@@ -604,11 +596,8 @@ pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> a
     // passkey confirms it (an open session alone would otherwise be enough to take over the account)
     let password_disabled = hash == PASSWORD_DISABLED;
     if !user.bool("force_password_change") && !password_disabled {
-        let Some(current) = post_string(body, "current_password").filter(|p| !p.is_empty()) else {
-            return Ok(Err(PwRefused::Msg("Current password is required", 400)));
-        };
-        if !crate::util::verify_password(current, hash).await {
-            return Ok(Err(PwRefused::Msg("Incorrect current password", 401)));
+        if let Err((msg, code)) = crate::security::check_session_password(st, req, post_string(body, "current_password"), hash).await {
+            return Ok(Err(PwRefused::Msg(msg, code)));
         }
     }
     if password_disabled && !user.bool("force_password_change") {
@@ -632,8 +621,9 @@ pub(crate) async fn change_password(st: &AppState, req: &Req, body: &Value) -> a
         .await?;
     // Invalidate all other sessions (Issue 21 fix); this one keeps working with the new flag
     end_other_sessions(st, s.id as i32, s.sess_id).await?;
+    let key_gone = crate::auth::revoke_api_key(st, s.id).await?;
     refresh_session(st, req);
-    Ok(Ok(()))
+    Ok(Ok(key_gone))
 }
 
 async fn email(st: AppState, mut req: Req) -> Res {

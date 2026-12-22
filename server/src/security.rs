@@ -2,6 +2,7 @@
 
 use crate::config::Config;
 use crate::db::{Row, RowExt};
+use crate::http::Req;
 use crate::sql;
 use crate::state::AppState;
 use serde_json::{Value, json};
@@ -167,6 +168,7 @@ fn window(kind: &str) -> (i64, i64, bool) {
     match kind {
         "password_reset_request" => (1440, 1, false),
         "password_reset_execution" => (60, 5, false),
+        "session_password" => (1440, 5, true),
         _ => (RATE_LIMIT_WINDOW_MINUTES, MAX_ATTEMPTS, true),
     }
 }
@@ -323,6 +325,36 @@ pub async fn needs_hard_captcha(st: &AppState, ip: &str) -> bool {
     false
 }
 
+/// The current password, asked again inside a session (new password, email, API key, ...). `Err`:
+/// the message and status. Counted per session, before the check, so requests sent together can't
+/// slip past; after a few wrong ones the session is over: whoever has a stolen one can't guess on,
+/// and the account's owner isn't locked out anywhere else.
+pub async fn check_session_password(st: &AppState, req: &Req, given: Option<String>, hash: String) -> Result<(), (&'static str, u16)> {
+    const KIND: &str = "session_password";
+    const OVER: (&str, u16) = ("Too many wrong passwords. You have been logged out.", 401);
+    let Some(given) = given.filter(|p| !p.is_empty()) else { return Err(("Current password is required", 400)) };
+    let key = format!("session:{}", req.session().map(|s| s.sess_id).unwrap_or(0));
+    if begin_attempt(st, &req.real_ip(), Some(&key), KIND).await.is_none() {
+        return Err(("Please try again later", 500));
+    }
+    let (_, max, _) = window(KIND);
+    let tries = failed_attempts_for_user(st, &key, KIND).await;
+    if tries <= max && crate::util::verify_password(given, hash).await {
+        clear_attempts(st, None, &key).await;
+        return Ok(());
+    }
+    log_failed_attempt(st, &req.real_ip(), Some(&key), KIND).await;
+    if tries >= max {
+        if let Err(e) = crate::auth::destroy_session(st, req).await {
+            tracing::error!("[SECURITY] Failed to end {key} after {tries} wrong passwords: {e:#}");
+        }
+        return Err(OVER);
+    }
+    // Slows down guessing
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    Err(("Incorrect current password", 401))
+}
+
 pub enum AuthGate {
     /// Too many failures: refuse outright.
     Locked,
@@ -386,6 +418,12 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
         tracing::error!("[SECURITY] Error checking isIpBanned: {e}");
         None
     })
+}
+
+/// Whether an API key is used from a banned address (`s`: the key's account). Like the check of a
+/// session (app.rs): not for admins.
+pub async fn api_key_ip_banned(st: &AppState, req: &Req, s: &crate::session::Session) -> bool {
+    !s.admin && is_ip_banned(st, &req.real_ip()).await.is_some()
 }
 
 pub async fn is_fingerprint_banned(st: &AppState, fp: &str) -> Option<Row> {

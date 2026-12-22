@@ -126,7 +126,7 @@ pub fn decode_uri(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
-/// Strip trailing slashes but keep a lone `/` (flummpress: `/(?!^.)(\/+)?$/`).
+/// Strip trailing slashes but keep a lone `/`.
 fn normalize_path(p: &str) -> String {
     let trimmed = p.trim_end_matches('/');
     if trimmed.is_empty() { if p.is_empty() { "/".into() } else { p[..1].to_string() } } else { trimmed.to_string() }
@@ -168,9 +168,9 @@ impl Req {
     pub fn new(method: Method, uri: &axum::http::Uri, headers: HeaderMap, body: Body, remote: Option<SocketAddr>) -> Req {
         let raw_path = uri.path();
         let raw_query = uri.query().unwrap_or("").to_string();
-        // flummpress strips trailing slashes from the whole URL, so `/x/?q` keeps its slash.
-        let path = if uri.query().is_some() { raw_path.to_string() } else { normalize_path(raw_path) };
-        let path = remove_dot_segments(&path);
+        // Last, and with a query too: `/login/?x` and `/login/.` are `/login` for the checks that
+        // compare the path (app.rs `CSRF_EXEMPT`) as well as for the router
+        let path = normalize_path(&remove_dot_segments(raw_path));
         let original_url = match uri.query() {
             Some(q) => format!("{raw_path}?{q}"),
             None => raw_path.to_string(),
@@ -708,7 +708,7 @@ async fn api_key_auth(st: &AppState, req: &mut Req) -> Option<Response> {
     };
     let Some(row) = row else { return Some(fail(401, "Invalid API key")) };
     let Ok(mut s) = Session::from_row(row) else { return Some(fail(500, "Internal server error")) };
-    if s.banned {
+    if s.banned || crate::security::api_key_ip_banned(st, req, &s).await {
         return Some(fail(403, "Account banned"));
     }
     s.api_key_auth = true;
