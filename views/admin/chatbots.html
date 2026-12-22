@@ -81,6 +81,32 @@
             </div>
         </section>
 
+        <section class="adm-section adm-site-section" id="bot-console">
+            <h3 class="adm-section-title">Console</h3>
+            <p class="adm-site-intro">Write a message as the bot. The channels are those it is in; Telegram chats show up once someone writes there. The audit log keeps who wrote what.</p>
+            <form method="post" action="/api/v2/admin/chatbots/say" class="adm-panel adm-bot-console" data-bot-console>
+                {{ hidden(csrf_token, "bot-console") }}
+                <div class="adm-bot-log" role="log" aria-label="Sent messages" data-bot-log></div>
+                <div class="adm-bot-line">
+                    <select name="to" class="adm-text adm-select" aria-label="Where to" data-field="to">
+                        {% for c in console %}
+                        <optgroup label="{{ c.name }}">
+                            {% for t in c.targets %}<option value="{{ c.id }} {{ t.target }}">{{ t.name }}</option>{% endfor %}
+                            <option value="{{ c.id }} ">Someone else</option>
+                        </optgroup>
+                        {% else %}
+                        <option value="">No bot is connected</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="other" class="adm-text adm-bot-other" placeholder="or a nick / chat id" aria-label="Another nick, room or chat id" autocomplete="off" spellcheck="false" data-field="other">
+                </div>
+                <div class="adm-bot-line">
+                    <input type="text" name="text" class="adm-text adm-bot-text" maxlength="2000" placeholder="Message" aria-label="Message" autocomplete="off" required data-field="text">
+                    <button type="submit" class="adm-btn adm-btn-primary">Send</button>
+                </div>
+            </form>
+        </section>
+
         {% for sec in sections %}
         <section class="adm-section adm-site-section" id="{{ sec.id }}">
             <h3 class="adm-section-title">{{ sec.title }}</h3>

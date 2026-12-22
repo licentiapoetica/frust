@@ -2730,6 +2730,14 @@ mod tests {
                         if l.starts_with("USER ") {
                             wr.write_all(format!(":srv 001 {nick} :Welcome\r\n").as_bytes()).await.unwrap();
                         }
+                        if let Some(c) = l.strip_prefix("JOIN ") {
+                            for c in c.split(',') {
+                                wr.write_all(format!(":{nick}!u@h JOIN {c}\r\n").as_bytes()).await.unwrap();
+                            }
+                        }
+                        if l.starts_with("PRIVMSG nobody ") {
+                            wr.write_all(format!(":srv 401 {nick} nobody :No such nick\r\n").as_bytes()).await.unwrap();
+                        }
                         let _ = heard.send(l);
                     }
                     let _ = heard.send("gone".into());
@@ -2766,7 +2774,33 @@ mod tests {
         send("save", &bot("bot")).await;
         until("NICK bot").await;
         until("JOIN #a,#b").await;
-        assert_eq!(status(), serde_json::json!({ "state": "online", "text": "Connected as bot" }));
+        until("WHO #b").await;
+        assert_eq!(status(), serde_json::json!({ "state": "online", "text": "Connected as bot in #a, #b" }));
+        // the console: into a channel it is in, to a nick, not elsewhere and no commands
+        let here = format!("{id} #a");
+        let say = async |to: &str, other: &str, text: &str| {
+            let f = [("csrf_token", "testcsrf"), ("to", to), ("other", other), ("text", text)];
+            t.post("/api/v2/admin/chatbots/say", &f, &ck, true).await.body
+        };
+        assert!(t.get("/admin/chatbots", Some(&ck)).await.body.contains(&format!("<option value=\"{id} #a\">#a</option>")));
+        send("say", &[("to", &here), ("text", "hello you")]).await;
+        until("PRIVMSG #a :hello you").await;
+        send("say", &[("to", &here), ("text", "/me waves")]).await;
+        until("PRIVMSG #a :\u{1}ACTION waves\u{1}").await;
+        send("say", &[("to", &here), ("other", "NickServ"), ("text", "identify hunter2")]).await;
+        until("PRIVMSG NickServ :identify hunter2").await;
+        assert!(say(&here, "", "/msg NickServ identify hunter2").await.contains("only command"));
+        assert!(say(&here, "nobody", "hi").await.contains("No such nick"));
+        assert!(say(&here, "#elsewhere", "hi").await.contains("isn't in #elsewhere"));
+        assert!(say(&here, "x\r\nQUIT", "hi").await.contains("no channel or nick"));
+        assert!(say("gone #a", "", "hi").await.contains("isn't connected"));
+        assert!(say(&here, "", " ").await.contains("Nothing to send"));
+        let alice = format!("session={}", t.login(10).await);
+        let r = t.post("/api/v2/admin/chatbots/say", &[("csrf_token", "testcsrf"), ("to", &here), ("text", "hi")], &alice, true).await;
+        assert!(!r.body.contains("\"success\":true"), "members can't");
+        let log: Vec<String> =
+            sqlx::query_scalar("SELECT details::text FROM audit_log WHERE action = 'chatbot_message' ORDER BY id").fetch_all(t.db()).await.unwrap();
+        assert!(log.len() == 3 && log[0].contains("hello you") && log[2].contains("NickServ") && !log[2].contains("hunter2"), "{log:?}");
         // the same again, or another setting: still the same connection
         send("save", &bot("bot")).await;
         crate::site_config::save(&t.st, &[("main.trigger", serde_json::json!("!up"))]).await.unwrap();
@@ -2776,7 +2810,8 @@ mod tests {
         until("gone").await;
         until("NICK other").await;
         until("JOIN #a,#b").await;
-        assert_eq!(status()["text"], "Connected as other");
+        until("WHO #b").await;
+        assert_eq!(status()["text"], "Connected as other in #a, #b");
         send("remove", &[("id", &id)]).await;
         until("QUIT :bye").await;
         until("gone").await;

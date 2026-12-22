@@ -375,7 +375,7 @@ pub fn page(st: &AppState) -> Value {
         })
         .collect();
     let types: Vec<Value> = TYPES.iter().map(|(t, n)| json!({ "type": t, "name": n })).collect();
-    json!({ "bots": bots, "types": types, "bot_admins": list(ADMINS), "max_level": MAX_LEVEL })
+    json!({ "console": console(st), "bots": bots, "types": types, "bot_admins": list(ADMINS), "max_level": MAX_LEVEL })
 }
 
 /// A list field as lines (config.yaml also took IRC channels as one comma-separated text).
@@ -385,6 +385,23 @@ fn lines_of(v: &Value) -> String {
         Value::String(s) => s.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n"),
         _ => String::new(),
     }
+}
+
+/// Longest message of the console (Telegram's own limit is 4096).
+pub const MAX_MESSAGE: usize = 2000;
+
+/// The connected bots and where they can write, for the console.
+pub fn console(st: &AppState) -> Value {
+    st.cfg()
+        .get(CLIENTS)
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let targets: Vec<Value> = st.bot.online(text(c, "id"))?.targets().iter().map(|(t, n)| json!({ "target": t, "name": n })).collect();
+            Some(json!({ "id": c["id"], "name": name(c), "targets": targets }))
+        })
+        .collect()
 }
 
 /// Every bot's status by id, for the page to follow live.

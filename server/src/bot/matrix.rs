@@ -389,15 +389,42 @@ impl Matrix {
 
     /// `send(roomId, msg, type)` — errors are logged.
     pub async fn send(&self, room_id: &str, msg: &Outgoing, kind: &str) {
+        if let Err(e) = self.try_send(room_id, msg, kind).await {
+            tracing::error!("[Matrix] Failed to send message: {e:#}");
+        }
+    }
+
+    async fn try_send(&self, room_id: &str, msg: &Outgoing, kind: &str) -> Result<()> {
         if room_id.is_empty() {
-            return tracing::error!("[Matrix] Failed to send message: No roomId provided for send");
+            bail!("No roomId provided for send");
         }
         let content = build_content(msg, kind);
         let txn = format!("f0ckm{}.{}", crate::util::now_ms(), self.txn.fetch_add(1, Ordering::Relaxed));
         let path = format!("/_matrix/client/v3/rooms/{}/send/m.room.message/{}", enc(room_id), enc(&txn));
-        if let Err(e) = self.api(reqwest::Method::PUT, &path, Some(&content), Duration::from_secs(30)).await {
-            tracing::error!("[Matrix] Failed to send message: {e:#}");
-        }
+        self.api(reqwest::Method::PUT, &path, Some(&content), Duration::from_secs(30)).await.map(|_| ())
+    }
+
+    /// A message an admin writes (the console of /admin/chatbots), to a room by its id or #name.
+    pub async fn say(&self, room: &str, text: &str) -> Result<(), String> {
+        let id = match room.chars().next() {
+            Some('!') => room.to_string(),
+            Some('#') => {
+                let path = format!("/_matrix/client/v3/directory/room/{}", enc(room));
+                let r = self.api(reqwest::Method::GET, &path, None, Duration::from_secs(30)).await.map_err(|e| format!("{room}: {e:#}"))?;
+                r["room_id"].as_str().unwrap_or("").to_string()
+            }
+            _ => return Err("That is no room: it has to be its id (!...) or #name:server.".into()),
+        };
+        let (kind, text) = text.strip_prefix("/me ").map_or(("text", text), |t| ("emote", t));
+        self.try_send(&id, &Outgoing::Text(text.to_string()), kind).await.map_err(|e| format!("Matrix: {e:#}"))
+    }
+
+    /// The rooms the bot is in (id, name).
+    pub fn joined(&self) -> Vec<(String, String)> {
+        let mut r: Vec<(String, String)> =
+            self.rooms.lock().iter().map(|(id, r)| (id.clone(), r.name.clone().or_else(|| r.alias.clone()).unwrap_or_else(|| id.clone()))).collect();
+        r.sort_by(|a, b| a.1.cmp(&b.1));
+        r
     }
 
     /// `sendmsg(mode, recipient, msg)`: a user id (`@x:y`) gets a fresh DM room, anything else is a room.

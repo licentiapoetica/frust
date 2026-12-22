@@ -122,6 +122,8 @@ pub struct Irc {
     me_arc: Mutex<Option<std::sync::Weak<Irc>>>,
     /// the server's reason (ERROR) for ending the current connection
     goodbye: Mutex<Option<String>>,
+    /// the last message the server didn't deliver: its target and the server's reason
+    refused: Mutex<Option<(String, String)>>,
 }
 
 /// A parsed IRC line.
@@ -267,7 +269,16 @@ impl Irc {
 
     pub fn with_opts(network: String, opts: IrcOpts, events: Emitter) -> Arc<Irc> {
         let state = State { nick: opts.nickname.clone(), ..Default::default() };
-        let irc = Arc::new(Irc { network, opts, events, out: Mutex::new(None), state: Mutex::new(state), me_arc: Mutex::new(None), goodbye: Mutex::new(None) });
+        let irc = Arc::new(Irc {
+            network,
+            opts,
+            events,
+            out: Mutex::new(None),
+            state: Mutex::new(state),
+            me_arc: Mutex::new(None),
+            goodbye: Mutex::new(None),
+            refused: Mutex::new(None),
+        });
         *irc.me_arc.lock() = Some(Arc::downgrade(&irc));
         irc
     }
@@ -362,6 +373,34 @@ impl Irc {
         let mut c: Vec<String> = self.state.lock().channels.keys().cloned().collect();
         c.sort();
         c
+    }
+
+    /// A message an admin writes (the console of /admin/chatbots) to a channel the bot is in or to a
+    /// nick; `/me` is the only command. IRC only answers when a message is refused, so that is
+    /// waited for.
+    pub async fn say(&self, target: &str, text: &str) -> Result<(), String> {
+        if target.is_empty() || target.starts_with(':') || target.contains(|c: char| c.is_whitespace() || c.is_control() || c == ',') {
+            return Err("That is no channel or nick.".into());
+        }
+        if target.starts_with(['#', '&', '+', '!']) && !self.joined().iter().any(|c| nick_key(c) == nick_key(target)) {
+            return Err(format!("The bot isn't in {target}."));
+        }
+        let (mode, text) = match text.strip_prefix("/me ") {
+            Some(t) => (Mode::Action, t),
+            // "/msg NickServ identify ..." would tell the channel the password
+            None if text.starts_with('/') => return Err("Not sent: /me is the only command here.".into()),
+            None => (Mode::Normal, text),
+        };
+        let lines = build_lines(mode, target, text).map_err(|_| format!("At most {} lines.", MAX_LINES - 1))?;
+        *self.refused.lock() = None;
+        lines.iter().for_each(|l| self.send(l));
+        for _ in 0..10 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if let Some((_, why)) = self.refused.lock().take_if(|(t, _)| nick_key(t) == nick_key(target)) {
+                return Err(format!("{target}: {why}"));
+            }
+        }
+        Ok(())
     }
 
     /// Leaves the server properly: what is queued and the QUIT are still written.
@@ -579,6 +618,8 @@ impl Irc {
                 self.join(&self.opts.channels);
                 self.emit(Event::Connected(p(1).to_string()));
             }
+            // no such nick or channel, can't send there
+            "401" | "403" | "404" | "477" | "486" | "531" => *self.refused.lock() = Some((p(1).to_string(), msg.params.last().cloned().unwrap_or_default())),
             "INVITE" => {
                 let channel = p(1).to_string();
                 let nick = msg.prefix.as_deref().and_then(parse_prefix).map(|x| x.0).unwrap_or_default();
