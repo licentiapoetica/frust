@@ -2524,6 +2524,32 @@ mod tests {
         }
     }
 
+    /// Every try at a share link's password counts before it is checked: sent together, no more
+    /// than the limit get an answer.
+    #[tokio::test]
+    async fn share_passwords_cant_be_raced() {
+        let Some(t) = open(|c| c["websrv"]["private_society"] = true.into()).await else { return };
+        let token = "A".repeat(crate::share::TOKEN_LEN);
+        let hash = crate::util::hash_password("sesame".to_string()).await;
+        sqlx::query("INSERT INTO item_shares (token, item_id, created_by, created_at, password_hash) VALUES ($1, 2, 10, extract(epoch from now())::int, $2)")
+            .bind(&token)
+            .bind(hash)
+            .execute(t.db())
+            .await
+            .unwrap();
+        let path = format!("/{token}");
+        let wrong = [("password", "nope")];
+        let out = futures::future::join_all((0..15).map(|_| t.post(&path, &wrong, "", false))).await;
+        let checked = out.iter().filter(|p| p.status == 403).count();
+        assert_eq!(checked as i64, crate::share::PW_TRIES, "{:?}", out.iter().map(|p| p.status).collect::<Vec<_>>());
+        assert_eq!(t.post(&path, &[("password", "sesame")], "", false).await.status, 429);
+        // after the wait: the right one, and it doesn't count as a wrong one
+        sqlx::query("UPDATE item_shares SET pw_fails_at = 1").execute(t.db()).await.unwrap();
+        assert_eq!(t.post(&path, &[("password", "sesame")], "", false).await.status, 303);
+        assert_eq!(count(&t, "SELECT pw_fails::int8 FROM item_shares").await, 0);
+        t.finish().await;
+    }
+
     /// Tags only a closed post has show nowhere: not as a suggestion, not through `related:`.
     #[tokio::test]
     async fn tags_of_closed_posts_stay_closed() {

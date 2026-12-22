@@ -72,9 +72,10 @@ pub fn policy(cfg: &Config, nonce: &str, upgrade: bool) -> String {
         v.join(" ")
     };
     let script = join(
-        // YouTube's iframe API script (and the widget script it loads) come from www.youtube.com.
+        // YouTube's iframe API script and the player script it loads; not all of www.youtube.com, which
+        // also answers with scripts of the caller's making.
         // wasm-unsafe-eval: the Cap captcha solver is WebAssembly.
-        &["'self'", &format!("'nonce-{nonce}'"), "'wasm-unsafe-eval'", "https://www.youtube.com"],
+        &["'self'", &format!("'nonce-{nonce}'"), "'wasm-unsafe-eval'", "https://www.youtube.com/iframe_api", "https://www.youtube.com/s/player/"],
         &[&extra(cfg, "extra_script")],
     );
     let img = join(

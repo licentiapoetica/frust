@@ -135,7 +135,8 @@
     list.forEach((u, i) => {
       const el = document.createElement('div');
       el.className = 'admin-viewas-suggestion';
-      el.innerHTML = '<i class="fa-solid fa-user"></i>' + u.user;
+      el.innerHTML = '<i class="fa-solid fa-user"></i>';
+      el.append(u.user);
       el.dataset.username = u.user;
       el.addEventListener('mousedown', (e) => { e.preventDefault(); selectSuggestion(u.user); });
       el.addEventListener('mouseenter', () => { setActive(i); });
