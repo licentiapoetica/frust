@@ -878,7 +878,13 @@ async fn thread_item_inner(st: &AppState, req: &Req, board: &str, tid_raw: &str,
             )
             .fetch_all(&st.db)
             .await?;
-            favorites = rows.into_iter().map(Value::Object).collect();
+            favorites = rows
+                .into_iter()
+                .map(|mut f| {
+                    crate::f0cklib::mask_fav(&mut f, session.map(|s| s.id));
+                    Value::Object(f)
+                })
+                .collect();
             user_has_favorited = crate::util::user_has_favorited(session, &favorites);
             Ok(())
         }

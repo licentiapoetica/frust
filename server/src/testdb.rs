@@ -2225,6 +2225,11 @@ mod tests {
         assert!(all.iter().all(|p| p.status == 200 && p.body.contains("WEBP")));
         let left: Vec<_> = std::fs::read_dir(&paths.t).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         assert_eq!(left, ["edge11c.webp"], "nothing half made stays behind");
+        // its blurred address never gives the sharp picture, not even when there is none to blur
+        let sharp = std::fs::read(paths.t.join("edge11c.webp")).unwrap();
+        assert_eq!(t.get("/t/edge11c_blur.webp", None).await.status, 200);
+        assert_ne!(std::fs::read(paths.t.join("edge11c_blur.webp")).unwrap(), sharp);
+        assert_eq!(t.get("/t/edge11b_blur.webp", None).await.status, 404);
         std::fs::remove_dir_all(dir).unwrap();
         t.finish().await;
     }
@@ -2268,6 +2273,68 @@ mod tests {
         }
         let p = raw_request(&t, "POST", "/login/?x=1", &[("origin", "http://localhost"), ("user-agent", BROWSER_UA)], body).await;
         assert!(p.cookies.iter().any(|c| c.starts_with("session=") && !c.starts_with("session=;")), "the site's own form works: {} {}", p.status, p.body);
+        t.finish().await;
+    }
+
+    /// Who favourited a closed post stays unknown, and so does who hides behind the ghost.
+    #[tokio::test]
+    async fn favs_name_nobody_who_hides() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "DELETE FROM favorites;
+             INSERT INTO favorites (item_id, user_id) VALUES (6, 12), (2, 12), (6, 11);
+             INSERT INTO user_options (user_id, mode, theme, hide_fav_badge) VALUES (12, 3, 'amoled', true) ON CONFLICT (user_id) DO UPDATE SET hide_fav_badge = true;",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let alice = format!("session={}", t.login(10).await);
+        let bob = format!("session={}", t.login(11).await);
+        let root = format!("session={}", t.login(12).await);
+        let fav = |id: &'static str, action: &'static str| [("csrf_token", "testcsrf"), ("postid", id), ("action", action)];
+        // item 6 is alice's private one: bob can still take his old fav back, but learns nothing
+        let p = t.post("/api/v2/togglefav", &fav("6", "remove"), &bob, true).await;
+        assert!(p.status == 200 && !p.body.contains("root"), "{}", p.body);
+        assert_eq!(count(&t, "SELECT count(*) FROM favorites WHERE item_id = 6 AND user_id = 11").await, 0);
+        let p = t.post("/api/v2/togglefav", &fav("6", "remove"), &bob, true).await;
+        assert!(p.status == 404 && !p.body.contains("root"), "{}", p.body);
+        // a public one: the ghost has no name, except for its owner
+        let p = t.post("/api/v2/togglefav", &fav("2", "add"), &alice, true).await;
+        assert!(p.status == 200 && p.body.contains("alice") && p.body.contains("\"hide_fav_badge\":true") && !p.body.contains("root"), "{}", p.body);
+        let p = t.post("/api/v2/togglefav", &fav("2", "add"), &root, true).await;
+        assert!(p.body.contains("root") && p.body.contains("alice"), "{}", p.body);
+        t.finish().await;
+    }
+
+    /// Guests get no more from the API than from the pages.
+    #[tokio::test]
+    async fn the_api_keeps_ratings_from_guests() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "UPDATE items SET title = 'findme ' || id, visibility = 0, active = true, is_deleted = false WHERE id IN (2, 3, 4);
+             UPDATE items SET title = 'findme burn' WHERE id = 10;
+             DELETE FROM tags_assign WHERE item_id IN (2, 3, 4);
+             INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (2, 1, 10), (3, 2, 10);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        // 2 sfw, 3 nsfw, 4 unrated
+        for (id, open) in [(2, true), (3, false), (4, false)] {
+            let p = t.get(&format!("/api/v2/item/{id}"), None).await;
+            assert_eq!(p.body.contains(&format!("findme {id}")), open, "{id}: {}", p.body);
+        }
+        let p = t.get("/api/v2/items/suggest?q=findme", None).await;
+        assert!(p.body.contains("findme 2") && !p.body.contains("findme 3") && !p.body.contains("findme 4") && !p.body.contains("burn"), "{}", p.body);
+        let next: Value = serde_json::from_str(&t.get("/api/v2/item/2", None).await.body).unwrap();
+        for k in ["next", "prev"] {
+            assert!(![3, 4].map(Value::from).contains(&next["rows"][k]), "{next}");
+        }
+        // members find them all, but not the one that burns
+        let bob = format!("session={}", t.login(11).await);
+        let p = t.get("/api/v2/items/suggest?q=findme", Some(&bob)).await;
+        assert!(p.body.contains("findme 3") && p.body.contains("findme 4") && !p.body.contains("burn"), "{}", p.body);
+        assert!(t.get("/api/v2/item/4", Some(&bob)).await.body.contains("findme 4"));
         t.finish().await;
     }
 
@@ -2431,5 +2498,26 @@ mod tests {
             }
             t.finish().await;
         }
+    }
+
+    /// Tags only a closed post has show nowhere: not as a suggestion, not through `related:`.
+    #[tokio::test]
+    async fn tags_of_closed_posts_stay_closed() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "INSERT INTO tags (id, tag) VALUES (9001, 'secretplace'), (9002, 'openplace');
+             INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (6, 9001, 10), (2, 9002, 10);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let bob = format!("session={}", t.login(11).await);
+        let b = t.get("/api/v2/tags/suggest?q=place", Some(&bob)).await.body;
+        assert!(b.contains("openplace") && !b.contains("secretplace"), "{b}");
+        for (item, open) in [("2", true), ("6", false), ("5", false), ("edgeItem005", true), ("edgeItem006", false)] {
+            let b = t.get(&format!("/api/v2/search/preview?q=related:{item}"), Some(&bob)).await.body;
+            assert_eq!(!b.contains("there is no f0ck"), open, "{item}: {b}");
+        }
+        t.finish().await;
     }
 }

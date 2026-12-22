@@ -346,7 +346,9 @@ pub(super) async fn toggle_fav(st: AppState, mut req: Req) -> Res {
     } else {
         !existing
     };
-    if should_fav && !existing && !crate::f0cklib::has_item_link(&st, &session, postid).await? {
+    // A post that was closed since: an old fav can be taken back, but who else has it isn't told
+    let open = crate::f0cklib::has_item_link(&st, &session, postid).await?;
+    if !open && (should_fav || !existing) {
         return j(json!({ "success": false, "msg": "Item not found" }), 404);
     }
     if !should_fav {
@@ -390,7 +392,9 @@ pub(super) async fn toggle_fav(st: AppState, mut req: Req) -> Res {
         .collect();
     notify(&st, "favorites", &json!({ "item_id": postid, "user_id": uid, "favorited": favorited, "favs": sanitized })).await;
 
-    let client_favs: Vec<Value> = if s::is_anonymize_session(&cfg, Some(&session)) {
+    let client_favs: Vec<Value> = if !open {
+        vec![]
+    } else if s::is_anonymize_session(&cfg, Some(&session)) {
         favs.iter()
             .map(|f| {
                 let fid = f.i64("user_id").unwrap_or(0);
@@ -403,7 +407,12 @@ pub(super) async fn toggle_fav(st: AppState, mut req: Req) -> Res {
             })
             .collect()
     } else {
-        sanitized
+        favs.into_iter()
+            .map(|mut f| {
+                crate::f0cklib::mask_fav(&mut f, Some(session.id));
+                Value::Object(f)
+            })
+            .collect()
     };
     j(json!({ "success": true, "itemid": postid, "favorited": favorited, "favs": client_favs }), 200)
 }

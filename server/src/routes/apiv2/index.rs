@@ -692,6 +692,14 @@ async fn item(st: AppState, req: Req) -> Res {
         }
     }
 
+    let guest_filter = f0cklib::permitted_ratings_sql(&cfg, session);
+    if public_visitor
+        && !owner_or_admin
+        && sql!("select 1 from items where id = ", id as i32, " ", @guest_filter.clone()).fetch_optional(&st.db).await?.is_none()
+    {
+        return none();
+    }
+
     // The old code read `req.query.mode` / `req.query.ratings`, which don't exist in flummpress
     // (every request for a visible item crashed); the query string is `req.url.qs`.
     let eff_mode = match req.query("mode") {
@@ -706,23 +714,6 @@ async fn item(st: AppState, req: Req) -> Res {
     };
 
     let nsfl = cfg.nsfl_tag_id();
-    let mut guest_filter = Sql::empty();
-    if public_visitor {
-        let is_anon = session.is_some();
-        let modes = if is_anon { s::anon_allowed_modes(&cfg) } else { vec![] };
-        let allow_nsfw = if is_anon { modes.iter().any(|m| m == "nsfw") } else { cfg.truthy("websrv.public_nsfw") };
-        let allow_nsfl = is_anon && modes.iter().any(|m| m == "nsfl");
-        let mut blocked: Vec<i32> = vec![];
-        if !allow_nsfw {
-            blocked.push(2);
-        }
-        if !allow_nsfl {
-            blocked.push(nsfl as i32);
-        }
-        if !blocked.is_empty() {
-            guest_filter = sql!("and not exists (select 1 from tags_assign where item_id = items.id and tag_id = any(", blocked, "::int[]))");
-        }
-    }
     let global_cond = match &gf {
         Some(gf) if public_visitor => {
             let mut q = Sql::new("and not exists (select 1 from tags_assign where item_id = items.id and (");
@@ -808,7 +799,9 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
         return j(Value::Object(reply), 200);
     }
     let res = sql!(
-        r#"select tag, count(tags_assign.tag_id) as tagged from "tags" left join "tags_assign" on "tags_assign".tag_id = "tags".id
+        // (counted over public items: tags only a private one has aren't suggested)
+        r#"select tag, count(tags_assign.tag_id) as tagged from "tags" join "tags_assign" on "tags_assign".tag_id = "tags".id
+        join items on items.id = tags_assign.item_id and items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0
         where normalized like (select '%' || slugify("#,
         q.map(str::to_string),
         r#") || '%') group by "tags".id having count(tags_assign.tag_id) > 0 order by tagged desc limit 15"#
@@ -895,15 +888,15 @@ async fn items_suggest(st: AppState, req: Req) -> Res {
         return j(json!({ "success": false, "suggestions": [] }), 200);
     };
     let pat = format!("%{q}%");
-    // Only public items: the old query also suggested titles of unlisted/private uploads.
-    match sql!(
-        "SELECT id, title FROM items WHERE title IS NOT NULL AND active = true AND COALESCE(visibility, 0) = 0 AND title ILIKE ",
+    // Only public items the visitor's listings can have, and none that burns after reading.
+    let (cfg, session) = (st.cfg(), req.session());
+    let mut sel = sql!(
+        "SELECT items.id, items.title FROM items WHERE items.title IS NOT NULL AND items.active = true AND items.is_deleted = false AND COALESCE(items.visibility, 0) = 0 AND items.burn_after_read IS NOT TRUE AND items.title ILIKE ",
         pat,
-        " ORDER BY id DESC LIMIT 8"
-    )
-    .fetch_all(&st.db)
-    .await
-    {
+        " "
+    );
+    sel.append(&f0cklib::permitted_ratings_sql(&cfg, session)).append(&f0cklib::global_filter_sql(&st, &cfg, session)).push(" ORDER BY items.id DESC LIMIT 8");
+    match sel.fetch_all(&st.db).await {
         Ok(rows) => j(json!({ "success": true, "suggestions": rows }), 200),
         Err(_) => j(json!({ "success": false, "error": "Item title suggestion error", "suggestions": [] }), 200),
     }

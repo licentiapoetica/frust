@@ -1029,13 +1029,16 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
         "favorites" => {
             let cfg = st.cfg();
             let Some(to) = Audience::load(st, &data["item_id"]).await else { return };
-            let full = json!({ "type": "favorites", "data": data });
             for c in HUB.snapshot() {
                 if !to.may_see(&c) {
                     continue;
                 }
                 if !is_anonymize_session(&cfg, c.session.as_ref()) {
-                    c.send(&full);
+                    let mut own = data.clone();
+                    for f in own["favs"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+                        crate::f0cklib::mask_fav(f, c.user_id);
+                    }
+                    c.send(&json!({ "type": "favorites", "data": own }));
                     continue;
                 }
                 let favs: Vec<Value> = data["favs"]

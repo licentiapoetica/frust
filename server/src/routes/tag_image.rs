@@ -53,7 +53,9 @@ pub async fn regenerate_tag_image(st: &AppState, tag: &str, mode: i64) -> Option
         .bind(tag)
         .push(" OR t.normalized = ")
         .bind(tag)
-        .push(") AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0 ORDER BY RANDOM() LIMIT 3");
+        .push(") AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
+        .append(&super::halls::mosaic_not_nsfp(st))
+        .push(" ORDER BY RANDOM() LIMIT 3");
     let rows = match q.fetch_all(&st.db).await {
         Ok(r) => r,
         Err(e) => {
