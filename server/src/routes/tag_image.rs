@@ -16,8 +16,8 @@ const MODES: [i64; 3] = [0, 1, 3];
 
 pub fn register(r: &mut Router) {
     r.get(r"^\/tag_image\/(?<tag>.+)$", tag_image);
-    r.exact(Method::GET, "/admin/tag_image/regenerate_all", Some(Guard::Auth), regenerate_all);
-    r.get_g(r"^\/admin\/tag_image\/regenerate\/(?<tag>.+)$", Guard::Auth, regenerate_one);
+    r.exact(Method::POST, "/admin/tag_image/regenerate_all", Some(Guard::Auth), regenerate_all);
+    r.post_g(r"^\/admin\/tag_image\/regenerate\/(?<tag>.+)$", Guard::Auth, regenerate_one);
 }
 
 fn cache_dir(st: &AppState) -> PathBuf {

@@ -73,39 +73,33 @@ async function saveAdminSettings(form) {
 
 async function regenerateTagImages() {
   const btn = document.getElementById('regen_tag_btn');
-  const status = document.getElementById('settings-status');
-
   if (!confirm('Are you sure you want to trigger a full regeneration of all tag images? This will run in the background.')) return;
 
   btn.disabled = true;
   btn.textContent = 'Processing...';
-  status.textContent = 'Triggering regeneration...';
-  status.style.color = 'var(--accent)';
+  setSettingsStatus('Triggering regeneration...', 'busy');
+  const again = () => {
+    btn.disabled = false;
+    btn.textContent = 'Regenerate all';
+  };
 
   try {
     const res = await fetch('/admin/tag_image/regenerate_all', {
-      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': window.f0ckSession?.csrf_token || '' }
     });
     const data = await res.json();
-
-    if (data.success) {
-      status.textContent = data.message;
-      status.style.color = '#28a745';
-      btn.textContent = 'Started!';
-      setTimeout(() => {
-        btn.disabled = false;
-        btn.textContent = 'Regenerate all';
-        status.textContent = '';
-      }, 5000);
-    } else {
-      throw new Error(data.msg || 'Action failed');
-    }
+    if (!data.success) throw new Error(data.msg || 'Action failed');
+    setSettingsStatus(data.message, 'ok');
+    btn.textContent = 'Started!';
+    setTimeout(() => {
+      again();
+      setSettingsStatus('');
+    }, 5000);
   } catch (err) {
     console.error('Regeneration error:', err);
-    status.textContent = 'Error: ' + err.message;
-    status.style.color = '#d9534f';
-    btn.disabled = false;
-    btn.textContent = 'Regenerate all';
+    setSettingsStatus('Error: ' + err.message, 'err');
+    again();
   }
 }
 

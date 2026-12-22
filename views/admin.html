@@ -456,7 +456,11 @@
             <label>Tag image cache</label>
             <p>Regenerate thumbnails for the /tags page. Runs in the background and may take a while.</p>
           </div>
-          <button type="button" data-on="click:regenerateTagImages" id="regen_tag_btn" class="adm-btn adm-btn-ghost">Regenerate all</button>
+          <form method="post" action="/admin/tag_image/regenerate_all" data-on="submit:prevent,regenerateTagImages">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="/admin">
+            <button type="submit" id="regen_tag_btn" class="adm-btn adm-btn-ghost">Regenerate all</button>
+          </form>
         </div>
       </div>
     </section>
