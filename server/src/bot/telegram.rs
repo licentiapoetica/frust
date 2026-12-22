@@ -14,6 +14,7 @@ use std::time::Duration;
 
 const ALLOWED_FILES: [&str; 4] = ["audio", "video", "photo", "document"];
 const LONG_POLL_SECS: u64 = 25;
+const MAX_CHATS: usize = 50;
 
 pub struct Telegram {
     token: String,
@@ -23,6 +24,8 @@ pub struct Telegram {
     events: Emitter,
     me: Mutex<Value>,
     users: Mutex<HashMap<String, Value>>,
+    /// chats that wrote since the start (id, name): Telegram has no list of them
+    chats: Mutex<Vec<(String, String)>>,
     last_update: AtomicI64,
     last_message: AtomicI64,
     this: Mutex<Option<std::sync::Weak<Telegram>>>,
@@ -106,6 +109,7 @@ impl Telegram {
             events,
             me: Mutex::new(json!({})),
             users: Mutex::new(HashMap::new()),
+            chats: Mutex::new(vec![]),
             last_update: AtomicI64::new(0),
             last_message: AtomicI64::new(0),
             this: Mutex::new(None),
@@ -222,6 +226,7 @@ impl Telegram {
                 return;
             }
             self.last_message.store(mid, Ordering::Relaxed);
+            self.remember_chat(&m["chat"]);
             let from = &m["from"];
             let key = from["username"].as_str().or(from["first_name"].as_str()).unwrap_or("").to_string();
             self.users.lock().entry(key).or_insert_with(|| {
@@ -261,6 +266,26 @@ impl Telegram {
             cmd: String::new(),
             args: vec![],
         }
+    }
+
+    fn remember_chat(&self, chat: &Value) {
+        let id = js_id(&chat["id"]);
+        let name = ["title", "username", "first_name"].iter().find_map(|k| chat[*k].as_str()).unwrap_or(&id).to_string();
+        let mut chats = self.chats.lock();
+        chats.retain(|(i, _)| *i != id);
+        chats.insert(0, (id, name));
+        chats.truncate(MAX_CHATS);
+    }
+
+    /// The chats that wrote since the start, the last one first.
+    pub fn chats(&self) -> Vec<(String, String)> {
+        self.chats.lock().clone()
+    }
+
+    /// A message an admin writes (the console of /admin/chatbots).
+    pub async fn say(&self, chat_id: &str, text: &str) -> Result<(), String> {
+        let body = json!({ "chat_id": chat_id_value(chat_id), "text": format(text), "parse_mode": "HTML" });
+        self.call("sendMessage", &body, Duration::from_secs(30)).await.map(|_| ()).map_err(|e| format!("Telegram: {e:#}"))
     }
 
     /// `send(chatid, msg, reply, opt)` → the sent message (`result`), if any.

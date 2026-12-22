@@ -144,6 +144,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("update_motd", "site", "Changed MOTD"),
     ("update_settings", "site", "Changed site settings"),
     ("update_chatbots", "site", "Changed the chat bots"),
+    ("chatbot_message", "site", "Wrote as a chat bot"),
     ("update_features", "site", "Changed feature switches"),
     ("update_about_text", "site", "Changed about page"),
     ("update_rules_text", "site", "Changed rules"),

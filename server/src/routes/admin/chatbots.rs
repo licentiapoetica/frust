@@ -15,6 +15,7 @@ pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/add\/?$", Guard::Auth, add);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/save\/?$", Guard::Auth, save);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/remove\/?$", Guard::Auth, remove);
+    r.post_g(r"^\/api\/v2\/admin\/chatbots\/say\/?$", Guard::Auth, say);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/admins\/set\/?$", Guard::Auth, admin_set);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/admins\/remove\/?$", Guard::Auth, admin_remove);
 }
@@ -31,7 +32,7 @@ async fn page(st: AppState, req: Req) -> Res {
 }
 
 async fn status(st: AppState, _req: Req) -> Res {
-    Ok(json_resp(&json!({ "success": true, "bots": bots::statuses(&st) }), 200))
+    Ok(json_resp(&json!({ "success": true, "bots": bots::statuses(&st), "console": bots::console(&st) }), 200))
 }
 
 /// What a change of a list comes to: what the admin reads and what the audit log keeps, or the field
@@ -103,6 +104,40 @@ async fn remove(st: AppState, mut req: Req) -> Res {
         Ok((format!("{name} removed."), json!({ "removed": name })))
     })
     .await
+}
+
+/// `to` (`<bot id> <target>`), `other` (a nick or chat that isn't on the list, instead of the
+/// target) and `text`: written as the bot. The audit log keeps who wrote what where; of a private
+/// message on IRC only the receiver (it may be a password for NickServ).
+async fn say(st: AppState, mut req: Req) -> Res {
+    let to = req.post_str("to").await.unwrap_or_default();
+    let other = req.post_str("other").await.unwrap_or_default();
+    let text = req.post_str("text").await.unwrap_or_default();
+    let (id, listed) = to.split_once(' ').unwrap_or((&to, ""));
+    let (other, text) = (other.trim(), text.trim());
+    let target = if other.is_empty() { listed } else { other };
+    let refuse = |field: &str, msg: &str| Ok(json_resp(&json!({ "success": false, "msg": msg, "field": field }), 200));
+    if text.is_empty() {
+        return refuse("text", "Nothing to send.");
+    }
+    if text.chars().count() > bots::MAX_MESSAGE {
+        return refuse("text", &format!("At most {} characters.", bots::MAX_MESSAGE));
+    }
+    let Some(bot) = st.bot.online(id) else { return refuse("to", "This bot isn't connected.") };
+    if target.is_empty() {
+        return refuse("other", "Where to? Pick a channel or enter one.");
+    }
+    if let Err(why) = bot.say(target, text).await {
+        return refuse("text", &why);
+    }
+    let private = bot.kind() == crate::bot::Kind::Irc && !target.starts_with(['#', '&', '+', '!']);
+    let mut details = json!({ "bot": bot.network(), "to": target });
+    if !private {
+        details["text"] = json!(text);
+    }
+    let me = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, me, "chatbot_message", "system", None, details).await;
+    Ok(json_resp(&json!({ "success": true, "msg": "Sent.", "to": target }), 200))
 }
 
 /// `prefix`, `level`: a new bot admin, or another level for one that is on the list.

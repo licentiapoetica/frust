@@ -79,6 +79,88 @@
       .then(function () { if (button) button.disabled = false; });
   });
 
+  // The console: what was sent (or why not) is listed above the line; Up brings back the last ones
+  var talk = root.querySelector('[data-bot-console]');
+  var said = [];
+  var at = 0;
+
+  function log(to, text, error) {
+    var box = talk.querySelector('[data-bot-log]');
+    var line = document.createElement('div');
+    if (error) line.className = 'is-error';
+    line.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '  ' + (to ? to + '  ' : '') + text;
+    box.appendChild(line);
+    while (box.children.length > 200) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  talk.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var field = talk.elements.text;
+    var text = field.value.trim();
+    if (!text || talk.dataset.busy) return;
+    var picked = talk.elements.to.selectedOptions[0];
+    var to = talk.elements.other.value.trim() || (picked ? picked.textContent : '');
+    talk.dataset.busy = '1';
+    fetch(talk.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-Token': csrf(talk),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams(new FormData(talk))
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (data) {
+        if (!data.success) {
+          log('', data.msg || 'Not sent', true);
+          var bad = data.field && talk.elements[data.field];
+          if (bad) bad.focus();
+          return;
+        }
+        log(to, text);
+        said.push(text);
+        at = said.length;
+        // typed on meanwhile: stays
+        if (field.value.trim() === text) field.value = '';
+      })
+      .catch(function () { log('', 'Network error: maybe not sent', true); })
+      .then(function () { delete talk.dataset.busy; });
+  });
+
+  talk.elements.text.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    var next = at + (e.key === 'ArrowUp' ? -1 : 1);
+    if (next < 0 || next > said.length) return;
+    e.preventDefault();
+    at = next;
+    e.target.value = said[at] || '';
+  });
+
+  // Bots that came or went, channels they joined or left; the picked one stays picked
+  var known = '';
+  function places(bots) {
+    var now = JSON.stringify(bots);
+    if (now === known) return;
+    known = now;
+    var select = talk.elements.to;
+    var was = select.value;
+    select.textContent = '';
+    bots.forEach(function (b) {
+      var group = document.createElement('optgroup');
+      group.label = b.name;
+      b.targets.forEach(function (t) { group.appendChild(new Option(t.name, b.id + ' ' + t.target)); });
+      group.appendChild(new Option('Someone else', b.id + ' '));
+      select.appendChild(group);
+    });
+    if (!bots.length) select.add(new Option('No bot is connected', ''));
+    // gone: nothing picked, rather than the next message going somewhere else
+    if (was) select.value = was;
+  }
+
   // How the bots are doing, until the page is left
   function follow() {
     if (!root.isConnected) return clearInterval(timer);
@@ -90,6 +172,7 @@
     })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (data) {
+        if (data.console) places(data.console);
         root.querySelectorAll('[data-bot]').forEach(function (card) {
           var now = data.bots && data.bots[card.dataset.bot];
           var line = card.querySelector('[data-bot-status]');

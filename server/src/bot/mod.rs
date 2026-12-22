@@ -112,6 +112,24 @@ impl Client {
         }
     }
 
+    /// Where the bot can write, as far as it knows: channels, rooms or chats (target, name).
+    pub fn targets(&self) -> Vec<(String, String)> {
+        match self {
+            Client::Irc(c) => c.joined().into_iter().map(|n| (n.clone(), n)).collect(),
+            Client::Tg(c) => c.chats(),
+            Client::Matrix(c) => c.joined(),
+        }
+    }
+
+    /// Sends a message an admin wrote, and says why when it didn't arrive.
+    pub async fn say(&self, target: &str, text: &str) -> Result<(), String> {
+        match self {
+            Client::Irc(c) => c.say(target, text).await,
+            Client::Tg(c) => c.say(target, text).await,
+            Client::Matrix(c) => c.say(target, text).await,
+        }
+    }
+
     /// `client.sendmsg(mode, recipient, msg)` — errors are reported through the event channel.
     pub async fn sendmsg(&self, mode: Mode, target: &str, msg: &str) {
         match self {
@@ -472,6 +490,11 @@ impl BotHandle {
 
     pub fn clients(&self) -> Vec<Client> {
         self.clients.read().iter().map(|r| r.client.clone()).collect()
+    }
+
+    /// The running bot of an entry of the settings, once it is connected.
+    pub fn online(&self, id: &str) -> Option<Client> {
+        self.clients.read().iter().find(|r| r.id == id && r.events.status.lock().online).map(|r| r.client.clone())
     }
 
     /// Send a plain-text message to a channel/room on the given network
