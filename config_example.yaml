@@ -14,9 +14,6 @@ main:
   socks: socks5h://tor:9050
   # JavaScript runtime yt-dlp uses for YouTube (link uploads): deno (default, in the Docker image), node, bun or quickjs
   # ytdlp_js_runtime: deno
-  # Chat bots (IRC/Telegram/Matrix): YouTube links become embeds like on the web upload.
-  # Set true to download them with yt-dlp instead.
-  # bot_youtube_download: false
   mail: admin@example.com
   maxfilesize: 104857600
   adminmultiplier: 3.5
@@ -113,33 +110,6 @@ manifest:
   # icons:
   #   - { src: /s/img/my-icon-192.png, sizes: 192x192, type: image/png, purpose: any }
   #   - { src: /s/img/my-icon-512.png, sizes: 512x512, type: image/png, purpose: any }
-clients:
-  - type: tg
-    enabled: false
-    token: ""
-    pollrate: 1001
-  - type: matrix
-    enabled: false
-    baseUrl: https://matrix.org
-    token: ""
-    userId: "@user:matrix.org"
-    channels: []
-    upload_channel_id: ""
-    notification_channel_id: ""
-  - type: irc
-    enabled: false
-    network: example
-    host: irc.example.net
-    port: 6697
-    ssl: true
-    selfSigned: true
-    sasl: false
-    nickname: bot
-    username: bot
-    password: ""
-    realname: bot
-    channels:
-      - "#example"
 sql:
   host: localhost
   port: 5432
@@ -148,8 +118,6 @@ sql:
   database: f0ckm
   multipleStatements: true
   max: 50
-admins:
-  - {}
 apis: {}
 # A remote f0ck (f0ck-rs, API v3) as a data source: f0ckm shows that site's content as seen through
 # your account there, to test how it looks here. `f0ckm remote-sync` copies its items, tags,

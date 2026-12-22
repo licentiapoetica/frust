@@ -120,6 +120,8 @@ pub struct Irc {
     out: Mutex<Option<mpsc::UnboundedSender<String>>>,
     state: Mutex<State>,
     me_arc: Mutex<Option<std::sync::Weak<Irc>>>,
+    /// the server's reason (ERROR) for ending the current connection
+    goodbye: Mutex<Option<String>>,
 }
 
 /// A parsed IRC line.
@@ -265,13 +267,13 @@ impl Irc {
 
     pub fn with_opts(network: String, opts: IrcOpts, events: Emitter) -> Arc<Irc> {
         let state = State { nick: opts.nickname.clone(), ..Default::default() };
-        let irc = Arc::new(Irc { network, opts, events, out: Mutex::new(None), state: Mutex::new(state), me_arc: Mutex::new(None) });
+        let irc = Arc::new(Irc { network, opts, events, out: Mutex::new(None), state: Mutex::new(state), me_arc: Mutex::new(None), goodbye: Mutex::new(None) });
         *irc.me_arc.lock() = Some(Arc::downgrade(&irc));
         irc
     }
 
     fn emit(&self, ev: Event) {
-        let _ = self.events.send(ev);
+        self.events.send(ev);
     }
 
     fn arc(&self) -> Option<Arc<Irc>> {
@@ -355,6 +357,25 @@ impl Irc {
         self.state.lock().nick.clone()
     }
 
+    /// The channels the bot is in.
+    pub fn joined(&self) -> Vec<String> {
+        let mut c: Vec<String> = self.state.lock().channels.keys().cloned().collect();
+        c.sort();
+        c
+    }
+
+    /// Leaves the server properly: what is queued and the QUIT are still written.
+    pub fn quit(&self) {
+        if self.out.lock().is_some() {
+            self.send("QUIT :bye");
+            *self.out.lock() = None;
+        }
+    }
+
+    fn lost(&self, why: String) {
+        self.events.offline(self.goodbye.lock().take().unwrap_or(why));
+    }
+
     /// Reconnect loop. Never returns.
     pub async fn run(self: Arc<Self>) {
         let mut backoff = Backoff::new();
@@ -365,8 +386,12 @@ impl Irc {
                         backoff.reset();
                     }
                     self.emit(Event::Error("[irc] stream ended, reconnecting in progress".into()));
+                    self.lost("the server closed the connection".into());
                 }
-                Err(e) => self.emit(Event::Error(format!("[irc] {}: {e:#}", self.network))),
+                Err(e) => {
+                    self.emit(Event::Error(format!("[irc] {}: {e:#}", self.network)));
+                    self.lost(format!("{e:#}"));
+                }
             }
             *self.out.lock() = None;
             let wait = backoff.next();
@@ -378,6 +403,7 @@ impl Irc {
     /// One connection. Returns whether registration (001) succeeded.
     async fn session(&self) -> anyhow::Result<bool> {
         let o = &self.opts;
+        *self.goodbye.lock() = None;
         let stream = super::net::connect(&o.host, o.port, o.ssl, o.self_signed).await?;
         let (rd, mut wr) = tokio::io::split(stream);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -412,6 +438,7 @@ impl Irc {
         }
         self.send(&format!("NICK {}", o.nickname));
         self.send(&format!("USER {} 0 * :{}", o.username, o.realname));
+        self.events.connecting();
         self.emit(Event::Info("[irc] connected!".into()));
 
         let mut reader = BufReader::new(rd);
@@ -505,6 +532,7 @@ impl Irc {
                             self.send("CAP REQ :sasl");
                         } else {
                             self.emit(Event::Error("[irc] server does not support SASL".into()));
+                            self.events.problem("the server doesn't offer SASL, so the bot isn't logged in".into());
                             self.cap_end();
                         }
                     }
@@ -523,7 +551,9 @@ impl Irc {
             // logged in / SASL success / failure → finish capability negotiation
             "900" | "903" => self.cap_end(),
             "902" | "904" | "905" | "906" | "907" => {
-                self.emit(Event::Error(format!("[irc] SASL failed: {}", msg.params.last().map(String::as_str).unwrap_or(""))));
+                let why = msg.params.last().map(String::as_str).unwrap_or("");
+                self.emit(Event::Error(format!("[irc] SASL failed: {why}")));
+                self.events.problem(format!("the login (SASL) failed: {why}"));
                 self.cap_end();
             }
             "433" => {
@@ -698,7 +728,10 @@ impl Irc {
                     st.users.insert(p(1).to_string(), u);
                 }
             }
-            "ERROR" => self.emit(Event::Error(format!("[irc] server error: {}", p(0)))),
+            "ERROR" => {
+                self.emit(Event::Error(format!("[irc] server error: {}", p(0))));
+                *self.goodbye.lock() = Some(p(0).to_string());
+            }
             _ => {}
         }
     }
@@ -729,7 +762,7 @@ mod tests {
             password: "pw".into(),
             channels: vec!["#a".into(), "#b".into()],
         };
-        let irc = Irc::with_opts("net".into(), opts, etx);
+        let irc = Irc::with_opts("net".into(), opts, etx.into());
         let (tx, rx) = mpsc::unbounded_channel();
         *irc.out.lock() = Some(tx);
         (irc, rx, erx)

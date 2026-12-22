@@ -351,7 +351,7 @@ fn format_help(kind: Kind, cmds: &[String]) -> String {
 async fn help(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let cfg = rt.st.cfg();
     let level = get_level(&cfg, &e.user).0;
-    let text = help_text(&rt, e.kind, level, cfg.str_or("main.trigger", "!w"));
+    let text = help_text(&rt, e.kind, level, &super::parser::trigger_word(&cfg));
     e.reply(&text).await;
     Ok(())
 }

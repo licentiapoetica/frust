@@ -135,7 +135,7 @@ impl Matrix {
     }
 
     fn emit(&self, ev: Event) {
-        let _ = self.events.send(ev);
+        self.events.send(ev);
     }
 
     fn arc(&self) -> Option<Arc<Matrix>> {
@@ -178,11 +178,15 @@ impl Matrix {
         loop {
             if self.token.is_empty() {
                 self.emit(Event::Error("[Matrix] no token configured".into()));
+                self.events.offline("no token".into());
                 return;
             }
             match self.session(&mut backoff).await {
                 Ok(()) => {}
-                Err(e) => self.emit(Event::Error(format!("[Matrix] {e:#}"))),
+                Err(e) => {
+                    self.emit(Event::Error(format!("[Matrix] {e:#}")));
+                    self.events.offline(format!("{e:#}"));
+                }
             }
             let wait = backoff.next();
             self.emit(Event::Info(format!("[Matrix] reconnecting in {}s", wait.as_secs())));
@@ -211,6 +215,7 @@ impl Matrix {
             let path = format!("/_matrix/client/v3/sync?timeout={SYNC_TIMEOUT_MS}&since={}", enc(&since));
             let v = self.api(reqwest::Method::GET, &path, None, Duration::from_millis(SYNC_TIMEOUT_MS + 30_000)).await.context("sync")?;
             backoff.reset();
+            self.events.back();
             if let Some(nb) = v["next_batch"].as_str() {
                 *self.since.lock() = Some(nb.to_string());
             }
@@ -230,11 +235,15 @@ impl Matrix {
             "prefix": format!("{uid}!matrix"),
             "id": uid,
         });
+        self.events.connecting();
         self.emit(Event::Ready("matrix".into()));
         for ch in &self.channels {
             match self.api(reqwest::Method::POST, &format!("/_matrix/client/v3/join/{}", enc(ch)), Some(&json!({})), Duration::from_secs(30)).await {
                 Ok(_) => tracing::info!("[Matrix] Joined room: {ch}"),
-                Err(e) => tracing::error!("[Matrix] Failed to join room {ch}: {e:#}"),
+                Err(e) => {
+                    tracing::error!("[Matrix] Failed to join room {ch}: {e:#}");
+                    self.events.problem(format!("joining {ch} failed: {e:#}"));
+                }
             }
         }
     }
@@ -483,7 +492,7 @@ mod tests {
     #[test]
     fn sync_processing() {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let m = Matrix::new(&json!({ "token": "t", "userId": "@bot:x" }), tx);
+        let m = Matrix::new(&json!({ "token": "t", "userId": "@bot:x" }), tx.into());
         let now = crate::util::now_ms();
         let sync = json!({
             "next_batch": "s1",
@@ -522,7 +531,7 @@ mod tests {
     #[tokio::test]
     async fn reply_resolution_from_cache() {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let m = Matrix::new(&json!({ "token": "t", "userId": "@bot:x" }), tx);
+        let m = Matrix::new(&json!({ "token": "t", "userId": "@bot:x" }), tx.into());
         let now = crate::util::now_ms();
         let sync = json!({ "rooms": { "join": { "!r:x": { "timeline": { "events": [
             { "type": "m.room.message", "event_id": "$v", "sender": "@al:x", "origin_server_ts": now,

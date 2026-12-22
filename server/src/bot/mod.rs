@@ -5,6 +5,8 @@
 //! Layout:
 //! * `irc.rs`, `telegram.rs`, `matrix.rs` — protocol clients (`cuffeo/src/clients/*`).
 //!   Each client runs its own reconnect loop with backoff and never blocks or crashes the web server.
+//! * `config.rs` — the bots' settings, set at /admin/chatbots; [`sync`] makes the running bots follow
+//!   them without a restart of the server.
 //! * `net.rs` (TCP/TLS for IRC).
 //! * `events.rs` — `src/inc/events/*` (message dispatch, CTCP, logging).
 //! * `triggers.rs` — `src/inc/trigger/*` except the link parser; `parser.rs` — `trigger/parser.mjs`.
@@ -13,6 +15,7 @@
 //!
 //! [`BotHandle`] is the interface the web side uses (`st.bot.send(..)`, `st.bot.notify_matrix(..)`).
 
+pub mod config;
 pub mod events;
 pub mod irc;
 pub mod matrix;
@@ -31,7 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-/// Client type (`clients[].type` in config.yaml, `e.type` in the old triggers).
+/// Client type (`clients[].type` in the settings, `e.type` in the old triggers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Irc,
@@ -276,7 +279,58 @@ pub enum Event {
     Ready(String),
 }
 
-pub type Emitter = mpsc::UnboundedSender<Event>;
+/// How a bot is doing, for /admin/chatbots.
+#[derive(Clone, Debug, Default)]
+struct Status {
+    online: bool,
+    /// why it isn't connected, or what went wrong while connecting
+    problem: Option<String>,
+}
+
+/// A client's way to the event dispatcher; what it reports about its connection is remembered.
+#[derive(Clone)]
+pub struct Emitter {
+    tx: mpsc::UnboundedSender<Event>,
+    status: Arc<parking_lot::Mutex<Status>>,
+}
+
+impl From<mpsc::UnboundedSender<Event>> for Emitter {
+    fn from(tx: mpsc::UnboundedSender<Event>) -> Emitter {
+        Emitter { tx, status: Default::default() }
+    }
+}
+
+impl Emitter {
+    pub fn send(&self, ev: Event) {
+        if matches!(ev, Event::Connected(_) | Event::Ready(_)) {
+            self.status.lock().online = true;
+        }
+        let _ = self.tx.send(ev);
+    }
+
+    /// A new connection is being made: what was wrong with the last one no longer counts.
+    pub fn connecting(&self) {
+        *self.status.lock() = Status::default();
+    }
+
+    /// The connection is gone or couldn't be made.
+    pub fn offline(&self, why: String) {
+        *self.status.lock() = Status { online: false, problem: Some(why) };
+    }
+
+    /// Connected again after [`Emitter::offline`] (Matrix goes on where it was, without a new start).
+    pub fn back(&self) {
+        let mut s = self.status.lock();
+        if !s.online {
+            *s = Status { online: true, problem: None };
+        }
+    }
+
+    /// Something that doesn't end the connection but has to be fixed (a login the server refused).
+    pub fn problem(&self, what: String) {
+        self.status.lock().problem = Some(what);
+    }
+}
 
 /// `user_alias.alias` of a linked IRC account: the services account and the network
 /// (`clients[].network`), as accounts of different networks are different people.
@@ -378,10 +432,32 @@ impl Backoff {
     }
 }
 
+/// A bot of the settings that is running here.
+struct Running {
+    id: Value,
+    /// what it was started with ([`config::connection`])
+    conf: Value,
+    client: Client,
+    events: Emitter,
+    task: tokio::task::AbortHandle,
+}
+
+impl Running {
+    fn stop(self) {
+        if let Client::Irc(c) = &self.client {
+            c.quit();
+        }
+        self.task.abort();
+        tracing::info!("[BOT] stopped {} client ({})", self.client.kind().as_str(), self.client.network());
+    }
+}
+
 /// Handle used by routes to push messages to chat networks.
 #[derive(Clone, Default)]
 pub struct BotHandle {
-    clients: Arc<RwLock<Vec<Client>>>,
+    clients: Arc<RwLock<Vec<Running>>>,
+    /// where the clients report to, once [`start`] ran
+    events: Arc<std::sync::OnceLock<mpsc::UnboundedSender<Event>>>,
 }
 
 impl BotHandle {
@@ -391,22 +467,18 @@ impl BotHandle {
 
     /// First running client of a type.
     pub fn client(&self, kind: Kind) -> Option<Client> {
-        self.clients.read().iter().find(|c| c.kind() == kind).cloned()
+        self.clients.read().iter().find(|r| r.client.kind() == kind).map(|r| r.client.clone())
     }
 
     pub fn clients(&self) -> Vec<Client> {
-        self.clients.read().clone()
-    }
-
-    fn register(&self, c: Client) {
-        self.clients.write().push(c);
+        self.clients.read().iter().map(|r| r.client.clone()).collect()
     }
 
     /// Send a plain-text message to a channel/room on the given network
     /// (`"matrix"`, `"tg"`, `"irc"`, or an IRC network name). Errors are logged, never returned.
     pub async fn send(&self, network: &str, target: &str, message: &str) {
         let client = {
-            let clients = self.clients.read();
+            let clients = self.clients();
             clients.iter().find(|c| c.kind().as_str() == network).or_else(|| clients.iter().find(|c| c.network().eq_ignore_ascii_case(network))).cloned()
         };
         match client {
@@ -425,44 +497,11 @@ impl BotHandle {
     }
 }
 
-/// Start every `enabled: true` client from `cfg.clients` and the event dispatcher.
-/// Returns immediately; connecting happens in background tasks with reconnect/backoff.
+/// Starts the event dispatcher and every bot that is switched on. Returns immediately; connecting
+/// happens in background tasks with reconnect/backoff.
 pub fn start(st: &AppState) {
-    let cfg = st.cfg();
     let (tx, rx) = mpsc::unbounded_channel::<Event>();
-    let mut started = 0;
-    for c in cfg.get("clients").as_array().cloned().unwrap_or_default() {
-        if !crate::config::truthy(&c["enabled"]) {
-            continue;
-        }
-        let ty = c["type"].as_str().unwrap_or("");
-        let client = match Kind::parse(ty) {
-            Some(Kind::Irc) => {
-                let cl = irc::Irc::new(&c, tx.clone());
-                tokio::spawn(cl.clone().run());
-                Client::Irc(cl)
-            }
-            Some(Kind::Tg) => {
-                let cl = telegram::Telegram::new(&c, st.http.clone(), tx.clone());
-                tokio::spawn(cl.clone().run());
-                Client::Tg(cl)
-            }
-            Some(Kind::Matrix) => {
-                let cl = matrix::Matrix::new(&c, tx.clone());
-                tokio::spawn(cl.clone().run());
-                Client::Matrix(cl)
-            }
-            None => {
-                tracing::error!("[BOT] not supported client: {ty}");
-                continue;
-            }
-        };
-        tracing::info!("[BOT] starting {ty} client ({})", client.network());
-        st.bot.register(client);
-        started += 1;
-    }
-    if started == 0 {
-        tracing::info!("[BOT] no chat clients enabled");
+    if st.bot.events.set(tx).is_err() {
         return;
     }
     let rt = Arc::new(events::Runtime::new(st.clone()));
@@ -470,6 +509,92 @@ pub fn start(st: &AppState) {
         tracing::debug!("[BOT] registering trigger > {}", t.name);
     }
     tokio::spawn(rt.dispatch(rx));
+    sync(st);
+    if st.bot.clients.read().is_empty() {
+        tracing::info!("[BOT] no chat clients enabled");
+    }
+}
+
+/// A replaced bot's connection gets this long to close before the new one is made: an IRC server
+/// would still have the nick, Telegram the old poll.
+const RESTART_PAUSE: Duration = Duration::from_secs(2);
+
+/// Makes the running bots follow the settings (after every change, here or in another process):
+/// those switched off or removed stop, new ones start, one whose connection changed starts again,
+/// the others keep running. Does nothing before [`start`].
+pub fn sync(st: &AppState) {
+    let Some(tx) = st.bot.events.get() else { return };
+    let mut running = st.bot.clients.write();
+    let mut old: Vec<Running> = std::mem::take(&mut *running);
+    // in the settings' order: `send` and `client` take the first of a kind
+    let kept: Vec<(Kind, Value, Option<Running>)> = config::wanted(&st.cfg())
+        .into_iter()
+        .map(|(kind, c)| {
+            let conf = config::connection(&c);
+            let at = old.iter().position(|r| r.conf == conf);
+            (kind, conf, at.map(|i| old.remove(i)))
+        })
+        .collect();
+    let stopped: Vec<Value> = old.iter().map(|r| r.id.clone()).collect();
+    old.into_iter().for_each(Running::stop);
+    for (kind, conf, up) in kept {
+        running.push(up.unwrap_or_else(|| {
+            let pause = if stopped.contains(&conf["id"]) { RESTART_PAUSE } else { Duration::ZERO };
+            run(st, kind, conf, tx.clone().into(), pause)
+        }));
+    }
+}
+
+fn run(st: &AppState, kind: Kind, conf: Value, events: Emitter, pause: Duration) -> Running {
+    let (client, task) = match kind {
+        Kind::Irc => {
+            let c = irc::Irc::new(&conf, events.clone());
+            (Client::Irc(c.clone()), tokio::spawn(async move { (tokio::time::sleep(pause).await, c.run().await).1 }))
+        }
+        Kind::Tg => {
+            let c = telegram::Telegram::new(&conf, st.http.clone(), events.clone());
+            (Client::Tg(c.clone()), tokio::spawn(async move { (tokio::time::sleep(pause).await, c.run().await).1 }))
+        }
+        Kind::Matrix => {
+            let c = matrix::Matrix::new(&conf, events.clone());
+            (Client::Matrix(c.clone()), tokio::spawn(async move { (tokio::time::sleep(pause).await, c.run().await).1 }))
+        }
+    };
+    tracing::info!("[BOT] starting {} client ({})", kind.as_str(), client.network());
+    Running { id: conf["id"].clone(), conf, client, events, task: task.abort_handle() }
+}
+
+/// How a bot of the settings is doing in this process: `state` (off, connecting, online, warning,
+/// error) and `text`.
+pub fn status(st: &AppState, c: &Value) -> Value {
+    let say = |state: &str, text: String| json!({ "state": state, "text": text });
+    if !crate::config::truthy(&c["enabled"]) {
+        return say("off", "Off".into());
+    }
+    if c["type"] == "discord" {
+        return say("online", "On".into());
+    }
+    let running = st.bot.clients.read();
+    let Some(r) = running.iter().find(|r| r.id == c["id"]) else { return say("off", "Not running on this server".into()) };
+    let s = r.events.status.lock().clone();
+    if !s.online {
+        return match s.problem {
+            Some(why) => say("error", format!("Not connected: {why}")),
+            None => say("connecting", "Connecting".into()),
+        };
+    }
+    let who = match &r.client {
+        Client::Irc(c) => match c.joined() {
+            ch if ch.is_empty() => c.nick(),
+            ch => format!("{} in {}", c.nick(), ch.join(", ")),
+        },
+        Client::Tg(c) => format!("@{}", c.me()["username"].as_str().unwrap_or("")),
+        Client::Matrix(c) => c.user_id(),
+    };
+    match s.problem {
+        Some(what) => say("warning", format!("Connected as {who}, but: {what}")),
+        None => say("online", format!("Connected as {who}")),
+    }
 }
 
 #[cfg(test)]

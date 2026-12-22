@@ -6,7 +6,7 @@
         the moment it is made and finds settings as you type -#}
     <div class="container adm adm-site" id="adm-site">
         <h2>Site settings</h2>
-        <p class="adm-page-intro">How the site behaves. config.yaml keeps how the server runs: database, domain, paths, secrets, Tor and the bots. A change applies at once, on every server.</p>
+        <p class="adm-page-intro">How the site behaves. config.yaml keeps how the server runs: database, domain, paths, secrets and Tor. The chat bots have <a href="/admin/chatbots">their own page</a>. A change applies at once, on every server.</p>
 
         {% if ignored %}
         {% set n = ignored|length %}
@@ -41,65 +41,7 @@
             <h3 class="adm-section-title">{{ sec.title }}</h3>
             <p class="adm-site-intro">{{ sec.intro }}</p>
             {% if sec.id == "gate" %}{% include "snippets/gate-editor.html" %}{% endif %}
-            <form method="post" action="/api/v2/admin/settings" class="adm-site-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
-                <input type="hidden" name="section" value="{{ sec.id }}">
-                <div class="adm-panel">
-                    {% for s in sec.settings %}
-                    {% if s.group and loop.changed(s.group) %}<h4 class="adm-features-group adm-site-group">{{ s.group }}</h4>{% endif %}
-                    <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
-                        <div class="adm-row-text">
-                            <label for="{{ s.id }}">{{ s.label }}</label>
-                            <p>{{ s.description }} <span class="adm-feature-default">Default: {{ s.default }}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
-                        </div>
-                        {% if s.kind == "bool" %}
-                        <label class="adm-switch">
-                            <input type="hidden" name="set:{{ s.key }}" value="off"><input type="checkbox" id="{{ s.id }}" name="set:{{ s.key }}" value="on"{% if s.value %} checked{% endif %}>
-                            <span class="adm-slider"></span>
-                        </label>
-                        {% elif s.kind == "int" %}
-                        <input type="number" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-number adm-number-wide" value="{{ s.value }}" min="{{ s.min }}" max="{{ s.max }}" step="1" required>
-                        {% elif s.kind == "megabytes" %}
-                        <span class="adm-site-unit"><input type="number" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-number adm-number-wide" value="{{ s.value }}" min="0.01" max="{{ s.max }}" step="0.01" required> MB</span>
-                        {% elif s.kind == "choice" %}
-                        <select id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-select">
-                            {% for o in s.options %}<option value="{{ o.value }}"{% if o.value == s.value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
-                        </select>
-                        {% elif s.kind == "text" %}
-                        <input type="text" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}">
-                        {% elif s.kind == "link" %}
-                        <input type="url" id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-text" value="{{ s.value }}" maxlength="{{ s.max }}" pattern="https?://.+" title="A web address starting with https:// or http://">
-                        {% elif s.kind == "area" %}
-                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="3" maxlength="{{ s.max }}">{{ s.value }}</textarea>
-                        {% elif s.kind == "image" %}
-                        {#- the file field and buttons belong to this setting's own forms below (form=""),
-                            outside the section's form: a form can't hold another -#}
-                        <div class="adm-site-image">
-                            <img src="{{ s.value }}" alt="" class="adm-site-preview" id="{{ s.id }}-preview"{% if not s.value %} hidden{% endif %}>
-                            <input type="file" id="{{ s.id }}" name="file" form="{{ s.id }}-up" class="adm-site-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" data-site-image="{{ s.id }}">
-                            <button type="submit" form="{{ s.id }}-up" class="adm-btn adm-nojs-only">Upload</button>
-                            <button type="submit" form="{{ s.id }}-reset" class="adm-btn adm-btn-ghost adm-site-reset" id="{{ s.id }}-reset-btn"{% if not s.changed %} hidden{% endif %}>Use the default</button>
-                        </div>
-                        {% elif s.kind == "flags" %}
-                        {#- the empty hidden field sends "none ticked" too -#}
-                        <fieldset class="adm-site-flags" id="{{ s.id }}">
-                            <legend class="adm-site-flags-legend">{{ s.label }}</legend>
-                            <input type="hidden" name="set:{{ s.key }}" value="">
-                            {% for o in s.options %}
-                            <label class="adm-site-flag"><input type="checkbox" name="set:{{ s.key }}" value="{{ o.value }}"{% if o.value in s.value %} checked{% endif %}> {{ o.label }}</label>
-                            {% endfor %}
-                        </fieldset>
-                        {% elif s.kind == "lines" %}
-                        <textarea id="{{ s.id }}" name="set:{{ s.key }}" class="adm-text adm-site-lines" rows="{{ s.rows }}" placeholder="one per line">{{ s.value }}</textarea>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-                <div class="adm-form-actions adm-nojs-only">
-                    <button type="submit" class="adm-btn adm-btn-primary">Save {{ sec.title|lower }}</button>
-                </div>
-            </form>
+            {% include "snippets/admin-settings-form.html" %}
             {% for s in sec.settings %}{% if s.kind == "image" %}
             <form id="{{ s.id }}-up" method="post" action="/admin/settings/image/upload" enctype="multipart/form-data" class="adm-site-image-form" data-site-image-form="{{ s.id }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

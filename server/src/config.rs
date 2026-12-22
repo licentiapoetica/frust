@@ -208,9 +208,16 @@ impl Config {
         self.get("nsfp").as_array().map(|a| a.iter().filter_map(as_int).collect()).unwrap_or_default()
     }
 
-    /// Bot client config by type (`irc`, `tg`, `matrix`).
+    /// Bot client config by type (`irc`, `tg`, `matrix`, `discord`): the first that is switched on,
+    /// else the first.
     pub fn client(&self, kind: &str) -> Option<&Value> {
-        self.get("clients").as_array()?.iter().find(|c| c["type"].as_str() == Some(kind))
+        let of_kind = || self.get("clients").as_array().into_iter().flatten().filter(|c| c["type"].as_str() == Some(kind));
+        of_kind().find(|c| truthy(&c["enabled"])).or_else(|| of_kind().next())
+    }
+
+    /// The Discord webhook for upload notices, while it is switched on.
+    pub fn discord_webhook(&self) -> Option<&str> {
+        self.client("discord").filter(|c| truthy(&c["enabled"]))?["webhook_url"].as_str().filter(|h| !h.is_empty())
     }
 
     pub fn client_enabled(&self, kind: &str) -> bool {

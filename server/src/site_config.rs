@@ -3,7 +3,8 @@
 //! The settings of how the site behaves (uploads, comments, registration, guests, privacy,
 //! appearance, ...) used to be config.yaml keys. They are set at /admin/settings now (linked from the
 //! dashboard's Tools) and kept in `site_settings` as `config:<config path>` = the value as JSON.
-//! config.yaml keeps how the server runs: database, domain, port, paths, secrets, Tor, bots.
+//! config.yaml keeps how the server runs: database, domain, port, paths, secrets, Tor. The chat bots
+//! have a page of their own (/admin/chatbots, crate::bot::config) and are stored the same way.
 //!
 //! - **Types:** every setting has a [`Kind`] (on/off, a number in a range, one of some options, a
 //!   text, a list): the page's field, and the check on save ([`normalize`]) with a clear message.
@@ -115,6 +116,9 @@ pub struct Section {
     pub intro: &'static str,
 }
 
+/// The section on /admin/chatbots; the others are on /admin/settings.
+pub const BOTS: &str = "bots";
+
 pub const SECTIONS: &[Section] = &[
     Section { id: "features", title: "Features", intro: "Parts of the site that can be switched on and off." },
     Section { id: "uploads", title: "Uploads", intro: "What can be uploaded, how much, and how it is checked." },
@@ -160,9 +164,9 @@ pub const SECTIONS: &[Section] = &[
         intro: "An extra lock on the dashboard, so a stolen login cookie doesn't open it. Moderation outside the dashboard (deleting posts, bans) stays as it is.",
     },
     Section {
-        id: "bots",
-        title: "Chat bots",
-        intro: "What the Telegram bot takes. The bots themselves (logins, servers, channels) are set in config.yaml (clients).",
+        id: BOTS,
+        title: "Uploads from chat",
+        intro: "How links and files posted in a chat become uploads. They follow the site's own upload rules (rating, tags).",
     },
     Section {
         id: "captcha",
@@ -941,8 +945,38 @@ pub const SETTINGS: &[Setting] = &[
     },
     // Chat bots
     Setting {
+        key: "main.trigger",
+        section: BOTS,
+        group: "",
+        label: "Upload command",
+        description: "The word that uploads the links of a message, or the message it replies to. Empty: !w.",
+        kind: Kind::Text { max: 20 },
+        default: r#""!w""#,
+        restart: false,
+    },
+    Setting {
+        key: "main.upload_channel_keyword",
+        section: BOTS,
+        group: "",
+        label: "Upload channels",
+        description: "IRC channels and Telegram groups with this in their name take every link as an upload, without the command. Matrix always needs the command. Empty: w0bm.",
+        kind: Kind::Text { max: 60 },
+        default: r#""w0bm""#,
+        restart: false,
+    },
+    Setting {
+        key: "main.bot_youtube_download",
+        section: BOTS,
+        group: "",
+        label: "Download YouTube videos",
+        description: "Off: a YouTube link becomes an embedded YouTube item, like on the upload page. On: the video is downloaded with yt-dlp.",
+        kind: Kind::Bool,
+        default: "false",
+        restart: false,
+    },
+    Setting {
         key: crate::bot::parser::FORWARDS,
-        section: "bots",
+        section: BOTS,
         group: "",
         label: "Messages forwarded to the Telegram bot",
         description: "A forwarded message with a file or a link is uploaded without !w, a rating or tags. Anyone: also from people without an account here (the upload carries their Telegram name). Linked accounts: only from members who linked their Telegram account in their settings; it counts as their upload. Off: forwarded messages are ignored.",
@@ -1677,6 +1711,20 @@ pub async fn init(st: &AppState) {
             Err(e) => tracing::warn!("[SETTINGS] importing {} failed: {e}", s.key),
         }
     }
+    // the bots and their admins (crate::bot::config); their tokens and passwords stay out of the log
+    for key in crate::bot::config::KEYS {
+        let v = crate::bot::config::import(&cfg, key);
+        let r = sqlx::query("INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING")
+            .bind(db_key(key))
+            .bind(v.to_string())
+            .execute(&st.db)
+            .await;
+        match r {
+            Ok(done) if done.rows_affected() > 0 => tracing::info!("[SETTINGS] {key} imported: {} of them", v.as_array().map_or(0, Vec::len)),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("[SETTINGS] importing {key} failed: {e}"),
+        }
+    }
     let ignored = ignored_keys(&cfg);
     *st.features.ignored.write().unwrap_or_else(|e| e.into_inner()) = ignored.clone();
     if !ignored.is_empty() {
@@ -1864,6 +1912,15 @@ pub async fn reload(st: &AppState) {
                 Err(e) => tracing::warn!("[SETTINGS] the stored {} isn't {e}: keeping {}", s.key, v.get(s.key).cloned().unwrap_or_else(|| default_value(s))),
             }
         }
+        for key in crate::bot::config::KEYS {
+            let Some((_, text)) = rows.iter().find(|(k, _)| *k == db_key(key)) else { continue };
+            match serde_json::from_str::<Value>(text) {
+                Ok(list @ Value::Array(_)) => {
+                    v.insert(key, list);
+                }
+                _ => tracing::warn!("[SETTINGS] the stored {key} isn't a list: keeping the current one"),
+            }
+        }
     }
     apply(st).await;
 }
@@ -1873,6 +1930,7 @@ pub async fn apply(st: &AppState) {
     let cfg = overlay((*st.cfg()).clone(), &st.features.values());
     st.cfg.store(Arc::new(cfg));
     crate::settings::load_from_db(st).await;
+    crate::bot::sync(st);
 }
 
 /// A config.yaml that was just (re)loaded, with the panel's values over it.
@@ -1897,6 +1955,7 @@ pub fn ignored_keys(file: &Config) -> Vec<&'static str> {
         .iter()
         .flat_map(|s| std::iter::once(s.key).chain(aliases(s.key).iter().copied()))
         .chain(RETIRED.iter().copied())
+        .chain(crate::bot::config::KEYS)
         .filter(|k| !file.get(k).is_null())
         .collect()
 }
@@ -1983,9 +2042,18 @@ fn shown(kind: Kind, v: &Value) -> String {
 
 /// The settings page's data: sections, their settings with value, default and kind.
 pub fn page(st: &AppState) -> Value {
+    let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let gate_presets: Vec<Value> = crate::gate::PRESETS.iter().map(|p| json!({ "value": p.id, "label": p.label })).collect();
+    let gate_preset = crate::gate::current_preset(|k| value(st, k));
+    json!({ "sections": sections(st, |id| id != BOTS), "ignored": ignored, "gate_presets": gate_presets, "gate_preset": gate_preset })
+}
+
+/// The sections a page shows, with their settings.
+pub fn sections(st: &AppState, shown: impl Fn(&str) -> bool) -> Vec<Value> {
     let vals = st.features.values();
-    let sections: Vec<Value> = SECTIONS
+    SECTIONS
         .iter()
+        .filter(|sec| shown(sec.id))
         .map(|sec| {
             let items: Vec<Value> = SETTINGS
                 .iter()
@@ -2039,11 +2107,7 @@ pub fn page(st: &AppState) -> Value {
             let changed = items.iter().filter(|i| i["changed"] == json!(true)).count();
             json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed })
         })
-        .collect();
-    let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
-    let gate_presets: Vec<Value> = crate::gate::PRESETS.iter().map(|p| json!({ "value": p.id, "label": p.label })).collect();
-    let gate_preset = crate::gate::current_preset(|k| value(st, k));
-    json!({ "sections": sections, "ignored": ignored, "gate_presets": gate_presets, "gate_preset": gate_preset })
+        .collect()
 }
 
 /// The changes a section's form sends (`set:<path>` fields), checked: the values that differ from
