@@ -1385,7 +1385,11 @@ mod tests {
                 let mut out: Vec<(&str, String)> = vec![];
                 for (name, (_, rx)) in clients.iter_mut() {
                     while let Ok(m) = rx.try_recv() {
-                        out.push((*name, m));
+                        // the hub is shared with the tests running next to this one: their audit
+                        // entries reach every admin
+                        if !m.contains(r#""type":"audit_entry""#) {
+                            out.push((*name, m));
+                        }
                     }
                 }
                 out
