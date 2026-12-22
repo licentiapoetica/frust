@@ -205,6 +205,43 @@ fn is_site_origin(st: &AppState, origin: &str) -> bool {
     list.iter().any(|o| o.eq_ignore_ascii_case(origin))
 }
 
+/// Browser and system of a User-Agent, as far as they stay the same for one browser: no versions,
+/// and Android / iOS count as Linux / macOS, which is what their "desktop site" switch says.
+fn browser_family(ua: &str) -> Option<(&'static str, &'static str)> {
+    // (in this order: Edge and Opera also say Chrome, Chrome also says Safari)
+    const BROWSERS: &[(&str, &str)] = &[
+        ("Edg", "edge"),
+        ("OPR/", "opera"),
+        ("OPT/", "opera"),
+        ("SamsungBrowser/", "samsung"),
+        ("Firefox/", "firefox"),
+        ("FxiOS/", "firefox"),
+        ("CriOS/", "chrome"),
+        ("Chrome/", "chrome"),
+        ("Safari/", "safari"),
+    ];
+    const SYSTEMS: &[(&str, &str)] = &[
+        ("Windows", "windows"),
+        ("iPhone", "apple"),
+        ("iPad", "apple"),
+        ("iPod", "apple"),
+        ("Macintosh", "apple"),
+        ("Android", "linux"),
+        ("Linux", "linux"),
+        ("CrOS", "linux"),
+        ("X11", "linux"),
+    ];
+    let find = |list: &[(&str, &'static str)]| list.iter().find(|(part, _)| ua.contains(part)).map(|(_, name)| *name);
+    Some((find(BROWSERS)?, find(SYSTEMS).unwrap_or("")))
+}
+
+/// Whether `ua` is another browser than the one a session belongs to (`stored`, its User-Agent). A
+/// session whose own browser isn't known has none to compare with. A thief can copy the User-Agent
+/// too: this stops the careless ones.
+fn other_browser(stored: &str, ua: &str) -> bool {
+    browser_family(stored).is_some_and(|own| browser_family(ua) != Some(own))
+}
+
 /// Whether a request may come from a browser page of this site. Browsers send cookies with
 /// WebSocket handshakes from any page and apply no CORS to them, so a socket carrying private
 /// data must check `Origin` itself. Passes when the Origin host is the requested host or one of
@@ -477,6 +514,16 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 }
                 r
             }
+        };
+        // In another browser than its own: a copied cookie. The session is over, for both.
+        let row = match row {
+            Some(r) if cfg.enabled("websrv.session_browser_check") && other_browser(r.str("sess_browser").unwrap_or(""), req.user_agent()) => {
+                tracing::warn!("[SECURITY] Ended session {} of user {}: used in another browser", r.i64("sess_id").unwrap_or(0), r.i64("id").unwrap_or(0));
+                sql!("delete from user_sessions where id = ", r.i64("sess_id").unwrap_or(0) as i32).execute(&st.db).await?;
+                st.invalidate_session_cache(&hash);
+                None
+            }
+            r => r,
         };
 
         let Some(row) = row else {
@@ -1030,6 +1077,11 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
     if req.method == Method::POST && cfg.enabled("websrv.userhalls_enabled") && cfg.enabled("websrv.enable_userhall_image_upload") && USER_HALL_IMG.is_match(p)
     {
         return Ok(None);
+    }
+    // Without a session there is no token to compare: another site's form is refused by its Origin
+    if req.session.as_ref().and_then(|s| s.csrf_token.as_deref()).is_none_or(str::is_empty) && !origin_allowed(st, req) {
+        tracing::warn!("[CSRF] Blocked {} {} from origin {:?}", req.method, req.path, req.header("origin"));
+        return Ok(Some(json_raw(&json!({ "success": false, "msg": "Invalid origin" }), 403)));
     }
     if !validate_csrf(req).await {
         return Ok(Some(json_raw(&json!({ "success": false, "msg": "Invalid CSRF token" }), 403)));

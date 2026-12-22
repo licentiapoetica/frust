@@ -2423,6 +2423,7 @@
                 }));
                 if (data.success) {
                     showAccountStatus(passwordStatus, data.msg || 'Password updated correctly', 'success');
+                    if (data.api_key_revoked) document.getElementById('api-key-status-box')?.dispatchEvent(new Event('f0ck:revoked'));
                     passwordForm.reset();
                     // Password login was off: reload so the account section shows the normal state again
                     if (!currentInput) setTimeout(() => location.reload(), 900);
@@ -3008,6 +3009,14 @@
             apiKeyStatusBox.replaceChildren(el('span', 'text-muted', 'No API key generated yet.'));
         }
     };
+
+    // Gone with the old password (the password form says so)
+    apiKeyStatusBox?.addEventListener('f0ck:revoked', () => {
+        renderApiKeyState(false, null, null);
+        if (apiKeyRevealBox) apiKeyRevealBox.classList.add('settings-hidden');
+        if (apiKeyFullDisplay) apiKeyFullDisplay.textContent = '';
+        setSharexConfig(null);
+    });
 
     // Current state, from the page (again here for the visitor's own time zone)
     if (apiKeyStatusBox) {

@@ -17,6 +17,11 @@ pub struct Mail<'a> {
     pub body: &'a str,
 }
 
+/// Whether members can have a link to reset their password mailed to them.
+pub fn resets_passwords(cfg: &Config) -> bool {
+    cfg.truthy("smtp.enabled") && cfg.truthy("smtp.mail_reset_password")
+}
+
 /// Send a plain-text UTF-8 mail.
 pub async fn send_mail(cfg: &Config, mail: Mail<'_>) -> anyhow::Result<()> {
     let host = cfg.str("smtp.host").filter(|h| !h.is_empty()).ok_or_else(|| anyhow::anyhow!("smtp.host is not set"))?;

@@ -365,6 +365,7 @@ async fn set_password(st: AppState, mut req: Req) -> Res {
                 st.invalidate_session_cache(h);
             }
         }
+        crate::auth::revoke_api_key(&st, uid as i64).await?;
         crate::audit::log(&st, sid(&req), "admin_reset_password", "user", uid.to_string(), json!({})).await;
         Ok(json!({ "success": true, "msg": "Password updated and user forced to change on next login." }))
     }

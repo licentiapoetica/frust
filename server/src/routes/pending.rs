@@ -247,7 +247,8 @@ async fn resolve_user(st: &AppState, req: &Req) -> Option<Session> {
     if row.bool("banned") {
         return None;
     }
-    Session::from_row(row).ok()
+    let s = Session::from_row(row).ok()?;
+    (!crate::security::api_key_ip_banned(st, req, &s).await).then_some(s)
 }
 
 async fn status(st: AppState, req: Req) -> Res {

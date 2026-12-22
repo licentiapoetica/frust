@@ -94,7 +94,7 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
         if let Some(key) = req.header("x-api-key").map(str::to_string) {
             match api_key_session(&st, &key).await {
                 Ok(Some(sess)) => {
-                    if sess.banned {
+                    if sess.banned || crate::security::api_key_ip_banned(&st, &req, &sess).await {
                         return fail(403, "Account banned");
                     }
                     req.session = Some(sess);

@@ -372,13 +372,16 @@ const AUTH_ERRORS: &[(&str, &str)] = &[
     // password reset (`?forgot_error=` / `?reset_error=`)
     ("email_missing", "Email is required"),
     ("reset_limited", "Too many attempts. Please try again later."),
-    ("reset_daily", "Too many reset requests for this account. Please try again tomorrow."),
+    ("reset_daily", "Too many reset requests for this address. Please try again tomorrow."),
+    ("reset_off", NO_RESET_MAILS),
     ("reset_missing", "Missing data"),
     ("reset_mismatch", "Passwords do not match"),
     ("reset_short", "Password must be at least 20 characters long"),
     ("reset_locked", "Too many reset attempts. Please try again later."),
     ("reset_token", "Invalid or expired reset token."),
 ];
+
+const NO_RESET_MAILS: &str = "This site can't send mails. Ask an admin for a new password.";
 
 /// `?login_done=` / `?register_done=`
 const AUTH_DONE: &[(&str, &str)] = &[
@@ -485,6 +488,12 @@ async fn forgot_password(st: AppState, mut req: Req) -> Res {
         return Ok(if ajax { json_msg(false, msg, 200) } else { page(200, "error", msg) });
     };
 
+    // Nothing to send it with: nothing happens (a link nobody gets would only be a way in)
+    if !crate::smtp::resets_passwords(&cfg) {
+        let msg = NO_RESET_MAILS;
+        return Ok(if ajax { json_msg(false, msg, 200) } else { page(200, "error", msg) });
+    }
+
     if crate::security::is_rate_limited(&st, &ip, None, "password_reset_request").await {
         let msg = "Too many attempts. Please try again later.";
         return Ok(if ajax { json_msg(false, msg, 429) } else { page(429, "error", msg) });
@@ -497,15 +506,15 @@ async fn forgot_password(st: AppState, mut req: Req) -> Res {
     )
     .fetch_optional(&st.db)
     .await?;
-    let identity = user.as_ref().map(|u| u.string("login")).unwrap_or_else(|| email.clone());
 
-    // Per account a few a day (the per-IP limit above is one): with one, anyone could use up the
-    // owner's request for the day by asking first
-    if crate::security::failed_attempts_for_user(&st, &identity, "password_reset_request").await >= RESET_REQUESTS_PER_ACCOUNT {
-        let msg = "Too many reset requests for this account. Please try again tomorrow.";
+    // Per address a few a day (the per-IP limit above is one): with one, anyone could use up the
+    // owner's request for the day by asking first. Counted by what was typed, whether an account has
+    // it or not: the limit must not tell.
+    if crate::security::failed_attempts_for_user(&st, &email, "password_reset_request").await >= RESET_REQUESTS_PER_ACCOUNT {
+        let msg = "Too many reset requests for this address. Please try again tomorrow.";
         return Ok(if ajax { json_msg(false, msg, 429) } else { page(429, "error", msg) });
     }
-    crate::security::record_attempt(&st, &ip, Some(&identity), "password_reset_request", true).await;
+    crate::security::record_attempt(&st, &ip, Some(&email), "password_reset_request", true).await;
 
     let neutral = "If an account with that email exists, we have sent a reset link.";
     // Unknown address or passkey-only account (no password to reset): same answer, no mail
@@ -531,19 +540,14 @@ async fn forgot_password(st: AppState, mut req: Req) -> Res {
     let body = format!(
         "Hello,\n\nYou requested a password reset for your account. Please click the link below to set a new password:\n\n{link}\n\nThis link will expire in 1 hour.\n\nIf you did not request this, please ignore this email."
     );
-    if cfg.truthy("smtp.enabled") {
-        // To the stored address (not the typed spelling), and in the background: waiting for the
-        // mail server made the answer slower for registered addresses than for unknown ones
-        let to = user.string("email");
-        let cfg = cfg.clone();
-        tokio::spawn(async move {
-            if let Err(e) = crate::smtp::send_mail(&cfg, crate::smtp::Mail { to: &to, subject: "Password Reset Request", body: &body }).await {
-                tracing::error!("[SMTP] Send failed: {e}");
-            }
-        });
-    } else {
-        tracing::info!("[SMTP] No configuration found. Reset link: {link}");
-    }
+    // To the stored address (not the typed spelling), and in the background: waiting for the mail
+    // server made the answer slower for registered addresses than for unknown ones
+    let to = user.string("email");
+    tokio::spawn(async move {
+        if let Err(e) = crate::smtp::send_mail(&cfg, crate::smtp::Mail { to: &to, subject: "Password Reset Request", body: &body }).await {
+            tracing::error!("[SMTP] Send failed: {e}");
+        }
+    });
 
     Ok(if ajax { json_msg(true, neutral, 200) } else { page(200, "success", neutral) })
 }
@@ -622,8 +626,7 @@ async fn reset_password(st: AppState, mut req: Req) -> Res {
     let hash = crate::util::hash_password(password).await;
     sql!(r#"update "user" set password = "#, hash, ", reset_token = NULL, reset_expires = NULL where id = ", user_id as i32).execute(&st.db).await?;
     crate::auth::destroy_user_sessions(&st, user_id).await?;
-    // A reset is the way back into a lost account: an API key someone else made stops working too
-    sql!("DELETE FROM user_api_keys WHERE user_id = ", user_id as i32).execute(&st.db).await?;
+    crate::auth::revoke_api_key(&st, user_id).await?;
     crate::security::record_attempt(&st, &ip, user.str("login"), "password_reset_execution", true).await;
 
     let msg = "Password reset successfully! You can now login with your new password.";
@@ -1231,7 +1234,7 @@ async fn complete_signup(st: &AppState, req: &Req, s: &Signup, passkey: Option<c
                 tracing::error!("[SMTP] Send failed: {e}");
             }
         } else {
-            tracing::info!("[SMTP] No configuration found. Activation link: {link}");
+            tracing::warn!("[SMTP] No mail server: {} can't be sent the activation link. An admin can verify them (Admin → Users).", s.username);
         }
         if let Some(uid) = s.upgrade_id {
             // Unactivated accounts may not stay logged in until the email link is used
