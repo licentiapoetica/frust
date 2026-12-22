@@ -454,6 +454,9 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
     let is_w = rt.regex(&format!(r"(?i){}(0bm)?\b", regex::escape(&trigger))).is_some_and(|r| r.is_match(&e.message));
     let forwarded = e.raw.get("forward_origin").is_some() || e.raw.get("forward_from").is_some() || e.raw.get("forward_date").is_some();
+    if forwarded && e.kind == Kind::Tg && forward_rule(&cfg, true) == Forward::Ignore {
+        return Ok(());
+    }
     let media_group = e.raw["media_group_id"].as_str().map(str::to_string);
     let keyword = cfg.str_or("main.upload_channel_keyword", "w0bm").to_lowercase();
     if (e.kind == Kind::Matrix || !e.channel.to_lowercase().contains(&keyword)) && !is_w && !forwarded {
@@ -541,6 +544,13 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         }
     }
 
+    if e.kind == Kind::Tg && forwarded && forward_rule(&cfg, website_user.is_some()) == Forward::NeedsLink {
+        // (in a group people forward things to each other: no answer there)
+        if e.raw["chat"]["type"] == "private" {
+            e.reply(&format!("Only linked accounts can upload by forwarding. Link yours at {full}/settings, then send !link <TOKEN> to this bot.")).await;
+        }
+        return Ok(());
+    }
     if e.kind == Kind::Tg {
         let group_known = media_group.as_ref().is_some_and(|g| MEDIA_GROUPS.lock().contains(g));
         if !is_w && !forwarded && !group_known {
@@ -579,6 +589,27 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Setting: who may upload by forwarding a message to the Telegram bot.
+pub const FORWARDS: &str = "main.telegram_forwards";
+
+/// What happens to a forwarded Telegram message ([`FORWARDS`]).
+#[derive(Debug, PartialEq)]
+enum Forward {
+    Upload,
+    Ignore,
+    /// Only linked accounts may, and the sender has none
+    NeedsLink,
+}
+
+fn forward_rule(cfg: &Config, linked: bool) -> Forward {
+    match cfg.str_or(FORWARDS, "anyone") {
+        "anyone" => Forward::Upload,
+        "linked" if linked => Forward::Upload,
+        "linked" => Forward::NeedsLink,
+        _ => Forward::Ignore,
+    }
 }
 
 /// `main.bot_youtube_download`: download YouTube links with yt-dlp instead of embedding them
@@ -1098,6 +1129,15 @@ mod tests {
         assert!(!youtube_download(&test_cfg(json!({}))));
         assert!(!youtube_download(&test_cfg(json!({ "main": { "bot_youtube_download": false } }))));
         assert!(youtube_download(&test_cfg(json!({ "main": { "bot_youtube_download": true } }))));
+    }
+
+    #[test]
+    fn forwards_follow_their_setting() {
+        let rule = |v: &str, linked| forward_rule(&test_cfg(json!({ "main": { "telegram_forwards": v } })), linked);
+        assert_eq!((rule("anyone", false), rule("anyone", true)), (Forward::Upload, Forward::Upload));
+        assert_eq!((rule("linked", false), rule("linked", true)), (Forward::NeedsLink, Forward::Upload));
+        assert_eq!((rule("off", false), rule("off", true)), (Forward::Ignore, Forward::Ignore));
+        assert_eq!(forward_rule(&test_cfg(json!({})), false), Forward::Upload, "as before without a value");
     }
 
     #[test]
