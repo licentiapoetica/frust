@@ -699,7 +699,7 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::
         tags,
         large: false,
         skip_approval: false,
-        menu: Some(Shown { sent, source, all: Default::default() }),
+        menu: Some(Shown { sent, source, all: Default::default(), item: Default::default() }),
     };
     let user = match linked_user(st, &e).await {
         Ok(None) if st.bot.needs_link(&cfg, &e.client) => Err(link_first(&e, cfg.url_full())),
@@ -806,6 +806,8 @@ struct Shown {
     sent: Value,
     source: card::Source,
     all: Mutex<Vec<card::Outcome>>,
+    /// the first item it made
+    item: Mutex<Option<i64>>,
 }
 
 struct Upload {
@@ -836,7 +838,10 @@ impl Upload {
     }
 
     /// It is uploaded. `about`: size and the like.
-    async fn done(&self, e: &Message, manual: bool, text: &str, about: String, url: String) {
+    async fn done(&self, e: &Message, manual: bool, text: &str, about: String, (id, url): (i64, String)) {
+        if let Some(m) = self.menu.as_ref().filter(|_| !manual) {
+            m.item.lock().get_or_insert(id);
+        }
         let told = if manual { Told::Waiting } else { Told::Done };
         // (an item that waits opens for nobody but the moderators)
         let o = card::Outcome { told, text: about, url: (!manual).then_some(url) };
@@ -857,8 +862,19 @@ impl Upload {
     async fn settle(&self, e: &Message) {
         let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else { return };
         let all = std::mem::take(&mut *m.all.lock());
-        if !d.edit_with(&m.sent, &card::outcome(&m.source, self.rating, &self.tags, &all)).await {
-            d.edit_with(&m.sent, &card::bare(&all)).await;
+        let show = |source: &card::Source| card::outcome(source, self.rating, &self.tags, &all);
+        let item = *m.item.lock();
+        if let Some(thumb) = match item {
+            Some(id) => pipeline::thumbnail(&self.rt.st, id).await,
+            None => None,
+        } {
+            if d.edit_with(&m.sent, &show(&m.source.with_thumbnail()), Some((card::THUMBNAIL, &thumb))).await {
+                return;
+            }
+        }
+        // (a server may not let it attach files)
+        if !d.edit_with(&m.sent, &show(&m.source), None).await {
+            d.edit_with(&m.sent, &card::bare(&all), None).await;
         }
     }
 
@@ -1202,7 +1218,7 @@ impl Upload {
         } else {
             trunc(link, 255)
         };
-        let link = self.add_item(e, NewItem { src, dest: filename, mime, size: size as i64, checksum, phash, link: link.to_string(), manual }).await?;
+        let (id, link) = self.add_item(e, NewItem { src, dest: filename, mime, size: size as i64, checksum, phash, link: link.to_string(), manual }).await?;
 
         let speed = crate::util::calc_speed(size as f64, secs as f64);
         let speed = if speed.is_finite() { format!("{speed:.2} Mbit/s") } else { "yes".into() };
@@ -1211,7 +1227,7 @@ impl Upload {
         if let Some(m) = &progress.sent {
             e.delete_reply(m).await;
         }
-        self.done(e, manual, &out, size, link).await;
+        self.done(e, manual, &out, size, (id, link)).await;
         Ok(true)
     }
 
@@ -1244,8 +1260,8 @@ impl Upload {
     }
 
     /// Insert the item, then comment subscription, rating/tags, thumbnails and notifications.
-    /// Returns the item URL.
-    async fn add_item(&self, e: &Message, it: NewItem) -> Result<String> {
+    /// Returns the item's id and URL.
+    async fn add_item(&self, e: &Message, it: NewItem) -> Result<(i64, String)> {
         let st = &self.rt.st;
         let cfg = &self.cfg;
         let username = self.username(e);
@@ -1319,7 +1335,7 @@ impl Upload {
             crate::social::helpers::notify(st, "new_item", &payload).await;
             st.bot.announce(st, &format!("{username} uploaded a new video {url}")).await;
         }
-        Ok(url)
+        Ok((item_id, url))
     }
 
     /// YouTube link without `main.bot_youtube_download`: a `video/youtube` embed item, the same
@@ -1348,8 +1364,8 @@ impl Upload {
             manual,
         };
         match self.add_item(e, item).await {
-            Ok(url) => {
-                self.done(e, manual, &format!("youtube | link: {url}"), String::new(), url).await;
+            Ok((id, url)) => {
+                self.done(e, manual, &format!("youtube | link: {url}"), String::new(), (id, url)).await;
                 Ok(true)
             }
             Err(err) => {

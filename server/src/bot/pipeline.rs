@@ -100,6 +100,12 @@ pub async fn placeholder_thumbnail(st: &AppState, item_id: i64, pending: bool) -
     Ok(())
 }
 
+/// The thumbnail of a public item.
+pub async fn thumbnail(st: &AppState, item_id: i64) -> Option<Vec<u8>> {
+    let (_, t) = media_dirs(st, false);
+    tokio::fs::read(t.join(crate::thumbs::file(item_id))).await.ok().filter(|b| !b.is_empty())
+}
+
 /// `queue.genBlurredThumbnail(itemid, pending)`
 pub async fn gen_blurred_thumbnail(st: &AppState, item_id: i64, pending: bool) -> Result<()> {
     let (_, t) = media_dirs(st, pending);

@@ -29,8 +29,9 @@ const API: &str = "https://discord.com/api/v10";
 const USER_AGENT: &str = concat!("DiscordBot (https://github.com/licentiapoetica/frust, ", env!("CARGO_PKG_VERSION"), ")");
 /// GUILDS, GUILD_MESSAGES, DIRECT_MESSAGES, MESSAGE_CONTENT
 const INTENTS: u64 = 1 | 1 << 9 | 1 << 12 | 1 << 15;
-/// Add reactions, see channels, write there and in threads, read the history (needed for replies)
-const PERMISSIONS: u64 = 1 << 6 | 1 << 10 | 1 << 11 | 1 << 16 | 1 << 38;
+/// Add reactions, see channels, write there and in threads, attach files (the cards' previews), read
+/// the history (needed for replies)
+const PERMISSIONS: u64 = 1 << 6 | 1 << 10 | 1 << 11 | 1 << 15 | 1 << 16 | 1 << 38;
 const MAX_AGE_SECS: i64 = 60;
 /// Discord's limit of a message, in UTF-16 units
 const MAX_LEN: usize = 2000;
@@ -265,12 +266,25 @@ impl Discord {
 
     /// An API request; waits when Discord says so. Errors are Discord's own words.
     async fn api(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, (u16, String)> {
+        self.api_with(method, path, body, None).await
+    }
+
+    /// The same with a picture (name, WebP) that the body speaks of as `attachment://<name>`.
+    async fn api_with(&self, method: reqwest::Method, path: &str, body: Option<&Value>, picture: Option<(&str, &[u8])>) -> Result<Value, (u16, String)> {
         for _ in 0..3 {
             let mut req =
                 self.http.request(method.clone(), format!("{}{path}", self.api)).header("Authorization", format!("Bot {}", self.token)).timeout(REST_TIMEOUT);
-            if let Some(b) = body {
-                req = req.json(b);
-            }
+            req = match (body, picture) {
+                (Some(b), Some((name, bytes))) => {
+                    use reqwest::multipart::{Form, Part};
+                    let mut b = b.clone();
+                    b["attachments"] = json!([{ "id": 0, "filename": name }]);
+                    let file = Part::bytes(bytes.to_vec()).file_name(name.to_string()).mime_str("image/webp").map_err(|e| (0, e.to_string()))?;
+                    req.multipart(Form::new().text("payload_json", b.to_string()).part("files[0]", file))
+                }
+                (Some(b), None) => req.json(b),
+                (None, _) => req,
+            };
             let res = req.send().await.map_err(|e| (0, e.without_url().to_string()))?;
             let status = res.status();
             let v: Value = res.json().await.unwrap_or(Value::Null);
@@ -391,10 +405,11 @@ impl Discord {
         }
     }
 
-    /// Makes a card of the bot's another one; false when Discord doesn't take it.
-    pub async fn edit_with(&self, sent: &Value, body: &Value) -> bool {
+    /// Makes a card of the bot's another one, with a picture for it ([`Discord::api_with`]); false
+    /// when Discord doesn't take it.
+    pub async fn edit_with(&self, sent: &Value, body: &Value, picture: Option<(&str, &[u8])>) -> bool {
         let (Some(ch), Some(id)) = (sent["channel_id"].as_str(), sent["id"].as_str()) else { return false };
-        let r = self.api(reqwest::Method::PATCH, &format!("/channels/{ch}/messages/{id}"), Some(body)).await;
+        let r = self.api_with(reqwest::Method::PATCH, &format!("/channels/{ch}/messages/{id}"), Some(body), picture).await;
         if let Err((_, e)) = &r {
             self.events.send(Event::Error(format!("[Discord] editing a message failed: {e}")));
         }
@@ -850,7 +865,7 @@ mod tests {
         );
         assert_eq!(d.targets(), [("72".to_string(), "Srv #thr".to_string()), ("70".to_string(), "Srv #up".to_string())]);
         assert!(d.is_in("72", "70") && d.is_in("70", "70") && !d.is_in("70", "72"));
-        assert_eq!(d.invite_url(), "https://discord.com/oauth2/authorize?client_id=98&scope=bot&permissions=274877975616");
+        assert_eq!(d.invite_url(), "https://discord.com/oauth2/authorize?client_id=98&scope=bot&permissions=274878008384");
 
         let raw = json!({ "id": "5", "channel_id": "70", "guild_id": "7", "content": "<@99> !w -sfw", "author": { "id": "42", "username": "al_", "global_name": "Al" } });
         let m = d.message(&raw).unwrap();
