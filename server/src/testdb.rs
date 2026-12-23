@@ -2444,6 +2444,56 @@ mod tests {
         t.finish().await;
     }
 
+    /// Members get tag and list pictures with NSFP items, visitors ones without, and neither gets the
+    /// other's from a cache. Once NSFP items were left out for everyone: a tag on the NSFP list had no
+    /// picture at all, and neither had anything in nsfw mode.
+    #[tokio::test]
+    async fn nsfp_pictures_are_for_members() {
+        if std::process::Command::new("magick").arg("-version").output().is_err() {
+            return;
+        }
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        t.st.settings.set_nsfp_ids(&[2, 3, 4]);
+        // 3: sfw + nsfp, 13: nsfw; one site list and one of bob's with both
+        sqlx::raw_sql(
+            "INSERT INTO tags_assign (item_id, tag_id) VALUES (3, 3);
+             INSERT INTO halls (id, name, slug) VALUES (900, 'Pics', 'pics');
+             INSERT INTO halls_assign (hall_id, item_id) VALUES (900, 3), (900, 13);
+             INSERT INTO user_halls (id, user_id, name, slug) VALUES (900, 11, 'Mine', 'mine');
+             INSERT INTO user_halls_assign (hall_id, item_id, user_id) VALUES (900, 3, 11), (900, 13, 11);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        for id in [3, 13] {
+            let f = t.st.cfg().paths.t.join(crate::thumbs::file(id));
+            assert!(std::process::Command::new("magick").args(["-size", "40x30", "xc:red"]).arg(f).status().unwrap().success());
+        }
+        let bob = format!("session={}", t.login(11).await);
+        let anon = format!("session={}", t.login(13).await);
+        let pictures = [
+            "/tag_image/nsfp?m=0",
+            "/tag_image/nsfp?m=3",
+            "/tag_image/nsfw?m=1",
+            "/list_image/pics?m=0",
+            "/list_image/pics?m=1",
+            "/user_list_image/11/mine?m=0",
+        ];
+        // twice: built, then from the cache; visitors before and after the members
+        for _ in 0..2 {
+            for path in pictures {
+                for ck in [None, Some(anon.as_str())] {
+                    assert!(t.get(path, ck).await.body.starts_with("<svg"), "visitor {ck:?} {path}");
+                }
+                let p = t.get(path, Some(&bob)).await;
+                assert!(p.body.starts_with("RIFF"), "member {path}: {}", p.status);
+            }
+        }
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Following a link never rebuilds the tag pictures; the dashboard's button does.
     #[tokio::test]
     async fn tag_pictures_are_rebuilt_by_a_post_only() {

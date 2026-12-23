@@ -472,8 +472,7 @@ async fn user_hall_image(st: AppState, req: Req) -> Res {
     let user_id: i64 = req.param("userId").and_then(|u| u.parse().ok()).unwrap_or(0);
     let slug = decode(req.param("slug"));
     let safe = basename(&slug);
-    let m = crate::routes::halls::norm_mode(crate::routes::halls::mosaic_mode_for(&st.cfg(), &req, mode_param(&req).0));
-    let mode = Some(m);
+    let m = crate::routes::halls::Mosaic::of(&st.cfg(), &req, mode_param(&req).0);
     // set once the list may be shown: an empty one gets its name on a colour (list_fallback)
     let mut name: Option<String> = None;
     let r: anyhow::Result<Option<Response>> = async {
@@ -488,28 +487,28 @@ async fn user_hall_image(st: AppState, req: Req) -> Res {
         }
         let cache_path = crate::routes::halls::user_cache_path(&st, user_id, &safe, m);
         if let Some(r) = serve_cached(&cache_path).await {
-            return Ok(Some(mosaic_cache_private(r, m, hall.bool("is_private"))));
+            return Ok(Some(mosaic_cache_private(r, m.mode, hall.bool("is_private"))));
         }
         let mut q = crate::db::Sql::new("SELECT i.id FROM items i JOIN user_halls_assign uha ON uha.item_id = i.id ");
-        q.push(mosaic_mode_join(mode))
+        q.push(mosaic_mode_join(Some(m.mode)))
             .push(" WHERE uha.hall_id = ")
             .bind(hall.i64("id").unwrap_or(0) as i32)
             .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
-            .append(&super::halls::mosaic_not_nsfp(&st))
+            .append(&super::halls::mosaic_not_nsfp(&st, m))
             .push(" ORDER BY RANDOM() LIMIT 3");
         let ids: Vec<i64> = q.fetch_all(&st.db).await?.iter().filter_map(|r| r.i64("id")).collect();
         if ids.is_empty() {
             return Ok(None);
         }
         let private = hall.bool("is_private");
-        Ok(build_mosaic(&st, &ids, &cache_path).await?.map(|r| mosaic_cache_private(r, m, private)))
+        Ok(build_mosaic(&st, &ids, &cache_path).await?.map(|r| mosaic_cache_private(r, m.mode, private)))
     }
     .await;
     match r {
         Ok(Some(resp)) => Ok(resp),
         Ok(None) => Ok(match name {
             // never a shared cache for a private list's name
-            Some(n) => mosaic_cache_private(crate::routes::halls::list_fallback(&n), m, true),
+            Some(n) => mosaic_cache_private(crate::routes::halls::list_fallback(&n), m.mode, true),
             None => placeholder(),
         }),
         Err(e) => {
