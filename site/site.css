@@ -134,6 +134,29 @@ h3 { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.0
 .swf.art { gap: 14px; }
 .swf.art svg { width: min(170px, 46%); height: auto; aspect-ratio: 1; border: 1px solid #ffffff40; }
 
+.danmaku { position: relative; padding: 0; background: #06283d; }
+.danmaku svg { width: 250px; height: 250px; flex: none; }
+.danmaku p { position: absolute; inset: 14px 0; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.danmaku span { width: max-content; padding: 3px 12px; background: #000000b3; font-weight: 600; font-size: 15px; margin-left: 6%; }
+.danmaku span:nth-child(2) { margin-left: 48%; color: var(--a); } .danmaku span:nth-child(3) { margin-left: 22%; }
+.danmaku span:nth-child(4) { margin-left: 70%; } .danmaku span:nth-child(5) { margin-left: 34%; color: var(--b); }
+.gate { background: #fff; color: #000; align-items: flex-start; }
+.gate p { width: 100%; text-align: center; font-family: "Times New Roman", Times, serif; }
+.gate b { display: block; font-size: 30px; padding-bottom: 18px; border-bottom: 1px solid #888; margin-bottom: 12px; }
+.gate i { font-style: normal; }
+.trap p { width: 100%; font-weight: 600; } .trap small { color: var(--dim); font-size: 14px; font-weight: 400; }
+.trap u { display: block; height: 14px; margin: 14px 0 10px; border: 1px solid var(--a); background: linear-gradient(var(--a), var(--a)) 0 0 / 99% 100% no-repeat; }
+.talk { flex-direction: column; align-items: stretch; gap: 8px; font-family: ui-monospace, monospace; font-size: 15px; }
+.gt { color: #8fbf4d; }
+.sp { background: #000; color: #000; outline: 1px solid #ffffff30; padding: 0 6px; } .sp:hover, .sp:focus { color: #fff; }
+.poll { border: 1px solid #ffffff38; background: linear-gradient(color-mix(in srgb, var(--a) 45%, #000) 0 0) 0 0 / 74% 100% no-repeat; padding: 5px 10px; }
+.poll.no { background-size: 26% 100%; }
+.meme { padding: 0; } .meme svg { width: 100%; max-width: 230px; height: 230px; }
+.meme text { font: 800 11.5px Impact, Manrope, sans-serif; text-anchor: middle; fill: #fff; stroke: #000; stroke-width: 2.4px; paint-order: stroke; }
+.spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 40px; margin-top: 48px; }
+.spec h3 { padding-bottom: 12px; border-bottom: 2px solid var(--a); }
+.spec li { padding: 9px 0; border-bottom: 1px solid var(--line); color: #d3dad7; font-size: 16px; line-height: 1.4; }
+
 .numbers { background: var(--grad); color: #07090a; }
 .numbers dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; padding-block: 56px; }
 .numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
@@ -187,7 +210,8 @@ blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
   .app aside p:nth-child(n+4) { display: none; }
   .w2, .w3 { grid-column: span 3; }
   .w4 { grid-column: 1 / -1; }
-  .bento article:last-child { grid-column: 1 / -1; }
+  .spec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #features article:last-child { grid-column: 1 / -1; }
   .quotes, .plans { grid-template-columns: minmax(0, 1fr); }
   .numbers dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -196,11 +220,19 @@ blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
   .links { display: none; }
   .query legend { width: 100%; padding-bottom: 6px; }
   .w2, .w3, .w4 { grid-column: 1 / -1; }
+  .spec { grid-template-columns: minmax(0, 1fr); }
   .fronts { gap: 6px; } .fronts div { font-size: 13px; }
   .art { padding: 18px; }
   pre { font-size: 13px; padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .danmaku span { animation: fly 11s linear infinite; }
+  .danmaku span:nth-child(2) { animation-duration: 8s; } .danmaku span:nth-child(3) { animation-duration: 13s; }
+  .danmaku span:nth-child(4) { animation-duration: 9s; } .danmaku span:nth-child(5) { animation-duration: 10s; }
+  .danmaku span { margin-left: 0 !important; animation-delay: -3s; }
+  .danmaku span:nth-child(even) { animation-delay: -5s; }
+  .danmaku p { container-type: inline-size; }
+  @keyframes fly { from { transform: translateX(100cqw); } to { transform: translateX(-100%); } }
   /* the mockup starts tilted back and lies flat once scrolled to */
   @supports (animation-timeline: scroll()) {
     .app { animation: tilt linear both; animation-timeline: scroll(); animation-range: 0 560px; }
