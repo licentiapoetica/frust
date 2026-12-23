@@ -120,15 +120,20 @@ h3 { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.0
 .dm span { align-self: flex-start; padding: 10px 16px; background: #22272a; font-size: 16px; }
 .dm .me { align-self: flex-end; background: var(--grad); color: #07090a; font-family: ui-monospace, monospace; font-weight: 700; }
 .phone { padding-bottom: 0; align-items: flex-end; }
-.phone svg { width: 136px; height: 186px; background: #4b1d8f; border: 5px solid #000; border-bottom: 0; outline: 1px solid #ffffff40; }
-.fronts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.fronts div { text-align: center; font: 15px/1 VCR, monospace; }
-.fronts u { display: block; aspect-ratio: 4 / 5; margin-bottom: 10px; border: 1px solid #ffffff38; }
-.f1 u { background: linear-gradient(#2b2b2b 12%, transparent 0), repeating-linear-gradient(90deg, transparent 0 21%, #111 0 25%), repeating-linear-gradient(transparent 0 16%, #111 0 20%), var(--a); }
-.f2 u { background: linear-gradient(#1a1a1a 12%, transparent 0), linear-gradient(#000, #000) 50% 40% / 76% 42% no-repeat, #1fb2b0; }
-.f3 u { background: linear-gradient(#000 16%, transparent 0), repeating-linear-gradient(90deg, transparent 0 28%, #171717 0 33%), repeating-linear-gradient(transparent 0 22%, #171717 0 27%), #999; }
-.f4 u { background: linear-gradient(#4285f4, #4285f4) 50% 36% / 50% 9% no-repeat, linear-gradient(#ccc, #ccc) 50% 52% / 74% 6% no-repeat, linear-gradient(#e6e6e6, #e6e6e6) 50% 64% / 36% 5% no-repeat, #fff; }
-.f5 u { background: linear-gradient(#e22, #e22) 8% 4% / 22% 6% no-repeat, linear-gradient(#222, #222) 10% 30% / 60% 38% no-repeat, linear-gradient(#ccc, #ccc) 92% 24% / 18% 14% no-repeat, linear-gradient(#ccc, #ccc) 92% 46% / 18% 14% no-repeat, linear-gradient(#ccc, #ccc) 12% 68% / 60% 5% no-repeat, #fff; }
+.phone div { position: relative; width: min(230px, 100%); aspect-ratio: 52 / 94; max-height: 400px; border: 6px solid #000; border-bottom: 0; outline: 1px solid #ffffff40; overflow: hidden; }
+.phone .acts { position: absolute; right: 12px; bottom: 74px; width: 28px; height: 145px; fill: #fff; stroke: #1b0b33; stroke-width: 2.4px; paint-order: stroke; overflow: visible; }
+.phone p { position: absolute; inset: auto 0 0; padding: 34px 14px 16px; background: linear-gradient(transparent, #000c); font-size: 14px; line-height: 1.4; }
+.phone b { display: block; font-size: 15px; }
+.phone u { display: block; height: 3px; margin-top: 10px; background: linear-gradient(90deg, var(--a) 38%, #ffffff4d 0); }
+.fronts { padding: 0; margin-bottom: 0; flex: none; }
+.fronts img { display: none; width: 100%; height: auto; }
+.bento:has(#fe-f0ckm:checked) .s-f0ckm, .bento:has(#fe-w0bm:checked) .s-w0bm, .bento:has(#fe-f0ckv2:checked) .s-f0ckv2,
+.bento:has(#fe-f0ckgle:checked) .s-f0ckgle, .bento:has(#fe-f0ckyou:checked) .s-f0ckyou { display: block; }
+.tabs { display: flex; margin: 0 -26px 24px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs label { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 6px 10px; font: 16px/1 VCR, monospace; color: var(--dim); cursor: pointer; }
+.tabs label:hover { color: var(--ink); }
+.tabs label:has(:checked) { background: var(--a); color: #07090a; }
+.tabs label:has(:focus-visible) { outline-offset: -3px; }
 .chat { flex-direction: column; align-items: flex-start; gap: 8px; font-family: ui-monospace, monospace; font-size: 15px; }
 .chat b { color: var(--a); margin-right: 8px; } .chat .dim { color: var(--dim); }
 .swf.art { gap: 14px; }
@@ -179,6 +184,12 @@ blockquote { justify-content: space-between; gap: 28px; }
 blockquote p { font-size: 1.3rem; font-weight: 600; line-height: 1.4; }
 blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
 
+.others blockquote { justify-content: flex-start; gap: 16px; }
+.others footer { margin-top: auto; }
+.stars { display: flex; gap: 4px; }
+.stars i { width: 20px; height: 20px; background: #ffffff2b; clip-path: polygon(50% 2%, 63% 36%, 99% 38%, 71% 61%, 80% 96%, 50% 76%, 20% 96%, 29% 61%, 1% 38%, 37% 36%); }
+.stars .on { background: var(--a); }
+
 .plans .hot { background: linear-gradient(var(--card), var(--card)) padding-box, var(--grad) border-box; border: 2px solid transparent; }
 .plans h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .plans h3 b { background: var(--grad); color: #07090a; font-size: 13px; letter-spacing: 0; padding: 5px 10px; }
@@ -223,8 +234,8 @@ blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
   .query legend { width: 100%; padding-bottom: 6px; }
   .w2, .w3, .w4 { grid-column: 1 / -1; }
   .spec { grid-template-columns: minmax(0, 1fr); }
-  .fronts { gap: 6px; } .fronts div { font-size: 13px; }
-  .art { padding: 18px; }
+  .tabs label { font-size: 14px; padding-inline: 6px; }
+  .art:not(.fronts, .danmaku, .meme) { padding: 18px 18px; } .art.phone { padding-bottom: 0; }
   pre { font-size: 13px; padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
