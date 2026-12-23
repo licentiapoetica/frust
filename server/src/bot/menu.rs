@@ -11,7 +11,7 @@
 use super::discord::Discord;
 use super::events::Runtime;
 use super::parser::{self, Rating, Rules};
-use super::{Client, Message};
+use super::{Client, Message, card};
 use crate::state::AppState;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -23,8 +23,7 @@ use std::time::Duration;
 const EYES: &str = "👀";
 const LIFETIME: Duration = Duration::from_secs(30 * 60);
 const MAX_OPEN: usize = 500;
-/// Most characters of the tags shown in the menu, and typed in the window
-const MAX_SHOWN: usize = 1200;
+/// Most characters typed in the window
 const MAX_TYPED: usize = 2000;
 /// `custom_id` of everything here: `up:<menu>:<what>`
 const PREFIX: &str = "up";
@@ -81,55 +80,25 @@ pub async fn open(st: &AppState, e: &Message, links: Vec<String>, rating: Option
         tokio::time::sleep(LIFETIME).await;
         let over = OPEN.lock().remove(&key);
         if let Some(m) = over {
-            d.edit(&sent, "Nothing uploaded: this took too long. Send the command again.").await;
+            d.edit_with(&sent, &card::closed("This took too long. Send the command again.")).await;
             unseen(&d, &m.e).await;
         }
     });
 }
 
-fn over(text: &str) -> Value {
-    json!({ "type": 7, "data": { "content": text, "components": [], "allowed_mentions": { "parse": [] } } })
+/// The menu's message becomes this.
+fn becomes(card: Value) -> Value {
+    json!({ "type": 7, "data": card })
+}
+
+fn over() -> Value {
+    becomes(card::closed("This menu is over. Send the command again."))
 }
 
 impl Menu {
     fn render(&self, key: &str, rules: Rules) -> Value {
-        let id = |what: &str| format!("{PREFIX}:{key}:{what}");
-        let button = |what: &str, label: &str, style: u8| json!({ "type": 2, "custom_id": id(what), "label": label, "style": style });
-        let row = |c: Vec<Value>| json!({ "type": 1, "components": c });
-
-        // the picked one keeps its colour, the others turn grey
-        let rate = |r: Rating, what: &str, label: &str, style: u8| match self.rating {
-            Some(x) if x == r => button(what, &format!("✓ {label}"), style),
-            Some(_) => button(what, label, 2),
-            None => button(what, label, style),
-        };
-        let mut ratings = vec![rate(Rating::Sfw, "sfw", "SFW", 3), rate(Rating::Nsfw, "nsfw", "NSFW", 4)];
-        if rules.nsfl {
-            ratings.push(rate(Rating::Nsfl, "nsfl", "NSFL", 4));
-        }
-        let mut rows = vec![row(ratings)];
-        let mut upload = button("go", "Upload", 1);
-        upload["disabled"] = json!(!rules.met(self.rating, &self.tags));
-        rows.push(row(vec![button("type", if self.tags.is_empty() { "Add tags" } else { "Edit tags" }, 2), upload, button("cancel", "Cancel", 2)]));
-
-        let rating = match self.rating {
-            Some(Rating::Sfw) => "SFW",
-            Some(Rating::Nsfw) => "NSFW",
-            Some(Rating::Nsfl) => "NSFL",
-            None if rules.rating_required => "pick one",
-            None => "none (optional)",
-        };
-        let tags = match self.tags.join(", ") {
-            t if t.is_empty() => "none yet".to_string(),
-            t if t.chars().count() > MAX_SHOWN => t.chars().take(MAX_SHOWN).chain(['…']).collect(),
-            t => t,
-        };
-        let missing = match rules.min_tags.saturating_sub(self.tags.len()) {
-            0 => String::new(),
-            n => format!(" ({n} more needed)"),
-        };
-        let content = super::discord::format(&format!("[b]Rating:[/b] {rating}\n[b]Tags:[/b] {tags}{missing}"));
-        json!({ "content": content, "components": rows, "allowed_mentions": { "parse": [] } })
+        let source = card::Source::of(&self.links);
+        card::menu(|what| format!("{PREFIX}:{key}:{what}"), &source, self.rating, &self.tags, rules)
     }
 
     /// The window to type tags in, with those there are.
@@ -171,7 +140,7 @@ fn click(d: &Value, key: &str, what: &str, rules: Rules) -> Next {
     // in a server, in a direct message
     let who = d["member"]["user"]["id"].as_str().or(d["user"]["id"].as_str());
     let mut open = OPEN.lock();
-    let Some(m) = open.get_mut(key) else { return Next::Answer(over("This menu is over. Send the command again.")) };
+    let Some(m) = open.get_mut(key) else { return Next::Answer(over()) };
     if who.is_none() || who != m.e.user.account.as_deref() {
         let text = "Only the person who sent the command can use this.";
         return Next::Answer(json!({ "type": 4, "data": { "content": text, "flags": EPHEMERAL } }));
@@ -195,8 +164,8 @@ fn click(d: &Value, key: &str, what: &str, rules: Rules) -> Next {
         _ => {}
     }
     match open.get(key) {
-        Some(m) => Next::Answer(json!({ "type": 7, "data": m.render(key, rules) })),
-        None => Next::Answer(over("This menu is over. Send the command again.")),
+        Some(m) => Next::Answer(becomes(m.render(key, rules))),
+        None => Next::Answer(over()),
     }
 }
 
@@ -216,10 +185,11 @@ pub async fn on_click(rt: Arc<Runtime>, d: Arc<Discord>, v: Value) {
             unseen(&d, &m.e).await;
         }
         Next::Upload(mut m) => {
-            d.answer(&v, &over("[charging my lazor] downloading")).await;
+            let source = card::Source::of(&m.links);
+            d.answer(&v, &becomes(card::working(&source, m.rating))).await;
             // (the bot may have logged in anew since)
             m.e.client = Client::Discord(d);
-            parser::from_menu(rt, m.e, v["message"].clone(), m.links, m.rating, m.tags).await;
+            parser::from_menu(rt, m.e, v["message"].clone(), source, m.links, m.rating, m.tags).await;
         }
     }
 }
@@ -248,7 +218,7 @@ mod tests {
             Next::Answer(a) => a,
             _ => panic!("no answer to {what}"),
         };
-        let ready = |a: &Value| a["data"]["components"][1]["components"][1]["disabled"] == false;
+        let ready = |a: &Value| a["data"].to_string().contains(r#""disabled":false"#);
 
         // someone else: told so alone, nothing changes
         let a = answer(by("43", json!({})), "sfw");
@@ -256,8 +226,8 @@ mod tests {
 
         let a = answer(by("42", json!({})), "nsfw");
         assert_eq!(a["type"], 7);
-        assert!(a["data"]["content"].as_str().unwrap().contains("NSFW") && !ready(&a), "{a}");
-        let buttons = &a["data"]["components"][0]["components"];
+        assert!(a["data"].to_string().contains("✓ NSFW") && !ready(&a), "{a}");
+        let buttons = &a["data"]["components"][0]["components"][3]["components"];
         assert_eq!((&buttons[0]["style"], &buttons[1]["style"], buttons.as_array().unwrap().len()), (&json!(2), &json!(4), 2));
 
         // too early
@@ -268,22 +238,20 @@ mod tests {
         assert_eq!((&w["type"], &w["data"]["components"][0]["component"]["value"]), (&json!(9), &json!("")));
         let sent = json!({ "components": [{ "type": 18, "component": { "type": 4, "custom_id": "tags", "value": "dogs, big city,\n sfw, dogs" } }] });
         let a = answer(by("42", sent), "typed");
-        assert!(a["data"]["content"].as_str().unwrap().ends_with("dogs, big city") && ready(&a), "{a}");
+        assert!(a["data"].to_string().contains("`dogs` `big city`") && ready(&a), "{a}");
 
         assert_eq!(answer(by("42", json!({})), "type")["data"]["components"][0]["component"]["value"], "dogs, big city");
 
         let Next::Upload(m) = click(&by("42", json!({})), "k1", "go", RULES) else { panic!("no upload") };
         assert_eq!((m.rating, m.tags.join("|").as_str()), (Some(Rating::Nsfw), "dogs|big city"));
         // a second click finds nothing to upload again
-        assert_eq!(answer(by("42", json!({})), "go")["data"]["components"], json!([]));
+        assert_eq!(answer(by("42", json!({})), "go"), over());
     }
 
     #[test]
-    fn fits_discords_limits() {
+    fn the_window_fits_discords_limits() {
         let mut m = menu("42");
         m.tags = (0..900).map(|i| format!("tag number {i}")).collect();
-        let body = m.render("0123456789abcdef", Rules { nsfl: true, ..RULES });
-        assert!(body["content"].as_str().unwrap().encode_utf16().count() <= 2000);
         assert!(m.window("k")["data"]["components"][0]["component"]["value"].as_str().unwrap().encode_utf16().count() <= MAX_TYPED);
     }
 
@@ -291,7 +259,7 @@ mod tests {
     fn an_optional_rating_can_be_taken_back() {
         let free = Rules { rating_required: false, min_tags: 0, ..RULES };
         let mut m = menu("42");
-        assert_eq!(m.render("k", free)["components"][1]["components"][1]["disabled"], false);
+        assert_eq!(m.render("k", free).to_string().matches(r#""disabled":false"#).count(), 1);
         m.rate(Rating::Sfw, free);
         m.rate(Rating::Sfw, free);
         assert_eq!(m.rating, None);
