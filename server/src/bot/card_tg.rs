@@ -67,7 +67,7 @@ pub fn menu(id: impl Fn(&str) -> String, source: &Source, rating: Option<Rating>
     let tag_text = if tags.is_empty() { no_tags(rules) } else { tag_line(tags) };
     let count = if source.count > 1 { format!("<b>Items</b>  {}\n", source.count) } else { String::new() };
     let below = missing.as_ref().map_or_else(String::new, |m| format!("\n<i>To upload, {m}.</i>"));
-    let text = format!("<blockquote>{count}<b>Rating</b>  {rating_text}\n<b>Tags</b>  {tag_text}</blockquote>{below}");
+    let text = format!("<blockquote>{count}<b>Rating</b>  {}\n<b>Tags</b>  {tag_text}</blockquote>{below}", widen(rating_text));
     let buttons = vec![
         ratings,
         vec![button("type", if tags.is_empty() { "Add tags" } else { "Edit tags" }, None)],
@@ -90,20 +90,23 @@ pub fn ask_tags(tags: &[String]) -> Value {
     })
 }
 
-/// Cells of the bar
-pub const CHARGE: usize = 6;
+/// Steps until the lazor is charged
+pub const CHARGE: usize = 3;
 
-/// While it downloads: a lazor with this many cells charged. With more than it has it fires: that is
-/// when the upload is through. (Telegram refuses an edit that changes nothing: no picture twice in a
-/// row.)
+/// While it downloads: a lazor charges, a dot for each step. (Telegram refuses an edit that changes
+/// nothing: no picture twice in a row.)
 pub fn working(source: &Source, charged: usize) -> Value {
-    let text = if charged > CHARGE {
-        format!("💥 <code>{}</code>\n<b>IMMA FIRIN MAH LAZOR</b>", "━".repeat(CHARGE))
-    } else {
-        format!("🔋 <code>{}{}</code>\n<i>charging my lazor</i>", "▰".repeat(charged), "▱".repeat(CHARGE - charged))
-    };
-    message(text, vec![], source.link.as_deref())
+    message(format!("<i>charging my lazor{}</i>", ".".repeat(charged)), vec![], source.link.as_deref())
 }
+
+/// Makes a line about [`WIDTH`] letters wide, unseen: a message is as wide as its text, and its
+/// buttons are as wide as the message. (Spaces at the end don't count, so the last one is an empty
+/// Braille letter. A narrow phone wraps it.)
+fn widen(line: &str) -> String {
+    format!("{line}{}\u{2800}", "\u{2002}".repeat(WIDTH.saturating_sub(line.chars().count())))
+}
+
+const WIDTH: usize = 44;
 
 /// A menu that is over without an upload.
 pub fn closed(why: &str) -> Value {
@@ -195,7 +198,8 @@ mod tests {
     fn the_lazor_moves() {
         let s = Source::of(&["https://x.y/z".into(), "https://x.y/a".into()]);
         assert!(menu(str::to_string, &s, None, &[], RULES)["text"].as_str().unwrap().contains("<b>Items</b>  2"));
-        for i in 0..=CHARGE {
+        assert_eq!(working(&s, CHARGE)["text"], "<i>charging my lazor...</i>");
+        for i in 0..CHARGE {
             assert_ne!(working(&s, i), working(&s, i + 1));
         }
     }

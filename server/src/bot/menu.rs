@@ -324,7 +324,7 @@ pub async fn on_tap(rt: Arc<Runtime>, t: Arc<Telegram>, q: Value) {
 
 /// The animation of an upload on Telegram: edits its message until [`Busy::end`].
 pub struct Busy {
-    /// fire?
+    /// did it go well?
     stop: tokio::sync::oneshot::Sender<bool>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -344,9 +344,9 @@ impl Busy {
             let show = async |charged: usize| t.try_edit(&sent, card_tg::working(&source, charged)).await.is_ok();
             let mut charged = 0;
             for frame in 1.. {
-                let fire = tokio::select! {
+                let well = tokio::select! {
                     // (an upload that is gone without a word drops the other end)
-                    fire = &mut over => fire.unwrap_or(false),
+                    well = &mut over => well.unwrap_or(false),
                     () = tokio::time::sleep(if frame <= FAST { FRAME } else { slow }) => {
                         charged = frame % (card_tg::CHARGE + 1);
                         if !show(charged).await {
@@ -355,14 +355,12 @@ impl Busy {
                         continue;
                     }
                 };
-                // the rest of the charge in big steps, then the shot: also seen when it was quick
-                if fire {
-                    for next in [card_tg::CHARGE / 2, card_tg::CHARGE, card_tg::CHARGE + 1] {
-                        if next > charged {
-                            tokio::time::sleep(FRAME).await;
-                            if !show(next).await {
-                                return;
-                            }
+                // a quick one is seen charging too
+                if well && frame <= card_tg::CHARGE {
+                    for next in charged + 1..=card_tg::CHARGE {
+                        tokio::time::sleep(FRAME).await;
+                        if !show(next).await {
+                            return;
                         }
                     }
                     tokio::time::sleep(FRAME).await;
@@ -373,9 +371,9 @@ impl Busy {
         Busy { stop, task }
     }
 
-    /// Fires if it went well, and waits for that: no edit may come after the outcome.
-    pub async fn end(self, fire: bool) {
-        let _ = self.stop.send(fire);
+    /// Waits for the last edit: none may come after the outcome.
+    pub async fn end(self, well: bool) {
+        let _ = self.stop.send(well);
         let _ = self.task.await;
     }
 }
