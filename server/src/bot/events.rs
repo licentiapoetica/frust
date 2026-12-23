@@ -63,6 +63,7 @@ impl Runtime {
         match ev {
             Event::Message(m) => self.on_message(m).await,
             Event::Click(d, v) => super::menu::on_click(self, d, v).await,
+            Event::Tap(t, q) => super::menu::on_tap(self, t, q).await,
             Event::CtcpVersion(e) => {
                 tracing::info!("{} -> {} -> {}: ctcp:version {}", e.network, e.channel, e.user.nick, e.message);
                 let v = VERSIONS[rand::random_range(0..VERSIONS.len())];
@@ -97,6 +98,9 @@ impl Runtime {
 
     async fn on_message(self: Arc<Self>, mut e: Message) {
         tracing::info!("{} -> {} -> {}: {}", e.network, e.channel, e.user.nick, e.message);
+        if super::menu::on_tags(&self.st, &e).await {
+            return;
+        }
         if e.kind == Kind::Matrix {
             e.message = strip_reply_fallback(&e.message);
         }

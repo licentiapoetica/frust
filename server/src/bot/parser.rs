@@ -12,6 +12,7 @@
 //!   rest of a media group started with `!w`.
 
 use super::card::{self, Told};
+use super::card_tg;
 use super::events::Runtime;
 use super::{Client, Kind, Message, discord, get_level, menu, pipeline};
 use crate::config::Config;
@@ -536,7 +537,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         return Ok(());
     }
 
-    let forwarded = e.raw.get("forward_origin").is_some() || e.raw.get("forward_from").is_some() || e.raw.get("forward_date").is_some();
+    let forwarded = is_forward(&e);
     if forwarded && e.kind == Kind::Tg && forward_rule(&cfg, true) == Forward::Ignore {
         return Ok(());
     }
@@ -548,15 +549,20 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
     // Rating and tags follow the site's upload rules (`Rules::from_site`). They apply to `!w` on
     // Matrix/Telegram and to every IRC upload (links in upload channels too). Forwarded Telegram
-    // messages upload without them.
+    // messages upload without them, unless the bot asks.
     let irc = e.kind == Kind::Irc;
     let rules = Rules::from_site(&cfg, st.settings.min_tags(), !irc);
     let usage = rules.usage(&trigger, irc);
     let mut rating: Option<Rating> = None;
     let mut tags: Vec<String> = vec![];
-    // Discord: what is missing is asked for with buttons, once it is clear that they may upload
-    let asks = st.bot.asks(&cfg, &e.client);
-    let ask = if asks { to_ask(&e.message, &trigger, rules) } else { None };
+    // Discord, Telegram: what is missing is asked for with buttons, once it is clear that they may upload
+    let asks = (is_w || forwarded) && st.bot.asks(&cfg, &e.client);
+    let ask = match asks {
+        true if is_w => to_ask(&e.message, &trigger, rules),
+        // (what a forwarded message says are no tags)
+        true => Some((None, vec![])),
+        false => None,
+    };
     if ask.is_none() && (irc || (is_w && matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord))) {
         match parse_w_args(&e.message, &trigger, rules) {
             WArgs::Ok { rating: r, tags: t } => {
@@ -651,6 +657,13 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
             }
             groups.insert(g.clone());
         }
+        if let Some(g) = &media_group {
+            // one menu for the whole album: that of its command, or of its first forwarded file
+            let joined = if ask.is_some() { !menu::album(g, &links) } else { !is_w && !forwarded && menu::join(g, &links) };
+            if joined {
+                return Ok(());
+            }
+        }
     }
 
     let (large, skip_approval) = match account_may(st, website_user.as_ref()).await {
@@ -691,6 +704,10 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::Source, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
     let st = &rt.st;
     let cfg = st.cfg();
+    let busy = match &e.client {
+        Client::Tg(t) => Some(menu::Busy::start(t.clone(), sent.clone(), source.clone())),
+        _ => None,
+    };
     let mut ctx = Upload {
         rt: rt.clone(),
         cfg: cfg.clone(),
@@ -699,10 +716,12 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::
         tags,
         large: false,
         skip_approval: false,
-        menu: Some(Shown { sent, source, all: Default::default(), item: Default::default() }),
+        menu: Some(Shown { sent, source, all: Default::default(), item: Default::default(), busy: Mutex::new(busy) }),
     };
+    // (forwarding has a setting of its own)
+    let needs_link = if is_forward(&e) { forward_rule(&cfg, false) != Forward::Upload } else { st.bot.needs_link(&cfg, &e.client) };
     let user = match linked_user(st, &e).await {
-        Ok(None) if st.bot.needs_link(&cfg, &e.client) => Err(link_first(&e, cfg.url_full())),
+        Ok(None) if needs_link => Err(link_first(&e, cfg.url_full())),
         Ok(u) => account_may(st, u.as_ref()).await.map(|may| (u, may)),
         Err(err) => {
             tracing::error!("[PARSER] DB Link check error: {err:#}");
@@ -722,12 +741,11 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::
     }
     for link in links {
         match ctx.process(&e, &link).await {
-            Ok(true) => {}
-            Ok(false) => break,
+            // the outcome tells of each
+            Ok(_) => {}
             Err(err) => {
                 tracing::error!("[PARSER] upload from a menu: {err:#}");
                 ctx.say(&e, "something went wrong lol").await;
-                break;
             }
         }
     }
@@ -773,6 +791,11 @@ enum Forward {
     NeedsLink,
 }
 
+/// Is it a message forwarded on Telegram?
+pub(super) fn is_forward(e: &Message) -> bool {
+    e.kind == Kind::Tg && ["forward_origin", "forward_from", "forward_date"].iter().any(|k| e.raw.get(k).is_some())
+}
+
 fn forward_rule(cfg: &Config, linked: bool) -> Forward {
     match cfg.str_or(FORWARDS, "anyone") {
         "anyone" => Forward::Upload,
@@ -808,6 +831,8 @@ struct Shown {
     all: Mutex<Vec<card::Outcome>>,
     /// the first item it made
     item: Mutex<Option<i64>>,
+    /// Telegram: moves while it uploads
+    busy: Mutex<Option<menu::Busy>>,
 }
 
 struct Upload {
@@ -860,8 +885,20 @@ impl Upload {
 
     /// A menu's upload is through: its card says what became of it.
     async fn settle(&self, e: &Message) {
-        let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else { return };
+        let Some(m) = &self.menu else { return };
         let all = std::mem::take(&mut *m.all.lock());
+        let d = match &e.client {
+            Client::Discord(d) => d,
+            Client::Tg(t) => {
+                let busy = m.busy.lock().take();
+                if let Some(b) = busy {
+                    b.end(card::all_done(&all).is_some()).await;
+                }
+                t.edit_card(&m.sent, card_tg::outcome(self.rating, &self.tags, &all)).await;
+                return;
+            }
+            _ => return,
+        };
         let show = |source: &card::Source| card::outcome(source, self.rating, &self.tags, &all);
         let item = *m.item.lock();
         if let Some(thumb) = match item {

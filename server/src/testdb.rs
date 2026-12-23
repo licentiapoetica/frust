@@ -3390,4 +3390,185 @@ mod tests {
         t.finish().await;
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    /// The Telegram bot against a small Bot API of our own: the upload menu from the command to the
+    /// picture, with the tags as a reply.
+    #[tokio::test]
+    async fn a_telegram_bot_asks_with_buttons() {
+        use axum::extract::{Path, State};
+        use serde_json::{Value, json};
+        use tokio::sync::{Mutex, mpsc};
+        if ["ffmpeg", "magick", "file"].iter().any(|c| std::process::Command::new(c).arg("--version").output().is_err()) {
+            return;
+        }
+        #[derive(Clone)]
+        struct Fake {
+            calls: mpsc::UnboundedSender<(String, Value)>,
+            updates: Arc<Mutex<mpsc::UnboundedReceiver<Value>>>,
+            sent: Arc<std::sync::atomic::AtomicI64>,
+        }
+        async fn api(State(f): State<Fake>, Path((bot, method)): Path<(String, String)>, b: axum::body::Bytes) -> axum::Json<Value> {
+            assert_eq!(bot, "bot1:TOKEN");
+            let ok = |r: Value| axum::Json(json!({ "ok": true, "result": r }));
+            let v: Value = serde_json::from_slice(&b).unwrap_or_default();
+            match method.as_str() {
+                "getMe" => return ok(json!({ "id": 1, "first_name": "f0ck", "username": "f0ckbot" })),
+                "getUpdates" => {
+                    assert_eq!(v["allowed_updates"], json!(["message", "callback_query"]));
+                    let u = f.updates.lock().await.recv().await;
+                    return ok(json!([u.unwrap_or_default()]));
+                }
+                _ => {}
+            }
+            let chat = v["chat_id"].clone();
+            let _ = f.calls.send((method.clone(), v));
+            match method.as_str() {
+                "sendMessage" => ok(json!({ "message_id": f.sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed), "chat": { "id": chat } })),
+                _ => ok(json!(true)),
+            }
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let Some(t) = open(|c| {
+            c["clients"] = json!([{ "type": "tg", "enabled": true, "token": "1:TOKEN", "api": url, "require_link": false }]);
+        })
+        .await
+        else {
+            return;
+        };
+        let st = &t.st;
+        let dir = t.scratch_storage();
+        let (calls, mut called) = mpsc::unbounded_channel();
+        let (push, updates) = mpsc::unbounded_channel::<Value>();
+        let fake = Fake { calls, updates: Arc::new(Mutex::new(updates)), sent: Arc::new(100.into()) };
+        let app = axum::Router::new().route("/{bot}/{method}", axum::routing::post(api)).with_state(fake);
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut next = async |want: &str| {
+            let mut seen = vec![];
+            let find = async {
+                loop {
+                    let (what, body) = called.recv().await.unwrap();
+                    if what == want {
+                        return body;
+                    }
+                    seen.push((what, body));
+                }
+            };
+            let r = tokio::time::timeout(std::time::Duration::from_secs(40), find).await;
+            r.unwrap_or_else(|_| panic!("never came: {want}; but {seen:?}"))
+        };
+        let n = std::cell::Cell::new(1);
+        let update = |k: &str, v: Value| {
+            n.set(n.get() + 1);
+            push.send(json!({ "update_id": n.get(), k: v })).unwrap();
+        };
+        let group = json!({ "id": -500, "type": "supergroup", "title": "uploads" });
+        let says = |who: i64, id: i64, text: &str, more: Value| {
+            let mut m = json!({ "message_id": id, "date": chrono::Utc::now().timestamp(), "chat": group, "text": text,
+                                "from": { "id": who, "first_name": "Al", "username": format!("al{who}") } });
+            m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            update("message", m);
+        };
+        let tap = |who: i64, menu: &Value, what: &str| {
+            let rows = menu["reply_markup"]["inline_keyboard"].as_array().unwrap();
+            let id =
+                rows.iter().flat_map(|r| r.as_array().unwrap()).filter_map(|b| b["callback_data"].as_str()).find(|d| d.ends_with(&format!(":{what}"))).unwrap();
+            update("callback_query", json!({ "id": "q", "from": { "id": who }, "data": id, "message": { "message_id": 100, "chat": group } }));
+        };
+        let has = |v: &Value, what: &str| assert!(v.to_string().contains(what), "{what}: {v}");
+
+        // the edits of an upload: its animation, then what became of it
+        macro_rules! finished {
+            () => {{
+                let mut frames = vec![];
+                loop {
+                    let v = next("editMessageText").await;
+                    let text = v["text"].as_str().unwrap().to_string();
+                    if !["🔋", "💥"].iter().any(|c| text.starts_with(c)) {
+                        break (v, frames);
+                    }
+                    frames.push(text);
+                }
+            }};
+        }
+
+        crate::bot::start(st);
+        let link = "https://youtu.be/abcdefghijk";
+        says(7, 1, &format!("{link} !w"), json!({}));
+        assert_eq!(next("setMessageReaction").await["reaction"][0]["emoji"], "👀");
+        let menu = next("sendMessage").await;
+        has(&menu, "To upload");
+        assert_eq!((&menu["chat_id"], &menu["reply_parameters"]["message_id"]), (&json!(-500), &json!(1)));
+
+        // not theirs; too early
+        tap(8, &menu, "sfw");
+        has(&next("answerCallbackQuery").await, "Only the person");
+        tap(7, &menu, "go");
+        has(&next("answerCallbackQuery").await, "To upload, pick a rating.");
+        tap(7, &menu, "sfw");
+        has(&next("editMessageText").await, "To upload");
+        has(&next("editMessageText").await, "✓ SFW");
+
+        // the tags are a reply to the bot's question; both go afterwards
+        tap(7, &menu, "type");
+        let ask = next("sendMessage").await;
+        assert_eq!((&ask["reply_markup"]["force_reply"], &ask["reply_parameters"]["message_id"]), (&json!(true), &json!(1)));
+        says(7, 2, "big city, two, three", json!({ "reply_to_message": { "message_id": 101 } }));
+        let ready = next("editMessageText").await;
+        has(&ready, "<code>big city</code>");
+        has(&ready, "primary");
+        assert_eq!((next("deleteMessage").await["message_id"].clone(), next("deleteMessage").await["message_id"].clone()), (json!(101), json!(2)));
+
+        tap(7, &menu, "go");
+        let (done, frames) = finished!();
+        // however quick it was: it charges, and fires once it is through
+        assert!(frames.len() >= 4 && frames.windows(2).all(|f| f[0] != f[1]), "{frames:?}");
+        assert!(frames.iter().position(|f| f.starts_with("💥")) == Some(frames.len() - 1), "{frames:?}");
+        let last: i64 = sqlx::query_scalar("SELECT max(id)::bigint FROM items").fetch_one(t.db()).await.unwrap();
+        let at = crate::bot::item_url(st, last).await;
+        assert_eq!((&done["text"], &done["message_id"]), (&json!(format!("<a href=\"{at}\">{at}</a>")), &json!(100)));
+        assert_eq!(done["link_preview_options"]["is_disabled"], true);
+        let tags: Vec<String> = sqlx::query_scalar("SELECT t.tag FROM tags_assign a JOIN tags t ON t.id = a.tag_id WHERE a.item_id = $1 ORDER BY t.tag")
+            .bind(last as i32)
+            .fetch_all(t.db())
+            .await
+            .unwrap();
+        assert_eq!(tags, ["big city", "sfw", "three", "two"]);
+
+        // here already: no menu. Then one that is cancelled
+        says(7, 3, &format!("{link} !w"), json!({}));
+        has(&next("sendMessage").await, "repost");
+        says(7, 4, "https://youtu.be/bbbbbbbbbbb !w", json!({}));
+        let menu = next("sendMessage").await;
+        tap(7, &menu, "cancel");
+        next("deleteMessage").await;
+        assert_eq!(next("setMessageReaction").await["reaction"], json!([]));
+
+        // forwarded messages get a menu too, an album one for all of it. Whether they need an
+        // account is their own setting, not the bot's
+        let ck = format!("session={}", t.login(12).await);
+        let id = crate::bot::config::page(st)["bots"][0]["id"].as_str().unwrap().to_string();
+        let on = [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("upload_menu", "on"), ("require_link", "on")];
+        assert!(t.post("/api/v2/admin/chatbots/save", &on, &ck, true).await.body.contains("\"success\":true"));
+        let from = json!({ "type": "hidden_user", "sender_user_name": "Bo" });
+        for (id, link) in [(10, "https://youtu.be/ddddddddddd"), (11, "https://youtu.be/eeeeeeeeeee")] {
+            says(7, id, &format!("look, nice {link}"), json!({ "forward_origin": from, "media_group_id": "fw" }));
+        }
+        let menu = next("sendMessage").await;
+        has(&menu, "<b>Items</b>  2");
+        has(&menu, "none yet");
+        tap(7, &menu, "nsfw");
+        has(&next("editMessageText").await, "✓ NSFW");
+        tap(7, &menu, "go");
+        let (done, _) = finished!();
+        assert_eq!(done["text"].as_str().unwrap().lines().count(), 2);
+
+        // switched off: how to write it, as before
+        let off = [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("upload_menu", "off")];
+        assert!(t.post("/api/v2/admin/chatbots/save", &off, &ck, true).await.body.contains("\"success\":true"));
+        says(7, 5, "https://youtu.be/ccccccccccc !w", json!({}));
+        has(&next("sendMessage").await, "-sfw");
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

@@ -46,6 +46,17 @@ pub fn format(msg: &str) -> String {
     P.replace_all(&s, "<pre>${1}</pre>").into_owned()
 }
 
+/// "Too Many Requests: retry after 7"
+fn retry_after(error: &str) -> Option<Duration> {
+    let secs: u64 = error.split_once("retry after ")?.1.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
+    (secs <= 120).then(|| Duration::from_secs(secs + 1))
+}
+
+/// A file someone sent; its address has the bot's token in it.
+pub fn is_file(link: &str) -> bool {
+    link.starts_with("https://api.telegram.org/file/")
+}
+
 /// Remove the bot token from text that may be logged or shown (`/bot<token>` in API/file URLs).
 pub fn sanitize_url(s: &str) -> String {
     use once_cell::sync::Lazy;
@@ -102,7 +113,8 @@ impl Telegram {
         let token = cfg["token"].as_str().unwrap_or("").to_string();
         let pollrate = crate::config::as_int(&cfg["pollrate"]).filter(|p| *p > 0).unwrap_or(1000) as u64;
         let tg = Arc::new(Telegram {
-            api: format!("https://api.telegram.org/bot{token}"),
+            // (the tests have a server of their own)
+            api: format!("{}/bot{token}", cfg["api"].as_str().filter(|_| cfg!(test)).unwrap_or("https://api.telegram.org")),
             token,
             pollrate: Duration::from_millis(pollrate),
             http,
@@ -204,7 +216,7 @@ impl Telegram {
         let body = json!({
             "offset": self.last_update.load(Ordering::Relaxed),
             "timeout": LONG_POLL_SECS,
-            "allowed_updates": ["message"],
+            "allowed_updates": ["message", "callback_query"],
         });
         let updates = self.call("getUpdates", &body, Duration::from_secs(LONG_POLL_SECS + 15)).await?;
         let Some(list) = updates.as_array() else { return Ok(()) };
@@ -219,6 +231,10 @@ impl Telegram {
 
     async fn handle_update(&self, u: &Value) {
         let Some(me) = self.arc() else { return };
+        if let Some(q) = u.get("callback_query") {
+            self.emit(Event::Tap(me, q.clone()));
+            return;
+        }
         if let Some(m) = u.get("message") {
             let date = m["date"].as_i64().unwrap_or(0);
             let mid = m["message_id"].as_i64().unwrap_or(0);
@@ -248,7 +264,7 @@ impl Telegram {
     }
 
     /// `reply(tmp)`
-    fn reply(self: &Arc<Self>, m: &Value) -> Message {
+    pub(super) fn reply(self: &Arc<Self>, m: &Value) -> Message {
         let (channel, channelid, user, text, date) = message_fields(m);
         Message {
             kind: Kind::Tg,
@@ -325,6 +341,70 @@ impl Telegram {
         }
     }
 
+    /// Sends a finished message (card_tg.rs), as a reply to one.
+    pub async fn send_card(&self, chat_id: &str, reply_to: Option<i64>, mut body: Value) -> Option<Value> {
+        body["chat_id"] = chat_id_value(chat_id);
+        if let Some(r) = reply_to {
+            body["reply_parameters"] = json!({ "message_id": r, "allow_sending_without_reply": true });
+        }
+        self.told("sendMessage", self.call("sendMessage", &body, Duration::from_secs(30)).await)
+    }
+
+    /// Makes a message of the bot's (`sent`) another one. After too many of them Telegram says how
+    /// long to wait: then once more.
+    pub async fn edit_card(&self, sent: &Value, body: Value) -> bool {
+        let mut done = self.try_edit(sent, body.clone()).await;
+        if let Some(wait) = done.as_ref().err().and_then(|e| retry_after(&e.to_string())) {
+            tokio::time::sleep(wait).await;
+            done = self.try_edit(sent, body).await;
+        }
+        self.told("editMessageText", done).is_some()
+    }
+
+    pub async fn try_edit(&self, sent: &Value, mut body: Value) -> anyhow::Result<Value> {
+        body["chat_id"] = sent["chat"]["id"].clone();
+        body["message_id"] = sent["message_id"].clone();
+        self.call("editMessageText", &body, Duration::from_secs(30)).await
+    }
+
+    /// Logs an error; that a message already is as wanted is none.
+    fn told(&self, what: &str, r: anyhow::Result<Value>) -> Option<Value> {
+        match r {
+            Ok(v) => Some(v),
+            Err(e) if e.to_string().contains("message is not modified") => Some(Value::Null),
+            Err(e) => {
+                self.emit(Event::Error(format!("[tg] {what}: {e:#}")));
+                None
+            }
+        }
+    }
+
+    /// Puts the bot's reaction on a message, or takes it off (`None`). A group may not allow it: no
+    /// matter.
+    pub async fn react(&self, chat_id: &str, message_id: i64, emoji: Option<&str>) {
+        let r: Vec<Value> = emoji.iter().map(|e| json!({ "type": "emoji", "emoji": e })).collect();
+        let body = json!({ "chat_id": chat_id_value(chat_id), "message_id": message_id, "reaction": r });
+        if let Err(e) = self.call("setMessageReaction", &body, Duration::from_secs(30)).await {
+            self.emit(Event::Debug(format!("[tg] {e:#}")));
+        }
+    }
+
+    /// Answers a tap on a button, with a notice or without; until then the button seems busy.
+    pub async fn answer(&self, tap: &Value, notice: Option<&str>) {
+        let mut body = json!({ "callback_query_id": tap["id"] });
+        if let Some(t) = notice {
+            body["text"] = json!(t);
+        }
+        if let Err(e) = self.call("answerCallbackQuery", &body, Duration::from_secs(30)).await {
+            self.emit(Event::Debug(format!("[tg] {e:#}")));
+        }
+    }
+
+    /// Deletes someone else's message where the bot may (in a group only as an admin).
+    pub async fn delete_if_allowed(&self, chat_id: &str, message_id: i64) {
+        let _ = self.call("deleteMessage", &json!({ "chat_id": chat_id_value(chat_id), "message_id": message_id }), Duration::from_secs(30)).await;
+    }
+
     pub async fn delete_message(&self, chat_id: &Value, message_id: i64) {
         if let Err(e) = self.call("deleteMessage", &json!({ "chat_id": chat_id, "message_id": message_id }), Duration::from_secs(30)).await {
             self.emit(Event::Error(format!("[tg] {e:#}")));
@@ -383,5 +463,12 @@ mod tests {
         assert_eq!(media_file_id(&doc).as_deref(), Some("doc"));
         assert_eq!(media_file_id(&json!({"text": "hi"})), None);
         assert_eq!(js_len("😀"), 2);
+    }
+
+    #[test]
+    fn waits_as_long_as_told() {
+        assert_eq!(retry_after("editMessageText: Too Many Requests: retry after 7"), Some(Duration::from_secs(8)));
+        assert_eq!(retry_after("editMessageText: Too Many Requests: retry after 9000"), None);
+        assert_eq!(retry_after("editMessageText: Bad Request"), None);
     }
 }
