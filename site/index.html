@@ -51,46 +51,68 @@
   <p class="cta"><a class="btn" href="#install">Start for free</a><a class="btn ghost" href="https://github.com/licentiapoetica/frust">View on GitHub</a></p>
   <p class="fine">No credit card required. There is nowhere to type one.</p>
 
+  <fieldset class="query">
+    <legend>Try a search</legend>
+    <label><input type="radio" name="q" id="q-all" checked>everything</label>
+    <label><input type="radio" name="q" id="q-cat">cat</label>
+    <label><input type="radio" name="q" id="q-audio">type:audio</label>
+    <label><input type="radio" name="q" id="q-space">space -ufo</label>
+    <label><input type="radio" name="q" id="q-swf">ext:swf</label>
+  </fieldset>
   <div class="stage">
-    <div class="app">
-      <div class="bar">
-        <span class="brand"><img src="favicon.gif" alt="" width="22" height="22">f0ckm</span>
-        <span class="links"><i>upload</i><i>meme</i><i>lists</i><i>tags</i></span>
-        <span class="who">anon</span>
+    <div class="app" role="img" aria-label="The f0ckm front page: a navbar, a grid of posts, page numbers and a sidebar with recent comments">
+      <div class="top">
+        <span class="name">f0ckm</span>
+        <span class="up"><i class="ic">&#xf106;</i> Upload</span><span class="mm"><i class="ic reg">&#xf03e;</i> Meme</span><span class="x1"><i class="ic">&#xf03a;</i></span><span class="x2"><i class="ic">&#xf02c;</i></span><span class="x3"><i class="ic">&#xf002;</i></span>
+        <span class="me"><svg aria-hidden="true"><use href="#a-spacecat"/></svg><b>anon</b><small>▾</small></span>
+        <span><i class="ic">&#xf004;</i></span><span><i class="ic">&#xf0b0;</i></span><span><i class="ic">&#xf0f3;</i></span><span><i class="ic">&#xf0e0;</i></span><span><i class="ic">&#xf013;</i></span>
       </div>
-      <fieldset class="query">
-        <legend>Try a search</legend>
-        <label><input type="radio" name="q" id="q-all" checked>everything</label>
-        <label><input type="radio" name="q" id="q-cat">cat</label>
-        <label><input type="radio" name="q" id="q-audio">type:audio</label>
-        <label><input type="radio" name="q" id="q-space">space -ufo</label>
-        <label><input type="radio" name="q" id="q-swf">ext:swf</label>
-      </fieldset>
       <div class="body">
         <div class="grid">
-          <a class="cat" data-l="gif / mira"><svg role="img" aria-label="Black cat"><use href="#a-cat"/></svg></a>
-          <a data-l="mp4 / dosenbier"><svg role="img" aria-label="Neon sunset"><use href="#a-sun"/></svg></a>
-          <a class="audio" data-l="mp3 / 33rpm"><svg role="img" aria-label="Vinyl record"><use href="#a-vinyl"/></svg></a>
-          <a class="ufo" data-l="webm / truth"><svg role="img" aria-label="UFO abduction"><use href="#a-ufo"/></svg></a>
-          <a class="swf" data-l="swf / cube99"><svg role="img" aria-label="Cube game"><use href="#a-cube"/></svg></a>
-          <a data-l="png / kermit"><svg role="img" aria-label="Unimpressed frog"><use href="#a-frog"/></svg></a>
-          <a class="space" data-l="jpg / orbit"><svg role="img" aria-label="Ringed planet"><use href="#a-planet"/></svg></a>
-          <a class="cat space" data-l="mp4 / mira"><svg role="img" aria-label="Cat in a space helmet"><use href="#a-spacecat"/></svg></a>
-          <a class="audio" data-l="ogg / mixtape"><svg role="img" aria-label="Cassette tape"><use href="#a-tape"/></svg></a>
-          <a data-l="webp / boo"><svg role="img" aria-label="Ghost with sunglasses"><use href="#a-ghost"/></svg></a>
-          <a class="swf" data-l="swf / newgrnd"><svg role="img" aria-label="Stick figure fight"><use href="#a-stick"/></svg></a>
-          <a data-l="png / 1440kb"><svg role="img" aria-label="Floppy disk"><use href="#a-floppy"/></svg></a>
-          <a class="space" data-l="webm / orbit"><svg role="img" aria-label="Rocket launch"><use href="#a-rocket"/></svg></a>
-          <a data-l="jpg / lunch"><svg role="img" aria-label="Pizza slice"><use href="#a-pizza"/></svg></a>
-          <a data-l="gif / tty0"><svg role="img" aria-label="Old computer"><use href="#a-crt"/></svg></a>
+          <a class="cat" data-l="gif / mira"><svg aria-hidden="true"><use href="#a-cat"/></svg></a>
+          <a data-l="mp4 / dosenbier"><svg aria-hidden="true"><use href="#a-sun"/></svg></a>
+          <a class="audio" data-l="mp3 / 33rpm"><svg aria-hidden="true"><use href="#a-vinyl"/></svg></a>
+          <a class="ufo" data-l="webm / truth"><svg aria-hidden="true"><use href="#a-ufo"/></svg></a>
+          <a class="swf" data-l="swf / cube99"><svg aria-hidden="true"><use href="#a-cube"/></svg></a>
+          <a data-l="png / kermit"><svg aria-hidden="true"><use href="#a-frog"/></svg></a>
+          <a class="space" data-l="jpg / orbit"><svg aria-hidden="true"><use href="#a-planet"/></svg></a>
+          <a class="cat space" data-l="mp4 / mira"><svg aria-hidden="true"><use href="#a-spacecat"/></svg></a>
+          <a class="audio" data-l="ogg / mixtape"><svg aria-hidden="true"><use href="#a-tape"/></svg></a>
+          <a data-l="webp / boo"><svg aria-hidden="true"><use href="#a-ghost"/></svg></a>
+          <a class="swf" data-l="swf / newgrnd"><svg aria-hidden="true"><use href="#a-stick"/></svg></a>
+          <a data-l="png / 1440kb"><svg aria-hidden="true"><use href="#a-floppy"/></svg></a>
+          <a class="space" data-l="webm / orbit"><svg aria-hidden="true"><use href="#a-rocket"/></svg></a>
+          <a data-l="jpg / lunch"><svg aria-hidden="true"><use href="#a-pizza"/></svg></a>
+          <a data-l="gif / tty0"><svg aria-hidden="true"><use href="#a-crt"/></svg></a>
+          <a class="cat" data-l="gif / mira"><svg aria-hidden="true"><use href="#a-cat"/></svg></a>
+          <a data-l="mp4 / dosenbier"><svg aria-hidden="true"><use href="#a-sun"/></svg></a>
+          <a class="audio" data-l="mp3 / 33rpm"><svg aria-hidden="true"><use href="#a-vinyl"/></svg></a>
+          <a class="ufo" data-l="webm / truth"><svg aria-hidden="true"><use href="#a-ufo"/></svg></a>
+          <a class="swf" data-l="swf / cube99"><svg aria-hidden="true"><use href="#a-cube"/></svg></a>
+          <a data-l="png / kermit"><svg aria-hidden="true"><use href="#a-frog"/></svg></a>
+          <a class="space" data-l="jpg / orbit"><svg aria-hidden="true"><use href="#a-planet"/></svg></a>
+          <a class="cat space" data-l="mp4 / mira"><svg aria-hidden="true"><use href="#a-spacecat"/></svg></a>
+          <a class="audio" data-l="ogg / mixtape"><svg aria-hidden="true"><use href="#a-tape"/></svg></a>
+          <a data-l="webp / boo"><svg aria-hidden="true"><use href="#a-ghost"/></svg></a>
+          <a class="swf" data-l="swf / newgrnd"><svg aria-hidden="true"><use href="#a-stick"/></svg></a>
+          <a data-l="png / 1440kb"><svg aria-hidden="true"><use href="#a-floppy"/></svg></a>
+          <a class="space" data-l="webm / orbit"><svg aria-hidden="true"><use href="#a-rocket"/></svg></a>
+          <a data-l="jpg / lunch"><svg aria-hidden="true"><use href="#a-pizza"/></svg></a>
+          <a data-l="gif / tty0"><svg aria-hidden="true"><use href="#a-crt"/></svg></a>
         </div>
-        <aside aria-label="Sample comments">
-          <p><b>mira</b>he has seen things</p>
-          <p><b>33rpm</b>sauce on the b-side?</p>
-          <p><b>tty0</b>still runs better than my laptop</p>
-          <p><b>truth</b>I told you all in 2016</p>
-          <p><b>lunch</b>that is not a repost, that is a tradition</p>
-        </aside>
+        <div class="pages"><s>«</s><s>‹</s><b>1</b><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>›</i><i>»</i></div>
+        <div class="side">
+          <div class="stabs"><b><i class="ic">&#xf086;</i></b><span><i class="ic">&#xf14e;</i></span><span><i class="ic">&#xf1de;</i></span></div>
+          <div class="feed">
+          <article><header><svg aria-hidden="true"><use href="#a-cat"/></svg><b>mira</b><time>2 minutes ago</time></header><p>he has seen things</p><footer><svg aria-hidden="true"><use href="#a-cat"/></svg><span>View »</span></footer></article>
+          <article><header><svg aria-hidden="true"><use href="#a-vinyl"/></svg><b>33rpm</b><time>9 minutes ago</time></header><p>sauce on the b-side?</p><footer><svg aria-hidden="true"><use href="#a-vinyl"/></svg><span>View »</span></footer></article>
+          <article><header><svg aria-hidden="true"><use href="#a-crt"/></svg><b>tty0</b><time>31 minutes ago</time></header><p>still runs better than my laptop</p><footer><svg aria-hidden="true"><use href="#a-crt"/></svg><span>View »</span></footer></article>
+          <article><header><svg aria-hidden="true"><use href="#a-ufo"/></svg><b>truth</b><time>1 hour ago</time></header><p>I told you all in 2016</p><footer><svg aria-hidden="true"><use href="#a-ufo"/></svg><span>View »</span></footer></article>
+          <article><header><svg aria-hidden="true"><use href="#a-pizza"/></svg><b>lunch</b><time>3 hours ago</time></header><p>that is not a repost, that is a tradition</p><footer><svg aria-hidden="true"><use href="#a-pizza"/></svg><span>View »</span></footer></article>
+          <article><header><svg aria-hidden="true"><use href="#a-ghost"/></svg><b>boo</b><time>5 hours ago</time></header><p><span class="gt">&gt;he uses the light theme</span></p><footer><svg aria-hidden="true"><use href="#a-ghost"/></svg><span>View »</span></footer></article>
+          </div>
+          <div class="sfoot"><span><i class="ic">&#xe591;</i></span><span><i class="ic">&#xf24e;</i></span><span><i class="ic">&#xf129;</i></span><span><i class="ic">&#xf3ed;</i></span><span><i class="ic">&#xf11c;</i></span><span><i class="ic">&#xf074;</i></span></div>
+        </div>
       </div>
     </div>
   </div>
@@ -108,7 +130,7 @@
     <label><input type="radio" name="theme" id="t-outrun">outrun</label>
     <label><input type="radio" name="theme" id="t-4d">4d</label>
   </fieldset>
-  <p class="fine">Simplified interface with sample posts drawn for this page.</p>
+  <p class="fine">The real front page, rebuilt for this one with sample posts and comments.</p>
 </section>
 
 <section class="ticker" aria-label="Supported formats and services">
