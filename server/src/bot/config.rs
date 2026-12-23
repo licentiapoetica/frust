@@ -78,7 +78,7 @@ pub fn needs_link(c: &Value) -> bool {
     on_unless_off(c, NEEDS_LINK)
 }
 
-/// Discord's switch: ask for a missing rating and tags with buttons (crate::bot::menu). Missing: on.
+/// Discord's and Telegram's switch: ask for a missing rating and tags with buttons (crate::bot::menu). Missing: on.
 pub const MENU: &str = "upload_menu";
 /// The switches that are on while nothing is saved for them.
 const ON: [&str; 2] = [NEEDS_LINK, MENU];
@@ -136,6 +136,12 @@ const TG: &[Info] = &[
         NEEDS_LINK,
         "Only linked accounts upload",
         "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like tg:name) and belongs to no account. Forwarded messages have their own setting below.",
+        Field::Switch,
+    ),
+    f(
+        MENU,
+        "Ask with buttons",
+        "On: the bot reacts with 👀 to an upload command or a forwarded message, and when rating or tags are missing it answers with buttons for the rating and asks for the tags. Off: they have to be written behind the command (-sfw -t tag1, tag2), and forwarded messages are uploaded right away without them.",
         Field::Switch,
     ),
 ];

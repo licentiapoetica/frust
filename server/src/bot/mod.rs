@@ -16,6 +16,7 @@
 //! [`BotHandle`] is the interface the web side uses (`st.bot.send(..)`, `st.bot.announce(..)`).
 
 pub mod card;
+pub mod card_tg;
 pub mod config;
 pub mod discord;
 pub mod events;
@@ -333,6 +334,8 @@ pub enum Event {
     Message(Message),
     /// Discord: a click on one of the bot's buttons
     Click(Arc<discord::Discord>, Value),
+    /// Telegram: a tap on one of the bot's buttons
+    Tap(Arc<telegram::Telegram>, Value),
     CtcpVersion(Message),
     CtcpPing(Message),
     Error(String),
@@ -550,9 +553,9 @@ impl BotHandle {
         self.settings(cfg, client).is_none_or(config::needs_link)
     }
 
-    /// Discord: does the bot ask for a missing rating and tags with a menu ([`menu`])?
+    /// Discord and Telegram: does the bot ask for a missing rating and tags with a menu ([`menu`])?
     pub fn asks(&self, cfg: &Config, client: &Client) -> bool {
-        client.kind() == Kind::Discord && self.settings(cfg, client).is_none_or(|c| config::on_unless_off(c, config::MENU))
+        matches!(client.kind(), Kind::Discord | Kind::Tg) && self.settings(cfg, client).is_none_or(|c| config::on_unless_off(c, config::MENU))
     }
 
     /// The word that uploads with this bot: its own, else the one for all bots.

@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 
 /// `IS_COMPONENTS_V2`
 const V2: u64 = 1 << 15;
-/// Most characters of the tags shown (Discord takes 4000 in all)
-const MAX_TAGS: usize = 1200;
+/// Most characters of the tags shown (Discord and Telegram take about 4000 in all)
+pub(super) const MAX_TAGS: usize = 1200;
 
 /// Most links listed
-const MAX_LINES: usize = 12;
+pub(super) const MAX_LINES: usize = 12;
 
 const GREY: u32 = 0x4E5058;
 const BLUE: u32 = 0x5865F2;
@@ -26,9 +26,11 @@ const DARK: u32 = 0x7A1F6B;
 /// What is uploaded, as a card shows it.
 #[derive(Clone)]
 pub struct Source {
-    /// Markdown
-    label: String,
+    pub(super) name: String,
+    /// its address, where that may be shown
+    pub(super) link: Option<String>,
     preview: Option<String>,
+    pub(super) count: usize,
 }
 
 /// Text that is shown as it is, on one line.
@@ -43,7 +45,7 @@ fn plain(t: &str) -> String {
     out
 }
 
-fn short(t: &str, max: usize) -> String {
+pub(super) fn short(t: &str, max: usize) -> String {
     if t.chars().count() <= max { t.to_string() } else { t.chars().take(max - 1).chain(['…']).collect() }
 }
 
@@ -57,17 +59,19 @@ impl Source {
     }
 
     pub fn of(links: &[String]) -> Source {
-        let label = match links {
-            [one] if is_file(one) => plain(&short(shown(one).rsplit('/').next().unwrap_or("file"), 60)),
+        let (name, link) = match links {
+            // (its address has the bot's token in it)
+            [one] if super::telegram::is_file(one) => ("attached file".to_string(), None),
+            [one] if is_file(one) => (short(shown(one).rsplit('/').next().unwrap_or("file"), 60), None),
             [one] => {
-                // without its query, and without anything Discord takes for formatting
+                // without its query, and without anything the chats take for formatting
                 let u = url::Url::parse(one).ok();
                 let host = u.as_ref().and_then(|u| u.host_str()).unwrap_or("link").trim_start_matches("www.").to_string();
                 let path = u.as_ref().map_or("", |u| u.path()).trim_end_matches('/');
                 let odd = path.contains(|c: char| !(c.is_ascii_alphanumeric() || "/.-".contains(c)));
-                format!("[{}]({one})", if odd { host } else { short(&format!("{host}{path}"), 60) })
+                (if odd { host } else { short(&format!("{host}{path}"), 60) }, Some(one.clone()))
             }
-            many => format!("{} files and links", many.len()),
+            many => (format!("{} files and links", many.len()), None),
         };
         // only what Discord surely loads
         let preview = links.iter().find_map(|l| {
@@ -78,7 +82,15 @@ impl Source {
             let picture = is_file(l) && [".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|x| name.ends_with(x));
             picture.then(|| l.clone())
         });
-        Source { label, preview }
+        Source { name, link, preview, count: links.len() }
+    }
+
+    /// As Discord's Markdown.
+    fn label(&self) -> String {
+        match &self.link {
+            Some(l) => format!("[{}]({l})", self.name),
+            None => plain(&self.name),
+        }
     }
 }
 
@@ -143,12 +155,32 @@ fn tag_line(tags: &[String]) -> String {
     out
 }
 
-fn name(r: Rating) -> &'static str {
+pub(super) fn name(r: Rating) -> &'static str {
     match r {
         Rating::Sfw => "SFW",
         Rating::Nsfw => "NSFW",
         Rating::Nsfl => "NSFL",
     }
+}
+
+pub(super) fn no_tags(rules: Rules) -> String {
+    match rules.min_tags {
+        0 => "none yet, optional".into(),
+        n => format!("none yet, at least {n}"),
+    }
+}
+
+/// What is left to do before it can be uploaded.
+pub(super) fn missing(rating: Option<Rating>, tags: &[String], rules: Rules) -> Option<String> {
+    let tags_missing = match (rules.min_tags.saturating_sub(tags.len()), tags.is_empty()) {
+        (0, _) => None,
+        (1, true) => Some("add a tag".to_string()),
+        (n, true) => Some(format!("add {n} tags")),
+        (1, false) => Some("add 1 more tag".into()),
+        (n, false) => Some(format!("add {n} more tags")),
+    };
+    let all: Vec<String> = (rules.rating_required && rating.is_none()).then(|| "pick a rating".to_string()).into_iter().chain(tags_missing).collect();
+    (!all.is_empty()).then(|| all.join(" and "))
 }
 
 /// The menu. `id` makes the `custom_id` of a button.
@@ -164,18 +196,12 @@ pub fn menu(id: impl Fn(&str) -> String, source: &Source, rating: Option<Rating>
     if rules.nsfl {
         ratings.push(rate(Rating::Nsfl, "nsfl", 4));
     }
-    let short_of = rules.min_tags.saturating_sub(tags.len());
-    let tag_text = match (tags.is_empty(), rules.min_tags) {
-        (false, _) => tag_line(tags),
-        (true, 0) => "none yet, optional".into(),
-        (true, 1) => "none yet, at least 1".into(),
-        (true, n) => format!("none yet, at least {n}"),
-    };
+    let tag_text = if tags.is_empty() { no_tags(rules) } else { tag_line(tags) };
     let mut upload = button("go", "Upload", 1);
     upload["disabled"] = json!(!rules.met(rating, tags));
 
     let mut parts = vec![
-        head("New upload", &source.label, source, rating),
+        head("New upload", &source.label(), source, rating),
         line(),
         text(&format!("**Rating**{}", if rules.rating_required { "" } else { " (optional)" })),
         row(ratings),
@@ -185,16 +211,8 @@ pub fn menu(id: impl Fn(&str) -> String, source: &Source, rating: Option<Rating>
         line(),
         row(vec![upload, button("cancel", "Cancel", 2)]),
     ];
-    let tags_missing = match (short_of, tags.is_empty()) {
-        (0, _) => None,
-        (1, true) => Some("add a tag".to_string()),
-        (n, true) => Some(format!("add {n} tags")),
-        (1, false) => Some("add 1 more tag".into()),
-        (n, false) => Some(format!("add {n} more tags")),
-    };
-    let missing: Vec<String> = (rules.rating_required && rating.is_none()).then(|| "pick a rating".to_string()).into_iter().chain(tags_missing).collect();
-    if !missing.is_empty() {
-        parts.push(text(&format!("-# To upload, {}.", missing.join(" and "))));
+    if let Some(m) = missing(rating, tags, rules) {
+        parts.push(text(&format!("-# To upload, {m}.")));
     }
     let colour = match rating {
         None => GREY,
@@ -207,7 +225,7 @@ pub fn menu(id: impl Fn(&str) -> String, source: &Source, rating: Option<Rating>
 
 /// While it downloads.
 pub fn working(source: &Source, rating: Option<Rating>) -> Value {
-    message(BLUE, vec![head("Uploading", &format!("{}\n-# charging my lazor", source.label), source, rating)])
+    message(BLUE, vec![head("Uploading", &format!("{}\n-# charging my lazor", source.label()), source, rating)])
 }
 
 /// A menu that is over without an upload.
@@ -221,36 +239,40 @@ fn button_url(url: &str) -> bool {
         && url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| h.contains('.')))
 }
 
+/// The addresses of the uploads, if all went well: that is all there is to say then.
+pub(super) fn all_done(all: &[Outcome]) -> Option<(String, usize)> {
+    let urls: Vec<&str> = all.iter().filter(|o| o.told == Told::Done).filter_map(|o| o.url.as_deref()).collect();
+    let shown = || urls.iter().take(MAX_LINES).copied().collect::<Vec<_>>().join("\n");
+    (!urls.is_empty() && urls.len() == all.len()).then(|| (shown(), urls.len().saturating_sub(MAX_LINES)))
+}
+
+impl Told {
+    pub(super) fn words(self) -> &'static str {
+        match self {
+            Told::Done => "Uploaded",
+            Told::Waiting => "Waiting for approval",
+            Told::Repost => "Already on the site",
+            Told::Failed => "Not uploaded",
+        }
+    }
+}
+
+pub(super) fn title(all: &[Outcome]) -> String {
+    match all {
+        [one] => one.told.words().into(),
+        _ => format!("{} of {} uploaded", all.iter().filter(|o| matches!(o.told, Told::Done | Told::Waiting)).count(), all.len()),
+    }
+}
+
 /// What became of it.
 pub fn outcome(source: &Source, rating: Option<Rating>, tags: &[String], all: &[Outcome]) -> Value {
-    // all went well: the address is all there is to say
-    let urls: Vec<&str> = all.iter().filter(|o| o.told == Told::Done).filter_map(|o| o.url.as_deref()).collect();
-    if !urls.is_empty() && urls.len() == all.len() {
-        let more = if urls.len() > MAX_LINES { format!("\n-# and {} more", urls.len() - MAX_LINES) } else { String::new() };
-        let shown = urls.iter().take(MAX_LINES).copied().collect::<Vec<_>>().join("\n");
-        return message(GREEN, vec![head("Uploaded", &format!("{shown}{more}"), source, rating)]);
+    if let Some((urls, more)) = all_done(all) {
+        let more = if more > 0 { format!("\n-# and {more} more") } else { String::new() };
+        return message(GREEN, vec![head("Uploaded", &format!("{urls}{more}"), source, rating)]);
     }
     let count = |t: Told| all.iter().filter(|o| o.told == t).count();
-    let (colour, title) = match all {
-        [one] => match one.told {
-            Told::Done => (GREEN, "Uploaded".to_string()),
-            Told::Waiting => (AMBER, "Waiting for approval".into()),
-            Told::Repost => (AMBER, "Already on the site".into()),
-            Told::Failed => (RED, "Not uploaded".into()),
-        },
-        _ => {
-            let up = count(Told::Done) + count(Told::Waiting);
-            let colour = if count(Told::Failed) > 0 {
-                RED
-            } else if count(Told::Done) == all.len() {
-                GREEN
-            } else {
-                AMBER
-            };
-            (colour, format!("{up} of {} uploaded", all.len()))
-        }
-    };
-    let mut parts = vec![head(&title, &source.label, source, rating)];
+    let colour = if count(Told::Failed) > 0 { RED } else { AMBER };
+    let mut parts = vec![head(&title(all), &source.label(), source, rating)];
     if count(Told::Done) + count(Told::Waiting) > 0 {
         let what = [rating.map(|r| format!("**{}**", name(r))), (!tags.is_empty()).then(|| tag_line(tags))];
         let what: Vec<String> = what.into_iter().flatten().collect();
@@ -274,12 +296,7 @@ pub fn outcome(source: &Source, rating: Option<Rating>, tags: &[String], all: &[
             let lines: Vec<String> = all
                 .iter()
                 .map(|o| {
-                    let what = match o.told {
-                        Told::Done => "Uploaded",
-                        Told::Waiting => "Waiting for approval",
-                        Told::Repost => "Already on the site",
-                        Told::Failed => "Not uploaded",
-                    };
+                    let what = o.told.words();
                     let more = o.url.clone().unwrap_or_else(|| plain(&short(&o.text, 150)));
                     format!("- {what}: {more}")
                 })
@@ -351,7 +368,7 @@ mod tests {
         let t = check(&v);
         assert!(t.contains(" more") && !t.contains("To upload"), "{t}");
         assert_eq!((&v["components"][0]["accent_color"], &v["components"][0]["components"][0]["accessory"]["spoiler"]), (&json!(RED), &json!(true)));
-        assert_eq!(Source::of(&["https://youtu.be/a_b_c?list=RD".into()]).label, "[youtu.be](https://youtu.be/a_b_c?list=RD)");
+        assert_eq!(Source::of(&["https://youtu.be/a_b_c?list=RD".into()]).label(), "[youtu.be](https://youtu.be/a_b_c?list=RD)");
         let t = check(&m(&Source::of(&["https://x.y/a_b".into()]), None, &many[..1], Rules { min_tags: 3, ..RULES }));
         assert!(t.contains("pick a rating and add 2 more tags"), "{t}");
     }
@@ -359,7 +376,7 @@ mod tests {
     #[test]
     fn outcomes_are_valid_cards() {
         let s = Source::of(&["https://cdn.discordapp.com/attachments/1/2/my_cat.png?ex=1".into()]);
-        assert_eq!(s.label, "my\\_cat.png");
+        assert_eq!(s.label(), "my\\_cat.png");
         assert!(s.preview.is_some());
         let o = |told, text: &str, url: Option<&str>| Outcome { told, text: text.into(), url: url.map(str::to_string) };
         let tags = ["cats".to_string()];
