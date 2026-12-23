@@ -1744,11 +1744,12 @@
     btn.disabled = false;
     if (!r.ok) { flash('error', r.msg || 'Thumbnail regeneration failed'); return; }
     flash('success', 'Thumbnail regenerated');
-    bustThumbs();
+    bustThumbs(r.data?.thumb);
   });
-  function bustThumbs() {
+  function bustThumbs(thumb) {
     const bust = Date.now();
-    $$('img[src*="/t/' + editItemId + '.webp"]').forEach((img) => {
+    if (!thumb) return;
+    $$('img[src*="' + thumb + '"]').forEach((img) => {
       const u = new URL(img.src, location.origin);
       u.searchParams.set('t', bust);
       img.src = u.toString();
@@ -1798,7 +1799,7 @@
       if (!data || data.success === false) { flash('error', (data && data.msg) || 'Thumbnail upload failed'); return; }
       flash('success', data.msg || 'Thumbnail updated');
       clearSnap();
-      bustThumbs();
+      bustThumbs(r.data?.thumb);
     });
     onLeave(clearSnap);
   }
@@ -2677,7 +2678,7 @@
     a.href = '/' + key;
     a.title = (data.title || key) + (data.display_name || data.username ? ' – ' + (data.display_name || data.username) : '');
     const img = document.createElement('img');
-    img.src = '/t/' + data.id + '.webp';
+    img.src = window.f0ckThumb(data);
     img.alt = String(data.id);
     img.loading = 'lazy';
     img.addEventListener('error', () => { img.src = '/s/fe/w0bm/img/small_404.gif'; img.classList.add('nothumb'); });

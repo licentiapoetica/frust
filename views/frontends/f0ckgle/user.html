@@ -13,7 +13,7 @@
 <main class="fg-main fg-main-wide">
   <section class="fg-kp fg-kp-wide">
     <div class="fg-kp-person">
-      <img class="fg-kp-ava" src="{% if user.avatar_file and user.avatar_file != "default.png" %}/a/{{ user.avatar_file }}{% elif user.avatar %}/t/{{ user.avatar }}.webp{% else %}/s/fe/f0ckgle/img/default.svg{% endif %}" alt="">
+      <img class="fg-kp-ava" src="{% if user.avatar_file and user.avatar_file != "default.png" %}/a/{{ user.avatar_file }}{% elif user.avatar %}{{ thumb_url(user.avatar) }}{% else %}/s/fe/f0ckgle/img/default.svg{% endif %}" alt="">
       <div>
         <h1 class="fg-kp-title"><span{% if user.username_color %} class="fg-namecolor" style="--user-color: {{ user.username_color }}"{% endif %}>{{ (user.display_name or uname) }}</span></h1>
         <div class="fg-kp-sub">{% if user.admin %}Administrator{% elif user.is_moderator %}Moderator{% elif user.is_ghost %}Legacy uploader{% else %}User{% endif %} on {{ domain }}{% if user.display_name and user.display_name != uname %} &middot; @{{ uname }}{% endif %}</div>

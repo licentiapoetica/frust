@@ -114,6 +114,10 @@ fn process(st: &AppState, s: &Session, mut n: Row) -> Value {
         n.insert("item_slug".into(), Value::Null);
     }
     n.insert("reason".into(), reason);
+    // (the pictures of pending and deleted items have addresses of their own, by the item's id)
+    if let Some(id) = n.i64("item_id") {
+        n.insert("thumb".into(), json!(crate::thumbs::url(id)));
+    }
     Value::Object(n)
 }
 
@@ -372,7 +376,7 @@ pub struct Client {
 
 impl Client {
     fn send(&self, v: &Value) {
-        let _ = self.tx.try_send(crate::util::json_string(v));
+        let _ = self.tx.try_send(crate::util::json_for_page(v));
     }
 
     fn close(&self) {
@@ -473,7 +477,7 @@ impl Hub {
     fn broadcast_presence(&self) {
         let clients = self.snapshot();
         let ev = self.presence_event(&clients);
-        let text = crate::util::json_string(&ev);
+        let text = crate::util::json_for_page(&ev);
         {
             let mut last = self.last_presence.lock();
             if *last == text {
@@ -1017,6 +1021,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
         "activity" => {
             enrich_activity(st, &mut data).await;
             let to = Audience::load(st, &data["item_id"]).await;
+            data["thumb"] = json!(crate::thumbs::url(crate::config::as_int(&data["item_id"]).unwrap_or(0)));
             let ev = CommentEvent::new(st, "activity", data);
             for c in HUB.snapshot() {
                 // An unlisted item's comments don't show up in lists, only for its owner and staff
@@ -1115,6 +1120,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             let vis = data["visibility"].as_i64().unwrap_or(0);
             let cfg = st.cfg();
             let to = Audience::load(st, &data["id"]).await;
+            data["thumb"] = json!(crate::thumbs::url(crate::config::as_int(&data["id"]).unwrap_or(0)));
             let ev = json!({ "type": "new_item", "data": data });
             let mut nameless = ev.clone();
             nameless["data"]["username"] = json!("anonymous");
@@ -1163,7 +1169,19 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                 c.send(&ev);
             }
         }
-        // delete_item, rethumb: only the item's number
+        "rethumb" => {
+            // Everyone gets the number (a page that shows the item knows its picture); the picture's
+            // address only those who may have the item's link
+            let to = Audience::load(st, &data["item_id"]).await;
+            let bare = json!({ "type": "rethumb", "data": data });
+            data["thumb"] = json!(crate::thumbs::url(crate::config::as_int(&data["item_id"]).unwrap_or(0)));
+            let full = json!({ "type": "rethumb", "data": data });
+            for c in HUB.snapshot() {
+                let known = to.as_ref().is_some_and(|a| a.may_see(&c) && (a.item.visibility == 0 || a.has_link(&c)));
+                c.send(if known { &full } else { &bare });
+            }
+        }
+        // delete_item: only the item's number
         other => HUB.broadcast(&json!({ "type": other, "data": data })),
     }
 }
@@ -1421,6 +1439,16 @@ mod tests {
         let g = got!("new_item", json!({ "id": 2, "username": "carol", "visibility": 0 }));
         assert_eq!(names(&g), everyone);
         assert!(!g[0].1.contains("carol"));
+        // a new picture: everyone hears of it, its address only goes to those who may have the link
+        let told = |g: &[(&'static str, String)], id: i64| g.iter().filter(|(_, m)| m.contains(&crate::thumbs::stem(id))).map(|(n, _)| *n).collect::<Vec<_>>();
+        for (id, who) in [(2, &everyone[..]), (5, &["alice", "root"][..]), (6, &["alice", "root"][..])] {
+            let g = got!("rethumb", json!({ "item_id": id, "has_coverart": false }));
+            assert_eq!((names(&g), told(&g, id)), (everyone.to_vec(), who.to_vec()), "{id}");
+        }
+        for channel in ["comments", "favorites", "tags"] {
+            let g = got!(channel, if channel == "favorites" { json!({ "item_id": 5, "user_id": 77, "favs": [] }) } else { comment(5) });
+            assert!(!told(&g, 5).contains(&"bob") && !told(&g, 5).contains(&"guest"), "{channel}");
+        }
         // the chat is for members
         for channel in ["global_chat", "global_chat_delete", "global_chat_topic"] {
             assert_eq!(names(&got!(channel, json!({ "id": 1, "message": "x" }))), ["alice", "bob", "root"], "{channel}");

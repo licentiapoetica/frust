@@ -302,7 +302,7 @@
       else {
         a.href = `/user/${encodeURIComponent(lower(f.login || f.user || 'anonymous'))}/favs`;
         a.setAttribute('tooltip', f.display_name || f.user || 'anonymous');
-        img.src = (f.avatar_file && f.avatar_file !== 'default.png') ? `/a/${encodeURIComponent(f.avatar_file)}` : (f.avatar ? `/t/${+f.avatar}.webp` : '/s/fe/f0ckv2/img/default.png');
+        img.src = (f.avatar_file && f.avatar_file !== 'default.png') ? `/a/${encodeURIComponent(f.avatar_file)}` : (f.avatar ? f.avatar_thumb : '/s/fe/f0ckv2/img/default.png');
       }
       a.appendChild(img);
       favcontainer.appendChild(a);

@@ -13,7 +13,7 @@
     {% for it in items %}
     {%- set ref = (it.slug if (enable_item_slugs and it.slug) else it.id) -%}
     <div class="fg-card">
-      <a class="fg-card-img" href="/{{ ref }}"><img src="{{ (it.thumb or ("/t/" ~ it.id ~ ".webp")) }}" alt="" loading="lazy"></a>
+      <a class="fg-card-img" href="/{{ ref }}"><img src="{{ (it.thumb or thumb_url(it.id)) }}" alt="" loading="lazy"></a>
       <span class="fg-card-src"><span class="fg-fav fg-fav-letter">{{ ((it.user or "?")[:1])|upper }}</span>{{ it.user }}</span>
       <a class="fg-card-title" href="/{{ ref }}">f0ck #{{ ref }}</a>
       <form method="post" action="/api/subscribe/{{ it.id }}" class="fg-ajax" data-fg-refresh="subs">

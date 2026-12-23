@@ -282,13 +282,13 @@ async fn cover_fits(path: &Path) -> bool {
     file_size(path).await > 0 && !mime::too_many_pixels(path, "image/unknown").await
 }
 
-/// `genThumbnail(filename, mime, itemid, link, pending, size)`: writes `t/<itemid>.webp`
-/// (and `ca/<itemid>.webp` for audio cover art). Never fails; falls back to placeholders.
+/// `genThumbnail(filename, mime, itemid, link, pending, size)`: writes `t/<name>.webp`
+/// (and `ca/<name>.webp`, see [`crate::thumbs`], for audio cover art). Never fails; falls back to placeholders.
 pub async fn gen_thumbnail(cfg: &Config, filename: &str, mime: &str, itemid: i64, link: &str, pending: bool, size: u32) -> ThumbResult {
     let (b_dir, t_dir, c_dir) = dirs(cfg, pending).await;
     let thumb_size = if size > 128 { size } else { 128 };
     let spec = format!("{thumb_size}x{thumb_size}");
-    let out_path = t_dir.join(format!("{itemid}.webp"));
+    let out_path = t_dir.join(crate::thumbs::file(itemid));
     if is_symlink(&out_path).await {
         let _ = tokio::fs::remove_file(&out_path).await;
     }
@@ -343,7 +343,7 @@ async fn thumbnail_inner(
     let tmp_file = work.join("thumb.png");
     let tmp_jpg = work.join("cover.jpg");
     let (tf, tj) = (s(&tmp_file), s(&tmp_jpg));
-    let ca_out = c_dir.join(format!("{itemid}.webp"));
+    let ca_out = c_dir.join(crate::thumbs::file(itemid));
     let ca = s(&ca_out);
 
     let source = if mime == "video/youtube" {
@@ -582,11 +582,11 @@ pub async fn gen_audio_placeholder(cfg: &Config, target: &Path, thumb_size: u32)
     false
 }
 
-/// `t/<itemid>_blur.webp` from `t/<itemid>.webp`.
+/// `t/<name>_blur.webp` from `t/<name>.webp` ([`crate::thumbs`]).
 pub async fn gen_blurred_thumbnail(cfg: &Config, itemid: i64, pending: bool) -> bool {
     let (_, t_dir, _) = dirs(cfg, pending).await;
-    let src = t_dir.join(format!("{itemid}.webp"));
-    let dst = t_dir.join(format!("{itemid}_blur.webp"));
+    let src = t_dir.join(crate::thumbs::file(itemid));
+    let dst = t_dir.join(crate::thumbs::blur_file(itemid));
     if is_symlink(&dst).await {
         let _ = tokio::fs::remove_file(&dst).await;
     }

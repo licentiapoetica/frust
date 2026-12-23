@@ -179,7 +179,7 @@
 
     function avatarSrc(msg) {
         if (msg.avatar_file) return `/a/${msg.avatar_file}`;
-        if (msg.avatar)      return `/t/${msg.avatar}.webp`;
+        if (msg.avatar)      return msg.avatar_thumb;
         return '/a/default.png';
     }
 
@@ -532,7 +532,7 @@
         const commentCount = meta ? (meta.comment_count || 0) : 0;
         const uploader = esc(item.username || 'unknown');
         const mime = item.mime || '';
-        const thumbSrc = `/t/${id}.webp`;
+        const thumbSrc = window.f0ckThumb(item);
 
         // Media type badge
         let typeBadge = '';
@@ -858,7 +858,7 @@
             users.forEach(user => {
                 const item = document.createElement('div');
                 item.className = 'gchat-mention-item';
-                const src = user.avatar_file ? `/a/${user.avatar_file}` : (user.avatar ? `/t/${user.avatar}.webp` : '/a/default.png');
+                const src = user.avatar_file ? `/a/${user.avatar_file}` : (user.avatar ? user.avatar_thumb : '/a/default.png');
                 const img = document.createElement('img');
                 img.src = src; img.loading = 'lazy';
                 img.addEventListener('error', () => { img.src = '/a/default.png'; }, { once: true });

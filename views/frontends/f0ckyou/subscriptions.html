@@ -17,7 +17,7 @@
     {% for it in items %}
     {%- set ref = (it.slug if (enable_item_slugs and it.slug) else it.id) -%}
     <article class="fy-card">
-      <a class="fy-thumb" href="/{{ ref }}" tabindex="-1" aria-hidden="true"><img src="{{ (it.thumb or ("/t/" ~ it.id ~ ".webp")) }}" alt="" loading="lazy"></a>
+      <a class="fy-thumb" href="/{{ ref }}" tabindex="-1" aria-hidden="true"><img src="{{ (it.thumb or thumb_url(it.id)) }}" alt="" loading="lazy"></a>
       <div class="fy-card-meta">
         <span class="fy-card-ava">{{ fy.avatar("", "", (it.user or "?")) }}</span>
         <div class="fy-card-text">

@@ -629,7 +629,7 @@
               {% if avatar_file %}
                 <img id="live-preview-avatar" class="avatar-preview-img" src="/a/{{ avatar_file }}" />
               {% elif (session.avatar and (session.avatar > 0)) %}
-                <img id="live-preview-avatar" class="avatar-preview-img" src="/t/{{ session.avatar }}.webp" />
+                <img id="live-preview-avatar" class="avatar-preview-img" src="{{ thumb_url(session.avatar) }}" />
               {% else %}
                 <img id="live-preview-avatar" class="avatar-preview-img settings-avatar-default" src="/a/default.png" />
               {% endif %}

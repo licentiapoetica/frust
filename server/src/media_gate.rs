@@ -4,8 +4,8 @@
 //! Files of items with an NSFP tag (`/admin/nsfp`) get a 403 for everyone not signed in, with the
 //! same exceptions as the listings' nsfp filter (`f0cklib::global_filter`).
 //!
-//! Gated: `/b/<dest>` (items and album entries), `/t/<id>.webp`, `/t/<album entry>.webp`,
-//! `/ca/<id>.webp`. `/t/<id>_blur.webp` stays public. Ratings are looked up per file and cached
+//! Gated: `/b/<dest>` (items and album entries), `/t/<name>.webp`, `/t/<album entry>.webp`,
+//! `/ca/<name>.webp` ([`crate::thumbs`]). `/t/<name>_blur.webp` stays public. Ratings are looked up per file and cached
 //! for a few seconds; a failed lookup counts as nsfl (fail closed).
 
 use crate::config::Config;
@@ -62,10 +62,10 @@ fn target(path: &str) -> Option<Target> {
         if base.is_empty() || base.contains('/') || base.ends_with("_blur") {
             return None;
         }
-        return Some(Target::Thumb(base.parse().ok(), base));
+        return Some(Target::Thumb(crate::thumbs::id_of(&base), base));
     }
     let rest = path.strip_prefix("/ca/")?;
-    stem(&clean(rest)).parse().ok().map(Target::Item)
+    crate::thumbs::id_of(&stem(&clean(rest))).map(Target::Item)
 }
 
 /// Rating of the item behind `path`, `None` when the path is no item media.
@@ -204,10 +204,10 @@ mod tests {
         assert_eq!(target("/b/a%20b.png"), Some(Target::Dest("a b.png".into())));
         assert_eq!(target("/b/"), None);
         assert_eq!(target("/b/x/y.png"), None);
-        assert_eq!(target("/t/123.webp"), Some(Target::Thumb(Some(123), "123".into())));
+        assert_eq!(target(&crate::thumbs::url(123)), Some(Target::Thumb(Some(123), crate::thumbs::stem(123))));
         assert_eq!(target("/t/abcdef.webp"), Some(Target::Thumb(None, "abcdef".into())));
-        assert_eq!(target("/t/123_blur.webp"), None);
-        assert_eq!(target("/ca/42.webp"), Some(Target::Item(42)));
+        assert_eq!(target(&format!("/t/{}", crate::thumbs::blur_file(123))), None);
+        assert_eq!(target(&format!("/ca/{}", crate::thumbs::file(42))), Some(Target::Item(42)));
         assert_eq!(target("/ca/nope.webp"), None);
         assert_eq!(target("/c/1.png"), None);
     }

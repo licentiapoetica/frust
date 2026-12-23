@@ -2,7 +2,7 @@
 {%- if (session.avatar_file and session.avatar_file != "default.png") -%}
 <img class="fg-ava" src="/a/{{ session.avatar_file }}" alt="">
 {%- elif session.avatar -%}
-<img class="fg-ava" src="/t/{{ session.avatar }}.webp" alt="">
+<img class="fg-ava" src="{{ thumb_url(session.avatar) }}" alt="">
 {%- else -%}
 <span class="fg-ava fg-ava-letter">{{ ((session.display_name or session.user or "?")[:1])|upper }}</span>
 {%- endif -%}

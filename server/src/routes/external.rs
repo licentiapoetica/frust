@@ -311,7 +311,7 @@ async fn rehost_meta(st: AppState, mut req: Req) -> Res {
         let avatar = if r.bool("avatar_file") {
             format!("/a/{}", r.string("avatar_file"))
         } else if r.bool("avatar") {
-            format!("/t/{}.webp", js_str(r.val("avatar")))
+            crate::thumbs::url(r.i64("avatar").unwrap_or(0))
         } else {
             "/a/default.png".to_string()
         };

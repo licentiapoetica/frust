@@ -50,7 +50,7 @@
       <video id="my-video" class="fg-media-el" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}
       <div class="fg-media-audio">
-        <img src="{{ (item.coverart or item.thumbnail or ("/t/" ~ item.id ~ ".webp")) }}" alt="">
+        <img src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
         <audio id="my-video" class="fg-media-el" data-size="{{ item.size }}"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop src="{{ item.dest }}"></audio>
       </div>
       {% elif item.mime.startswith("image") %}
@@ -169,7 +169,7 @@
     <h3 class="fg-kp-head">Saved by</h3>
     <div class="fg-favs">
       {% for fav in fg_favs %}
-      <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" title="{{ (fav.display_name or fav.user) }}">{% if (fav.avatar_file and fav.avatar_file != "default.png") %}<img src="/a/{{ fav.avatar_file }}" alt="">{% elif fav.avatar %}<img src="/t/{{ fav.avatar }}.webp" alt="">{% else %}<span class="fg-ava-letter">{{ ((fav.display_name or fav.user or "?")[:1])|upper }}</span>{% endif %}<span>{{ (fav.display_name or fav.user) }}</span></a>
+      <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" title="{{ (fav.display_name or fav.user) }}">{% if (fav.avatar_file and fav.avatar_file != "default.png") %}<img src="/a/{{ fav.avatar_file }}" alt="">{% elif fav.avatar %}<img src="{{ thumb_url(fav.avatar) }}" alt="">{% else %}<span class="fg-ava-letter">{{ ((fav.display_name or fav.user or "?")[:1])|upper }}</span>{% endif %}<span>{{ (fav.display_name or fav.user) }}</span></a>
       {% endfor %}
     </div>
     {% endif %}

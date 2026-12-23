@@ -276,7 +276,7 @@ async fn f0ck(rt: Arc<Runtime>, e: Message) -> Result<()> {
             if let Ok(mut rd) = tokio::fs::read_dir(&cfg.paths.t).await {
                 while let Ok(Some(ent)) = rd.next_entry().await {
                     let name = ent.file_name().to_string_lossy().to_string();
-                    if let Some(id) = name.strip_suffix(".webp").and_then(|s| s.parse::<i32>().ok()) {
+                    if let Some(id) = name.strip_suffix(".webp").and_then(crate::thumbs::id_of).and_then(|i| i32::try_from(i).ok()) {
                         have.insert(id);
                     }
                 }

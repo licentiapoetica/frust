@@ -74,7 +74,7 @@ pub async fn handle_rethumb_upload(st: AppState, mut req: Req) -> Res {
     let active = item.bool("active");
     let id = item.i64("id").unwrap_or(item_id as i64);
     let (_, t_dir, _) = queue::dirs(&cfg, !active).await;
-    let final_path = t_dir.join(format!("{id}.webp"));
+    let final_path = t_dir.join(crate::thumbs::file(id));
     let src = file.path.to_string_lossy().into_owned();
     let r = crate::proc::spawn(
         "magick",
@@ -90,5 +90,8 @@ pub async fn handle_rethumb_upload(st: AppState, mut req: Req) -> Res {
         tracing::error!("[RETHUMB HANDLER] SSE notify error: {e}");
     }
     tracing::info!("[RETHUMB HANDLER] Custom thumbnail applied to item {id}");
-    send(json!({ "success": true, "msg": "Thumbnail updated successfully" }), 200)
+    send(
+        json!({ "success": true, "msg": "Thumbnail updated successfully", "thumb": if active { crate::thumbs::url(id) } else { format!("/pending/t/{id}.webp") } }),
+        200,
+    )
 }

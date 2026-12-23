@@ -274,7 +274,7 @@ if (window.__dmLoaded) {
         const unread = Number(c.unread_count) || 0;
         el.className = 'dm-convo-card' + (unread > 0 ? ' dm-convo-unread' : '');
         el.dataset.userId = c.user_id;
-        const avatarSrc = c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar ? `/t/${c.avatar}.webp` : '/a/default.png');
+        const avatarSrc = c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar ? c.avatar_thumb : '/a/default.png');
         const color = c.username_color ? `color:${escHtml(c.username_color)}` : '';
         el.innerHTML = `
             <img class="dm-convo-avatar" src="${escHtml(avatarSrc)}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
@@ -1101,7 +1101,7 @@ if (window.__dmLoaded) {
             const commentCount = meta ? (meta.comment_count || 0) : 0;
             const uploader = escHtml(item.username || 'unknown');
             const mime = item.mime || '';
-            const thumbSrc = `/t/${id}.webp`;
+            const thumbSrc = window.f0ckThumb(item);
 
             // Media type badge
             let typeBadge = '';

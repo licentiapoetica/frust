@@ -267,7 +267,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
     let image = if user_data.bool("avatar_file") {
         format!("https://{domain}/a/{}", user_data.string("avatar_file"))
     } else if user_data.bool("avatar") {
-        format!("https://{domain}/t/{}.webp", user_data.string("avatar"))
+        format!("https://{domain}{}", crate::thumbs::url(user_data.i64("avatar").unwrap_or(0)))
     } else {
         format!("https://{domain}/a/default.png")
     };
@@ -856,11 +856,8 @@ async fn onara_page(st: &AppState, req: &Req, tpl_req: &Req, opts: &FeedOpts<'_>
                 Value::Null
             };
             let first = |keys: &[&str]| keys.iter().map(|k| &item[*k]).find(|v| crate::config::truthy(v)).cloned();
-            let thumb = first(&["thumb", "thumbnail"])
-                .or_else(|| {
-                    crate::config::truthy(&item["id"]).then(|| json!(format!("/t/{}.webp", crate::tpl::js_to_string(&crate::tpl::to_jvalue(&item["id"])))))
-                })
-                .unwrap_or(Value::Null);
+            let thumb =
+                first(&["thumb", "thumbnail"]).or_else(|| crate::config::as_int(&item["id"]).map(|id| json!(crate::thumbs::url(id)))).unwrap_or(Value::Null);
             let dest = item["dest"].as_str().map(|d| d.strip_prefix("/b/").unwrap_or(d).to_string()).unwrap_or_default();
             let mut g = item.clone();
             g["tag_id"] = tag_id;

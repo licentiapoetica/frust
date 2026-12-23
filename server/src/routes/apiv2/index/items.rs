@@ -226,8 +226,6 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
                 unlink(cfg.paths.ca.join(format!("{base}.webp"))).await;
             }
         }
-    } else if sub_dest.starts_with("yt:") {
-        unlink(cfg.paths.t.join(format!("{tid}.webp"))).await;
     }
     let _ = sql!("DELETE FROM album_items_tags_assign WHERE album_item_id = ", tid).execute(&st.db).await;
     sql!("DELETE FROM album_items WHERE id = ", tid).execute(&st.db).await?;
@@ -714,7 +712,7 @@ pub(super) async fn rethumb(st: AppState, req: Req) -> Res {
     if mime.starts_with("audio/") {
         has_coverart = r.cover_extracted;
         if !has_coverart {
-            has_coverart = tokio::fs::metadata(cfg.paths.ca.join(format!("{id}.webp"))).await.map(|m| m.len() > 0).unwrap_or(false);
+            has_coverart = tokio::fs::metadata(cfg.paths.ca.join(crate::thumbs::file(id))).await.map(|m| m.len() > 0).unwrap_or(false);
         }
         sql!("UPDATE items SET has_coverart = ", has_coverart, " WHERE id = ", id as i32).execute(&st.db).await?;
     }
@@ -724,7 +722,7 @@ pub(super) async fn rethumb(st: AppState, req: Req) -> Res {
     notify(&st, "rethumb", &json!({ "item_id": id, "has_coverart": has_coverart })).await;
     let uid = req.session().map(|s| s.id).unwrap_or(0);
     audit_log(&st, uid, "rethumb_item", "item", &id.to_string(), Some(json!({}))).await;
-    j(json!({ "success": true, "itemid": id, "has_coverart": has_coverart }), 200)
+    j(json!({ "success": true, "itemid": id, "thumb": crate::thumbs::url(id), "has_coverart": has_coverart }), 200)
 }
 
 // ── POST /items/:id/expiry ──────────────────────────────────────────────────

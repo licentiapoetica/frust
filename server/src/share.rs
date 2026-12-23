@@ -870,8 +870,8 @@ async fn files_allowed(st: &AppState, req: &Req, r: &Row, now: i64) -> bool {
 }
 
 /// `GET /<token>/t/<alias>.webp`, `/<token>/c/<alias>.webp`: one of the item's thumbnails or cover
-/// arts ([`alias`]), for an open claim or a preview. Their names are the item's id or the stems of
-/// its files.
+/// arts ([`alias`]), for an open claim or a preview. Their names are the item's
+/// ([`crate::thumbs`]) or the stems of its files.
 async fn picture(st: AppState, req: Req) -> Res {
     let token = req.param("token").unwrap_or("").to_string();
     let kind = req.param("kind").unwrap_or("").to_string();
@@ -882,7 +882,7 @@ async fn picture(st: AppState, req: Req) -> Res {
         return Ok(crate::burn::gone());
     }
     let id = r.i64("item_id").unwrap_or(0);
-    let mut stems = vec![id.to_string(), crate::media::mime::file_stem(&r.string("dest")).to_string()];
+    let mut stems = vec![crate::thumbs::stem(id), crate::media::mime::file_stem(&r.string("dest")).to_string()];
     let album = sql!("SELECT dest FROM album_items WHERE item_id = ", id as i32).fetch_all(&st.db).await?;
     stems.extend(album.iter().map(|a| crate::media::mime::file_stem(&a.string("dest")).to_string()));
     let Some(stem) = stems.into_iter().find(|s| alias(&token, &kind, s) == wanted) else { return Ok(crate::burn::gone()) };
@@ -1416,7 +1416,7 @@ mod tests {
                 _ => None,
             };
             assert!(expand.is_none_or(|e| p.body.contains(e)), "{fe} has no expanded view");
-            for no in ["alice", "MOTDMARK", "href=\"/tag/", "edgeItem00", "/b/edge", "/t/6.webp", "/t/6_blur"] {
+            for no in ["alice", "MOTDMARK", "href=\"/tag/", "edgeItem00", "/b/edge", &crate::thumbs::stem(6)] {
                 assert!(!p.body.contains(no), "{fe} has {no}");
             }
             for href in p.body.split("href=\"").skip(1).filter_map(|h| h.split('"').next()) {

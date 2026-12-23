@@ -857,7 +857,7 @@ async fn thread_item_inner(st: &AppState, req: &Req, board: &str, tid_raw: &str,
                 local_title = li.str("title").filter(|t| !t.is_empty()).map(str::to_string);
                 if let Some(dest) = li.str("dest").filter(|d| !d.is_empty()) {
                     local_dest = Some(format!("/b/{dest}"));
-                    local_thumb = Some(format!("/t/{}.webp", li.i64("id").unwrap_or(lid)));
+                    local_thumb = Some(crate::thumbs::url(li.i64("id").unwrap_or(lid)));
                 }
                 if let Some(sess) = session {
                     let uname = li.string("username").to_lowercase();

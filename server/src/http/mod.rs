@@ -494,7 +494,7 @@ pub fn html_code(body: impl Into<Body>, code: u16) -> Response {
 
 /// `res.json(body, code)`
 pub fn json_resp(v: &Value, code: u16) -> Response {
-    reply(code, "application/json", serde_json::to_string(v).unwrap_or_else(|_| "null".into()))
+    reply(code, "application/json", crate::util::json_for_page(v))
 }
 
 pub fn json_ok(v: Value) -> Res {
@@ -503,7 +503,7 @@ pub fn json_ok(v: Value) -> Res {
 
 /// `res.writeHead(code, {'Content-Type': 'application/json'}).end(JSON.stringify(v))` (no charset).
 pub fn json_raw(v: &Value, code: u16) -> Response {
-    let mut r = Response::new(Body::from(serde_json::to_string(v).unwrap_or_else(|_| "null".into())));
+    let mut r = Response::new(Body::from(crate::util::json_for_page(v)));
     *r.status_mut() = status(code);
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     r

@@ -19,7 +19,7 @@
         <div class="fg-result-snippet fg-comment-body fg-comment-snippet">{{ c.content_html|safe }}{{ c.attachments_html|safe }}</div>
         {% if c.poll %}<div class="fg-comment-poll">{{ poll(c.poll, "/user/" ~ ((user.user or "")|lower|encode_uri_component) ~ "/comments" ~ (("?page=" ~ comments_page) if comments_page > 1 else "") ~ "#c" ~ c.id, csrf_token) }}</div>{% endif %}
       </div>
-      <a class="fg-result-thumb" href="/{{ c.item_key }}#c{{ c.id }}"><img src="/t/{{ c.item_id }}.webp" alt="" loading="lazy"></a>
+      <a class="fg-result-thumb" href="/{{ c.item_key }}#c{{ c.id }}"><img src="{{ thumb_url(c.item_id) }}" alt="" loading="lazy"></a>
     </li>
     {% else %}
     <li class="fg-none"><p>No comments found.</p></li>

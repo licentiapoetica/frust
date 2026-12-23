@@ -67,17 +67,7 @@ pub async fn reload_item(st: &AppState, id: i64) {
     }
 }
 
-/// The id at the start of `<id>.webp` / `<id>_blur.webp` (album entries' names are hex and may
-/// start with digits too).
-fn leading_id(file: &str) -> Option<i64> {
-    let end = file.find(|c: char| !c.is_ascii_digit()).unwrap_or(file.len());
-    if !matches!(file.as_bytes().get(end), None | Some(b'.' | b'_')) {
-        return None;
-    }
-    file[..end].parse().ok()
-}
-
-/// Private/unavailable lookup for /b/<dest>, /t/<id>…, /ca/<id>…, and /t/ and /ca/ of album entries
+/// Private/unavailable lookup for /b/<dest>, /t/ and /ca/ of items ([`crate::thumbs`]), and /t/ and /ca/ of album entries
 /// (`<entry's file name>.webp`).
 pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
     let p = st.caches.private_items.read();
@@ -89,10 +79,11 @@ pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
         *p.files.get(&clean(rest))?
     } else {
         let name = clean(path.strip_prefix("/t/").or_else(|| path.strip_prefix("/ca/"))?);
-        let entry = crate::media::mime::file_stem(&name);
-        match p.thumbs.get(entry.strip_suffix("_blur").unwrap_or(entry)) {
+        let stem = crate::media::mime::file_stem(&name);
+        let stem = stem.strip_suffix("_blur").unwrap_or(stem);
+        match p.thumbs.get(stem) {
             Some(id) => *id,
-            None => leading_id(&name)?,
+            None => crate::thumbs::id_of(stem)?,
         }
     };
     if let Some(o) = p.private_ids.get(&id) {

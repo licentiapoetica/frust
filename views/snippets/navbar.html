@@ -52,7 +52,7 @@
           {% elif session.avatar_file %}
             <img class="nav-avatar-img" src="/a/{{ session.avatar_file }}" data-on="error:img-fallback click:stop,ajax-nav" data-fallback="/a/default.png" data-href="/user/{{ session.user|lower }}" title="{{ session.user }}">
           {% elif (session.avatar and (session.avatar > 0)) %}
-            <img class="nav-avatar-img" src="/t/{{ session.avatar }}.webp" data-on="error:img-fallback click:stop,ajax-nav" data-fallback="/a/default.png" data-href="/user/{{ session.user|lower }}" title="{{ session.user }}">
+            <img class="nav-avatar-img" src="{{ thumb_url(session.avatar) }}" data-on="error:img-fallback click:stop,ajax-nav" data-fallback="/a/default.png" data-href="/user/{{ session.user|lower }}" title="{{ session.user }}">
           {% else %}
             <img class="nav-avatar-img" src="/a/default.png" data-on="click:stop,ajax-nav" data-href="/user/{{ session.user|lower }}" title="{{ session.user }}">
           {% endif %}

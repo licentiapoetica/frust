@@ -5,7 +5,7 @@
  * action instead and this file binds it with addEventListener:
  *
  *   <button data-on="click:deleteSession" data-args='[5]'>            → deleteSession(el, event, 5)
- *   <img src="/t/1.webp" data-on="error:img-fallback" data-fallback="/t/2.webp">
+ *   <img src="/a/1.webp" data-on="error:img-fallback" data-fallback="/a/2.webp">
  *   <a href="/user/x" data-on="click:stop,ajax-nav">                   → actions run left to right
  *   <form data-on="submit:prevent,saveMotd">
  *   <div data-on="mouseover:… mouseout:…">                             → several events, space separated

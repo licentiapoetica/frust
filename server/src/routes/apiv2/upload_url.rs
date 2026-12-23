@@ -526,7 +526,10 @@ async fn youtube(st: &AppState, cfg: &Config, mut job: UrlJob, manual: bool, vid
     }
     finish_item(st, cfg, &job, id, &dest, "video/youtube", manual).await;
     let msg = if manual { "YouTube video embedded! Pending admin approval." } else { "YouTube video embedded!" };
-    Ok(j(json!({ "success": true, "msg": msg, "itemid": id, "manual_approval": manual }), 200))
+    Ok(j(
+        json!({ "success": true, "msg": msg, "itemid": id, "thumb": if manual { format!("/pending/t/{id}.webp") } else { crate::thumbs::url(id) }, "manual_approval": manual }),
+        200,
+    ))
 }
 
 // ── background download ─────────────────────────────────────────────────────

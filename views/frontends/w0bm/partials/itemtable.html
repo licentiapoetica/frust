@@ -12,8 +12,8 @@
     </thead>
     <tbody>
     {% for item in items %}
-    <tr data-thumb="{{ (item.thumb or ("/t/" ~ item.id ~ ".webp")) }}" class="indexedit" data-vid="{{ item.id }}">
-        <td><span class="w0bm-rowthumb"><img src="{{ (item.thumb or ("/t/" ~ item.id ~ ".webp")) }}" alt="" loading="lazy"></span><span class="vinfo vid"><a href="{{ link.main }}{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">{{ item.id }}</a></span></td>
+    <tr data-thumb="{{ (item.thumb or thumb_url(item.id)) }}" class="indexedit" data-vid="{{ item.id }}">
+        <td><span class="w0bm-rowthumb"><img src="{{ (item.thumb or thumb_url(item.id)) }}" alt="" loading="lazy"></span><span class="vinfo vid"><a href="{{ link.main }}{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">{{ item.id }}</a></span></td>
         <td><span class="vinfo vvideotitle">{{ (item.title or "") }}</span></td>
         <td><span class="vinfo vinterpret">{% if not is_anonymized %}<a href="/user/{{ (item.username or "")|lower }}">{{ (item.display_name or item.username) }}</a>{% else %}anonymous{% endif %}</span></td>
         <td class="hidden-xs"><span class="vinfo vsongtitle">{{ (((item.mime or "").split("/"))[1] or item.mime).replace("x-shockwave-flash", "flash", 1) }}</span></td>

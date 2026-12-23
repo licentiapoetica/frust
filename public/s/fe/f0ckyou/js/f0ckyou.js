@@ -652,7 +652,7 @@
     bgArgs = {
       media: media instanceof HTMLVideoElement ? media
         : image || cover || (ruffleBox ? () => ruffleBox.querySelector('f0ck-flash')?.ambientCanvas || null : null),
-      thumb: `/t/${page.itemId}.webp`,
+      thumb: page.thumb,
     };
     if (darkLook()) window.f0ckBackground.start(bgArgs);
     onLeave(() => {
@@ -913,7 +913,7 @@
       thumb.append(ph);
     } else {
       const img = el('img');
-      img.src = `/t/${v.id}.webp`;
+      img.src = window.f0ckThumb(v);
       img.alt = '';
       img.loading = 'lazy';
       thumb.append(img);

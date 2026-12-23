@@ -127,7 +127,7 @@ async fn page(st: AppState, req: Req) -> Res {
                 "size_fmt": if crate::config::truthy(r.val("size")) { crate::util::format_size(r.val("size")) } else { String::new() },
                 "time_ago": stamp.map(|s| crate::util::time_ago(&tr, now - s)).unwrap_or_default(),
                 "time_full": stamp.and_then(|s| chrono::DateTime::from_timestamp(s, 0)).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default(),
-                "thumb": match status { "live" => format!("/t/{id}.webp"), "pending" => format!("/pending/t/{id}.webp"), _ => String::new() },
+                "thumb": match status { "live" => crate::thumbs::url(id), "pending" => format!("/pending/t/{id}.webp"), _ => String::new() },
                 "reason": reason,
             })
         })
@@ -153,7 +153,7 @@ async fn thumb(st: AppState, req: Req) -> Res {
     if !ok {
         return Ok(raw(404, ""));
     }
-    let file = st.cfg().paths.pending.join("t").join(format!("{id}.webp"));
+    let file = st.cfg().paths.pending.join("t").join(crate::thumbs::file(id));
     if !tokio::fs::metadata(&file).await.map(|m| m.is_file()).unwrap_or(false) {
         return Ok(raw(404, ""));
     }
@@ -167,7 +167,7 @@ async fn thumb(st: AppState, req: Req) -> Res {
 /// Every file a pending upload keeps in the pending folder (main file, thumbs, cover art, album sub-items).
 async fn pending_files_of(st: &AppState, row: &Row, id: i64) -> Vec<PathBuf> {
     let p = st.cfg().paths.pending.clone();
-    let mut files = vec![p.join("t").join(format!("{id}.webp")), p.join("t").join(format!("{id}_blur.webp")), p.join("ca").join(format!("{id}.webp"))];
+    let mut files = vec![p.join("t").join(crate::thumbs::file(id)), p.join("t").join(crate::thumbs::blur_file(id)), p.join("ca").join(crate::thumbs::file(id))];
     let dest = row.string("dest");
     if !dest.is_empty() && row.str("mime") != Some("video/youtube") && is_plain_name(&dest) {
         files.push(p.join("b").join(&dest));

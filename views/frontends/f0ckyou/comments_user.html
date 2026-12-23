@@ -17,7 +17,7 @@
   <ol class="fy-list" data-fy-feed>
     {% for c in (static_comments or []) %}
     <li class="fy-row" id="c{{ c.id }}">
-      <a class="fy-row-thumb" href="/{{ c.item_key }}#c{{ c.id }}"><img src="/t/{{ c.item_id }}.webp" alt="" loading="lazy"></a>
+      <a class="fy-row-thumb" href="/{{ c.item_key }}#c{{ c.id }}"><img src="{{ thumb_url(c.item_id) }}" alt="" loading="lazy"></a>
       <div class="fy-row-text">
         <h3 class="fy-row-title"><a href="/{{ c.item_key }}#c{{ c.id }}">#{{ c.item_key }}</a></h3>
         <p class="fy-dim"><time title="{{ c.iso }}">{{ c.timeago }}</time></p>

@@ -49,6 +49,7 @@ mod social;
 mod state;
 #[cfg(test)]
 mod testdb;
+mod thumbs;
 mod tor_listener;
 mod tpl;
 mod util;
@@ -471,6 +472,7 @@ async fn main() -> Result<()> {
     watchdog::start();
     ensure_nsfl_tag(&st).await;
     settings::load_from_db(&st).await;
+    thumbs::init(&st).await?;
     private_items::init(&st).await;
     burn::init(&st).await;
     if st.cfg().enabled("websrv.halls_enabled") {

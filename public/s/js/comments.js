@@ -562,6 +562,7 @@ class CommentSystem {
             user_id: data.user_id,
             display_name: data.display_name || null,
             avatar: data.avatar,
+            avatar_thumb: data.avatar_thumb,
             avatar_file: data.avatar_file,
             username_color: data.username_color,
             banner_file: data.banner_file || null,
@@ -2315,7 +2316,7 @@ class CommentSystem {
 
         const avatarHtml = isAnonGuest
             ? `<div class="comment-avatar"><img src="/a/default.png"></div>`
-            : `<div class="comment-avatar">${comment.username ? `<a href="/user/${comment.username}">` : ''}<img src="${comment.avatar_file ? `/a/${comment.avatar_file}` : (comment.avatar ? `/t/${comment.avatar}.webp` : '/a/default.png')}">${comment.username ? `</a>` : ''}</div>`;
+            : `<div class="comment-avatar">${comment.username ? `<a href="/user/${comment.username}">` : ''}<img src="${comment.avatar_file ? `/a/${comment.avatar_file}` : (comment.avatar ? comment.avatar_thumb : '/a/default.png')}">${comment.username ? `</a>` : ''}</div>`;
 
         const isAnon = isAnonGuest || comment.is_anon || comment.anon_fingerprint || comment.username === 'anonymous' || (comment.username && comment.username.startsWith('anon_'));
         // Name without capitals, digits or tall letters ("x"): CSS trims it to the x-height so its top
@@ -3566,14 +3567,14 @@ class CommentSystem {
                     let resolvedAvatarFile = null;
 
                     if (session.avatar_file) resolvedAvatarFile = session.avatar_file;
-                    else if (session.avatar) resolvedAvatar = session.avatar;
+                    else if (session.avatar_thumb) resolvedAvatar = session.avatar_thumb;
 
                     if (!resolvedAvatar && !resolvedAvatarFile && this.lastData && currentUsername) {
                         const existingByMe = this.lastData.find(c =>
                             c.username && c.username.toLowerCase() === currentUsername.toLowerCase()
                         );
                         if (existingByMe) {
-                            resolvedAvatar = existingByMe.avatar || null;
+                            resolvedAvatar = existingByMe.avatar_thumb || null;
                             resolvedAvatarFile = existingByMe.avatar_file || null;
                         }
                     }
@@ -3585,7 +3586,7 @@ class CommentSystem {
                             if (avatarImg) {
                                 const src = avatarImg.getAttribute('src') || '';
                                 if (src.startsWith('/a/')) resolvedAvatarFile = src.slice(3);
-                                else if (src.startsWith('/t/') && src.endsWith('.webp')) resolvedAvatar = src.slice(3, -5);
+                                else if (src.startsWith('/t/') && src.endsWith('.webp')) resolvedAvatar = src;
                             }
                         }
                     }
@@ -3645,6 +3646,7 @@ class CommentSystem {
                         user_id: (json.comment && json.comment.user_id) || session.id || session.user_id || null,
                         display_name: session.display_name || null,
                         avatar: resolvedAvatar,
+                        avatar_thumb: resolvedAvatar,
                         avatar_file: resolvedAvatarFile,
                         username_color: (json.comment && json.comment.username_color) || session.username_color || null,
                         banner_file: resolvedBannerFile,

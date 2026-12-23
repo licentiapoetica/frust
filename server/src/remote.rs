@@ -498,7 +498,7 @@ async fn sync_lane(st: &AppState, rc: &RemoteCfg, opts: &SyncOpts, lane: Option<
                             println!("  + #{rid} -> item {item_id} ({})", entry["item"]["mime"].as_str().unwrap_or("?"));
                         }
                         if opts.thumbs && rc.store_media {
-                            fetch_thumb(st, &format!("{item_id}.webp")).await;
+                            fetch_thumb(st, &crate::thumbs::file(item_id)).await;
                         }
                         // Only items newer than everything mirrored before are news
                         if opts.announce && run.announced < ANNOUNCE_MAX && newest_known.is_some_and(|n| rid > n) {
@@ -830,7 +830,7 @@ async fn delete_items(st: &AppState, rows: &[crate::db::Row]) -> Result<()> {
         if crate::media::is_plain_name(&dest) {
             let _ = tokio::fs::remove_file(cfg.paths.b.join(&dest)).await;
         }
-        for (dir, name) in [(&cfg.paths.t, format!("{id}.webp")), (&cfg.paths.t, format!("{id}_blur.webp")), (&cfg.paths.ca, format!("{id}.webp"))] {
+        for (dir, name) in [(&cfg.paths.t, crate::thumbs::file(id)), (&cfg.paths.t, crate::thumbs::blur_file(id)), (&cfg.paths.ca, crate::thumbs::file(id))] {
             let _ = tokio::fs::remove_file(dir.join(name)).await;
         }
     }
@@ -1044,21 +1044,29 @@ fn failed_recently(p: &Path) -> bool {
     f.contains_key(p)
 }
 
-/// Download `url` to `target` (via tmp/), once even when several requests ask at the same time.
-async fn download(st: &AppState, url: &str, target: &Path, max_bytes: u64, image_only: bool) -> bool {
+/// Where a site has the thumbnail (`thumb`) or cover art (`cover`) of its item `rid`: its names are
+/// only known to itself ([`crate::thumbs`]), so it is asked by id; older sites have it under the id.
+fn picture_urls(base: &str, kind: &str, rid: i64) -> [String; 2] {
+    [format!("{base}/api/v2/{kind}/{rid}"), format!("{base}/{}/{rid}.webp", if kind == "cover" { "ca" } else { "t" })]
+}
+
+/// Download the first of `urls` there is to `target` (via tmp/), once even when several requests ask at the same time.
+async fn download(st: &AppState, urls: &[String], target: &Path, max_bytes: u64, image_only: bool) -> bool {
     if failed_recently(target) {
         return false;
     }
     let lock = INFLIGHT.lock().unwrap_or_else(|e| e.into_inner()).entry(target.to_path_buf()).or_default().clone();
     let _guard = lock.lock().await;
     let ok = target.is_file()
-        || match fetch_to(st, url, target, max_bytes, image_only).await {
-            Ok(()) => true,
-            Err(e) => {
-                tracing::debug!("[REMOTE] {url}: {e:#}");
-                FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(target.to_path_buf(), Instant::now());
-                false
+        || 'got: {
+            for url in urls {
+                match fetch_to(st, url, target, max_bytes, image_only).await {
+                    Ok(()) => break 'got true,
+                    Err(e) => tracing::debug!("[REMOTE] {url}: {e:#}"),
+                }
             }
+            FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(target.to_path_buf(), Instant::now());
+            false
         };
     INFLIGHT.lock().unwrap_or_else(|e| e.into_inner()).remove(target);
     ok
@@ -1129,21 +1137,21 @@ pub async fn fetch_file(st: &AppState, name: &str) -> bool {
     };
     let Some((rc, _, remote_dest)) = remote_of(st, id as i64).await else { return false };
     let url = format!("{}/b/{}", rc.base, crate::util::encode_uri_component(&remote_dest));
-    download(st, &url, &path, rc.max_bytes, false).await
+    download(st, &[url], &path, rc.max_bytes, false).await
 }
 
 /// `t/<id>.webp` / `t/<id>_blur.webp` of a mirrored item. True when the file is there.
 pub async fn fetch_thumb(st: &AppState, file: &str) -> bool {
     let Some((id, blur)) = thumb_name(file) else { return false };
     let cfg = st.cfg();
-    let thumb = cfg.paths.t.join(format!("{id}.webp"));
+    let thumb = cfg.paths.t.join(crate::thumbs::file(id));
     if !thumb.is_file() {
         let Some((rc, rid, _)) = remote_of(st, id).await else { return false };
-        if !download(st, &format!("{}/t/{rid}.webp", rc.base), &thumb, 20 * 1024 * 1024, true).await && !thumb_from_file(st, id).await {
+        if !download(st, &picture_urls(&rc.base, "thumb", rid), &thumb, 20 * 1024 * 1024, true).await && !thumb_from_file(st, id).await {
             return false;
         }
     }
-    if blur && !cfg.paths.t.join(format!("{id}_blur.webp")).is_file() {
+    if blur && !cfg.paths.t.join(crate::thumbs::blur_file(id)).is_file() {
         return crate::media::queue::gen_blurred_thumbnail(&cfg, id, false).await;
     }
     true
@@ -1155,17 +1163,17 @@ pub async fn fetch_thumb(st: &AppState, file: &str) -> bool {
 /// when dropped (keep it until the picture is built). None: no thumbnail to be had.
 pub async fn mosaic_thumb(st: &AppState, id: i64) -> Option<(PathBuf, Option<crate::media::TempPath>)> {
     let cfg = st.cfg();
-    let local = cfg.paths.t.join(format!("{id}.webp"));
+    let local = cfg.paths.t.join(crate::thumbs::file(id));
     if local.is_file() {
         return Some((local, None));
     }
     let rc = settings(&cfg)?;
     if rc.store_media {
-        return fetch_thumb(st, &format!("{id}.webp")).await.then_some((local, None));
+        return fetch_thumb(st, &crate::thumbs::file(id)).await.then_some((local, None));
     }
     let (rc, rid, _) = remote_of(st, id).await?;
     let tmp = crate::media::TempPath::new(cfg.paths.tmp.join(format!("{}.mosaic.webp", crate::media::queue::genuuid())));
-    if !download(st, &format!("{}/t/{rid}.webp", rc.base), &tmp.path, 20 * 1024 * 1024, true).await {
+    if !download(st, &picture_urls(&rc.base, "thumb", rid), &tmp.path, 20 * 1024 * 1024, true).await {
         return None;
     }
     Some((tmp.path.clone(), Some(tmp)))
@@ -1183,17 +1191,17 @@ async fn thumb_from_file(st: &AppState, id: i64) -> bool {
     if made.cover_extracted {
         let _ = sql!("UPDATE items SET has_coverart = TRUE WHERE id = ", id as i32).execute(&st.db).await;
     }
-    cfg.paths.t.join(format!("{id}.webp")).is_file()
+    cfg.paths.t.join(crate::thumbs::file(id)).is_file()
 }
 
 /// `ca/<id>.webp` (cover art of a song) of a mirrored item. True when the file is there.
 pub async fn fetch_cover(st: &AppState, item_id: i64) -> bool {
-    let path = st.cfg().paths.ca.join(format!("{item_id}.webp"));
+    let path = st.cfg().paths.ca.join(crate::thumbs::file(item_id));
     if path.is_file() {
         return true;
     }
     let Some((rc, rid, _)) = remote_of(st, item_id).await else { return false };
-    let ok = download(st, &format!("{}/ca/{rid}.webp", rc.base), &path, 20 * 1024 * 1024, true).await;
+    let ok = download(st, &picture_urls(&rc.base, "cover", rid), &path, 20 * 1024 * 1024, true).await;
     if ok {
         let _ = sql!("UPDATE items SET has_coverart = TRUE WHERE id = ", item_id as i32).execute(&st.db).await;
     }
@@ -1313,15 +1321,23 @@ pub async fn serve_thumb(st: &AppState, req: &Req, file: &str) -> Option<Respons
     }
     let (id, blur) = thumb_name(file)?;
     let (rc, rid, _) = remote_of(st, id).await?;
-    let url = format!("{}/t/{rid}.webp", rc.base);
+    let urls = picture_urls(&rc.base, "thumb", rid);
     if !blur {
-        if let Some(r) = proxy(req, &url, true).await {
-            return Some(r);
+        for url in &urls {
+            if let Some(r) = proxy(req, url, true).await {
+                return Some(r);
+            }
         }
         return audio_placeholder(st, id).await.map(webp);
     }
     // The remote has no blurred thumbnails: blur its thumbnail here, in tmp/ only
-    let thumb = match fetch_bytes(&url).await {
+    let mut thumb = None;
+    for url in &urls {
+        if thumb.is_none() {
+            thumb = fetch_bytes(url).await;
+        }
+    }
+    let thumb = match thumb {
         Some(b) => b,
         None => audio_placeholder(st, id).await?,
     };
@@ -1350,13 +1366,18 @@ pub async fn serve_cover(st: &AppState, req: &Req, file: &str) -> Option<Respons
         return None;
     }
     let rc = settings(&cfg)?;
-    let id = file.strip_suffix(".webp")?.parse::<i64>().ok()?;
+    let id = crate::thumbs::id_of(file.strip_suffix(".webp")?)?;
     if rc.store_media {
         fetch_cover(st, id).await;
         return None;
     }
     let (rc, rid, _) = remote_of(st, id).await?;
-    proxy(req, &format!("{}/ca/{rid}.webp", rc.base), true).await
+    for url in picture_urls(&rc.base, "cover", rid) {
+        if let Some(r) = proxy(req, &url, true).await {
+            return Some(r);
+        }
+    }
+    None
 }
 
 /// `/a/remote_<id>.webp`: a remote user's avatar (the remote's thumbnail of item `<id>`),
@@ -1372,12 +1393,17 @@ pub async fn serve_avatar(st: &AppState, req: &Req, file: &str) -> Option<Respon
         return None;
     }
     let rc = settings(&cfg)?;
-    let url = format!("{}/t/{rid}.webp", rc.base);
+    let urls = picture_urls(&rc.base, "thumb", rid);
     if rc.store_media {
-        download(st, &url, &path, 20 * 1024 * 1024, true).await;
+        download(st, &urls, &path, 20 * 1024 * 1024, true).await;
         return None;
     }
-    proxy(req, &url, true).await
+    for url in &urls {
+        if let Some(r) = proxy(req, url, true).await {
+            return Some(r);
+        }
+    }
+    None
 }
 
 /// Whether a mirrored song has cover art on the remote (the item page asks): fetched when media
@@ -1394,10 +1420,13 @@ pub async fn has_cover(st: &AppState, item_id: i64) -> bool {
         }
     }
     let Some((rc, rid, _)) = remote_of(st, item_id).await else { return false };
-    let has = match client().head(format!("{}/ca/{rid}.webp", rc.base)).timeout(Duration::from_secs(20)).send().await {
-        Ok(r) => r.status().is_success() && r.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("image/")),
-        Err(_) => false,
-    };
+    let mut has = false;
+    for url in picture_urls(&rc.base, "cover", rid) {
+        has = has
+            || client().head(url).timeout(Duration::from_secs(20)).send().await.is_ok_and(|r| {
+                r.status().is_success() && r.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("image/"))
+            });
+    }
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(item_id, (has, Instant::now()));
     if has {
         let _ = sql!("UPDATE items SET has_coverart = TRUE WHERE id = ", item_id as i32).execute(&st.db).await;
@@ -1405,14 +1434,14 @@ pub async fn has_cover(st: &AppState, item_id: i64) -> bool {
     has
 }
 
-/// `123.webp` → (123, false), `123_blur.webp` → (123, true).
+/// Item 123's `<name>.webp` ([`crate::thumbs`]) → (123, false), its `<name>_blur.webp` → (123, true).
 fn thumb_name(file: &str) -> Option<(i64, bool)> {
     let stem = file.strip_suffix(".webp")?;
     let (id, blur) = match stem.strip_suffix("_blur") {
         Some(s) => (s, true),
         None => (stem, false),
     };
-    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.parse().ok().map(|i| (i, blur))).flatten()
+    crate::thumbs::id_of(id).map(|i| (i, blur))
 }
 
 #[cfg(test)]
@@ -1421,9 +1450,10 @@ mod tests {
 
     #[test]
     fn thumb_names() {
-        assert_eq!(thumb_name("123.webp"), Some((123, false)));
-        assert_eq!(thumb_name("123_blur.webp"), Some((123, true)));
+        assert_eq!(thumb_name(&crate::thumbs::file(123)), Some((123, false)));
+        assert_eq!(thumb_name(&crate::thumbs::blur_file(123)), Some((123, true)));
         assert_eq!(thumb_name("abc.webp"), None);
+        assert_eq!(thumb_name("123.webp"), None);
         assert_eq!(thumb_name("_blur.webp"), None);
         assert_eq!(thumb_name("12.png"), None);
         assert_eq!(avatar_file_name(56660), "remote_56660.webp");
@@ -1507,7 +1537,7 @@ mod tests {
         assert!(part.headers().get(header::CONTENT_RANGE).is_some());
         assert_eq!(axum::body::to_bytes(part.into_body(), usize::MAX).await.unwrap(), full.slice(10..20));
         println!("streamed {dest}: {} bytes, range ok", full.len());
-        assert!(proxy(&get(None), &format!("{}/t/999999.webp", rc.base), true).await.is_none());
+        assert!(proxy(&get(None), &picture_urls(&rc.base, "thumb", 999999)[1], true).await.is_none());
 
         if rc.token.is_none() {
             let bad = RemoteCfg { password: "wrong".into(), ..rc.clone() };

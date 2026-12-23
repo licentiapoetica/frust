@@ -51,7 +51,7 @@
       {% elif item.mime.startswith("video") %}
       <video id="my-video" class="fy-media" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}
-      <img class="fy-audio-cover" src="{{ (item.coverart or item.thumbnail or ("/t/" ~ item.id ~ ".webp")) }}" alt="">
+      <img class="fy-audio-cover" src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
       <audio id="my-video" class="fy-media fy-media-audio" data-size="{{ item.size }}"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop src="{{ item.dest }}"></audio>
       {% elif item.mime.startswith("image") %}
       <a href="{{ item.dest }}" target="_blank"><img id="f0ck-image" class="fy-media" src="{{ item.dest }}" alt="{{ fy_item_title }}" decoding="async"{% if item.width %} width="{{ item.width }}"{% endif %}{% if item.height %} height="{{ item.height }}"{% endif %}></a>

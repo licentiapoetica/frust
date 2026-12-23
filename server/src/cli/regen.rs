@@ -118,7 +118,7 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
             continue;
         }
         if missing_only {
-            let name = if blur_only { format!("{id}_blur.webp") } else { format!("{id}.webp") };
+            let name = if blur_only { crate::thumbs::blur_file(id) } else { crate::thumbs::file(id) };
             if t_dir.join(name).exists() {
                 continue;
             }

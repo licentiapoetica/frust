@@ -37,7 +37,7 @@
         <h3 class="fg-result-title"><a href="{{ href }}">{{ (line.title if line.title else (line.tag ~ " - f0ck #" ~ ref if line.tag else "f0ck #" ~ ref)) }}</a></h3>
         <p class="fg-result-snippet">{% if line.mime %}<span class="fg-dim">{{ line.mime }}</span> &mdash; {% endif %}{% if line.tag %}Tagged <b>{{ line.tag }}</b>{% else %}A f0ck{% endif %}{% if line.username and not is_anonymized %}, uploaded by <a href="/user/{{ line.username|lower|encode_uri_component }}">{{ line.username }}</a>{% endif %}.{% if (line.score is defined and line.score is number) %} <span class="fg-dim">Match: {{ (line.score * 100)|fixed(0) }}%</span>{% endif %}</p>
       </div>
-      <a class="fg-result-thumb" href="{{ href }}"><img src="/t/{{ line.id }}.webp" alt="" loading="lazy"></a>
+      <a class="fg-result-thumb" href="{{ href }}"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></a>
     </li>
     {% endfor %}
   </ol>

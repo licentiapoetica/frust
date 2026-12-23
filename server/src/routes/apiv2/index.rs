@@ -30,6 +30,7 @@ pub fn register(r: &mut Router) {
     g.get(r"\/audio-metadata$", meta::audio_metadata);
     g.get(r"\/meta\/fetch$", meta::fetch);
     g.get(r"$", api_root);
+    g.get(r"\/(?<kind>thumb|cover)\/(?<id>\d+)$", picture);
     g.get(r"\/item-page$", item_page);
     g.get(r"\/random(\/user\/.+|\/image|\/video|\/audio)?$", random);
     g.get(r"\/random-pool", random_pool);
@@ -142,6 +143,24 @@ fn is_staff(session: Option<&Session>) -> bool {
 }
 
 // ── GET /api/v2 ─────────────────────────────────────────────────────────────
+
+/// `GET /api/v2/thumb/<id>` (`?blur=1`), `GET /api/v2/cover/<id>`: on to an item's thumbnail or cover
+/// art, whose names can't be told from the id ([`crate::thumbs`]). Only for items the visitor can
+/// open with that id, so an unlisted one's picture stays with those who have its link.
+async fn picture(st: AppState, req: Req) -> Res {
+    let id = match req.param("id").and_then(|i| i.parse::<i32>().ok()) {
+        Some(id) => crate::f0cklib::openable_id(&st, req.session(), id.into()).await?,
+        None => None,
+    };
+    let Some(id) = id else { return Ok(crate::http::reply(404, "text/plain", "404 - file not found.")) };
+    let to = match req.param("kind") {
+        Some("cover") => format!("/ca/{}", crate::thumbs::file(id)),
+        _ if req.query("blur") == Some("1") => format!("/t/{}", crate::thumbs::blur_file(id)),
+        _ => crate::thumbs::url(id),
+    };
+    req.set_header("cache-control", "private, max-age=300");
+    Ok(crate::http::redirect_code(&to, 302))
+}
 
 async fn api_root(_st: AppState, _req: Req) -> Res {
     Ok(raw(200, "api lol"))
@@ -652,6 +671,10 @@ async fn items_get(st: AppState, req: Req) -> Res {
     }
     q.push(if newer.is_some() { "order by id asc" } else { "order by id desc" }).push(" limit 150");
     let mut rows = q.fetch_all(&st.db).await?;
+    for r in &mut rows {
+        let id = r.i64("id").unwrap_or(0);
+        r.insert("thumb".into(), json!(crate::thumbs::url(id)));
+    }
     rows.sort_by_key(|r| std::cmp::Reverse(r.i64("id").unwrap_or(0)));
     let first = rows.first().and_then(|r| r.i64("id"));
     let last = rows.last().and_then(|r| r.i64("id"));
@@ -757,6 +780,7 @@ async fn item(st: AppState, req: Req) -> Res {
     let prev = neighbour("< ", "desc").fetch_scalar::<i32, _>(&st.db).await?;
     let mut rows: Row = actitem;
     hide_raw(&cfg, session, &mut rows);
+    rows.insert("thumb".into(), json!(crate::thumbs::url(id)));
     rows.insert("next".into(), json!(next));
     rows.insert("prev".into(), json!(prev));
     if anonymize(&st, &req) {

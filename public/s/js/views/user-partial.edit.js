@@ -60,8 +60,8 @@
                         document.querySelectorAll('.comment-avatar img, .sidebar-avatar, .poll-voter-avatar, .rank-avatar').forEach(img => {
                             // Only replace if it matches the user's old avatar file, or if they didn't have one, just match if it links to their profile
                             const oldFile = DATA.avatar_file;
-                            const oldId = DATA.avatar;
-                            const isOldImage = (oldFile && img.src.includes('/a/' + oldFile)) || (oldId && img.src.includes('/t/' + oldId + '.webp'));
+                            const oldThumb = DATA.avatar_thumb;
+                            const isOldImage = (oldFile && img.src.includes('/a/' + oldFile)) || (oldThumb && img.src.includes(oldThumb));
                             const link = img.closest('a');
                             const isUserLink = link && link.href.includes('/user/' + DATA.user);
                             

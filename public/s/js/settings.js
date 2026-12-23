@@ -98,18 +98,18 @@
                 const preview = document.getElementById('avatar-preview');
                 if (preview) {
                     if (preview.tagName === 'IMG') {
-                        preview.src = `/t/${avatar}.webp`;
+                        preview.src = res.avatar_thumb;
                     } else {
                         // Replace placeholder with img
                         const img = document.createElement('img');
                         img.id = 'avatar-preview';
                         img.className = 'avatar-preview-img';
-                        img.src = `/t/${avatar}.webp`;
+                        img.src = res.avatar_thumb;
                         preview.replaceWith(img);
                     }
                 }
                 // Update navbar avatar
-                updateNavAvatar(`/t/${avatar}.webp`);
+                updateNavAvatar(res.avatar_thumb);
 
                 showStatus('Avatar updated to item #' + avatar, 'success');
                 break;

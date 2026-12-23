@@ -38,7 +38,7 @@
         {% set ref = (favo.slug if (enable_item_slugs and favo.slug) else fid) %}
         <li class="fy-row fy-row-rank">
           <span class="fy-rank-n">{{ loop.index }}</span>
-          <a class="fy-row-thumb" href="/{{ ref }}" tabindex="-1" aria-hidden="true"><img src="/t/{{ fid }}.webp" alt="" loading="lazy"></a>
+          <a class="fy-row-thumb" href="/{{ ref }}" tabindex="-1" aria-hidden="true"><img src="{{ thumb_url(fid) }}" alt="" loading="lazy"></a>
           <div class="fy-row-text">
             <h3 class="fy-row-title"><a href="/{{ ref }}">#{{ ref }}</a></h3>
             <p class="fy-dim">{{ fy.ico("like") }} {{ favo.favs }} likes</p>

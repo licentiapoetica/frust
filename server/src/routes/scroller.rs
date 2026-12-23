@@ -130,7 +130,8 @@ async fn abyss(st: AppState, req: Req) -> Res {
                         page_meta["title"] = json!(id);
                         page_meta["description"] = json!(cfg.str_or("websrv.description", "The webs dumpster"));
                         page_meta["url"] = json!(format!("https://{domain}/abyss/{id}"));
-                        page_meta["image"] = json!(format!("https://{domain}/t/{id}{}.webp", if blurred { "_blur" } else { "" }));
+                        page_meta["image"] =
+                            json!(format!("https://{domain}/t/{}", if blurred { crate::thumbs::blur_file(n) } else { crate::thumbs::file(n) }));
                     }
                     Ok(None) => {}
                     Err(e) => tracing::error!("[SCROLLER] Failed to fetch meta for ID: {id} {e}"),
@@ -452,7 +453,6 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
             dest = json!(format!("{images}/{d}"));
         }
         let id = row.val("id").clone();
-        let id_s = row.string("id");
         let rating = row.i64("rating_tag_id");
         let (label, class) = match rating {
             Some(1) => ("SFW", "sfw"),
@@ -463,7 +463,7 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         let avatar = if let Some(f) = row.str("avatar_file").filter(|f| !f.is_empty()) {
             format!("/a/{f}")
         } else if row.bool("avatar") {
-            format!("/t/{}.webp", row.string("avatar"))
+            crate::thumbs::url(row.i64("avatar").unwrap_or(0))
         } else {
             "/a/default.png".into()
         };
@@ -480,7 +480,7 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
             "id": id,
             "mime": row.val("mime"),
             "dest": dest,
-            "thumbnail": format!("{thumbs}/{id_s}.webp"),
+            "thumbnail": format!("{thumbs}/{}", crate::thumbs::file(row.i64("id").unwrap_or(0))),
             "username": username,
             "display_name": display,
             "avatar": avatar,

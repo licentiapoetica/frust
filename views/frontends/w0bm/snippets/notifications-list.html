@@ -28,7 +28,7 @@
     <summary><i class="fa {{ icon }}"></i> {% if from and n.from_user_id %}{{ from_name(n) }} {% endif %}{{ subject }} <small><time class="timeago" datetime="{{ n.created_at|iso_date }}" title="{{ n.created_at|iso_date }}">{{ n.created_at|time_ago }}</time></small></summary>
     <div class="w0bm-msg-body">
         {#- the item's thumbnail, blurred like in the default list when the active filter would hide it -#}
-        {% if n.item_id %}<a class="w0bm-msg-thumb" href="{{ href }}"><img src="/t/{{ n.item_id }}{{ ("_blur" if (((active_mode == 0 and (n.item_mode == "nsfw" or n.item_mode == "nsfl")) or (active_mode == 1 and n.item_mode == "nsfl")) or (active_mode == 4 and (n.item_mode == "sfw" or n.item_mode == "nsfw"))) else "") }}.webp" alt="" loading="lazy"></a>{% endif %}
+        {% if n.item_id %}<a class="w0bm-msg-thumb" href="{{ href }}"><img src="{{ thumb_url(n.item_id, (((active_mode == 0 and (n.item_mode == "nsfw" or n.item_mode == "nsfl")) or (active_mode == 1 and n.item_mode == "nsfl")) or (active_mode == 4 and (n.item_mode == "sfw" or n.item_mode == "nsfw")))) }}" alt="" loading="lazy"></a>{% endif %}
         <div class="w0bm-msg-main">
             <div class="w0bm-msg-text" data-raw="{{ n.comment_content }}">{{ n.comment_content }}</div>
             <a class="w0bm-msg-open" href="{{ href }}">go to comment <i class="fa fa-angle-right"></i></a>
