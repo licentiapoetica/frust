@@ -197,6 +197,8 @@ blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
 .final { position: relative; isolation: isolate; text-align: center; padding: clamp(90px, 13vw, 180px) 20px; }
 .final::before { inset: 0; mask-image: linear-gradient(transparent, #000 40%, #000 70%, transparent); }
 .final h2 { font-size: clamp(2.6rem, 8vw, 6rem); font-weight: 800; letter-spacing: -.045em; line-height: 1.04; text-wrap: balance; }
+.final .lead { margin-inline: auto; }
+.final h2 em { padding-bottom: .12em; }
 .foot { border-top: 1px solid #ffffff14; padding-top: 28px; overflow: hidden; }
 .foot .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; color: var(--dim); font-size: 15px; }
 .foot nav { display: flex; flex-wrap: wrap; }
