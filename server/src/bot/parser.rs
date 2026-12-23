@@ -687,7 +687,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 }
 
 /// An upload whose rating and tags come from a menu (menu.rs), `sent`: that message, which
-/// shows the outcome. Who may upload is checked again, a while may have passed.
+/// makes way for the outcome. Who may upload is checked again, a while may have passed.
 pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::Source, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
     let st = &rt.st;
     let cfg = st.cfg();
@@ -715,7 +715,10 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::
             ctx.large = large;
             ctx.skip_approval = skip_approval;
         }
-        Err(no) => return ctx.say(&e, &no).await,
+        Err(no) => {
+            ctx.say(&e, &no).await;
+            return ctx.settle(&e).await;
+        }
     }
     for link in links {
         match ctx.process(&e, &link).await {
@@ -728,6 +731,7 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::
             }
         }
     }
+    ctx.settle(&e).await;
 }
 
 /// What someone without a linked account is told.
@@ -801,7 +805,7 @@ struct NewItem {
 struct Shown {
     sent: Value,
     source: card::Source,
-    all: tokio::sync::Mutex<Vec<card::Outcome>>,
+    all: Mutex<Vec<card::Outcome>>,
 }
 
 struct Upload {
@@ -839,14 +843,26 @@ impl Upload {
         self.tell(e, &format!("{}{text}", if manual { "[approval pending] " } else { "" }), o).await;
     }
 
-    /// What became of a link: a reply with `text`, or on the menu's card.
+    /// What became of a link: a reply with `text`; from a menu, kept for [`Upload::settle`].
     async fn tell(&self, e: &Message, text: &str, o: card::Outcome) {
-        let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else {
-            e.reply(text).await;
+        match &self.menu {
+            Some(m) => m.all.lock().push(o),
+            None => {
+                e.reply(text).await;
+            }
+        }
+    }
+
+    /// A menu's upload is through: the card goes and a reply with nothing but the item's address
+    /// takes its place. If there is more to say, the card says it.
+    async fn settle(&self, e: &Message) {
+        let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else { return };
+        let all = std::mem::take(&mut *m.all.lock());
+        let urls: Vec<&str> = all.iter().filter(|o| o.told == Told::Done).filter_map(|o| o.url.as_deref()).collect();
+        if !urls.is_empty() && urls.len() == all.len() && e.reply(&urls.join("\n")).await.is_some() {
+            d.delete(&m.sent).await;
             return;
-        };
-        let mut all = m.all.lock().await;
-        all.push(o);
+        }
         if !d.edit_with(&m.sent, &card::outcome(&m.source, self.rating, &self.tags, &all)).await {
             d.edit_with(&m.sent, &card::bare(&all)).await;
         }

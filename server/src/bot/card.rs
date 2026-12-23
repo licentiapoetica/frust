@@ -2,7 +2,8 @@
 //! a box whose edge has the colour of its state, with sections, lines between them and a preview.
 //!
 //! - A message sent as a card stays one: its text is in the components, never in `content`.
-//! - Links in a card aren't unfurled, so the outcome has a button to the item.
+//! - Links in a card aren't unfurled. An upload that went through is therefore told in an ordinary
+//!   reply (`Upload::settle` in parser.rs); the card is for what else can happen.
 
 use super::discord::{is_file, shown};
 use super::parser::{Rating, Rules};
@@ -32,7 +33,7 @@ pub struct Source {
 fn plain(t: &str) -> String {
     let mut out = String::new();
     for c in t.chars().map(|c| if c.is_control() { ' ' } else { c }) {
-        if c.is_ascii_punctuation() && !".,:/-".contains(c) {
+        if "\\*_~`|[]<>#".contains(c) {
             out.push('\\');
         }
         out.push(c);
@@ -49,8 +50,12 @@ impl Source {
         let label = match links {
             [one] if is_file(one) => plain(&short(shown(one).rsplit('/').next().unwrap_or("file"), 60)),
             [one] => {
-                let name = one.split_once("://").map_or(one.as_str(), |(_, n)| n).trim_start_matches("www.").trim_end_matches('/');
-                format!("[{}]({one})", plain(&short(name, 60)))
+                // without its query, and without anything Discord takes for formatting
+                let u = url::Url::parse(one).ok();
+                let host = u.as_ref().and_then(|u| u.host_str()).unwrap_or("link").trim_start_matches("www.").to_string();
+                let path = u.as_ref().map_or("", |u| u.path()).trim_end_matches('/');
+                let odd = path.contains(|c: char| !(c.is_ascii_alphanumeric() || "/.-".contains(c)));
+                format!("[{}]({one})", if odd { host } else { short(&format!("{host}{path}"), 60) })
             }
             many => format!("{} files and links", many.len()),
         };
@@ -320,10 +325,7 @@ mod tests {
         let m = |s: &Source, r, t: &[String], rules| menu(|w| format!("up:x:{w}"), s, r, t, rules);
         let v = m(&yt, None, &[], RULES);
         let t = check(&v);
-        assert!(
-            t.contains("[youtube.com/watch\\?v\\=dQw4w9WgXcQ](https://www.youtube.com/watch?v=dQw4w9WgXcQ)") && t.contains("To upload, pick a rating."),
-            "{t}"
-        );
+        assert!(t.contains("[youtube.com/watch](https://www.youtube.com/watch?v=dQw4w9WgXcQ)") && t.contains("To upload, pick a rating."), "{t}");
         let card = &v["components"][0];
         assert_eq!(card["components"][0]["accessory"]["media"]["url"], "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
         assert_eq!((&card["accent_color"], &card["components"][0]["accessory"]["spoiler"]), (&json!(GREY), &json!(false)));
@@ -332,6 +334,7 @@ mod tests {
         let t = check(&v);
         assert!(t.contains(" more") && !t.contains("To upload"), "{t}");
         assert_eq!((&v["components"][0]["accent_color"], &v["components"][0]["components"][0]["accessory"]["spoiler"]), (&json!(RED), &json!(true)));
+        assert_eq!(Source::of(&["https://youtu.be/a_b_c?list=RD".into()]).label, "[youtu.be](https://youtu.be/a_b_c?list=RD)");
         let t = check(&m(&Source::of(&["https://x.y/a_b".into()]), None, &many[..1], Rules { min_tags: 3, ..RULES }));
         assert!(t.contains("pick a rating and add 2 more tags"), "{t}");
     }

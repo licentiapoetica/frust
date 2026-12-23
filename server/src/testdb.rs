@@ -3273,7 +3273,7 @@ mod tests {
         let shows = |v: &Value, what: &str| assert!(v.to_string().contains(what), "{what}: {v}");
         shows(&menu, "New upload");
         assert_eq!(menu["message_reference"]["message_id"], "400000000000000001");
-        let button = |what: &str| {
+        let button = |menu: &Value, what: &str| {
             let v = menu.to_string();
             let at = v.find(&format!(":{what}\"")).unwrap();
             let from = v[..at].rfind('"').unwrap() + 1;
@@ -3287,23 +3287,40 @@ mod tests {
                 .unwrap();
         };
         let answered = "POST 77/CLICK/callback";
-        click(BO, &button("sfw"), json!({}));
+        click(BO, &button(&menu, "sfw"), json!({}));
         assert_eq!(next(answered).await["data"]["flags"], 64);
-        click(AL, &button("sfw"), json!({}));
+        click(AL, &button(&menu, "sfw"), json!({}));
         shows(&next(answered).await["data"], "✓ SFW");
-        click(AL, &button("type"), json!({}));
+        click(AL, &button(&menu, "type"), json!({}));
         let window = next(answered).await;
         assert_eq!(window["type"], 9);
         let typed = json!({ "components": [{ "type": 18, "component": { "type": 4, "custom_id": "tags", "value": "big city, two, three" } }] });
         click(AL, window["data"]["custom_id"].as_str().unwrap(), typed);
         let ready = next(answered).await;
         shows(&ready, "\"disabled\":false");
-        click(AL, &button("go"), json!({}));
+        click(AL, &button(&menu, "go"), json!({}));
         let r = next(answered).await;
         shows(&r["data"], "### Uploading");
         assert!(!r.to_string().contains("custom_id"));
         says(&next(&to(NEWS)).await, "alice uploaded a new");
-        shows(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "### Uploaded");
+        // nothing but the address, and the card goes
+        let done = next(&to(UP)).await;
+        let last: i64 = sqlx::query_scalar("SELECT max(id)::bigint FROM items").fetch_one(t.db()).await.unwrap();
+        assert_eq!(done["content"], json!(crate::bot::item_url(st, last).await));
+        next(&format!("DELETE {UP}/messages/300000000000000001")).await;
+        // the same again: the card says so
+        message(AL, UP, "!w", file.clone());
+        let menu = next(&to(UP)).await;
+        click(AL, &button(&menu, "sfw"), json!({}));
+        let w = next(answered).await;
+        assert_eq!(w["type"], 7);
+        click(AL, &button(&menu, "type"), json!({}));
+        let window = next(answered).await;
+        let typed = json!({ "components": [{ "type": 18, "component": { "type": 4, "custom_id": "tags", "value": "a, b, c" } }] });
+        click(AL, window["data"]["custom_id"].as_str().unwrap(), typed);
+        next(answered).await;
+        click(AL, &button(&menu, "go"), json!({}));
+        shows(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "Already on the site");
         let tags: Vec<String> =
             sqlx::query_scalar("SELECT t.tag FROM tags_assign a JOIN tags t ON t.id = a.tag_id WHERE a.item_id = (SELECT max(id) FROM items) ORDER BY t.tag")
                 .fetch_all(t.db())
