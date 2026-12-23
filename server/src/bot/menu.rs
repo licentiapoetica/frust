@@ -80,7 +80,7 @@ pub async fn open(st: &AppState, e: &Message, links: Vec<String>, rating: Option
         tokio::time::sleep(LIFETIME).await;
         let over = OPEN.lock().remove(&key);
         if let Some(m) = over {
-            d.edit_with(&sent, &card::closed("This took too long. Send the command again.")).await;
+            d.edit_with(&sent, &card::closed("This took too long. Send the command again."), None).await;
             unseen(&d, &m.e).await;
         }
     });

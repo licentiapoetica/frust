@@ -3129,10 +3129,23 @@ mod tests {
                 }
             })
         }
-        async fn rest(State(f): State<Fake>, m: axum::http::Method, Path(p): Path<String>, h: axum::http::HeaderMap, b: String) -> axum::Json<Value> {
+        async fn rest(
+            State(f): State<Fake>,
+            m: axum::http::Method,
+            Path(p): Path<String>,
+            h: axum::http::HeaderMap,
+            b: axum::body::Bytes,
+        ) -> axum::Json<Value> {
             assert_eq!(h["authorization"], "Bot TOK.EN");
             assert!(h["user-agent"].to_str().unwrap().starts_with("DiscordBot ("));
-            let _ = f.calls.send((format!("{m} {p}"), serde_json::from_str(&b).unwrap_or_default()));
+            let mut v: Value = serde_json::from_slice(&b).unwrap_or_default();
+            if h.get("content-type").is_some_and(|c| c.to_str().unwrap().starts_with("multipart/")) {
+                let b = String::from_utf8_lossy(&b);
+                let json = b.split("name=\"payload_json\"\r\n\r\n").nth(1).unwrap().split("\r\n--").next().unwrap();
+                v = serde_json::from_str(json).unwrap();
+                assert!(b.contains("name=\"files[0]\"; filename=\"preview.webp\"") && b.contains("WEBP"));
+            }
+            let _ = f.calls.send((format!("{m} {p}"), v));
             let ch = p.split('/').next().unwrap_or("").to_string();
             axum::Json(json!({ "id": "300000000000000001", "channel_id": ch }))
         }
@@ -3308,6 +3321,9 @@ mod tests {
         let last: i64 = sqlx::query_scalar("SELECT max(id)::bigint FROM items").fetch_one(t.db()).await.unwrap();
         shows(&done, &format!("### Uploaded\\n{}\"", crate::bot::item_url(st, last).await));
         assert!(!done.to_string().contains("custom_id"));
+        // with the site's thumbnail
+        shows(&done, "attachment://preview.webp");
+        assert_eq!(done["attachments"][0]["filename"], "preview.webp");
         // the same again: the card says so
         message(AL, UP, "!w", file.clone());
         let menu = next(&to(UP)).await;

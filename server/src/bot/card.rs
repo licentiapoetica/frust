@@ -47,7 +47,15 @@ fn short(t: &str, max: usize) -> String {
     if t.chars().count() <= max { t.to_string() } else { t.chars().take(max - 1).chain(['…']).collect() }
 }
 
+/// The name of the attached preview ([`Source::with_thumbnail`])
+pub const THUMBNAIL: &str = "preview.webp";
+
 impl Source {
+    /// The same with the site's own thumbnail, sent along as [`THUMBNAIL`].
+    pub fn with_thumbnail(&self) -> Source {
+        Source { preview: Some(format!("attachment://{THUMBNAIL}")), ..self.clone() }
+    }
+
     pub fn of(links: &[String]) -> Source {
         let label = match links {
             [one] if is_file(one) => plain(&short(shown(one).rsplit('/').next().unwrap_or("file"), 60)),
