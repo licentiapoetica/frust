@@ -362,6 +362,16 @@ pub const SETTINGS: &[Setting] = &[
         default: r#"300"#,
         restart: false,
     },
+    Setting {
+        key: "main.downloads_per_user",
+        section: "uploads",
+        group: "",
+        label: "Link downloads at once",
+        description: "How many links the server downloads for one person at the same time (website and chat bots). More of them wait for their turn. 0: no limit per person.",
+        kind: Kind::Int { min: 0, max: 100 },
+        default: r#"2"#,
+        restart: false,
+    },
     toggle("websrv.web_url_upload", "uploads", "", "Uploads from a URL", "Members upload by pasting a link; the server downloads the file.", true),
     toggle("websrv.web_meta_extraction", "uploads", "", "Details from links", "Title, place and similar details are fetched from a link when uploading.", true),
     toggle(

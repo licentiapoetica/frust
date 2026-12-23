@@ -854,7 +854,10 @@ fn with_ext(p: &Path, ext: &str) -> PathBuf {
 /// Download, check and store the file → item id (`None`: duplicate, already reported).
 async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str) -> Result<Option<i64>, CmdErr> {
     let max = st.settings.upload_limit(cfg, job.large);
-    let mut source = download(cfg, job, job_id, uuid, max).await?;
+    let mut source = {
+        let _own = crate::proc::own_download_turn(cfg, &job.owner).await;
+        download(cfg, job, job_id, uuid, max).await?
+    };
     set_progress(job_id, json!({ "stage": "analyzing", "percent": 100, "speed": null, "eta": null }));
     let size = tokio::fs::metadata(&source).await?.len() as f64;
     if size > max {
