@@ -54,7 +54,7 @@
         </p>
         <p class="fy-dim"><time title="{{ n.created_at|locale_string }}">{{ n.created_at|time_ago }}</time></p>
       </div>
-      {% if n.item_id %}<a class="fy-notif-thumb" href="{{ href }}" tabindex="-1" aria-hidden="true"><img src="/t/{{ n.item_id }}.webp" alt="" loading="lazy"></a>{% endif %}
+      {% if n.item_id %}<a class="fy-notif-thumb" href="{{ href }}" tabindex="-1" aria-hidden="true"><img src="{{ thumb_url(n.item_id) }}" alt="" loading="lazy"></a>{% endif %}
     </li>
     {% else %}
     <li class="fy-empty">{{ fy.ico("bell") }}<h2>Your notifications live here</h2><p>Subscribe to f0cks to hear about their new comments.</p></li>

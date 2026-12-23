@@ -385,8 +385,8 @@
             selfBadge.setAttribute('tooltip', window.f0ckSession?.display_name || window.f0ckSession?.user || 'anonymous');
             const img = document.createElement('img');
             const avatarFile = window.f0ckSession?.avatar_file;
-            const avatar = window.f0ckSession?.avatar;
-            img.src = avatarFile ? `/a/${avatarFile}` : (avatar ? `/t/${avatar}.webp` : '/a/default.png');
+            const avatar = window.f0ckSession?.avatar_thumb;
+            img.src = avatarFile ? `/a/${avatarFile}` : (avatar || '/a/default.png');
             img.className = 'item-fav-avatar';
             if (window.f0ckSession?.username_color) img.style.borderColor = window.f0ckSession.username_color;
             selfBadge.appendChild(img);
@@ -526,7 +526,7 @@
                   a.setAttribute('flow', 'up');
 
                   const img = document.createElement('img');
-                  img.src = f.avatar_file ? `/a/${f.avatar_file}` : (f.avatar ? `/t/${f.avatar}.webp` : '/a/default.png');
+                  img.src = f.avatar_file ? `/a/${f.avatar_file}` : (f.avatar ? f.avatar_thumb : '/a/default.png');
                   img.className = 'item-fav-avatar';
                   if (f.username_color) img.style.borderColor = f.username_color;
 

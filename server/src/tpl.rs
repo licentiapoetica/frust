@@ -257,6 +257,15 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0)
     });
+    // thumb_url(id, blurred?): an item's thumbnail (crate::thumbs), "" without an id. Only for items the
+    // visitor may see, and account avatars.
+    env.add_function("thumb_url", |id: JValue, blur: Option<bool>| -> String {
+        match js_to_string(&id).parse::<i32>() {
+            Ok(id) if blur == Some(true) => format!("/t/{}", crate::thumbs::blur_file(id)),
+            Ok(id) => crate::thumbs::url(id),
+            Err(_) => String::new(),
+        }
+    });
     env.add_function("now", crate::util::now_ms);
     env.add_function("floor", |x: f64| x.floor() as i64);
     env.add_function("ceil", |x: f64| x.ceil() as i64);
@@ -2970,7 +2979,7 @@ mod tests {
         assert!(html.contains("href=\"/user/al/comments\" class=\"is-active\""), "{html}");
         assert!(html.contains("<div class=\"comments-static user-comments-static\">"), "{html}");
         assert!(html.contains("<div class=\"comment\" id=\"c7\">"), "{html}");
-        assert!(html.contains("<a href=\"/5\"><img src=\"/t/5.webp\""), "{html}");
+        assert!(html.contains(&format!("<a href=\"/5\"><img src=\"{}\"", crate::thumbs::url(5))), "{html}");
         assert!(html.contains("<div class=\"comment-content\">x &lt;b&gt;</div>"), "{html}");
         assert!(html.contains("href=\"/5#c7\" class=\"comment-permalink\""), "{html}");
         assert!(html.contains("href=\"?page=1\"") && html.contains("href=\"?page=3\""), "{html}");
@@ -3418,7 +3427,10 @@ mod tests {
             };
             // guests may search too
             let guest = render(true, true);
-            assert!(guest.contains("Showing f0cks tagged \u{201c}cat\u{201d}") && guest.contains("/7"), "{view} for guests");
+            assert!(
+                guest.contains("Showing f0cks tagged \u{201c}cat\u{201d}") && (guest.contains("/7") || guest.contains(&crate::thumbs::url(7))),
+                "{view} for guests"
+            );
             let html = render(true, false);
             assert!(
                 html.contains(&format!("<p class=\"search-understood {cls}-understood\">Showing f0cks tagged \u{201c}cat\u{201d} · uploaded by al</p>")),

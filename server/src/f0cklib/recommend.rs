@@ -147,6 +147,8 @@ fn map_item(r: &Row) -> Map<String, Value> {
     m.insert("width".into(), r.val("width").clone());
     m.insert("height".into(), r.val("height").clone());
     m.insert("has_coverart".into(), json!(r.bool("has_coverart")));
+    // (an album entry that matched has its own)
+    m.insert("thumb".into(), if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(crate::thumbs::url(r.i64("id").unwrap_or(0))) });
     m
 }
 
@@ -753,7 +755,7 @@ pub async fn get_tag_feed_items(st: &AppState, o: &TagFeedOpts<'_>) -> anyhow::R
                 m.insert(k.clone(), v);
                 if k.as_str() == "dest" {
                     let thumb =
-                        if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(format!("/t/{}.webp", r.i64("id").unwrap_or(0))) };
+                        if crate::config::truthy(r.val("thumb")) { r.val("thumb").clone() } else { json!(crate::thumbs::url(r.i64("id").unwrap_or(0))) };
                     m.insert("thumb".into(), thumb);
                     m.insert("matching_sub_dest".into(), or_null(r.val("matching_sub_dest")));
                     m.insert("matching_sub_mime".into(), or_null(r.val("matching_sub_mime")));

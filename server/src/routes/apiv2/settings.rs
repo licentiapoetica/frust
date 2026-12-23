@@ -210,7 +210,8 @@ async fn set_avatar(st: AppState, mut req: Req) -> Res {
         .filter(|f| f.fract() == 0.0 && *f > 0.0 && *f <= i32::MAX as f64)
         .map(|f| f as i32);
     let item = match avatar {
-        Some(a) => sql!("select id from items where id = ", a, " and active = true").fetch_optional(&st.db).await?,
+        // Only what they may open: the avatar shows the picture to everyone, and its address with it
+        Some(a) => crate::f0cklib::openable_id(&st, req.session(), a.into()).await?,
         None => None,
     };
     let Some(a) = avatar.filter(|_| item.is_some()) else {
@@ -219,7 +220,7 @@ async fn set_avatar(st: AppState, mut req: Req) -> Res {
     sql!("update user_options set avatar = ", a, " where user_id = ", uid(&req)).execute(&st.db).await?;
     refresh_session(&st, &req);
     // `res.json({ msg: q })` with the (empty) postgres.js result of the update
-    j(json!({ "msg": [] }), 200)
+    j(json!({ "msg": [], "avatar_thumb": crate::thumbs::url(a) }), 200)
 }
 
 async fn use_custom_avatar(st: AppState, req: Req) -> Res {

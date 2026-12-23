@@ -15,7 +15,7 @@
         {% for item in items %}
         <div class="main-item w0bm-subrow">
             <a href="/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" title="#{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }} by {{ item.user }}">
-                <img src="{{ (item.thumb or ("/t/" ~ item.id ~ ".webp")) }}" alt="{{ item.id }}" loading="lazy">
+                <img src="{{ (item.thumb or thumb_url(item.id)) }}" alt="{{ item.id }}" loading="lazy">
             </a>
             <form method="post" action="/api/subscriptions/{{ item.id }}/delete" class="w0bm-unsub">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

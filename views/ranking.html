@@ -13,7 +13,7 @@
             {% if (list[i]).avatar_file %}
               <a href="/user/{{ (list[i]).user }}"><img class="podium-avatar" src="/a/{{ (list[i]).avatar_file }}" alt="{{ (list[i]).user }}"></a>
             {% elif (list[i]).avatar %}
-              <a href="/user/{{ (list[i]).user }}"><img class="podium-avatar" src="/t/{{ (list[i]).avatar }}.webp" alt="{{ (list[i]).user }}"></a>
+              <a href="/user/{{ (list[i]).user }}"><img class="podium-avatar" src="{{ thumb_url((list[i]).avatar) }}" alt="{{ (list[i]).user }}"></a>
             {% else %}
               <a href="/user/{{ (list[i]).user }}"><img class="podium-avatar" src="/a/default.png" alt="{{ (list[i]).user }}"></a>
             {% endif %}
@@ -45,7 +45,7 @@
               {% if (list[i]).avatar_file %}
                 <a href="/user/{{ (list[i]).user }}"><img class="rank-avatar" src="/a/{{ (list[i]).avatar_file }}" alt="{{ (list[i]).user }}"></a>
               {% elif (list[i]).avatar %}
-                <a href="/user/{{ (list[i]).user }}"><img class="rank-avatar" src="/t/{{ (list[i]).avatar }}.webp" alt="{{ (list[i]).user }}"></a>
+                <a href="/user/{{ (list[i]).user }}"><img class="rank-avatar" src="{{ thumb_url((list[i]).avatar) }}" alt="{{ (list[i]).user }}"></a>
               {% else %}
                 <a href="/user/{{ (list[i]).user }}"><img class="rank-avatar" src="/a/default.png" alt="{{ (list[i]).user }}"></a>
               {% endif %}

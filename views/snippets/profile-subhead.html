@@ -8,7 +8,7 @@
         {% if user.avatar_file %}
         <img src="/a/{{ user.avatar_file }}" class="profile-avatar-img" alt="">
         {% elif (user.avatar and (user.avatar > 0)) %}
-        <img src="/t/{{ user.avatar }}.webp" class="profile-avatar-img" alt="">
+        <img src="{{ thumb_url(user.avatar) }}" class="profile-avatar-img" alt="">
         {% else %}
         <img src="/a/default.png" class="profile-avatar-img" alt="">
         {% endif %}

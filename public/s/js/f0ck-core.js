@@ -568,7 +568,7 @@ window.f0ckFlashText = (el, message, link) => {
 window.f0ckPoll = (() => {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tr = (key, fallback) => (window.f0ckI18n || {})[key] || fallback;
-  const avatar = (v) => (v.avatar_file ? `/a/${v.avatar_file}` : v.avatar ? `/t/${v.avatar}.webp` : '/a/default.png');
+  const avatar = (v) => (v.avatar_file ? `/a/${v.avatar_file}` : v.avatar ? v.avatar_thumb : '/a/default.png');
   const widgets = (id) => document.querySelectorAll(`.comment-poll[data-poll-id="${CSS.escape(String(id))}"]`);
   const announce = (pollId, commentId, poll) => {
     document.dispatchEvent(new CustomEvent('f0ck:poll', { detail: { poll_id: Number(pollId), comment_id: Number(commentId), poll } }));
@@ -792,15 +792,52 @@ window.F0ckLive.onMessage((d) => {
   if (d.type === 'maintenance' && d.data && d.data.enabled && !(window.f0ckSession && window.f0ckSession.is_admin)) location.reload();
 });
 
+// ── Thumbnails ────────────────────────────────────────────────────────────────────────────
+// A thumbnail's file name can't be told from the item's number (server/src/thumbs.rs): the server sends
+// it as `thumb` (an account's avatar that is an item: `avatar_thumb`).
+//   f0ckThumb(item)      its `thumb`; for a number (or an object with only an id) the one on the open
+//                        page, else the address that looks it up, which only knows what the visitor may open
+//   f0ckBlurThumb(url)   the blurred version of a thumbnail address
+//   f0ckBustThumb(url)   remember that this thumbnail changed: f0ckm.js then loads it past the cache
+window.f0ckThumb = (item) => {
+  if (item && typeof item === 'object') {
+    if (item.thumb) return item.thumb;
+    item = item.item_id || item.id;
+  }
+  if (!/^\d+$/.test(String(item ?? ''))) return null;
+  const here = document.querySelector(`.item-layout-container[data-item-id="${item}"][data-thumb]`)?.dataset.thumb
+    || document.querySelector(`a.thumb[data-item-id="${item}"][data-bg]`)?.dataset.bg;
+  const name = /^\/t\/([0-9a-f]{32})(?:_blur)?\.webp/.exec(here || '');
+  return name ? `/t/${name[1]}.webp` : `/api/v2/thumb/${item}`;
+};
+window.f0ckBlurThumb = (url) => {
+  if (!url) return url;
+  return url.startsWith('/api/v2/thumb/') ? `${url.split('?')[0]}?blur=1` : url.replace(/(?:_blur)?\.webp/, '_blur.webp');
+};
+window.f0ckBustThumb = (url, time = Date.now()) => {
+  const name = /\/t\/([0-9a-f]{32})/.exec(url || '');
+  if (!name) return;
+  try {
+    const busted = JSON.parse(localStorage.getItem('bustedThumbs') || '{}');
+    delete busted[name[1]];
+    busted[name[1]] = time;
+    const keys = Object.keys(busted);
+    if (keys.length > 50) delete busted[keys[0]];
+    localStorage.setItem('bustedThumbs', JSON.stringify(busted));
+  } catch (_) {}
+};
+
 // ── Regenerated thumbnails ────────────────────────────────────────────────────────────────
 // Thumbnails are cached for an hour under the same URL (app.rs THUMB_CACHE). On a rethumb, fetch
 // them past the cache once so the browser's copy is the new one: pages rendered later with the plain
-// /t/<id>.webp URL show it in every frontend. (f0ckm.js also swaps the images on the open page.)
+// address show it in every frontend. (f0ckm.js also swaps the images on the open page.)
 window.F0ckLive.onMessage((d) => {
   if (d.type !== 'rethumb' || !d.data || !d.data.item_id) return;
-  const id = encodeURIComponent(String(d.data.item_id));
-  const urls = [`/t/${id}.webp`, `/t/${id}_blur.webp`];
-  if (d.data.has_coverart) urls.push(`/ca/${id}.webp`);
+  const thumb = window.f0ckThumb(d.data);
+  // not on this page, and not for this visitor to know
+  if (!thumb || !thumb.startsWith('/t/')) return;
+  const urls = [thumb, window.f0ckBlurThumb(thumb)];
+  if (d.data.has_coverart) urls.push(thumb.replace('/t/', '/ca/'));
   urls.forEach((u) => { fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(() => {}); });
 });
 

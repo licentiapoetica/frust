@@ -9,7 +9,7 @@
             {% if other.avatar_file %}
             <img class="dm-header-avatar" src="/a/{{ other.avatar_file }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
             {% elif (other.avatar and (other.avatar > 0)) %}
-            <img class="dm-header-avatar" src="/t/{{ other.avatar }}.webp" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
+            <img class="dm-header-avatar" src="{{ thumb_url(other.avatar) }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
             {% else %}
             <img class="dm-header-avatar" src="/a/default.png" alt="">
             {% endif %}

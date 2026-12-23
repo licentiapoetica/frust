@@ -265,6 +265,12 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
 
 ## Rules
 
+- **Thumbnails.** Their file names can't be told from an item's number (`server/src/thumbs.rs`), so
+  nothing may build `/t/<id>.webp`. In templates: `{{ thumb_url(item.id) }}` (`thumb_url(item.id, true)`
+  for the blurred one; also for avatars that are an item: `thumb_url(user.avatar)`), only for items the
+  visitor may see. In scripts: the server sends `thumb` with items, notifications, comments and live
+  events and `avatar_thumb` next to `avatar`; `f0ckThumb(item)` takes it, or looks a number up
+  (`/api/v2/thumb/<id>`), `f0ckBlurThumb(url)` gives the blurred address.
 - **Shared client code.** It lives in `public/s/js/f0ck-core.js`: CSRF token, `escHTML`,
   time-ago, `ModAction`, and `F0ckLive`, the one live WebSocket. f0ckm.js uses it too.
   - Frontends never copy it and never open their own socket.

@@ -4,7 +4,7 @@
     its /4/ page while it isn't rehosted. Never /<4chan post number>: that is a different local item. -#}
 {%- set item_href = (((item.local_path or item.local_id) if item.local_id else ("4/" ~ item.external_board ~ "/" ~ item.external_tid ~ "/" ~ item.external_id)) if item.is_chan else (item.slug if (enable_item_slugs and item.slug) else item.id)) -%}
 {%- set item_label = (((item.local_path or item.local_id) if item.local_id else item.external_id) if item.is_chan else item_href) %}
-<div class="item-layout-container" data-item-id="{{ (item.local_id or item.id) }}" data-requested-subf0ck="{{ (item.requested_subf0ck_slug or "") }}">
+<div class="item-layout-container" data-item-id="{{ (item.local_id or item.id) }}" data-thumb="{{ (item.thumbnail or "") }}" data-requested-subf0ck="{{ (item.requested_subf0ck_slug or "") }}">
 
     {# MAIN CONTENT: media + navigation + metadata + comments #}
     <div class="item-main-content">
@@ -105,7 +105,7 @@
                             {% if item.author_avatar_file %}
                                 <img src="/a/{{ item.author_avatar_file }}" />
                             {% elif (item.author_avatar and (item.author_avatar > 0)) %}
-                                <img src="/t/{{ item.author_avatar }}.webp" />
+                                <img src="{{ thumb_url(item.author_avatar) }}" />
                             {% else %}
                                 <img src="/a/default.png" class="item-legacy-infobox-avatar-default" />
                             {% endif %}
@@ -299,7 +299,7 @@
                     {% elif (is_anonymized or fav.is_anon) %}
                     <a class="ghost-fav" tooltip="anonymous" flow="up"><img src="/a/default.png" class="item-fav-avatar" loading="lazy" /></a>
                     {% else %}
-                    <a href="/user/{{ fav.user|lower }}" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}/t/{{ fav.avatar }}.webp{% else %}/a/default.png{% endif %}" class="item-fav-avatar"{% if fav.username_color %} style="border-color: {{ fav.username_color }}"{% endif %} loading="lazy" /></a>
+                    <a href="/user/{{ fav.user|lower }}" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}{{ thumb_url(fav.avatar) }}{% else %}/a/default.png{% endif %}" class="item-fav-avatar"{% if fav.username_color %} style="border-color: {{ fav.username_color }}"{% endif %} loading="lazy" /></a>
                     {% endif %}
                     {% endfor %}
                 </span>

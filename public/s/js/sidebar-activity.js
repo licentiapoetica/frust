@@ -516,7 +516,7 @@
         if (c.avatar_file) {
             avatarSrc = `/a/${c.avatar_file}`;
         } else if (c.avatar) {
-            avatarSrc = `/t/${c.avatar}.webp`;
+            avatarSrc = c.avatar_thumb;
             if (window.applyThumbCacheBust) avatarSrc = window.applyThumbCacheBust(avatarSrc);
         }
 
@@ -547,10 +547,9 @@
             const activeDest = c.item_dest || c.dest || '';
             const isAudio = mime.startsWith('audio/') || (!mime && activeDest.match(/\.(mp3|wav|ogg|flac|m4a|aac|opus)$/i));
 
-            let thumbUrl = c.thumb || `/t/${c.item_id}.webp`;
+            let thumbUrl = window.f0ckThumb(c);
             if (isBlurred) {
-                const baseThumb = thumbUrl.replace(/\.webp$/, '');
-                thumbUrl = `${baseThumb}_blur.webp`;
+                thumbUrl = window.f0ckBlurThumb(thumbUrl);
             }
 
             if (window.applyThumbCacheBust) thumbUrl = window.applyThumbCacheBust(thumbUrl);
@@ -1198,10 +1197,9 @@
         const isVideo = mime.startsWith('video/');
         const isImage = mime.startsWith('image/');
 
-        let thumbUrl = video.thumb || video.matching_sub_thumb || `/t/${video.id}.webp`;
+        let thumbUrl = video.thumb || video.matching_sub_thumb || window.f0ckThumb(video);
         if (isBlurred) {
-            const baseThumb = thumbUrl.replace(/\.webp$/, '');
-            thumbUrl = `${baseThumb}_blur.webp`;
+            thumbUrl = window.f0ckBlurThumb(thumbUrl);
         }
         if (window.applyThumbCacheBust) thumbUrl = window.applyThumbCacheBust(thumbUrl);
 

@@ -9,7 +9,7 @@
   {% if not v2_share %}
   <div class="_204863">
     <div class="imageDoor">
-      <img src="{{ (item.thumbnail or ("/t/" ~ item.id ~ ".webp")) }}" alt="" />
+      <img src="{{ (item.thumbnail or thumb_url(item.id)) }}" alt="" />
     </div>
     <div class="gapLeft">
       <span class="populateME">{{ item_ref }}{% if (enable_item_title and item.title) %} - <span class="v2-item-title">{{ item.title }}</span>{% endif %}</span>
@@ -182,7 +182,7 @@
       {% elif ((is_anonymized is defined and is_anonymized) or fav.is_anon) %}
       <a class="v2-favghost" tooltip="anonymous" flow="up"><img src="/s/fe/f0ckv2/img/default.png" alt="" class="v2-favava" /></a>
       {% else %}
-      <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file and fav.avatar_file != "default.png" %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}/t/{{ fav.avatar }}.webp{% else %}/s/fe/f0ckv2/img/default.png{% endif %}" alt="" class="v2-favava" /></a>
+      <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file and fav.avatar_file != "default.png" %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}{{ thumb_url(fav.avatar) }}{% else %}/s/fe/f0ckv2/img/default.png{% endif %}" alt="" class="v2-favava" /></a>
       {% endif %}
       {% endfor %}
     </span>

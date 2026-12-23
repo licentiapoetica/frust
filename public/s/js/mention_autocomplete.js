@@ -67,7 +67,7 @@ window.MentionAutocomplete = (() => {
             item.className = 'mention-suggestion-item';
             if (i === selectedIndex) item.classList.add('active');
 
-            const avatarSrc = user.avatar_file ? `/a/${user.avatar_file}` : (user.avatar ? `/t/${user.avatar}.webp` : '/a/default.png');
+            const avatarSrc = user.avatar_file ? `/a/${user.avatar_file}` : (user.avatar ? user.avatar_thumb : '/a/default.png');
             
             const img = document.createElement('img');
             img.src = avatarSrc;

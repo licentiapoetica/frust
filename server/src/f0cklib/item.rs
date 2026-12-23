@@ -24,7 +24,7 @@ fn not_visible(cfg: &Config, itemid: i64, slug: Option<Value>, blur: bool, hall_
     if let Some(s) = slug {
         item["slug"] = s;
     }
-    item["og_thumbnail"] = json!(format!("{thumbs}/{itemid}{}.webp", if blur { "_blur" } else { "" }));
+    item["og_thumbnail"] = json!(format!("{thumbs}/{}{}.webp", crate::thumbs::stem(itemid), if blur { "_blur" } else { "" }));
     item["og_url"] = json!(og_url);
     item["og_description"] = json!("Content not visible in current mode");
     json!({ "success": false, "message": "Sorry, this post is currently not visible.", "item": item, "locked": locked })
@@ -644,16 +644,16 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let coverarts = cfg.str_or("websrv.paths.coverarts", "").to_string();
     let mut has_coverart = false;
     if actitem.str("mime").map(|m| m.starts_with("audio/")).unwrap_or(false) {
-        let ca = cfg.paths.ca.join(format!("{itemid}.webp"));
+        let ca = cfg.paths.ca.join(crate::thumbs::file(itemid));
         if nonempty_file(&ca) || crate::remote::has_cover(st, itemid).await {
             has_coverart = true;
         } else if let Some(audio) = crate::http::files::safe_join(&cfg.paths.b, &actitem.string("dest")) {
             if audio.exists() {
-                has_coverart = extract_coverart(&audio, &ca, &cfg.paths.t.join(format!("{itemid}.webp"))).await;
+                has_coverart = extract_coverart(&audio, &ca, &cfg.paths.t.join(crate::thumbs::file(itemid))).await;
             }
         }
     }
-    let coverart_url = has_coverart.then(|| format!("{coverarts}/{itemid}.webp"));
+    let coverart_url = has_coverart.then(|| format!("{coverarts}/{}", crate::thumbs::file(itemid)));
 
     let mut album: Vec<Value> = vec![];
     let mut effective_tags = tags.clone();
@@ -821,8 +821,8 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             "author_description": actitem.val("author_description"),
             "title": or_null(actitem.val("title")),
             "src": { "long": if src_ok { actitem.val("src").clone() } else { json!("") }, "short": src_short },
-            "thumbnail": format!("{thumbs}/{itemid}.webp"),
-            "og_thumbnail": format!("{thumbs}/{itemid}{}.webp", if is_nsfw || is_nsfl { "_blur" } else { "" }),
+            "thumbnail": format!("{thumbs}/{}", crate::thumbs::file(itemid)),
+            "og_thumbnail": format!("{thumbs}/{}{}.webp", crate::thumbs::stem(itemid), if is_nsfw || is_nsfl { "_blur" } else { "" }),
             "og_url": og_url,
             "og_description": og_description,
             "coverart": coverart_url,
@@ -983,16 +983,16 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
         let is_audio = mime.starts_with("audio/");
         let mut sub_cover: Option<String> = None;
         let mut sub_thumb: Option<String> =
-            Some(if is_youtube { format!("{thumbs}/{}.webp", r.i64("id").unwrap_or(0)) } else { format!("{thumbs}/{base}.webp") });
+            Some(if is_youtube { format!("{thumbs}/{}", crate::thumbs::file(itemid)) } else { format!("{thumbs}/{base}.webp") });
         let yt_id = if is_youtube { dest.replacen("yt:", "", 1) } else { String::new() };
 
         if is_audio {
             let ca_file = cfg.paths.ca.join(format!("{base}.webp"));
             let t_file = cfg.paths.t.join(format!("{base}.webp"));
             let mut ca_exists = !base.contains('/') && !base.contains("..") && nonempty_file(&ca_file);
-            if !ca_exists && order == 0 && c.has_coverart && nonempty_file(&cfg.paths.ca.join(format!("{itemid}.webp"))) {
-                sub_cover = Some(format!("{coverarts}/{itemid}.webp"));
-                sub_thumb = Some(format!("{thumbs}/{itemid}.webp"));
+            if !ca_exists && order == 0 && c.has_coverart && nonempty_file(&cfg.paths.ca.join(crate::thumbs::file(itemid))) {
+                sub_cover = Some(format!("{coverarts}/{}", crate::thumbs::file(itemid)));
+                sub_thumb = Some(format!("{thumbs}/{}", crate::thumbs::file(itemid)));
                 ca_exists = true;
             }
             if !ca_exists && !base.contains('/') && !base.contains("..") {

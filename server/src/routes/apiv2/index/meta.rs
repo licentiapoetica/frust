@@ -339,7 +339,9 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
     }
     let not_found = || Ok(j(json!({ "success": false, "msg": "File not found" }), 404));
     let numeric = !item_id.is_empty() && item_id.bytes().all(|b| b.is_ascii_digit());
-    if (!filename.is_empty() && !may_see(st, req, &format!("/b/{filename}"))) || (numeric && !may_see(st, req, &format!("/t/{item_id}"))) {
+    if (!filename.is_empty() && !may_see(st, req, &format!("/b/{filename}")))
+        || (numeric && item_id.parse::<i32>().is_ok_and(|id| !may_see(st, req, &crate::thumbs::url(id))))
+    {
         return not_found();
     }
     // The number of someone's unlisted or burn-after-read item says nothing about it; a burn item's

@@ -646,7 +646,9 @@ async fn serve_mod_file(req: &Req, root: &Path) -> Response {
     if !is_plain_name(file) {
         return raw(403, "Forbidden");
     }
-    let path = root.join(ty).join(file);
+    // An item's picture is asked for by its id (staff only here)
+    let by_id = if ty == "b" { None } else { crate::thumbs::by_id(file).filter(|n| root.join(ty).join(n).is_file()) };
+    let path = root.join(ty).join(by_id.as_deref().unwrap_or(file));
     match tokio::fs::metadata(&path).await {
         Ok(m) if m.is_file() => {
             let mut r = files::serve_file(req, &path, Some(mime_by_ext(file))).await;

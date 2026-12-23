@@ -98,7 +98,7 @@ async fn load(st: &AppState, session: &Session, req: &Req) -> anyhow::Result<Lis
                 "slug": if crate::config::truthy(slug) { slug.clone() } else { Value::Null },
                 "user": s.str("uploader_name").filter(|u| !u.is_empty()).unwrap_or("System"),
                 "sub_created": created,
-                "thumb": format!("/t/{}.webp", s.string("id")),
+                "thumb": crate::thumbs::url(s.i64("id").unwrap_or(0)),
             })
         })
         .collect();

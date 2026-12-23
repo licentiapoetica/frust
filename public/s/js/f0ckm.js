@@ -477,7 +477,7 @@ window.cancelAnimFrame = (function () {
           const bustedStr = localStorage.getItem('bustedThumbs');
           if (!bustedStr) return bgUrlStr;
           const busted = JSON.parse(bustedStr);
-          const match = bgUrlStr.match(/\/t\/(\d+)(?:_blur)?\.webp/);
+          const match = bgUrlStr.match(/\/t\/([0-9a-f]{32})(?:_blur)?\.webp/);
           if (match) {
               const id = match[1];
               if (busted[id]) {
@@ -494,37 +494,32 @@ window.cancelAnimFrame = (function () {
    * Forcefully refreshes all thumbnail occurrences for a specific item in the DOM.
    * Handles grid items (data-bg), images (src), and the background canvas.
    */
-  window.refreshItemThumbnails = (itemId, timestamp = Date.now(), hasCoverart = undefined) => {
+  window.refreshItemThumbnails = (itemId, timestamp = Date.now(), hasCoverart = undefined, thumbUrl = null) => {
       if (!itemId) return;
       const idStr = String(itemId);
+      const name = (/\/t\/([0-9a-f]{32})/.exec(thumbUrl || window.f0ckThumb(idStr) || '') || [])[1];
+      if (!name) return; // shown nowhere here
       
       // Update localStorage so future navigations use the new timestamp
-      try {
-          const bustedStr = localStorage.getItem('bustedThumbs');
-          const busted = bustedStr ? JSON.parse(bustedStr) : {};
-          busted[idStr] = timestamp;
-          const keys = Object.keys(busted);
-          if (keys.length > 50) delete busted[keys[0]];
-          localStorage.setItem('bustedThumbs', JSON.stringify(busted));
-      } catch(e) {}
+      window.f0ckBustThumb(`/t/${name}.webp`, timestamp);
 
       // Clear grid cache to force fresh render on next navigation
       if (typeof gridCacheMap !== 'undefined') gridCacheMap.clear();
 
-      document.querySelectorAll(`[data-bg*="/t/${idStr}.webp"], [data-bg*="/t/${idStr}_blur.webp"]`).forEach(el => {
+      document.querySelectorAll(`[data-bg*="/t/${name}.webp"], [data-bg*="/t/${name}_blur.webp"]`).forEach(el => {
           if (el.dataset.bg) {
               el.dataset.bg = window.applyThumbCacheBust(el.dataset.bg);
           }
           // Update the --thumb-bg CSS custom property used by the ::after pseudo-element
           const currentBg = el.style.getPropertyValue('--thumb-bg');
-          if (currentBg && (currentBg.includes(`/t/${idStr}.webp`) || currentBg.includes(`/t/${idStr}_blur.webp`))) {
+          if (currentBg && (currentBg.includes(`/t/${name}.webp`) || currentBg.includes(`/t/${name}_blur.webp`))) {
               const newUrl = currentBg.replace(/url\(['"](.*?)['"]\)/, (_, p1) => `url('${window.applyThumbCacheBust(p1)}')`);
               el.style.setProperty('--thumb-bg', newUrl);
           }
       });
 
       // Update actual img tags
-      document.querySelectorAll(`img[src*="/t/${idStr}.webp"], img[src*="/t/${idStr}_blur.webp"]`).forEach(el => {
+      document.querySelectorAll(`img[src*="/t/${name}.webp"], img[src*="/t/${name}_blur.webp"]`).forEach(el => {
           try {
               const url = new URL(el.src, window.location.origin);
               url.searchParams.set('t', timestamp);
@@ -548,7 +543,7 @@ window.cancelAnimFrame = (function () {
           }
           let coverCircle = ph ? ph.querySelector('.audio-cover-circle') : null;
           if (hasCoverart === true || (hasCoverart === undefined && audioCover.src && audioCover.src.includes('/ca/'))) {
-              const coverUrl = `/ca/${idStr}.webp?t=${timestamp}`;
+              const coverUrl = `/ca/${name}.webp?t=${timestamp}`;
               audioCover.src = coverUrl;
               if (parent) {
                   parent.style.background = 'none';
@@ -631,7 +626,7 @@ window.cancelAnimFrame = (function () {
         else if (mode === 'null' || !mode) shouldBlurThis = blurUntagged;
         
         if (shouldBlurThis && !thumb.classList.contains('revealed')) {
-            bg = bg.replace('.webp', '_blur.webp');
+            bg = window.f0ckBlurThumb(bg);
         }
         return window.applyThumbCacheBust(bg);
     };
@@ -1177,15 +1172,15 @@ window.cancelAnimFrame = (function () {
       if (_notifBlurShouldBlur(itemMode, mode)) {
         if (!thumb.classList.contains('notif-thumb-blurred')) {
           const htmlOrigSrc = img.getAttribute('data-orig-src');
-          const idMatch = img.src.match(/\/t\/(\d+)(?:_blur)?\.webp/);
-          if (idMatch) {
+          const known = img.src.match(/\/t\/[0-9a-f]{32}(?:_blur)?\.webp/) || img.src.includes('/api/v2/thumb/');
+          if (known) {
             // Ensure JS dataset has origSrc (server may have set it via HTML attribute)
             if (!img.dataset.origSrc) {
-              img.dataset.origSrc = htmlOrigSrc || `/t/${idMatch[1]}.webp`;
+              img.dataset.origSrc = htmlOrigSrc || img.getAttribute('src').replace('_blur.webp', '.webp');
             }
             // Only swap src if not already the blur version
             if (!img.src.includes('_blur.webp')) {
-              img.src = `/t/${idMatch[1]}_blur.webp`;
+              img.src = window.f0ckBlurThumb(img.dataset.origSrc);
             }
             thumb.classList.add('notif-thumb-blurred');
           }
@@ -1964,7 +1959,7 @@ window.cancelAnimFrame = (function () {
 
       // Ensure thumbnail image is loaded and rendered immediately
       const numericId = targetThumb.dataset.itemId || extraMeta?.numericId || (typeof itemid === 'number' || (typeof itemid === 'string' && /^\d+$/.test(itemid)) ? itemid : null);
-      let rawBg = targetThumb.dataset.bg || extraMeta?.thumb || (numericId ? `/t/${numericId}.webp` : null);
+      let rawBg = targetThumb.dataset.bg || extraMeta?.thumb || window.f0ckThumb(numericId);
       if (rawBg) {
         let bg = rawBg;
         const mode = targetThumb.getAttribute('data-mode') || extraMeta?.mode;
@@ -1978,7 +1973,7 @@ window.cancelAnimFrame = (function () {
         else if (mode === 'sfw') shouldBlurThis = blurSfw;
         else if (mode === 'null' || !mode) shouldBlurThis = blurUntagged;
         if (shouldBlurThis && !targetThumb.classList.contains('revealed')) {
-          bg = bg.replace('.webp', '_blur.webp');
+          bg = window.f0ckBlurThumb(bg);
         }
         const finalBg = typeof window.applyThumbCacheBust === 'function' ? window.applyThumbCacheBust(bg) : bg;
         targetThumb.dataset.bg = finalBg;
@@ -2058,11 +2053,7 @@ window.cancelAnimFrame = (function () {
       }
     }
 
-    if (!thumb && numericId) {
-      thumb = `/t/${numericId}.webp`;
-    } else if (!thumb && typeof itemid === 'string' && /^\d+$/.test(itemid)) {
-      thumb = `/t/${itemid}.webp`;
-    }
+    if (!thumb) thumb = window.f0ckThumb(numericId || itemid);
 
     if (!mode) {
       if (typeof window.activeMode === 'string' && ['sfw', 'nsfw', 'nsfl'].includes(window.activeMode)) {
@@ -2095,7 +2086,7 @@ window.cancelAnimFrame = (function () {
     if (dest) {
       synthThumb.dataset.file = String(dest).replace(/^\/b\//, '');
     }
-    let baseThumbUrl = thumb || (numericId ? `/t/${numericId}.webp` : `/t/${itemid}.webp`);
+    let baseThumbUrl = thumb || '/s/img/404.gif';
     const blurNsfw = localStorage.getItem('blurNsfw') === 'true';
     const blurNsfl = localStorage.getItem('blurNsfl') === 'true';
     const blurSfw = localStorage.getItem('blurSfw') === 'true';
@@ -2106,7 +2097,7 @@ window.cancelAnimFrame = (function () {
     else if (mode === 'sfw') shouldBlurThis = blurSfw;
     else if (mode === 'null' || !mode) shouldBlurThis = blurUntagged;
     if (shouldBlurThis) {
-      baseThumbUrl = baseThumbUrl.replace('.webp', '_blur.webp');
+      baseThumbUrl = window.f0ckBlurThumb(baseThumbUrl);
     }
     const finalThumbUrl = typeof window.applyThumbCacheBust === 'function' ? window.applyThumbCacheBust(baseThumbUrl) : baseThumbUrl;
     synthThumb.dataset.bg = finalThumbUrl;
@@ -4676,7 +4667,7 @@ window.cancelAnimFrame = (function () {
       };
       img.src = url;
     };
-    const localThumb = itemId ? `/t/${itemId}.webp` : null;
+    const localThumb = window.f0ckThumb(itemId);
     const remoteThumb = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
     tryDrawThumb(localThumb || remoteThumb, remoteThumb);
 
@@ -5622,7 +5613,7 @@ window.cancelAnimFrame = (function () {
                     onLoaded(elem);
                   }
                 };
-                let newSrc = shareThumb || `/t/${itemId}.webp`;
+                let newSrc = shareThumb || window.f0ckThumb(itemId);
                 if (window.applyThumbCacheBust && !shareThumb) newSrc = window.applyThumbCacheBust(newSrc);
                 thumb.src = newSrc;
             } else if (isDrawable) {
@@ -5899,7 +5890,7 @@ window.cancelAnimFrame = (function () {
               canvas.classList.remove('fader-out', 'fast-fade');
               canvas.classList.add('fader-in');
             };
-            thumb.src = `/t/${itemId}.webp`;
+            thumb.src = window.f0ckThumb(itemId);
           } else {
             canvas.classList.remove('fader-out', 'fast-fade');
             canvas.classList.add('fader-in');
@@ -12997,7 +12988,7 @@ window.cancelAnimFrame = (function () {
       slug: data.slug || data.item?.slug || null,
       page: data.page || null,
       numericId,
-      thumb: data.thumb || data.item?.thumb || (numericId ? `/t/${numericId}.webp` : null),
+      thumb: data.thumb || data.item?.thumb || window.f0ckThumb(numericId),
       mode: data.mode ?? data.tag_id ?? data.item?.tag_id ?? null,
       mime: data.mime || data.item?.matching_sub_mime || data.item?.mime || null,
       user: data.user || data.username || data.item?.author_display_name || data.item?.display_name || data.item?.username || null,
@@ -13020,7 +13011,7 @@ window.cancelAnimFrame = (function () {
         const pick = pool.items[Math.floor(Math.random() * pool.items.length)];
         const id = String((pool.idMap && pool.idMap[pick]) || pick);
         if (!/^\d+$/.test(id)) continue;
-        const url = `/t/${id}.webp`;
+        const url = `/api/v2/thumb/${id}`;
         if (ready.has(url)) continue;
         const img = new Image();
         img.decoding = 'async';
@@ -13035,7 +13026,7 @@ window.cancelAnimFrame = (function () {
       const out = [];
       ready.forEach((img, url) => {
         if (!img.complete || !img.naturalWidth) return;
-        const id = (/\/t\/(\d+)/.exec(url) || [])[1];
+        const id = url.split('/').pop();
         if (skip.includes(id)) return;
         out.push(url);
         ready.delete(url);
@@ -13752,7 +13743,7 @@ window.cancelAnimFrame = (function () {
       let entry = null;
       try { entry = itemCacheMap.get(buildItemRequest(a.href, true, {}).ajaxUrl) || null; } catch (_) {}
       const m = new URL(a.href, window.location.origin).pathname.match(/\/(\d+)\/?$/);
-      const pv = { href: a.href, thumb: (entry && entry.thumb) || (m ? `/t/${m[1]}.webp` : null), pending: !entry };
+      const pv = { href: a.href, thumb: (entry && entry.thumb) || window.f0ckThumb(a.dataset.itemId || (m && m[1])), pending: !entry };
       if (entry && entry.html) Object.assign(pv, mediaOf(entry), { html: entry.html, entry });
       return pv;
     };
@@ -14311,7 +14302,7 @@ window.cancelAnimFrame = (function () {
           responseSlug = data.slug || data.item?.slug || null;
           responsePage = data.page || null;
           responseNumericId = data.numeric_id || data.id || data.item?.id || null;
-          responseThumb = data.thumb || data.item?.thumb || (responseNumericId ? `/t/${responseNumericId}.webp` : null);
+          responseThumb = data.thumb || data.item?.thumb || window.f0ckThumb(responseNumericId);
           responseMode = data.mode ?? data.tag_id ?? data.item?.tag_id ?? null;
           responseMime = data.mime || data.item?.matching_sub_mime || data.item?.mime || null;
           responseUser = data.user || data.username || data.item?.author_display_name || data.item?.display_name || data.item?.username || null;
@@ -14343,7 +14334,7 @@ window.cancelAnimFrame = (function () {
             responseSlug = data.slug || data.item?.slug || null;
             responsePage = data.page || null;
             responseNumericId = data.numeric_id || data.id || data.item?.id || null;
-            responseThumb = data.thumb || data.item?.thumb || (responseNumericId ? `/t/${responseNumericId}.webp` : null);
+            responseThumb = data.thumb || data.item?.thumb || window.f0ckThumb(responseNumericId);
             responseMode = data.mode ?? data.tag_id ?? data.item?.tag_id ?? null;
             responseMime = data.mime || data.item?.matching_sub_mime || data.item?.mime || null;
             responseUser = data.user || data.username || data.item?.author_display_name || data.item?.display_name || data.item?.username || null;
@@ -14876,7 +14867,7 @@ window.cancelAnimFrame = (function () {
             const numericId = window._randomPool?.idMap?.[pick] || (/^\d+$/.test(pick) ? pick : null);
             syncOnaraBackgroundGrid(pick, targetUrl, null, pick, {
               numericId,
-              thumb: numericId ? `/t/${numericId}.webp` : null
+              thumb: window.f0ckThumb(numericId)
             });
           }
           return;
@@ -14961,7 +14952,7 @@ window.cancelAnimFrame = (function () {
               if (isOnaraActive() && data.id) {
                 syncOnaraBackgroundGrid(data.id, targetUrl, data.page || null, targetKey, {
                   numericId: data.numeric_id || data.id,
-                  thumb: data.thumb || `/t/${data.numeric_id || data.id}.webp`,
+                  thumb: data.thumb || window.f0ckThumb(data.numeric_id || data.id),
                   mode: data.mode ?? data.tag_id,
                   mime: data.mime,
                   user: data.user || data.username,
@@ -15689,7 +15680,7 @@ window.cancelAnimFrame = (function () {
             .then(data => {
                 if (data.success) {
                     window.flashMessage(data.msg);
-                    if (window.refreshItemThumbnails) window.refreshItemThumbnails(currentItemId);
+                    if (window.refreshItemThumbnails) window.refreshItemThumbnails(currentItemId, Date.now(), undefined, data.thumb);
                 } else {
                     window.flashError(data.msg || 'Upload failed');
                 }
@@ -15715,7 +15706,7 @@ window.cancelAnimFrame = (function () {
                 .then(data => {
                     if (data.success) {
                         window.flashMessage(data.msg);
-                        if (window.refreshItemThumbnails) window.refreshItemThumbnails(itemId);
+                        if (window.refreshItemThumbnails) window.refreshItemThumbnails(itemId, Date.now(), undefined, data.thumb);
                     } else {
                         window.flashError(data.msg || 'Upload failed');
                     }
@@ -19752,7 +19743,7 @@ class NotificationSystem {
         } else if (data.type === 'rethumb') {
           window.f0ckDebug(`[SSE] Rethumb update received for item ${data.data?.item_id}`);
           if (data.data && data.data.item_id && window.refreshItemThumbnails) {
-            window.refreshItemThumbnails(data.data.item_id, Date.now(), data.data.has_coverart);
+            window.refreshItemThumbnails(data.data.item_id, Date.now(), data.data.has_coverart, data.data.thumb);
           }
         } else if (data.type === 'new_item') {
           window.f0ckDebug(`[SSE] New item received:`, data.data);
@@ -20460,8 +20451,7 @@ class NotificationSystem {
       if (!thumb || thumb.classList.contains('revealed')) return;
       const img = thumb.querySelector('img');
       if (img && img.dataset.origSrc) {
-        const idMatch = img.dataset.origSrc.match(/\/t\/(\d+)\.webp/);
-        if (idMatch) img.src = `/t/${idMatch[1]}_blur.webp`;
+        img.src = window.f0ckBlurThumb(img.dataset.origSrc);
       }
     };
     document.addEventListener('mouseover', _notifThumbHoverIn);
@@ -20876,7 +20866,7 @@ class NotificationSystem {
     } else if (n.type === 'admin_pending') {
       thumbSrc = `/pending/t/${n.item_id}.webp`;
     } else {
-      thumbSrc = `/t/${n.item_id}.webp`;
+      thumbSrc = window.f0ckThumb(n);
     }
     const thumb = n.item_id ? `<div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="${thumbSrc}" alt="thumb"></div>` : '';
     return `
@@ -20977,7 +20967,7 @@ class NotificationSystem {
       const link = `/${itemKey}`;
       return `
             <a href="${link}" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
-                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="/t/${n.item_id}.webp" alt="thumb"></div>
+                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="${window.f0ckThumb(n)}" alt="thumb"></div>
                 <div class="notif-content">
                     <div>
                     <strong>${(window.f0ckI18n && window.f0ckI18n.notif_upload_approved) || 'Your Upload has been approved'}</strong>
@@ -20992,7 +20982,7 @@ class NotificationSystem {
         const link = `/${itemKey}`;
         return `
             <a href="${link}" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
-                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="/t/${n.item_id}.webp" alt="thumb"></div>
+                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="${window.f0ckThumb(n)}" alt="thumb"></div>
                 <div class="notif-content">
                     <div>
                     <strong>${(window.f0ckI18n && window.f0ckI18n.notif_upload_success) || 'Your background upload is finished!'}</strong>
@@ -21060,7 +21050,7 @@ class NotificationSystem {
       const link = '/mod/reports';
       return `
             <a href="${link}" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
-                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="/t/${n.item_id}.webp" alt="thumb"></div>
+                <div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="${window.f0ckThumb(n)}" alt="thumb"></div>
                 <div class="notif-content">
                     <div>
                         <strong>${(window.f0ckI18n && window.f0ckI18n.notif_new_report) || 'A new user report has been submitted'}</strong>
@@ -21096,7 +21086,7 @@ class NotificationSystem {
     const cid = n.comment_id || n.reference_id;
     const link = `/${itemKey}#c${cid}`;
 
-      const thumb = n.item_id ? `<div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="/t/${n.item_id}.webp" alt="thumb"></div>` : '';
+      const thumb = n.item_id ? `<div class="notif-thumb"${n.item_mode ? ` data-mode="${n.item_mode}"` : ''}><img src="${window.f0ckThumb(n)}" alt="thumb"></div>` : '';
       return `
             <a href="${link}" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="${n.item_id || ''}" data-item-slug="${n.item_slug || n.slug || ''}">
                 ${thumb}
@@ -21584,7 +21574,7 @@ class NotificationSystem {
       } else {
         const avatarUrl = fav.avatar_file
           ? `/a/${fav.avatar_file}`
-          : (fav.avatar ? `/t/${fav.avatar}.webp` : '/a/default.png');
+          : (fav.avatar ? fav.avatar_thumb : '/a/default.png');
 
         const a = document.createElement('a');
         a.href = `/user/${(fav.user || '').toLowerCase()}`;
@@ -21712,7 +21702,7 @@ class NotificationSystem {
         ghost.dataset.mime = data.mime;
         ghost.dataset.user = data.display_name || data.username;
         ghost.dataset.mode = mode;
-        const ghostBg = typeof window.applyThumbCacheBust === 'function' ? window.applyThumbCacheBust(`/t/${data.id}.webp`) : `/t/${data.id}.webp`;
+        const ghostBg = typeof window.applyThumbCacheBust === 'function' ? window.applyThumbCacheBust(window.f0ckThumb(data)) : window.f0ckThumb(data);
         ghost.dataset.bg = ghostBg;
         ghost.style.setProperty('--thumb-bg', `url('${ghostBg}')`);
         ghost.style.opacity = '0';
@@ -21752,7 +21742,7 @@ class NotificationSystem {
     const nsflId = window.f0ckSession?.nsfl_tag_id || 3;
     const mode = data.tag_id ? (data.tag_id === 1 ? 'sfw' : (data.tag_id === 2 ? 'nsfw' : (data.tag_id == nsflId ? 'nsfl' : 'null'))) : 'null';
 
-    let baseBg = `/t/${data.id}.webp`;
+    let baseBg = window.f0ckThumb(data);
     const blurNsfw = localStorage.getItem('blurNsfw') === 'true';
     const blurNsfl = localStorage.getItem('blurNsfl') === 'true';
     const blurSfw = localStorage.getItem('blurSfw') === 'true';
@@ -21763,7 +21753,7 @@ class NotificationSystem {
     else if (mode === 'sfw') shouldBlurThis = blurSfw;
     else if (mode === 'null' || !mode) shouldBlurThis = blurUntagged;
     if (shouldBlurThis) {
-      baseBg = baseBg.replace('.webp', '_blur.webp');
+      baseBg = window.f0ckBlurThumb(baseBg);
     }
     const finalBg = typeof window.applyThumbCacheBust === 'function' ? window.applyThumbCacheBust(baseBg) : baseBg;
 
@@ -21846,7 +21836,7 @@ class NotificationSystem {
   }
 
   renderActivityItem(c) {
-    const avatar = c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar && c.avatar > 0 ? `/t/${c.avatar}.webp` : '/a/default.png');
+    const avatar = c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar && c.avatar > 0 ? c.avatar_thumb : '/a/default.png');
 
     let content = c.body || '';
 
@@ -21937,16 +21927,16 @@ class NotificationSystem {
     if (c.mime) {
       let mediaHtml = '';
       if (c.mime.startsWith('image')) {
-        mediaHtml = `<img src="/t/${c.item_id}.webp" style="width: 48px; height: 48px; object-fit: cover; border-radius: 2px;" />`;
+        mediaHtml = `<img src="${window.f0ckThumb(c)}" style="width: 48px; height: 48px; object-fit: cover; border-radius: 2px;" />`;
       } else if (c.mime.startsWith('video')) {
         mediaHtml = `
                 <div style="position: relative; display: block; width: 48px; height: 48px; background: #000; border-radius: 2px; overflow: hidden;">
-                    <img src="/t/${c.item_id}.webp" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.6;" />
+                    <img src="${window.f0ckThumb(c)}" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.6;" />
                     <svg style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; color: #fff;" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 </div>`;
       } else if (c.mime.startsWith('audio')) {
         if (c.has_coverart) {
-          mediaHtml = `<img src="/t/${c.item_id}.webp" style="width: 48px; height: 48px; object-fit: cover; border-radius: 2px;" />`;
+          mediaHtml = `<img src="${window.f0ckThumb(c)}" style="width: 48px; height: 48px; object-fit: cover; border-radius: 2px;" />`;
         } else {
           mediaHtml = `
                 <div class="sidebar-media-placeholder audio" style="position: relative; width: 48px; height: 48px; border-radius: 2px; font-size: 1.25rem;">
@@ -24607,21 +24597,7 @@ document.addEventListener('click', (e) => {
             // Cache-bust thumbnails and player media on page
             const timestamp = Date.now();
             if (typeof window.refreshItemThumbnails === 'function') {
-              window.refreshItemThumbnails(itemId, timestamp, data.has_coverart);
-            } else {
-              document.querySelectorAll(`img[src*="/t/${itemId}.webp"]`).forEach(img => {
-                const url = new URL(img.src, window.location.origin);
-                url.searchParams.set('t', timestamp);
-                img.src = url.toString();
-              });
-              document.querySelectorAll(`.thumb[data-bg*="/t/${itemId}.webp"]`).forEach(thumb => {
-                const bg = thumb.dataset.bg;
-                if (bg) {
-                  const url = new URL(bg, window.location.origin);
-                  url.searchParams.set('t', timestamp);
-                  thumb.style.setProperty('--thumb-bg', `url('${url.toString()}')`);
-                }
-              });
+              window.refreshItemThumbnails(itemId, timestamp, data.has_coverart, data.thumb);
             }
           } else {
             if (window.flashError) window.flashError(data.msg || 'Regeneration failed');
@@ -24841,7 +24817,7 @@ document.addEventListener('click', (e) => {
         else if (mode === 'null' || !mode) shouldBlurThis = blurUntagged;
         
         if (baseBg && shouldBlurThis) {
-          const finalBg = window.applyThumbCacheBust(baseBg.replace('.webp', '_blur.webp'));
+          const finalBg = window.applyThumbCacheBust(window.f0ckBlurThumb(baseBg));
           thumb.style.setProperty('--thumb-bg', `url('${finalBg}')`);
         }
       }
@@ -25020,7 +24996,6 @@ window.BulkSelection = (() => {
   function getItemId(thumb) {
     if (!thumb) return null;
     const idStr = thumb.dataset.itemId || thumb.getAttribute('data-item-id') ||
-                  (thumb.dataset.bg && thumb.dataset.bg.match(/\/t\/(\d+)/)?.[1]) ||
                   (thumb.href && thumb.href.match(/\/(\d+)(?:[/?#]|$)/)?.[1]);
     const id = idStr ? parseInt(idStr, 10) : null;
     return (id && !isNaN(id)) ? id : null;

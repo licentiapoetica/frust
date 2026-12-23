@@ -103,7 +103,7 @@
     "session": {% if (session is defined and session) %}{
       "username": {{ (session.user or "")|string|tojson }},
       "display_name": {{ ((session.display_name or session.user) or "")|string|tojson }},
-      "avatar": {{ ("/a/" ~ session.avatar_file if session.avatar_file else (("/t/" ~ session.avatar) ~ ".webp" if session.avatar else "/a/default.png"))|string|tojson }},
+      "avatar": {{ ("/a/" ~ session.avatar_file if session.avatar_file else (thumb_url(session.avatar) if session.avatar else "/a/default.png"))|string|tojson }},
       "i18n": {
         "notif_upload_approved": {{ t("notifications.upload_approved_short")|string|tojson }},
         "notif_upload_pending": {{ t("notifications.upload_pending_short")|string|tojson }},
@@ -437,7 +437,7 @@
         <button id="reply-cancel-btn" type="button" title="{{ t("scroller.close") }}"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="comment-input-row">
-        <img class="ig-self-avatar" src="{{ ("/a/" ~ session.avatar_file if session.avatar_file else (("/t/" ~ session.avatar) ~ ".webp" if session.avatar else "/a/default.png")) }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
+        <img class="ig-self-avatar" src="{{ ("/a/" ~ session.avatar_file if session.avatar_file else (thumb_url(session.avatar) if session.avatar else "/a/default.png")) }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
         <div class="ig-input-shell">
           <textarea id="comment-input" rows="1" placeholder="{{ t("scroller.write_comment") }}"{% if comment_max_length %} maxlength="{{ comment_max_length }}"{% endif %}></textarea>
           <button id="comment-emoji-trigger" class="emoji-trigger" title="Emoji" type="button"><i class="fa-regular fa-face-smile"></i></button>

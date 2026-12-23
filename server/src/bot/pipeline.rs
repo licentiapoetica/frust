@@ -95,7 +95,7 @@ pub async fn gen_thumbnail(st: &AppState, filename: &str, mime: &str, item_id: i
 pub async fn placeholder_thumbnail(st: &AppState, item_id: i64, pending: bool) -> Result<()> {
     let (_, t) = media_dirs(st, pending);
     let src = st.cfg().base.join("mugge.png");
-    let dst = t.join(format!("{item_id}.webp"));
+    let dst = t.join(crate::thumbs::file(item_id));
     crate::proc::spawn("magick", &[&src.to_string_lossy(), &dst.to_string_lossy()]).await?;
     Ok(())
 }
@@ -104,8 +104,8 @@ pub async fn placeholder_thumbnail(st: &AppState, item_id: i64, pending: bool) -
 pub async fn gen_blurred_thumbnail(st: &AppState, item_id: i64, pending: bool) -> Result<()> {
     let (_, t) = media_dirs(st, pending);
     let t = tokio::fs::canonicalize(&t).await.unwrap_or(t);
-    let src = t.join(format!("{item_id}.webp"));
-    let dst = t.join(format!("{item_id}_blur.webp"));
+    let src = t.join(crate::thumbs::file(item_id));
+    let dst = t.join(crate::thumbs::blur_file(item_id));
     if tokio::fs::symlink_metadata(&dst).await.map(|m| m.file_type().is_symlink()).unwrap_or(false) {
         let _ = tokio::fs::remove_file(&dst).await;
     }

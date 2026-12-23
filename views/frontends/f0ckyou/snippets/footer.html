@@ -9,6 +9,7 @@
 {#- what f0ckyou.js needs to know about the page (prev: the newer item, next: the older one) -#}
 <script type="application/json" id="fy-data">{{ {
   "itemId": ((item.id if (item is defined and item and item.id) else none)),
+  "thumb": ((item.thumbnail if (item is defined and item and item.thumbnail) else none)),
   "prev": ((link.main ~ pagination.next ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.next) else none),
   "next": ((link.main ~ pagination.prev ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.prev) else none),
   "session": (true if session else false)

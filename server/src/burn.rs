@@ -146,8 +146,8 @@ pub fn forget(id: i64) {
     ix.thumbs.retain(|_, v| *v != id);
 }
 
-/// The burn item behind a media path: `/b/<file>`, `/t/<id>.webp`, `/t/<id>_blur.webp`,
-/// `/t/<album entry>.webp`, `/ca/<id>.webp`.
+/// The burn item behind a media path: `/b/<file>`, `/t/<name>.webp`, `/t/<name>_blur.webp`
+/// ([`crate::thumbs`]), `/t/<album entry>.webp`, `/ca/<name>.webp`.
 pub fn item_for_path(path: &str) -> Option<i64> {
     let ix = INDEX.read();
     if ix.items.is_empty() {
@@ -164,8 +164,8 @@ pub fn item_for_path(path: &str) -> Option<i64> {
     let name = clean(rest);
     let base = stem(&name);
     let base = base.strip_suffix("_blur").unwrap_or(base);
-    match base.parse::<i64>() {
-        Ok(id) if ix.items.contains_key(&id) => Some(id),
+    match crate::thumbs::id_of(base) {
+        Some(id) if ix.items.contains_key(&id) => Some(id),
         _ if thumb => ix.thumbs.get(base).copied(),
         _ => None,
     }
@@ -433,12 +433,13 @@ mod tests {
         assert_eq!(item_for_path("/b/abc.mp4"), Some(77));
         assert_eq!(item_for_path("/b/abc.mp4?x=1"), Some(77));
         assert_eq!(item_for_path("/b/def.png"), Some(77));
-        assert_eq!(item_for_path("/t/77.webp"), Some(77));
-        assert_eq!(item_for_path("/t/77_blur.webp"), Some(77));
+        assert_eq!(item_for_path(&format!("/t/{}.webp", crate::thumbs::stem(77))), Some(77));
+        assert_eq!(item_for_path(&format!("/t/{}_blur.webp", crate::thumbs::stem(77))), Some(77));
         assert_eq!(item_for_path("/t/def.webp"), Some(77));
-        assert_eq!(item_for_path("/ca/77.webp"), Some(77));
+        assert_eq!(item_for_path("/t/77.webp"), None, "not by number");
+        assert_eq!(item_for_path(&format!("/ca/{}.webp", crate::thumbs::stem(77))), Some(77));
         assert_eq!(item_for_path("/b/other.mp4"), None);
-        assert_eq!(item_for_path("/t/78.webp"), None);
+        assert_eq!(item_for_path(&format!("/t/{}.webp", crate::thumbs::stem(78))), None);
         assert!(is_owner(77, "AL"));
         assert!(!is_owner(77, "bob"));
         forget(77);

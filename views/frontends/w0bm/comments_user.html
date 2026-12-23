@@ -7,7 +7,7 @@
 {%- from "snippets/comment-poll.html" import poll %}
 {% set page = ((url.qs.page|int) if (url and url.qs and url.qs.page) else 1) %}
 <div class="page-header">
-    {% if user.avatar_file %}<img class="w0bm-avatar" src="/a/{{ user.avatar_file }}" alt="">{% elif (user.avatar and (user.avatar > 0)) %}<img class="w0bm-avatar" src="/t/{{ user.avatar }}.webp" alt="">{% endif %}
+    {% if user.avatar_file %}<img class="w0bm-avatar" src="/a/{{ user.avatar_file }}" alt="">{% elif (user.avatar and (user.avatar > 0)) %}<img class="w0bm-avatar" src="{{ thumb_url(user.avatar) }}" alt="">{% endif %}
     <h3{% if user.username_color %} class="w0bm-usercolor" style="--user-color: {{ user.username_color }}"{% endif %}>{{ user.user }} <small><a href="/user/{{ user.user|lower }}">back to profile</a></small></h3>
 </div>
 <h3>Comments</h3>

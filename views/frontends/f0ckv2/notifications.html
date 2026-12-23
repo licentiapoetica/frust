@@ -15,7 +15,7 @@
         {% set ref = (n.item_slug or n.item_id) %}
         {% set is_comment = n.type in ["comment", "comment_reply", "mention", "subscription", "upload_comment"] %}
         <tr class="{{ ("" if n.is_read else "v2-unread") }}">
-          <td class="v2-notif-thumb">{% if n.item_id %}<a href="/{{ ref }}{% if is_comment and n.reference_id %}#c{{ n.reference_id }}{% endif %}"><img src="/t/{{ n.item_id }}.webp" alt="" loading="lazy"></a>{% endif %}</td>
+          <td class="v2-notif-thumb">{% if n.item_id %}<a href="/{{ ref }}{% if is_comment and n.reference_id %}#c{{ n.reference_id }}{% endif %}"><img src="{{ thumb_url(n.item_id) }}" alt="" loading="lazy"></a>{% endif %}</td>
           <td class="v2-notif-text">
             {% if is_comment %}
               <a href="/user/{{ (n.from_user or "")|lower|encode_uri_component }}">{{ (n.from_display_name or n.from_user) }}</a>

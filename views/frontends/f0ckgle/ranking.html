@@ -14,7 +14,7 @@
         {% for u in (list or []) %}
         <li>
           <span class="fg-rank-n">{{ loop.index }}</span>
-          {% if u.avatar_file and u.avatar_file != "default.png" %}<img src="/a/{{ u.avatar_file }}" alt="">{% elif u.avatar %}<img src="/t/{{ u.avatar }}.webp" alt="">{% else %}<span class="fg-ava-letter">{{ ((u.display_name or u.user or "?")[:1])|upper }}</span>{% endif %}
+          {% if u.avatar_file and u.avatar_file != "default.png" %}<img src="/a/{{ u.avatar_file }}" alt="">{% elif u.avatar %}<img src="{{ thumb_url(u.avatar) }}" alt="">{% else %}<span class="fg-ava-letter">{{ ((u.display_name or u.user or "?")[:1])|upper }}</span>{% endif %}
           <a href="/user/{{ u.user|lower|encode_uri_component }}">{{ (u.display_name or u.user) }}</a>
           <span class="fg-rank-c">{{ u.count }}</span>
         </li>

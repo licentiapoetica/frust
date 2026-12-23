@@ -47,7 +47,7 @@
           {% else %}{{ n.type }}{% endif %}
         </p>
       </div>
-      {% if n.item_id %}<a class="fg-result-thumb" href="{{ href }}"><img src="/t/{{ n.item_id }}.webp" alt="" loading="lazy"></a>{% endif %}
+      {% if n.item_id %}<a class="fg-result-thumb" href="{{ href }}"><img src="{{ thumb_url(n.item_id) }}" alt="" loading="lazy"></a>{% endif %}
     </li>
     {% else %}
     <li class="fg-none"><p>No notifications. Enjoy the silence.</p></li>

@@ -493,6 +493,7 @@ fn success(cfg: &Config, ctx: &Ctx, item_id: i64, dest: &str, mime: &str, file_u
         "mime": mime,
         "tag_id": rating_tag_id(cfg, ctx.rating.as_deref()),
         "is_oc": ctx.is_oc,
+        "thumb": if ctx.manual { format!("/pending/t/{item_id}.webp") } else { crate::thumbs::url(item_id) },
     });
     let o = v.as_object_mut().expect("object");
     let album_count = if ctx.is_album { ctx.total_album_items } else { 0 };
@@ -1037,11 +1038,11 @@ async fn file_upload(
         if !linked {
             let p = &cfg.paths.pending;
             media::move_safe(&dest_path, &cfg.paths.b.join(&filename)).await;
-            media::move_safe(&p.join("t").join(format!("{item_id}.webp")), &cfg.paths.t.join(format!("{item_id}.webp"))).await;
+            media::move_safe(&p.join("t").join(crate::thumbs::file(item_id)), &cfg.paths.t.join(crate::thumbs::file(item_id))).await;
             if actual.starts_with("audio") {
-                media::move_safe(&p.join("ca").join(format!("{item_id}.webp")), &cfg.paths.ca.join(format!("{item_id}.webp"))).await;
+                media::move_safe(&p.join("ca").join(crate::thumbs::file(item_id)), &cfg.paths.ca.join(crate::thumbs::file(item_id))).await;
             }
-            media::move_safe(&p.join("t").join(format!("{item_id}_blur.webp")), &cfg.paths.t.join(format!("{item_id}_blur.webp"))).await;
+            media::move_safe(&p.join("t").join(crate::thumbs::blur_file(item_id)), &cfg.paths.t.join(crate::thumbs::blur_file(item_id))).await;
         }
     }
 
@@ -1100,7 +1101,7 @@ async fn custom_flash_thumb(cfg: &Config, thumb: &FilePart, item_id: i64, pendin
         anyhow::bail!("{}", mime::TOO_MANY_PIXELS);
     }
     let (_, t_dir, _) = queue::dirs(cfg, pending).await;
-    let dest = t_dir.join(format!("{item_id}.webp"));
+    let dest = t_dir.join(crate::thumbs::file(item_id));
     let src = format!("{}[0]", thumb.path.display());
     crate::proc::spawn("magick", &[&src, "-resize", "512x512^", "-gravity", "center", "-crop", "512x512+0+0", "+repage", &dest.to_string_lossy()]).await?;
     Ok(())

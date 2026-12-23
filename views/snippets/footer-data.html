@@ -45,6 +45,7 @@
     "quote_emojis": {% if (session and session.quote_emojis != false) %} true {% else %} false {% endif %},
     "embed_youtube_in_comments": {% if (session and session.embed_youtube_in_comments != false) %} true {% else %} false {% endif %},
     "avatar": {% if (session and session.avatar) %} {{ session.avatar|safe }} {% else %} null {% endif %},
+    "avatar_thumb": {% if (session and session.avatar) %} {{ thumb_url(session.avatar)|tojson }} {% else %} null {% endif %},
     "avatar_file": {% if (session and session.avatar_file) %} {{ session.avatar_file|string|tojson }} {% else %} null {% endif %},
     "banner_file": {% if (session and session.banner_file) %} {{ session.banner_file|string|tojson }} {% else %} null {% endif %},
     "banner_position": {% if (session and session.banner_position) %} {{ session.banner_position|string|tojson }} {% else %} null {% endif %},

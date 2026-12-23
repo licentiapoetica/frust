@@ -241,8 +241,8 @@ fn item_envelope(
         item["thumb"].clone()
     } else if t("thumbnail") {
         item["thumbnail"].clone()
-    } else if numeric_id.is_string() {
-        json!(format!("/t/{}.webp", numeric_id.as_str().unwrap_or("")))
+    } else if let Some(id) = numeric_id.as_str().and_then(|i| i.parse::<i32>().ok()) {
+        json!(crate::thumbs::url(id))
     } else {
         Value::Null
     };

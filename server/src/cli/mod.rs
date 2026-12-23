@@ -148,6 +148,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         crate::prepare_db(&st).await?;
     }
     crate::settings::load_from_db(&st).await;
+    crate::thumbs::init(&st).await?;
     match cmd {
         "seed" => users::seed(&st).await,
         "create-admin" => users::create_admin(&st, &Args::parse(args, &[], &[])?).await,

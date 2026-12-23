@@ -278,6 +278,7 @@ async fn user_comments_inner(st: &AppState, req: &Req, user: &str) -> anyhow::Re
             if !slugs {
                 c.insert("item_slug".into(), Value::Null);
             }
+            c.insert("thumb".into(), json!(crate::thumbs::url(c.i64("item_id").unwrap_or(0))));
             c
         })
         .collect();
@@ -1247,6 +1248,7 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
             if anonymized {
                 c = sc::anonymize(c, session.map(|s| s.id));
             }
+            c.insert("thumb".into(), json!(crate::thumbs::url(c.i64("item_id").unwrap_or(0))));
             c.insert("content".into(), json!(content));
             c.insert("item_rating_class".into(), json!(class));
             c.insert("item_rating_label".into(), json!(label));
@@ -1552,7 +1554,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         } else if let Some(f) = c.str("avatar_file").filter(|f| !f.is_empty()) {
             format!("/a/{f}")
         } else if let Some(a) = c.get("avatar").and_then(crate::config::as_int) {
-            format!("/t/{a}.webp")
+            crate::thumbs::url(a)
         } else {
             "/a/default.png".to_string()
         };

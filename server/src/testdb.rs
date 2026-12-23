@@ -1233,7 +1233,7 @@ mod tests {
         // unlisted alone is no reason: 5 has a preview until it gets the tag
         for fe in ["f0ckm", "f0ckv2", "w0bm", "f0ckgle", "f0ckyou"] {
             let p = t.get("/edgeItem005", Some(&format!("frontend={fe}"))).await;
-            assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains("/t/5.webp")), "{fe}");
+            assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains(&crate::thumbs::url(5))), "{fe}");
         }
         // 3 (public) and 5 (unlisted) by their own tag, 11 by the tag of one album entry
         sqlx::query("INSERT INTO tags_assign (item_id, tag_id) VALUES (3, 3), (5, 3)").execute(t.db()).await.unwrap();
@@ -1249,15 +1249,15 @@ mod tests {
                 assert_eq!(p.status, 200, "{fe} {path}");
                 assert_eq!(preview(&p.body), None, "{fe} {path}");
             }
-            for (path, image) in [("/2", "/t/2.webp"), ("/abyss/2", "/t/2.webp")] {
+            for (path, image) in [("/2", crate::thumbs::url(2)), ("/abyss/2", crate::thumbs::url(2))] {
                 let p = t.get(path, Some(&ck)).await;
-                assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains(image)), "{fe} {path}");
+                assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains(&image)), "{fe} {path}");
             }
         }
         // off the list: the blurred preview of a rating guests may not see stays
         t.st.settings.set_nsfp_ids(&[3]);
         let p = t.get("/13", None).await;
-        assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains("/t/13_blur.webp")), "{}", p.body);
+        assert!(p.body.lines().any(|l| l.contains("og:image") && l.contains(&crate::thumbs::blur_file(13))), "{}", p.body);
         t.finish().await;
     }
 
@@ -1370,17 +1370,19 @@ mod tests {
     }
 
     /// Files of album 14 (edge case 130): (folder, name).
-    const ALBUM_14: [(&str, &str); 9] = [
-        ("b", "edge14a.jpg"),
-        ("b", "2dge14b.jpg"),
-        ("b", "6dge14c.mp3"),
-        ("t", "14.webp"),
-        ("t", "14_blur.webp"),
-        ("t", "edge14a.webp"),
-        ("t", "2dge14b.webp"),
-        ("t", "6dge14c.webp"),
-        ("ca", "6dge14c.webp"),
-    ];
+    static ALBUM_14: std::sync::LazyLock<[(&str, String); 9]> = std::sync::LazyLock::new(|| {
+        [
+            ("b", "edge14a.jpg".to_string()),
+            ("b", "2dge14b.jpg".to_string()),
+            ("b", "6dge14c.mp3".to_string()),
+            ("t", crate::thumbs::file(14)),
+            ("t", crate::thumbs::blur_file(14)),
+            ("t", "edge14a.webp".to_string()),
+            ("t", "2dge14b.webp".to_string()),
+            ("t", "6dge14c.webp".to_string()),
+            ("ca", "6dge14c.webp".to_string()),
+        ]
+    });
 
     /// How many of album 14's files are in the public, pending and deleted folders.
     fn album_14_files(st: &AppState) -> (usize, usize, usize) {
@@ -1396,8 +1398,8 @@ mod tests {
 
     fn write_album_14(st: &AppState, pending: bool) {
         let p = &st.cfg().paths;
-        for (sub, f) in ALBUM_14 {
-            let dir = match sub {
+        for (sub, f) in ALBUM_14.iter() {
+            let dir = match *sub {
                 _ if pending => p.pending.join(sub),
                 "b" => p.b.clone(),
                 "t" => p.t.clone(),
@@ -1423,8 +1425,8 @@ mod tests {
             assert_eq!(t.get(u, Some(&other)).await.status, 502, "alice {u}");
             assert_eq!(t.get(u, Some(&owner)).await.status, 200, "bob {u}");
         }
-        assert!(crate::private_items::from_path(&t.st, "/t/6.webp").is_some());
-        assert!(crate::private_items::from_path(&t.st, "/t/6_blur.webp").is_some());
+        assert!(crate::private_items::from_path(&t.st, &crate::thumbs::url(6)).is_some());
+        assert!(crate::private_items::from_path(&t.st, &format!("/t/{}", crate::thumbs::blur_file(6))).is_some());
         assert!(crate::private_items::from_path(&t.st, "/t/6abc.webp").is_none(), "another album's entry");
         // unavailable, then public again
         let root = format!("session={}", t.login(12).await);
@@ -1610,6 +1612,134 @@ mod tests {
         // the owner needs no link
         assert_eq!(t.post("/api/subscribe/5", &on, &alice, true).await.status, 200);
         assert!(t.get("/subscriptions", Some(&alice)).await.body.contains("edgeItem005"));
+        t.finish().await;
+    }
+
+    /// The picture of an unlisted item can't be found by its number, and no page, API answer or
+    /// frontend tells its name to someone without the link.
+    #[tokio::test]
+    async fn unlisted_pictures_are_not_given_away() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let paths = t.st.cfg().paths.clone();
+        for id in [2, 5] {
+            std::fs::write(paths.t.join(crate::thumbs::file(id)), format!("PICTURE{id}")).unwrap();
+        }
+        // 5 is alice's; what bob may have to do with it: a favourite, a subscription and a notification
+        // from before it was unlisted
+        sqlx::raw_sql(
+            "INSERT INTO favorites (user_id, item_id) VALUES (10, 5), (11, 5), (11, 2) ON CONFLICT DO NOTHING;
+             INSERT INTO comment_subscriptions (user_id, item_id) VALUES (11, 5), (11, 2) ON CONFLICT DO NOTHING;
+             INSERT INTO comments (id, item_id, user_id, content) VALUES (9101, 5, 10, 'on the unlisted one'), (9102, 2, 10, 'open words');",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let (alice, bob, root) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await), format!("session={}", t.login(12).await));
+        let (open, secret) = (crate::thumbs::url(2), crate::thumbs::url(5));
+
+        // by number: only through the lookup, which knows what the visitor may open
+        for p in ["/t/2.webp", "/t/5.webp", "/ca/5.webp", "/t/5_blur.webp"] {
+            assert_eq!(t.get(p, Some(&root)).await.status, 404, "{p}");
+        }
+        for (ck, sees) in [(None, false), (Some(&bob), false), (Some(&alice), true), (Some(&root), true)] {
+            let ck = ck.map(String::as_str);
+            assert_eq!(t.get("/api/v2/thumb/2", ck).await.location.as_deref(), Some(open.as_str()), "{ck:?}");
+            for (p, to) in [("thumb/5", secret.clone()), ("thumb/5?blur=1", secret.replace(".webp", "_blur.webp")), ("cover/5", secret.replace("/t/", "/ca/"))]
+            {
+                let r = t.get(&format!("/api/v2/{p}"), ck).await;
+                assert_eq!((r.status, r.location), if sees { (302, Some(to)) } else { (404, None) }, "{p} {ck:?}");
+            }
+        }
+        assert_eq!(t.get(&open, None).await.body, "PICTURE2");
+        assert_eq!(t.get(&secret, None).await.body, "PICTURE5", "with its name, which its page has");
+        assert!(t.get("/edgeItem005", None).await.body.contains(&crate::thumbs::stem(5)));
+
+        // as an avatar it would be shown to everyone
+        let set = async |who: &str, id: &str| t.form("PUT", "/api/v2/settings/setAvatar", &[("csrf_token", "testcsrf"), ("avatar", id)], who, true).await;
+        assert_eq!(set(&bob, "5").await.status, 404);
+        let r = set(&bob, "2").await;
+        assert!(r.status == 200 && r.body.contains(&format!("\"avatar_thumb\":\"{open}\"")), "{}", r.body);
+
+        let pages = [
+            "/",
+            "/5",
+            "/2",
+            "/abyss",
+            "/abyss/5",
+            "/scroller",
+            "/ranking",
+            "/search?q=e",
+            "/tags",
+            "/tag/sfw",
+            "/lists",
+            "/user/alice",
+            "/user/alice/uploads",
+            "/user/alice/favs",
+            "/user/bob/favs",
+            "/user/alice/comments",
+            "/user/alice/comments?json=true",
+            "/activity",
+            "/activity?json=true",
+            "/subscriptions",
+            "/notifications",
+            "/api/notifications",
+            "/api/v2/item/5",
+            "/api/v2/item/2",
+            "/api/v2/items/get",
+            "/api/v2/recommendations",
+            "/api/v2/random",
+            "/api/v2/favs-feed?user=alice",
+            "/api/v2/favs-feed?user=bob",
+            "/api/v2/tag-feed?tag=sfw",
+            "/ajax/item/5",
+            "/ajax/item/2",
+        ];
+        let stem = crate::thumbs::stem(5);
+        let mut shown = 0;
+        for who in [None, Some(&bob)] {
+            for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+                let ck = format!("{}frontend={fe}", who.map(|w| format!("{w}; ")).unwrap_or_default());
+                for p in pages {
+                    let r = t.get(p, Some(&ck)).await;
+                    assert!(!r.body.contains(&stem), "{fe} {p} as {who:?}");
+                    assert!(!r.body.contains("/t/2.webp") && !r.body.contains("/t/3.webp"), "{fe} {p}: a picture by number");
+                    shown += usize::from(r.body.contains(&open));
+                }
+            }
+        }
+        assert!(shown > 60, "the public one's picture is on the pages: {shown}");
+        std::fs::remove_dir_all(dir).unwrap();
+        t.finish().await;
+    }
+
+    /// The key of the names is made once and kept, and files from before get their names at the start.
+    #[tokio::test]
+    async fn old_thumbnails_are_renamed_at_the_start() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let p = t.st.cfg().paths.clone();
+        for d in [p.t.clone(), p.ca.clone(), p.pending.join("t"), p.deleted.join("t")] {
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("2.webp"), "PICTURE").unwrap();
+        }
+        let key = async || sqlx::query_scalar::<_, String>("SELECT value FROM site_settings WHERE key = 'secret:thumb_names'").fetch_all(t.db()).await.unwrap();
+        crate::thumbs::init(&t.st).await.unwrap();
+        let first = key().await;
+        crate::thumbs::init(&t.st).await.unwrap();
+        assert!(first.len() == 1 && first[0].len() == 64 && first == key().await);
+        for d in [p.t.clone(), p.ca.clone(), p.pending.join("t"), p.deleted.join("t")] {
+            assert!(!d.join("2.webp").exists() && d.join(crate::thumbs::file(2)).exists(), "{}", d.display());
+        }
+        let root = format!("session={}", t.login(12).await);
+        for u in [crate::thumbs::url(2), "/mod/pending/t/2.webp".into(), "/mod/deleted/t/2.webp".into()] {
+            assert_eq!(t.get(&u, Some(&root)).await.body, "PICTURE", "{u}");
+        }
+        // it isn't shown anywhere
+        for u in ["/admin", "/admin/settings"] {
+            assert!(!t.get(u, Some(&root)).await.body.contains(&first[0]), "{u}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
         t.finish().await;
     }
 
@@ -2096,10 +2226,10 @@ mod tests {
             let Some(t) = open(|c| c["websrv"]["private_society"] = private.into()).await else { return };
             let dir = t.scratch_storage();
             let paths = t.st.cfg().paths.clone();
-            std::fs::write(paths.t.join("2.webp"), "THUMBMARK").unwrap();
+            std::fs::write(paths.t.join(crate::thumbs::file(2)), "THUMBMARK").unwrap();
             std::fs::write(paths.b.join("edge2.jpg"), "FILEMARK").unwrap();
             let bob = format!("session={}", t.login(11).await);
-            for (path, mark) in [("/t/2.webp", "THUMBMARK"), ("/b/edge2.jpg", "FILEMARK")] {
+            for (path, mark) in [(crate::thumbs::url(2).as_str(), "THUMBMARK"), ("/b/edge2.jpg", "FILEMARK")] {
                 assert_eq!(t.get(path, None).await.body.contains(mark), !private, "guest, private {private}: {path}");
                 assert!(t.get(path, Some("session=nonsense")).await.body.contains(mark) != private, "{path}");
                 assert!(t.get(path, Some(&bob)).await.body.contains(mark), "member, private {private}: {path}");

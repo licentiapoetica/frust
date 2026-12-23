@@ -2269,7 +2269,7 @@
     const isAnonGuest = window.f0ckSession?.is_anonymized ?? (window.f0ckSession?.guest_anonymize && !window.f0ckSession?.logged_in);
     const anon = isAnonGuest || !!c.is_anon || c.username === 'anonymous';
     const av = isAnonGuest ? '/a/default.png'
-      : (c._avatarUrl || (c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar ? `/t/${c.avatar}.webp` : '/a/default.png')));
+      : (c._avatarUrl || (c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar ? c.avatar_thumb : '/a/default.png')));
     const color = isAnonGuest ? '' : safeColor(c.username_color);
     const uname = isAnonGuest ? 'anonymous' : (c.display_name || c.username || 'anon');
     const profile = (!anon && c.username) ? `/user/${encodeURIComponent(c.username)}` : '';
@@ -2586,7 +2586,7 @@
   function renderShareRow(u, container, label) {
     const row = document.createElement('div');
     row.className = 'share-user-row';
-    const av = u.avatar_file ? `/a/${u.avatar_file}` : (u.avatar ? `/t/${u.avatar}.webp` : '/a/default.png');
+    const av = u.avatar_file ? `/a/${u.avatar_file}` : (u.avatar ? u.avatar_thumb : '/a/default.png');
     row.innerHTML = `<img src="${esc(av)}" data-on="error:img-fallback" data-fallback="/a/default.png" alt=""><span class="share-user-row-name">${esc(u.display_name || u.user)}</span>`;
     if (label) {
       const lbl = document.createElement('span');
@@ -2945,7 +2945,7 @@
     mentionDropdown.innerHTML = '';
     users.forEach((u, i) => {
       const item = document.createElement('div'); item.className = 'mention-item'; item.dataset.idx = i;
-      const av = u.avatar_file ? `/a/${u.avatar_file}` : (u.avatar ? `/t/${u.avatar}.webp` : '/a/default.png');
+      const av = u.avatar_file ? `/a/${u.avatar_file}` : (u.avatar ? u.avatar_thumb : '/a/default.png');
       item.innerHTML = `<img class="mention-avatar" src="${esc(av)}" data-on="error:img-fallback" data-fallback="/a/default.png"><span class="mention-names"><span class="mention-name">${esc(u.display_name || u.user)}</span><span class="mention-login">@${esc(u.user)}</span></span>`;
       item.addEventListener('mousedown', e => { e.preventDefault(); insertMention(u.user); });
       mentionDropdown.appendChild(item);
@@ -4117,7 +4117,7 @@
             thumb = `<div class="notif-thumb" style="display:flex;align-items:center;justify-content:center;background:var(--bg-lighter);color:var(--danger);font-size:1.5em;"><i class="fa-solid fa-triangle-exclamation"></i></div>`;
           } else {
             // Pending items aren't in /t/ yet: fall back to /pending/t/ (uploader + staff only)
-            const thumbSrc = n.type === 'admin_pending' ? `/pending/t/${n.item_id}.webp` : `/t/${n.item_id}.webp`;
+            const thumbSrc = n.type === 'admin_pending' ? `/pending/t/${n.item_id}.webp` : (n.thumb || `/api/v2/thumb/${n.item_id}`);
             thumb = n.item_id ? `<div class="notif-thumb"><img src="${thumbSrc}" alt="" data-on="error:img-fallback" data-fallback="/pending/t/${n.item_id}.webp" data-fallback-hide></div>` : '';
           }
           return `<a href="${link}" target="_blank" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}">

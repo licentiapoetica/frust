@@ -36,7 +36,7 @@
         {#- the f0ck in this search: its page walks through the results -#}
         {%- set href = line.href -%}
         <li class="v2-search-row">
-          <a class="v2-search-thumb" href="{{ href }}"><img src="/t/{{ line.id }}.webp" alt="" loading="lazy"></a>
+          <a class="v2-search-thumb" href="{{ href }}"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></a>
           <a class="badge badge-dark v2-search-ref" href="{{ href }}">{{ ref }}</a>
           {% if line.tag %}<a class="badge badge-dark v2-search-tag" href="/tag/{{ line.tag|encode_uri_component }}">{{ line.tag }}</a>{% elif line.title %}<span class="badge badge-dark v2-search-tag">{{ line.title }}</span>{% else %}<span></span>{% endif %}
           <span class="badge badge-dark v2-search-mime">{{ (line.mime or "") }}</span>

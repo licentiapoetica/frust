@@ -2969,16 +2969,7 @@ window.initUploadForm = (selector) => {
                         if (data.pending && window.urlUploadTracker) {
                             window.urlUploadTracker.addJob(url, data.jobId || null);
                         }
-                        if (data.itemid) {
-                            try {
-                                const ts = Date.now();
-                                const busted = JSON.parse(localStorage.getItem('bustedThumbs') || '{}');
-                                busted[data.itemid] = ts;
-                                const keys = Object.keys(busted);
-                                if (keys.length > 50) delete busted[keys[0]];
-                                localStorage.setItem('bustedThumbs', JSON.stringify(busted));
-                            } catch(e) {}
-                        }
+                        window.f0ckBustThumb(data.thumb);
                     } else if (!isShitpost) {
                         const err = new Error(data.msg || 'Upload failed');
                         if (data.repost) err.repost = data.repost;
@@ -3326,16 +3317,7 @@ window.initUploadForm = (selector) => {
                                 window.urlUploadTracker.addJob(item.url, res.jobId || null);
                             }
                         }
-                        if (res.itemid) {
-                            try {
-                                const ts = Date.now();
-                                const busted = JSON.parse(localStorage.getItem('bustedThumbs') || '{}');
-                                busted[res.itemid] = ts;
-                                const keys = Object.keys(busted);
-                                if (keys.length > 50) delete busted[keys[0]];
-                                localStorage.setItem('bustedThumbs', JSON.stringify(busted));
-                            } catch(e) {}
-                        }
+                        window.f0ckBustThumb(res.thumb);
                     } else {
                         // Server returned an error — always surface it visibly
                         const errMsg = res.msg || 'Upload failed';

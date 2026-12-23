@@ -11,8 +11,8 @@
     </thead>
     <tbody>
     {% for item in rows %}
-    <tr data-thumb="{{ (item.thumb or ("/t/" ~ item.id ~ ".webp")) }}">
-        <td><span class="w0bm-rowthumb"><img src="{{ (item.thumb or ("/t/" ~ item.id ~ ".webp")) }}" alt="" loading="lazy"></span><a href="{{ rowlink }}{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">{{ item.id }}</a></td>
+    <tr data-thumb="{{ (item.thumb or thumb_url(item.id)) }}">
+        <td><span class="w0bm-rowthumb"><img src="{{ (item.thumb or thumb_url(item.id)) }}" alt="" loading="lazy"></span><a href="{{ rowlink }}{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">{{ item.id }}</a></td>
         <td>{{ (item.title or "") }}</td>
         <td>{% if not is_anonymized %}<a href="/user/{{ (item.username or "")|lower }}">{{ (item.display_name or item.username) }}</a>{% endif %}</td>
         <td class="hidden-xs">{{ (((item.mime or "").split("/"))[1] or item.mime).replace("x-shockwave-flash", "flash", 1) }}</td>

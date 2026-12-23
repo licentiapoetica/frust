@@ -98,10 +98,10 @@ fn not_found_plain() -> Response {
     reply(404, "text/plain", "404 - file not found.")
 }
 
-/// `<id>.webp` / `<id>_blur.webp` of an item that isn't live is never public.
+/// The thumbnail or cover art ([`crate::thumbs`]) of an item that isn't live is never public.
 async fn is_hidden_media(st: &AppState, file: &str) -> bool {
-    static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^(\d+)(?:_blur)?\.webp$").unwrap());
-    match RE.captures(file).and_then(|c| c[1].parse::<i64>().ok()) {
+    let stem = file.strip_suffix(".webp").unwrap_or(file);
+    match crate::thumbs::id_of(stem.strip_suffix("_blur").unwrap_or(stem)) {
         Some(id) => crate::hidden_items::is_hidden(st, id).await,
         None => false,
     }
@@ -236,7 +236,7 @@ async fn thumb(st: AppState, req: Req) -> Res {
         if file.ends_with("_blur.webp") {
             return Ok(not_found_plain());
         }
-        let parent = cfg.paths.t.join(format!("{}.webp", sub.i64("item_id").unwrap_or(0)));
+        let parent = cfg.paths.t.join(crate::thumbs::file(sub.i64("item_id").unwrap_or(0)));
         if tokio::fs::metadata(&parent).await.map(|m| m.len() > 0).unwrap_or(false) {
             return Ok(image(&req, &parent, "x.webp").await);
         }

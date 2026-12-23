@@ -73,7 +73,7 @@
       {#- the f0ck in this search: its page walks through the results -#}
       {%- set href = line.href -%}
       <li class="srch-row">
-        <a class="srch-thumb" href="{{ href }}"><img src="/t/{{ line.id }}.webp" alt="" loading="lazy"></a>
+        <a class="srch-thumb" href="{{ href }}"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></a>
         <div class="srch-info">
           <a class="srch-ref" href="{{ href }}">{{ ref }}</a>
           <div class="srch-tags">

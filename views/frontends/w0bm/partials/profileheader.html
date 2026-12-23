@@ -1,6 +1,6 @@
 {#- partials/profileheader.blade.php -#}
 <div class="page-header w0bm-profilehead">
-    {% if user.avatar_file %}<img class="w0bm-avatar" src="/a/{{ user.avatar_file }}" alt="">{% elif (user.avatar and (user.avatar > 0)) %}<img class="w0bm-avatar" src="/t/{{ user.avatar }}.webp" alt="">{% endif %}
+    {% if user.avatar_file %}<img class="w0bm-avatar" src="/a/{{ user.avatar_file }}" alt="">{% elif (user.avatar and (user.avatar > 0)) %}<img class="w0bm-avatar" src="{{ thumb_url(user.avatar) }}" alt="">{% endif %}
     <h3{% if user.username_color %} class="w0bm-usercolor" style="--user-color: {{ user.username_color }}"{% endif %}>{{ (user.display_name or user.user) }} {% if user.id %}<small>ID: {{ user.id }}</small>{% endif %}{% if user.is_ghost %} <small>(legacy)</small>{% endif %} {% if user.banned %}<span class="w0bm-banned">({{ (user.ban_duration or "banned") }})</span>{% endif %}</h3>
     <div class="admin-settings">
         {% if (session and (session.admin or session.is_moderator) and user.id and session.user != user.user) %}

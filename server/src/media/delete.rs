@@ -159,7 +159,7 @@ struct ItemFiles {
 }
 
 async fn item_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<ItemFiles> {
-    let mut f = ItemFiles { media: vec![], thumbs: vec![format!("{id}.webp"), format!("{id}_blur.webp")], covers: vec![format!("{id}.webp")] };
+    let mut f = ItemFiles { media: vec![], thumbs: vec![crate::thumbs::file(id), crate::thumbs::blur_file(id)], covers: vec![crate::thumbs::file(id)] };
     if is_plain_name(dest) && !dest.starts_with("yt:") {
         f.media.push(dest.to_string());
     }

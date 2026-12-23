@@ -431,13 +431,45 @@ pub fn log_error(err: &dyn std::fmt::Display, context: &str) -> String {
 /// JSON safe to embed inside `<script>` and quoted HTML attributes: escapes `<`, `>`, `&`, `'`
 /// and line separators (all only ever occur inside JSON strings, where `\uXXXX` is equivalent).
 pub fn json_for_script(v: &Value) -> String {
-    let s = serde_json::to_string(v).unwrap_or_else(|_| "null".into());
+    let s = serde_json::to_string(&ForPage(v)).unwrap_or_else(|_| "null".into());
     s.replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('&', "\\u0026")
         .replace('\'', "\\u0027")
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029")
+}
+
+/// JSON as browsers and API clients get it: next to each `avatar` that is an item's id (an account
+/// showing that item's thumbnail) goes `avatar_thumb`, the picture's address, which can't be told
+/// from the id ([`crate::thumbs`]). Avatars are public, whatever the item is.
+pub struct ForPage<'a>(pub &'a Value);
+
+impl serde::Serialize for ForPage<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self.0 {
+            Value::Array(a) => s.collect_seq(a.iter().map(ForPage)),
+            Value::Object(o) => {
+                let mut m = s.serialize_map(None)?;
+                for (k, v) in o {
+                    m.serialize_entry(k, &ForPage(v))?;
+                    if k == "avatar" {
+                        if let Some(id) = v.as_i64().filter(|i| *i > 0) {
+                            m.serialize_entry("avatar_thumb", &crate::thumbs::url(id))?;
+                        }
+                    }
+                }
+                m.end()
+            }
+            v => v.serialize(s),
+        }
+    }
+}
+
+/// [`ForPage`] as text.
+pub fn json_for_page(v: &Value) -> String {
+    serde_json::to_string(&ForPage(v)).unwrap_or_else(|_| "null".into())
 }
 
 /// `JSON.stringify` (plain).
@@ -646,5 +678,19 @@ mod countdown_tests {
         assert_eq!(super::countdown_text(309), "5m 09s");
         assert_eq!(super::countdown_text(3600 * 23 + 309), "23h 05m 09s");
         assert_eq!(super::countdown_text(86400 * 6 + 3600 * 23 + 309), "6d 23h 05m 09s");
+    }
+}
+
+#[cfg(test)]
+mod page_json_tests {
+    use super::*;
+
+    #[test]
+    fn avatars_get_their_address() {
+        let v = json!({ "a": [{ "avatar": 5, "x": 1 }, { "avatar": null }, { "avatar": "/a/b.webp" }, { "avatar": 0 }], "avatar": 6 });
+        let out: Value = serde_json::from_str(&json_for_page(&v)).unwrap();
+        assert_eq!(out["a"][0], json!({ "avatar": 5, "avatar_thumb": crate::thumbs::url(5), "x": 1 }));
+        assert!(out["a"].as_array().unwrap()[1..].iter().all(|o| o.get("avatar_thumb").is_none()));
+        assert_eq!(out["avatar_thumb"], json!(crate::thumbs::url(6)));
     }
 }
