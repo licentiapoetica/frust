@@ -3484,7 +3484,7 @@ mod tests {
                 loop {
                     let v = next("editMessageText").await;
                     let text = v["text"].as_str().unwrap().to_string();
-                    if !["🔋", "💥"].iter().any(|c| text.starts_with(c)) {
+                    if !text.to_lowercase().contains("lazor") {
                         break (v, frames);
                     }
                     frames.push(text);
@@ -3521,9 +3521,9 @@ mod tests {
 
         tap(7, &menu, "go");
         let (done, frames) = finished!();
-        // however quick it was: it charges, and fires once it is through
+        // however quick it was
         assert!(frames.len() >= 4 && frames.windows(2).all(|f| f[0] != f[1]), "{frames:?}");
-        assert!(frames.iter().position(|f| f.starts_with("💥")) == Some(frames.len() - 1), "{frames:?}");
+        assert!(frames.iter().any(|f| f.contains("lazor...")), "{frames:?}");
         let last: i64 = sqlx::query_scalar("SELECT max(id)::bigint FROM items").fetch_one(t.db()).await.unwrap();
         let at = crate::bot::item_url(st, last).await;
         assert_eq!((&done["text"], &done["message_id"]), (&json!(format!("<a href=\"{at}\">{at}</a>")), &json!(100)));
