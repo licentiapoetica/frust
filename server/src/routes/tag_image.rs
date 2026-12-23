@@ -1,9 +1,11 @@
 //! Tag preview images (`/tag_image/:tag`) and their cache — port of src/inc/routes/tag_image.mjs.
 //!
-//! Cache files live in `public/tag_cache/<md5(tag)>_<mode>.webp`. The file name is derived only
-//! from the md5 hex digest and a normalized mode (0 = sfw, 1 = nsfw, 3 = everything), so no
-//! request value reaches the path.
+//! Cache files live in `public/tag_cache/<md5(tag)>_<mode>.webp` (`_<mode>_m`: the members' picture,
+//! which may show NSFP items; see `halls::Mosaic`). The file name is derived only from the md5 hex
+//! digest and a normalized mode (0 = sfw, 1 = nsfw, 3 = everything), so no request value reaches
+//! the path.
 
+use super::halls::Mosaic;
 use crate::db::RowExt;
 use crate::http::{Guard, Req, Res, Router, json_raw, reply};
 use crate::sql;
@@ -12,7 +14,9 @@ use axum::http::Method;
 use std::path::PathBuf;
 
 const CACHE_MAX_AGE: u32 = 3600;
-const MODES: [i64; 3] = [0, 1, 3];
+
+/// The pictures built ahead when a tag changes: the members'. The visitors' are built when asked for.
+const AHEAD: [Mosaic; 3] = [Mosaic { mode: 0, member: true }, Mosaic { mode: 1, member: true }, Mosaic { mode: 3, member: true }];
 
 pub fn register(r: &mut Router) {
     r.get(r"^\/tag_image\/(?<tag>.+)$", tag_image);
@@ -25,36 +29,22 @@ fn cache_dir(st: &AppState) -> PathBuf {
     st.cfg().paths.s.parent().map(|p| p.join("tag_cache")).unwrap_or_else(|| PathBuf::from("public/tag_cache"))
 }
 
-/// Only 0 (sfw) and 1 (nsfw) filter the images; every other mode shows all items and shares
-/// the `3` cache entry (the old code kept one file per arbitrary `?m=` value, unbounded).
-fn norm_mode(mode: i64) -> i64 {
-    match mode {
-        0 | 1 => mode,
-        _ => 3,
-    }
+fn cache_path(st: &AppState, tag: &str, m: Mosaic) -> PathBuf {
+    cache_dir(st).join(format!("{}_{}.webp", crate::util::md5(tag), m.key()))
 }
 
-fn cache_path(st: &AppState, tag: &str, mode: i64) -> PathBuf {
-    cache_dir(st).join(format!("{}_{}.webp", crate::util::md5(tag), norm_mode(mode)))
-}
-
-/// `regenerateTagImage(tag, mode)` — up to 3 random thumbnails side by side, 600×300.
-pub async fn regenerate_tag_image(st: &AppState, tag: &str, mode: i64) -> Option<PathBuf> {
-    let mode = norm_mode(mode);
-    let target = cache_path(st, tag, mode);
-    let join = match mode {
-        0 => "JOIN tags_assign ta_sfw ON ta_sfw.item_id = i.id AND ta_sfw.tag_id = 1",
-        1 => "JOIN tags_assign ta_nsfw ON ta_nsfw.item_id = i.id AND ta_nsfw.tag_id = 2",
-        _ => "",
-    };
+/// `regenerateTagImage(tag, mode)`: up to 3 random thumbnails side by side, 600×300.
+pub async fn regenerate_tag_image(st: &AppState, tag: &str, m: Mosaic) -> Option<PathBuf> {
+    let mode = m.key();
+    let target = cache_path(st, tag, m);
     let mut q = crate::db::Sql::new("SELECT i.id FROM items i JOIN tags_assign ta ON ta.item_id = i.id JOIN tags t ON t.id = ta.tag_id ");
-    q.push(join)
+    q.push(super::halls::mosaic_mode_join(Some(m.mode)))
         .push(" WHERE (t.tag = ")
         .bind(tag)
         .push(" OR t.normalized = ")
         .bind(tag)
         .push(") AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
-        .append(&super::halls::mosaic_not_nsfp(st))
+        .append(&super::halls::mosaic_not_nsfp(st, m))
         .push(" ORDER BY RANDOM() LIMIT 3");
     let rows = match q.fetch_all(&st.db).await {
         Ok(r) => r,
@@ -92,7 +82,7 @@ pub async fn regenerate_tag_image(st: &AppState, tag: &str, mode: i64) -> Option
 }
 
 async fn remove_cached(st: &AppState, tag: &str) {
-    for m in MODES {
+    for m in Mosaic::all() {
         let _ = tokio::fs::remove_file(cache_path(st, tag, m)).await;
     }
 }
@@ -163,7 +153,7 @@ async fn on_tags_changed(st: &AppState, payload: &str) {
     tracing::info!("[TAG_IMAGE] Tag change on item {item_id}, regenerating cache for {} tag(s)", names.len());
     for tag in names {
         remove_cached(st, &tag).await;
-        for m in MODES {
+        for m in AHEAD {
             let (st, tag) = (st.clone(), tag.clone());
             tokio::spawn(async move {
                 regenerate_tag_image(&st, &tag, m).await;
@@ -212,13 +202,12 @@ pub fn fallback_svg(tag: &str) -> String {
     )
 }
 
-/// `mode`: other than sfw stays out of shared caches (the URL is the same for every viewer).
-fn image_response(content_type: &'static str, body: impl Into<axum::body::Body>, mode: i64) -> axum::response::Response {
+/// Never from a shared cache: the URL is the same for every viewer, the picture isn't.
+fn image_response(content_type: &'static str, body: impl Into<axum::body::Body>) -> axum::response::Response {
     let mut r = axum::response::Response::new(body.into());
     let h = r.headers_mut();
     h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static(content_type));
-    let scope = if norm_mode(mode) == 0 { "public" } else { "private" };
-    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("{scope}, max-age={CACHE_MAX_AGE}")) {
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("private, max-age={CACHE_MAX_AGE}")) {
         h.insert(axum::http::header::CACHE_CONTROL, v);
     }
     r
@@ -231,21 +220,21 @@ async fn tag_image(st: AppState, req: Req) -> Res {
         None => req.mode,
     };
     // `?m=` can't show a guest what the listings hide from them (see halls::mosaic_mode_for)
-    let mode = super::halls::mosaic_mode_for(&st.cfg(), &req, Some(wanted));
-    let path = cache_path(&st, &tag, mode);
+    let m = Mosaic::of(&st.cfg(), &req, Some(wanted));
+    let path = cache_path(&st, &tag, m);
     if let Ok(meta) = tokio::fs::metadata(&path).await {
         if meta.len() > 0 {
             if let Ok(bytes) = tokio::fs::read(&path).await {
-                return Ok(image_response("image/webp", bytes, mode));
+                return Ok(image_response("image/webp", bytes));
             }
         }
     }
-    if let Some(p) = regenerate_tag_image(&st, &tag, mode).await {
+    if let Some(p) = regenerate_tag_image(&st, &tag, m).await {
         if let Ok(bytes) = tokio::fs::read(&p).await {
-            return Ok(image_response("image/webp", bytes, mode));
+            return Ok(image_response("image/webp", bytes));
         }
     }
-    Ok(image_response("image/svg+xml", fallback_svg(&tag), 0))
+    Ok(image_response("image/svg+xml", fallback_svg(&tag)))
 }
 
 async fn regenerate_all(st: AppState, _req: Req) -> Res {
@@ -264,8 +253,8 @@ async fn regenerate_all(st: AppState, _req: Req) -> Res {
             let futs = batch.iter().map(|t| {
                 let st = st2.clone();
                 async move {
-                    for m in MODES {
-                        let _ = tokio::fs::remove_file(cache_path(&st, t, m)).await;
+                    remove_cached(&st, t).await;
+                    for m in AHEAD {
                         regenerate_tag_image(&st, t, m).await;
                     }
                 }
@@ -280,8 +269,8 @@ async fn regenerate_all(st: AppState, _req: Req) -> Res {
 async fn regenerate_one(st: AppState, req: Req) -> Res {
     let tag = crate::util::decode_lossy(req.param("tag").unwrap_or(""));
     tracing::info!("[ADMIN] Regenerating images for tag: {tag}");
-    for m in MODES {
-        let _ = tokio::fs::remove_file(cache_path(&st, &tag, m)).await;
+    remove_cached(&st, &tag).await;
+    for m in AHEAD {
         regenerate_tag_image(&st, &tag, m).await;
     }
     Ok(json_raw(&serde_json::json!({ "success": true, "message": format!("Regenerated images for tag \"{tag}\".") }), 200))

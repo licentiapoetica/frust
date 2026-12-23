@@ -105,7 +105,7 @@ pub fn mosaic_mode_for(cfg: &crate::config::Config, req: &Req, wanted: Option<i6
     let wanted = wanted.unwrap_or(0);
     let s = req.session().filter(|s| !s.user.is_empty());
     let allowed = match s {
-        Some(s) if !s.is_anon && !s.user.starts_with("anon_") => true,
+        Some(_) if is_member(req) => true,
         Some(_) => {
             let modes = crate::settings::anon_allowed_modes(cfg);
             let has = |m: &str| modes.iter().any(|x| x == m);
@@ -122,6 +122,37 @@ pub fn mosaic_mode_for(cfg: &crate::config::Config, req: &Req, wanted: Option<i6
         },
     };
     if allowed { wanted } else { 0 }
+}
+
+/// A regular account: its pictures may show NSFP items. Everyone else is a visitor.
+fn is_member(req: &Req) -> bool {
+    req.session().is_some_and(|s| !s.user.is_empty() && !s.is_anon && !s.user.starts_with("anon_"))
+}
+
+/// Which version of a built picture (lists, tags): the rating mode ([`norm_mode`]) and whether it is
+/// the members' one. Visitors don't see NSFP items in the listings, so theirs is built without them
+/// and kept in a file of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mosaic {
+    pub mode: i64,
+    pub member: bool,
+}
+
+impl Mosaic {
+    /// The version this viewer gets for a wanted mode ([`mosaic_mode_for`]).
+    pub fn of(cfg: &crate::config::Config, req: &Req, wanted: Option<i64>) -> Mosaic {
+        Mosaic { mode: norm_mode(mosaic_mode_for(cfg, req, wanted)), member: is_member(req) }
+    }
+
+    /// Every version a picture can be cached as.
+    pub fn all() -> impl Iterator<Item = Mosaic> {
+        CACHED_MODES.into_iter().flat_map(|mode| [false, true].map(|member| Mosaic { mode, member }))
+    }
+
+    /// Its part of the cache file's name.
+    pub fn key(&self) -> String {
+        format!("{}{}", self.mode, if self.member { "_m" } else { "" })
+    }
 }
 
 /// Mosaics other than sfw stay out of shared caches: the URL is the same for everyone.
@@ -180,14 +211,15 @@ pub async fn serve_custom(req: &Req, path: &Path) -> Option<Response> {
 /// [`clear_user_list`], [`clear_lists_of_item`]).
 const MOSAIC_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
 
-/// Serve a cached mosaic if present and not older than [`MOSAIC_TTL`].
+/// Serve a cached mosaic if present and not older than [`MOSAIC_TTL`]. Never from a shared cache:
+/// members and visitors get different pictures at the same address.
 pub async fn serve_cached(path: &Path) -> Option<Response> {
     let meta = tokio::fs::metadata(path).await.ok()?;
     if meta.modified().ok().and_then(|m| m.elapsed().ok()).is_none_or(|age| age > MOSAIC_TTL) {
         return None;
     }
     let body = tokio::fs::read(path).await.ok()?;
-    Some(webp(200, body, "public, max-age=3600"))
+    Some(webp(200, body, "private, max-age=3600"))
 }
 
 /// The rating modes a list picture is kept for: 0 sfw, 1 nsfw, 3 everything (every other mode shows
@@ -203,19 +235,19 @@ pub fn norm_mode(mode: i64) -> i64 {
 const CACHED_MODES: [i64; 4] = [0, 1, 2, 3];
 
 /// The cached picture of a site list (`slug`: a file-safe slug) in a mode.
-pub fn site_cache_path(st: &AppState, slug: &str, mode: i64) -> PathBuf {
-    cache_dir(st).join(format!("{}.webp", crate::util::md5(&format!("{slug}_{mode}"))))
+pub fn site_cache_path(st: &AppState, slug: &str, m: Mosaic) -> PathBuf {
+    cache_dir(st).join(format!("{}.webp", crate::util::md5(&format!("{slug}_{}", m.key()))))
 }
 
 /// The cached picture of a user's list (`slug`: a file-safe slug) in a mode.
-pub fn user_cache_path(st: &AppState, user_id: i64, slug: &str, mode: i64) -> PathBuf {
-    cache_dir(st).join(format!("{}.webp", crate::util::md5(&format!("uh_{user_id}_{slug}_{mode}"))))
+pub fn user_cache_path(st: &AppState, user_id: i64, slug: &str, m: Mosaic) -> PathBuf {
+    cache_dir(st).join(format!("{}.webp", crate::util::md5(&format!("uh_{user_id}_{slug}_{}", m.key()))))
 }
 
 /// Drop a site list's cached pictures: its f0cks changed.
 pub async fn clear_site_list(st: &AppState, slug: &str) {
     let slug = basename(slug);
-    for m in CACHED_MODES {
+    for m in Mosaic::all() {
         let _ = tokio::fs::remove_file(site_cache_path(st, &slug, m)).await;
     }
 }
@@ -223,7 +255,7 @@ pub async fn clear_site_list(st: &AppState, slug: &str) {
 /// Drop a user list's cached pictures: its f0cks changed.
 pub async fn clear_user_list(st: &AppState, user_id: i64, slug: &str) {
     let slug = basename(slug);
-    for m in CACHED_MODES {
+    for m in Mosaic::all() {
         let _ = tokio::fs::remove_file(user_cache_path(st, user_id, &slug, m)).await;
     }
 }
@@ -252,7 +284,7 @@ pub async fn clear_lists_of_item(st: &AppState, item_id: i64) {
 pub fn list_fallback(name: &str) -> Response {
     let mut r = Response::new(axum::body::Body::from(crate::routes::tag_image::fallback_svg(name)));
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("image/svg+xml"));
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=600"));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
     r
 }
 
@@ -293,7 +325,7 @@ pub async fn build_mosaic(st: &AppState, item_ids: &[i64], cache_path: &Path) ->
     args.extend(["+append", "-background", "none", "-resize", "600x300^", "-gravity", "center", "-extent", "600x300", out.as_str()]);
     crate::proc::spawn("magick", &args).await?;
     let body = tokio::fs::read(cache_path).await?;
-    Ok(Some(webp(200, body, "public, max-age=3600")))
+    Ok(Some(webp(200, body, "private, max-age=3600")))
 }
 
 /// Mode join used by the mosaics (SFW / NSFW tag), none for other modes.
@@ -305,9 +337,15 @@ pub fn mosaic_mode_join(mode: Option<i64>) -> &'static str {
     }
 }
 
-/// No NSFP items in the mosaics (items `i`): guests, who don't see those, get the same pictures.
-pub fn mosaic_not_nsfp(st: &AppState) -> crate::db::Sql {
-    let ids: Vec<i32> = st.settings.nsfp_ids().into_iter().map(|n| n as i32).collect();
+/// No NSFP items in the visitors' pictures (items `i`), as in their listings; members see them.
+/// A mode the visitor got ([`mosaic_mode_for`]) allows its own rating tag, NSFP or not.
+pub fn mosaic_not_nsfp(st: &AppState, m: Mosaic) -> crate::db::Sql {
+    if m.member {
+        return crate::db::Sql::empty();
+    }
+    let nsfl = st.cfg().nsfl_tag_id();
+    let shown = |id: i64| (id == 2 && m.mode != 0) || (id == nsfl && m.mode == 3);
+    let ids: Vec<i32> = st.settings.nsfp_ids().into_iter().filter(|&n| !shown(n)).map(|n| n as i32).collect();
     if ids.is_empty() {
         return crate::db::Sql::empty();
     }
@@ -316,8 +354,7 @@ pub fn mosaic_not_nsfp(st: &AppState) -> crate::db::Sql {
 
 async fn hall_image(st: AppState, req: Req) -> Res {
     let slug = basename(&crate::util::decode_lossy(req.param("hallSlug").unwrap_or("")));
-    let m = norm_mode(mosaic_mode_for(&st.cfg(), &req, mode_param(&req).0));
-    let mode = Some(m);
+    let m = Mosaic::of(&st.cfg(), &req, mode_param(&req).0);
     let mut name: Option<String> = None;
     let r: anyhow::Result<Option<Response>> = async {
         if let Some(r) = serve_custom(&req, &custom_dir(&st).join(format!("{slug}.webp"))).await {
@@ -335,11 +372,11 @@ async fn hall_image(st: AppState, req: Req) -> Res {
             return Ok(Some(r));
         }
         let mut q = crate::db::Sql::new("SELECT i.id FROM items i JOIN halls_assign ha ON ha.item_id = i.id JOIN halls h ON h.id = ha.hall_id ");
-        q.push(mosaic_mode_join(mode))
+        q.push(mosaic_mode_join(Some(m.mode)))
             .push(" WHERE h.slug = ")
             .bind(slug.as_str())
             .push(" AND i.active = true AND i.is_deleted = false AND COALESCE(i.visibility, 0) = 0")
-            .append(&mosaic_not_nsfp(&st))
+            .append(&mosaic_not_nsfp(&st, m))
             .push(" ORDER BY RANDOM() LIMIT 3");
         let ids: Vec<i64> = q.fetch_all(&st.db).await?.iter().filter_map(|r| crate::db::RowExt::i64(r, "id")).collect();
         if ids.is_empty() {
@@ -349,7 +386,7 @@ async fn hall_image(st: AppState, req: Req) -> Res {
     }
     .await;
     match r {
-        Ok(Some(resp)) => Ok(mosaic_cache(resp, m)),
+        Ok(Some(resp)) => Ok(mosaic_cache(resp, m.mode)),
         Ok(None) => Ok(name.map(|n| list_fallback(&n)).unwrap_or_else(placeholder)),
         Err(e) => {
             tracing::error!("[HALL_IMAGE] Error: {e:#}");
