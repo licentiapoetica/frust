@@ -62,6 +62,7 @@ impl Runtime {
     async fn handle(self: Arc<Self>, ev: Event) {
         match ev {
             Event::Message(m) => self.on_message(m).await,
+            Event::Click(d, v) => super::menu::on_click(self, d, v).await,
             Event::CtcpVersion(e) => {
                 tracing::info!("{} -> {} -> {}: ctcp:version {}", e.network, e.channel, e.user.nick, e.message);
                 let v = VERSIONS[rand::random_range(0..VERSIONS.len())];

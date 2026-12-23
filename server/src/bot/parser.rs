@@ -5,13 +5,14 @@
 //! Flow per platform:
 //! * IRC: any link in a channel whose name contains `main.upload_channel_keyword` (`w0bm`),
 //!   or anywhere with the trigger (`!w`). IRC follows the site's rating/tag rules (tags only after `-t`).
-//! * Discord: like Matrix, with the files attached to the message or to the one it replies to.
+//! * Discord: like Matrix, with the files attached to the message or to the one it replies to. What
+//!   the command leaves out is asked for with buttons (menu.rs), unless the bot's settings say otherwise.
 //! * Telegram/Matrix: `!w -sfw|-nsfw|-nsfl -t tag1, tag2` (site rating/tag rules), account must be linked
 //!   (`!link`) unless the bot's settings say otherwise; Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
 //!   rest of a media group started with `!w`.
 
 use super::events::Runtime;
-use super::{Client, Kind, Message, discord, get_level, pipeline};
+use super::{Client, Kind, Message, discord, get_level, menu, pipeline};
 use crate::config::Config;
 use crate::db::RowExt;
 use crate::perms::{self, P};
@@ -135,6 +136,11 @@ impl Rules {
         }
     }
 
+    /// Is this enough for an upload?
+    pub fn met(&self, rating: Option<Rating>, tags: &[String]) -> bool {
+        (rating.is_some() || !self.rating_required) && tags.len() >= self.min_tags
+    }
+
     /// Usage line for replies, e.g. `!w <url> -sfw/-nsfw -t tag1, tag2 (rating and at least 2 tags required)`.
     pub fn usage(&self, trigger: &str, with_url: bool) -> String {
         let url = if with_url { " <url>" } else { "" };
@@ -191,16 +197,35 @@ fn is_rating_name(t: &str) -> bool {
     ["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str())
 }
 
-pub fn parse_w_args(message: &str, trigger: &str, rules: Rules) -> WArgs {
+/// Tags of a comma-separated text, each once. Like on the web, rating names are no tags.
+pub fn tag_list(text: &str) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for t in text.split(',').map(str::trim).filter(|t| !t.is_empty() && !is_rating_name(t)) {
+        if !tags.iter().any(|x| x == t) {
+            tags.push(t.to_string());
+        }
+    }
+    tags
+}
+
+/// What a command carries, whatever the site asks for.
+struct Given {
+    rating: Option<Rating>,
+    tags: Vec<String>,
+    /// `-t` was there
+    explicit_tags: bool,
+}
+
+fn given(message: &str, trigger: &str, rules: Rules) -> std::result::Result<Given, WArgs> {
     let has_sfw = RE_SFW.is_match(message);
     let has_nsfw = RE_NSFW.is_match(message);
     let has_nsfl = RE_NSFL.is_match(message);
     let tag_match = RE_TAGS.captures(message);
     if [has_sfw, has_nsfw, has_nsfl].iter().filter(|b| **b).count() > 1 {
-        return WArgs::BothRatings;
+        return Err(WArgs::BothRatings);
     }
     if has_nsfl && !rules.nsfl {
-        return WArgs::NsflDisabled;
+        return Err(WArgs::NsflDisabled);
     }
     let rating = if has_nsfl {
         Some(Rating::Nsfl)
@@ -226,13 +251,25 @@ pub fn parse_w_args(message: &str, trigger: &str, rules: Rules) -> WArgs {
         }
         None => String::new(),
     };
-    // like the web upload: rating names are not tags (the rating comes from the flag)
-    let mut tags: Vec<String> = Vec::new();
-    for t in input.split(',').map(str::trim).filter(|t| !t.is_empty() && !is_rating_name(t)) {
-        if !tags.iter().any(|x| x == t) {
-            tags.push(t.to_string());
-        }
+    Ok(Given { rating, tags: tag_list(&input), explicit_tags })
+}
+
+/// What Discord's menu starts with, when the command doesn't say enough. A text without rating,
+/// `-t` and comma is what someone wrote about the link, not a tag.
+fn to_ask(message: &str, trigger: &str, rules: Rules) -> Option<(Option<Rating>, Vec<String>)> {
+    let Given { rating, mut tags, explicit_tags } = given(message, trigger, rules).ok()?;
+    if rating.is_none() && !explicit_tags && tags.len() < 2 {
+        tags.clear();
     }
+    let nothing = rating.is_none() && tags.is_empty();
+    (nothing || !rules.met(rating, &tags)).then_some((rating, tags))
+}
+
+pub fn parse_w_args(message: &str, trigger: &str, rules: Rules) -> WArgs {
+    let Given { rating, tags, explicit_tags } = match given(message, trigger, rules) {
+        Ok(g) => g,
+        Err(e) => return e,
+    };
     let nothing_given = rating.is_none() && !explicit_tags && tags.is_empty();
     if nothing_given && (rules.rating_required || rules.min_tags > 0) {
         return WArgs::Help;
@@ -356,6 +393,7 @@ async fn file_mime(path: &Path) -> Result<String> {
 
 /// Message shown while downloading; on Telegram and Discord it is edited with the outcome.
 struct Progress<'a> {
+    up: &'a Upload,
     e: &'a Message,
     sent: Option<Value>,
 }
@@ -367,7 +405,7 @@ impl Progress<'_> {
                 return;
             }
         }
-        self.e.reply(text).await;
+        self.up.say(self.e, text).await;
     }
 }
 
@@ -510,7 +548,10 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let usage = rules.usage(&trigger, irc);
     let mut rating: Option<Rating> = None;
     let mut tags: Vec<String> = vec![];
-    if irc || (is_w && matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord)) {
+    // Discord: what is missing is asked for with buttons, once it is clear that they may upload
+    let asks = st.bot.asks(&cfg, &e.client);
+    let ask = if asks { to_ask(&e.message, &trigger, rules) } else { None };
+    if ask.is_none() && (irc || (is_w && matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord))) {
         match parse_w_args(&e.message, &trigger, rules) {
             WArgs::Ok { rating: r, tags: t } => {
                 rating = r;
@@ -580,16 +621,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
             }
         }
         if is_w && needs_link && website_user.is_none() {
-            let lt = match e.kind {
-                Kind::Tg => "Telegram",
-                Kind::Discord => "Discord",
-                _ => "matrix",
-            };
-            e.reply(&format!(
-                "You must link your account to use this command. Go to {full}/settings to link your {lt} account. Then send !link <TOKEN> to this bot{}.",
-                if e.discord_public() { " in a direct message" } else { "" }
-            ))
-            .await;
+            e.reply(&link_first(&e, &full)).await;
             return Ok(());
         }
     }
@@ -615,30 +647,112 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         }
     }
 
-    // The linked website account's permissions (an unlinked IRC upload has the defaults)
-    let mut large = false;
-    let mut skip_approval = false;
-    if let Some((uid, _)) = &website_user {
-        if let Some(sess) = crate::app::user_session(st, *uid).await {
-            if sess.banned {
-                e.reply("Your website account is banned.").await;
-                return Ok(());
-            }
-            if !perms::can(st, Some(&sess), P::Upload) {
-                e.reply(&perms::denied_msg(P::Upload)).await;
-                return Ok(());
-            }
-            large = perms::can(st, Some(&sess), P::UploadLarge);
-            skip_approval = perms::can(st, Some(&sess), P::UploadSkipApproval);
+    let (large, skip_approval) = match account_may(st, website_user.as_ref()).await {
+        Ok(p) => p,
+        Err(no) => {
+            e.reply(&no).await;
+            return Ok(());
         }
+    };
+    if asks {
+        menu::seen(&e).await;
     }
-    let ctx = Upload { rt: rt.clone(), cfg: cfg.clone(), website_user, rating, tags, large, skip_approval };
+    let ctx = Upload { rt: rt.clone(), cfg: cfg.clone(), website_user, rating, tags, large, skip_approval, menu: None };
+    if let Some((rating, tags)) = ask {
+        // nobody types tags for what is here already
+        let mut new = vec![];
+        for link in links {
+            match ctx.known(&link).await {
+                Some(id) => ctx.say(&e, &repost_of_link(st, id).await).await,
+                None => new.push(link),
+            }
+        }
+        if !new.is_empty() {
+            menu::open(st, &e, new, rating, tags).await;
+        }
+        return Ok(());
+    }
     for link in links {
         if !ctx.process(&e, &link).await? {
             break;
         }
     }
     Ok(())
+}
+
+/// An upload whose rating and tags come from a menu (menu.rs), `sent`: that message, which
+/// shows the outcome. Who may upload is checked again, a while may have passed.
+pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
+    let st = &rt.st;
+    let cfg = st.cfg();
+    let mut ctx = Upload {
+        rt: rt.clone(),
+        cfg: cfg.clone(),
+        website_user: None,
+        rating,
+        tags,
+        large: false,
+        skip_approval: false,
+        menu: Some(Outcome { sent, lines: Default::default() }),
+    };
+    let user = match linked_user(st, &e).await {
+        Ok(None) if st.bot.needs_link(&cfg, &e.client) => Err(link_first(&e, cfg.url_full())),
+        Ok(u) => account_may(st, u.as_ref()).await.map(|may| (u, may)),
+        Err(err) => {
+            tracing::error!("[PARSER] DB Link check error: {err:#}");
+            Err("something went wrong lol".into())
+        }
+    };
+    match user {
+        Ok((u, (large, skip_approval))) => {
+            ctx.website_user = u;
+            ctx.large = large;
+            ctx.skip_approval = skip_approval;
+        }
+        Err(no) => return ctx.say(&e, &no).await,
+    }
+    for link in links {
+        match ctx.process(&e, &link).await {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(err) => {
+                tracing::error!("[PARSER] upload from a menu: {err:#}");
+                ctx.say(&e, "something went wrong lol").await;
+                break;
+            }
+        }
+    }
+}
+
+/// What someone without a linked account is told.
+fn link_first(e: &Message, full: &str) -> String {
+    let lt = match e.kind {
+        Kind::Tg => "Telegram",
+        Kind::Discord => "Discord",
+        _ => "matrix",
+    };
+    format!(
+        "You must link your account to use this command. Go to {full}/settings to link your {lt} account. Then send !link <TOKEN> to this bot{}.",
+        if e.discord_public() { " in a direct message" } else { "" }
+    )
+}
+
+/// May the linked website account upload: big files too, and without approval? `Err`: why not.
+/// Without an account the defaults count.
+async fn account_may(st: &crate::state::AppState, user: Option<&(i64, String)>) -> std::result::Result<(bool, bool), String> {
+    let Some((uid, _)) = user else { return Ok((false, false)) };
+    let Some(sess) = crate::app::user_session(st, *uid).await else { return Ok((false, false)) };
+    if sess.banned {
+        return Err("Your website account is banned.".into());
+    }
+    if !perms::can(st, Some(&sess), P::Upload) {
+        return Err(perms::denied_msg(P::Upload));
+    }
+    Ok((perms::can(st, Some(&sess), P::UploadLarge), perms::can(st, Some(&sess), P::UploadSkipApproval)))
+}
+
+async fn repost_of_link(st: &crate::state::AppState, id: i64) -> String {
+    format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)
 }
 
 /// Setting: who may upload by forwarding a message to the Telegram bot.
@@ -681,6 +795,12 @@ struct NewItem {
     manual: bool,
 }
 
+/// The message of a menu the upload was started from: it shows what became of it.
+struct Outcome {
+    sent: Value,
+    lines: Mutex<Vec<String>>,
+}
+
 struct Upload {
     rt: Arc<Runtime>,
     cfg: Arc<Config>,
@@ -691,9 +811,39 @@ struct Upload {
     skip_approval: bool,
     rating: Option<Rating>,
     tags: Vec<String>,
+    menu: Option<Outcome>,
 }
 
 impl Upload {
+    /// Tells what became of a link: a reply, or a line in the menu's message.
+    async fn say(&self, e: &Message, text: &str) {
+        let Some(m) = &self.menu else {
+            e.reply(text).await;
+            return;
+        };
+        let all = {
+            let mut l = m.lines.lock();
+            l.push(text.to_string());
+            l.join("\n")
+        };
+        e.edit_reply(&m.sent, &all).await;
+    }
+
+    /// The item that has this link as its source.
+    async fn known(&self, link: &str) -> Option<i64> {
+        let st = &self.rt.st;
+        if link.starts_with("mxc://") || discord::is_file(link) {
+            return None;
+        }
+        let shown = super::telegram::sanitize_url(link);
+        if let Some(id) = pipeline::check_repost_link(st, &shown).await.unwrap_or(None) {
+            return Some(id);
+        }
+        // embedded, a video has one address
+        let video = RE_YT.captures(link).filter(|_| !youtube_download(&self.cfg))?;
+        pipeline::check_repost_link(st, &format!("https://www.youtube.com/watch?v={}", &video[1])).await.unwrap_or(None)
+    }
+
     /// Handle one link. `Ok(false)` stops processing the remaining links (like the old `return`).
     async fn process(&self, e: &Message, link: &str) -> Result<bool> {
         let st = &self.rt.st;
@@ -704,7 +854,7 @@ impl Upload {
 
         if !matches!(s, Site::Mxc | Site::Discord) {
             if let Some(id) = pipeline::check_repost_link(st, &shown).await.unwrap_or(None) {
-                e.reply(&format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)).await;
+                self.say(e, &repost_of_link(st, id).await).await;
                 return Ok(true);
             }
         }
@@ -761,11 +911,16 @@ impl Upload {
         if !matches!(s, Site::Mxc | Site::Discord) && !ext_ok {
             // fix: the old message echoed the raw link — for Telegram files that includes the bot token
             let msg = trunc(&format!("lol, go f0ck yourself (mime schmime: {} for {shown})", ext.as_deref().unwrap_or("undefined")), 1024);
-            e.reply(&msg).await;
+            self.say(e, &msg).await;
             return Ok(false);
         }
 
-        let progress = Progress { e, sent: e.reply_opts("[charging my lazor] downloading", json!({ "disable_notification": true })).await };
+        // (a menu's message says so already)
+        let sent = match &self.menu {
+            Some(_) => None,
+            None => e.reply_opts("[charging my lazor] downloading", json!({ "disable_notification": true })).await,
+        };
+        let progress = Progress { up: self, e, sent };
         let start = std::time::Instant::now();
         let source = match self.download(e, s, link, &uuid, ext.as_deref(), max_bytes).await {
             Ok(p) => p,
@@ -1019,7 +1174,7 @@ impl Upload {
         if let Some(m) = &progress.sent {
             e.delete_reply(m).await;
         }
-        e.reply(&out).await;
+        self.say(e, &out).await;
         Ok(true)
     }
 
@@ -1136,12 +1291,12 @@ impl Upload {
         let st = &self.rt.st;
         let Some(video_id) = RE_YT.captures(link).map(|c| c[1].to_string()) else { return Ok(true) };
         if !self.cfg.enabled("websrv.enable_youtube_upload") {
-            e.reply("youtube embeds are disabled").await;
+            self.say(e, "youtube embeds are disabled").await;
             return Ok(true);
         }
         let yt_url = format!("https://www.youtube.com/watch?v={video_id}");
         if let Some(id) = pipeline::check_repost_link(st, &yt_url).await.unwrap_or(None) {
-            e.reply(&format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)).await;
+            self.say(e, &repost_of_link(st, id).await).await;
             return Ok(true);
         }
         let manual = self.needs_approval(e).await;
@@ -1157,12 +1312,12 @@ impl Upload {
         };
         match self.add_item(e, item).await {
             Ok(url) => {
-                e.reply(&format!("{}youtube | link: {url}", if manual { "[approval pending] " } else { "" })).await;
+                self.say(e, &format!("{}youtube | link: {url}", if manual { "[approval pending] " } else { "" })).await;
                 Ok(true)
             }
             Err(err) => {
                 tracing::error!("[PARSER] YouTube embed {video_id}: {err:#}");
-                e.reply("something went wrong lol").await;
+                self.say(e, "something went wrong lol").await;
                 Ok(false)
             }
         }
@@ -1211,6 +1366,22 @@ mod tests {
         assert_eq!((rule("linked", false), rule("linked", true)), (Forward::NeedsLink, Forward::Upload));
         assert_eq!((rule("off", false), rule("off", true)), (Forward::Ignore, Forward::Ignore));
         assert_eq!(forward_rule(&test_cfg(json!({})), false), Forward::Upload, "as before without a value");
+    }
+
+    #[test]
+    fn discord_asks_for_what_is_missing() {
+        let rules = Rules { rating_required: true, min_tags: 2, nsfl: false, bare_tags: true };
+        let ask = |m: &str| to_ask(m, "!save", rules);
+        let tags = |t: &[&str]| t.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        assert_eq!(ask("https://yt.com/foobar !save"), Some((None, vec![])));
+        assert_eq!(ask("look at this https://yt.com/foobar !save"), Some((None, vec![])), "a comment is no tag");
+        assert_eq!(ask("https://a.b/c !save cats, dogs"), Some((None, tags(&["cats", "dogs"]))));
+        assert_eq!(ask("https://a.b/c !save -sfw -t cats"), Some((Some(Rating::Sfw), tags(&["cats"]))));
+        assert_eq!(ask("https://a.b/c !save -sfw cats, dogs"), None, "enough: uploads right away");
+        assert_eq!(ask("https://a.b/c !save -sfw -nsfw"), None, "refused as ever");
+        let free = Rules { rating_required: false, min_tags: 0, ..rules };
+        assert_eq!(to_ask("https://a.b/c !save", "!save", free), Some((None, vec![])));
+        assert_eq!(to_ask("https://a.b/c !save cats, dogs", "!save", free), None);
     }
 
     #[test]

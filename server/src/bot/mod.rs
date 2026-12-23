@@ -20,6 +20,7 @@ pub mod discord;
 pub mod events;
 pub mod irc;
 pub mod matrix;
+pub mod menu;
 pub mod net;
 pub mod parser;
 pub mod pipeline;
@@ -329,6 +330,8 @@ impl Message {
 /// Events emitted by the clients (`client.emit("data", [type, data])`).
 pub enum Event {
     Message(Message),
+    /// Discord: a click on one of the bot's buttons
+    Click(Arc<discord::Discord>, Value),
     CtcpVersion(Message),
     CtcpPing(Message),
     Error(String),
@@ -544,6 +547,11 @@ impl BotHandle {
     /// when the bot started.
     pub fn needs_link(&self, cfg: &Config, client: &Client) -> bool {
         self.settings(cfg, client).is_none_or(config::needs_link)
+    }
+
+    /// Discord: does the bot ask for a missing rating and tags with a menu ([`menu`])?
+    pub fn asks(&self, cfg: &Config, client: &Client) -> bool {
+        client.kind() == Kind::Discord && self.settings(cfg, client).is_none_or(|c| config::on_unless_off(c, config::MENU))
     }
 
     /// The word that uploads with this bot: its own, else the one for all bots.

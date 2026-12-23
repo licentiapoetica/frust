@@ -75,7 +75,16 @@ const fn f(key: &'static str, label: &'static str, description: &'static str, ki
 pub const NEEDS_LINK: &str = "require_link";
 
 pub fn needs_link(c: &Value) -> bool {
-    c[NEEDS_LINK].is_null() || truthy(&c[NEEDS_LINK])
+    on_unless_off(c, NEEDS_LINK)
+}
+
+/// Discord's switch: ask for a missing rating and tags with buttons (crate::bot::menu). Missing: on.
+pub const MENU: &str = "upload_menu";
+/// The switches that are on while nothing is saved for them.
+const ON: [&str; 2] = [NEEDS_LINK, MENU];
+
+pub fn on_unless_off(c: &Value, key: &str) -> bool {
+    c[key].is_null() || truthy(&c[key])
 }
 
 /// A bot's own upload command; empty: `main.trigger`, the one for all bots.
@@ -178,6 +187,12 @@ const DISCORD: &[Info] = &[
         Field::Switch,
     ),
     f(
+        MENU,
+        "Ask with buttons",
+        "On: the bot reacts with 👀 to an upload command, and when rating or tags are missing it answers with buttons for the rating and a field for the tags. Off: they have to be written behind the command (-sfw -t tag1, tag2).",
+        Field::Switch,
+    ),
+    f(
         "webhook_url",
         "Webhook",
         "Announces new public uploads without a bot. Discord: channel settings → Integrations → Webhooks. Not needed with a notice channel.",
@@ -216,7 +231,7 @@ pub fn name(c: &Value) -> String {
 pub fn connection(c: &Value) -> Value {
     let mut c = c.clone();
     if let Some(m) = c.as_object_mut() {
-        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK, TRIGGER] {
+        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK, TRIGGER, MENU] {
             m.remove(k);
         }
     }
@@ -346,7 +361,7 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
     for i in fields(&ty) {
         let is_secret = matches!(i.kind, Field::Secret | Field::SecretLink);
         // not sent: stays as it is, rather than letting everyone upload
-        if i.key == NEEDS_LINK && body.get(i.key).is_none() {
+        if ON.contains(&i.key) && body.get(i.key).is_none() {
             continue;
         }
         if i.kind == Field::Switch {
@@ -409,7 +424,7 @@ pub fn changed(old: &Value, new: &Value) -> Vec<&'static str> {
     let set = |c: &Value, k: &str| Some(c[k].clone()).filter(|v| !v.is_null() && *v != "");
     std::iter::once("enabled")
         .chain(fields(text(new, "type")).iter().map(|i| i.key))
-        .filter(|k| if *k == NEEDS_LINK { needs_link(old) != needs_link(new) } else { set(old, k) != set(new, k) })
+        .filter(|k| if ON.contains(k) { on_unless_off(old, k) != on_unless_off(new, k) } else { set(old, k) != set(new, k) })
         .collect()
 }
 
@@ -456,7 +471,7 @@ pub fn page(st: &AppState) -> Value {
                 .iter()
                 .map(|i| {
                     let (kind, value) = match i.kind {
-                        Field::Switch if i.key == NEEDS_LINK => ("bool", json!(needs_link(c))),
+                        Field::Switch if ON.contains(&i.key) => ("bool", json!(on_unless_off(c, i.key))),
                         Field::Switch => ("bool", json!(truthy(&c[i.key]))),
                         Field::Secret | Field::SecretLink => ("secret", json!(!text(c, i.key).is_empty())),
                         Field::Channels | Field::Rooms => ("lines", json!(lines_of(&c[i.key]))),
