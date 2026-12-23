@@ -7,7 +7,7 @@
 //!   or anywhere with the trigger (`!w`). IRC follows the site's rating/tag rules (tags only after `-t`).
 //! * Discord: like Matrix, with the files attached to the message or to the one it replies to.
 //! * Telegram/Matrix: `!w -sfw|-nsfw|-nsfl -t tag1, tag2` (site rating/tag rules), account must be linked
-//!   (`!link`); Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
+//!   (`!link`) unless the bot's settings say otherwise; Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
 //!   rest of a media group started with `!w`.
 
 use super::events::Runtime;
@@ -528,41 +528,47 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         }
     }
 
-    // linked website account (required for !w on Matrix/Telegram and for every IRC upload: an
-    // IRC upload is credited to the linked website user, never to the nick, which anyone can take)
+    // The linked website account. Each bot's settings say whether uploading needs one; without, the
+    // upload carries the chat name (`Upload::username`). An IRC upload is credited to a website user
+    // only by the services account, never by the nick, which anyone can take.
+    let needs_link = st.bot.needs_link(&cfg, &e.client);
     let mut website_user: Option<(i64, String)> = None;
     if irc {
-        let Some(account) = e.irc_identified().await else {
-            e.reply(&format!(
-                "{}: you must be identified with NickServ (user mode +r) to upload. Identify, link your account ({full}/settings#linked) and try again.",
-                e.user.nick
-            ))
+        let account = e.irc_identified().await;
+        if let Some(account) = &account {
+            match alias_user(st, "irc", &super::irc_alias(account, &e.network)).await {
+                Ok(u) => website_user = u,
+                Err(err) => {
+                    tracing::error!("[PARSER] DB Link check error: {err:#}");
+                    return Ok(());
+                }
+            }
+        }
+        if needs_link && website_user.is_none() {
+            let nick = &e.user.nick;
+            e.reply(&match account {
+                None => format!(
+                    "{nick}: you must be identified with NickServ (user mode +r) to upload. Identify, link your account ({full}/settings#linked) and try again."
+                ),
+                Some(account) => format!(
+                    "{nick}: the IRC account {account} isn't linked to a website account. Generate a token at {full}/settings#linked, then send /msg {} !link <TOKEN>",
+                    e.irc_bot_nick()
+                ),
+            })
             .await;
             return Ok(());
-        };
-        match alias_user(st, "irc", &super::irc_alias(&account, &e.network)).await {
-            Ok(Some(u)) => website_user = Some(u),
-            Ok(None) => {
-                e.reply(&format!(
-                    "{}: the IRC account {account} isn't linked to a website account. Generate a token at {full}/settings#linked, then send /msg {} !link <TOKEN>",
-                    e.user.nick,
-                    e.irc_bot_nick()
-                ))
-                .await;
-                return Ok(());
-            }
-            Err(err) => {
-                tracing::error!("[PARSER] DB Link check error: {err:#}");
-                return Ok(());
-            }
         }
     }
     if matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord) {
         match linked_user(st, &e).await {
             Ok(u) => website_user = u,
-            Err(err) => tracing::error!("[PARSER] DB Link check error: {err:#}"),
+            // not as someone without an account: a banned one could get around the ban
+            Err(err) => {
+                tracing::error!("[PARSER] DB Link check error: {err:#}");
+                return Ok(());
+            }
         }
-        if is_w && website_user.is_none() {
+        if is_w && needs_link && website_user.is_none() {
             let lt = match e.kind {
                 Kind::Tg => "Telegram",
                 Kind::Discord => "Discord",
@@ -1011,7 +1017,8 @@ impl Upload {
     /// and `:` never occurs in a site login, so an unlinked upload can't be credited to an account.
     fn username(&self, e: &Message) -> String {
         let chat_name = match e.kind {
-            Kind::Tg => e.user.username.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| e.user.nick.clone()),
+            // unique there, unlike the shown name
+            Kind::Tg | Kind::Discord => e.user.username.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| e.user.nick.clone()),
             _ => {
                 if e.user.nick.is_empty() {
                     e.user.username.clone().unwrap_or_default()

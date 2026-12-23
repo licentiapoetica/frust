@@ -1010,7 +1010,7 @@
           {% endif %}
           {% if irc_enabled %}
           <p class="settings-muted settings-small-note">
-            <strong>IRC{% if irc_network %} ({{ irc_network }}){% endif %}:</strong> Identify with NickServ first (your nick needs user mode +r), generate a token below, then send it in a private message: <code>/msg {{ (irc_bot_nick or "the bot") }} !link &lt;TOKEN&gt;</code>. Never post the token in a channel. Uploads from IRC need a linked account.
+            <strong>IRC{% if irc_network %} ({{ irc_network }}){% endif %}:</strong> Identify with NickServ first (your nick needs user mode +r), generate a token below, then send it in a private message: <code>/msg {{ (irc_bot_nick or "the bot") }} !link &lt;TOKEN&gt;</code>. Never post the token in a channel.{% if irc_needs_link %} Uploads from IRC need a linked account.{% endif %}
           </p>
           {% endif %}
 

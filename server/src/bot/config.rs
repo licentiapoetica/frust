@@ -69,6 +69,13 @@ const fn f(key: &'static str, label: &'static str, description: &'static str, ki
     Info { key, label, description, kind }
 }
 
+/// A bot's switch: uploads only from people who linked their website account. Missing: on.
+pub const NEEDS_LINK: &str = "require_link";
+
+pub fn needs_link(c: &Value) -> bool {
+    c[NEEDS_LINK].is_null() || truthy(&c[NEEDS_LINK])
+}
+
 const IRC: &[Info] = &[
     f(
         "network",
@@ -91,9 +98,23 @@ const IRC: &[Info] = &[
     f("sasl", "Log in with SASL", "Logs in to the bot's services account with the user name and password.", Field::Switch),
     f("password", "Password", "With SASL: the services account's. Without: the server's own password, mostly none.", Field::Secret),
     f("channels", "Channels", "Joined after connecting, one per line, like #f0ckm.", Field::Channels),
+    f(
+        NEEDS_LINK,
+        "Only linked accounts upload",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like irc:nick) and belongs to no account. Nobody has to be logged in to NickServ then, and anyone can take a nick.",
+        Field::Switch,
+    ),
 ];
 
-const TG: &[Info] = &[f("token", "Bot token", "From @BotFather, like 123456789:AA... Also used to import Telegram sticker packs.", Field::Secret)];
+const TG: &[Info] = &[
+    f("token", "Bot token", "From @BotFather, like 123456789:AA... Also used to import Telegram sticker packs.", Field::Secret),
+    f(
+        NEEDS_LINK,
+        "Only linked accounts upload",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like tg:name) and belongs to no account. Forwarded messages have their own setting below.",
+        Field::Switch,
+    ),
+];
 
 const MATRIX: &[Info] = &[
     f("baseUrl", "Homeserver", "Like https://matrix.org.", Field::Server),
@@ -106,6 +127,12 @@ const MATRIX: &[Info] = &[
     ),
     f("upload_channel_id", "Upload room", "The only room the bot takes uploads in, by its id (starts with !). Empty: every room it is in.", Field::RoomId),
     f("notification_channel_id", "Notice room", "New public uploads are announced here, by its id (starts with !). Empty: no notices.", Field::RoomId),
+    f(
+        NEEDS_LINK,
+        "Only linked accounts upload",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like matrix:name) and belongs to no account.",
+        Field::Switch,
+    ),
 ];
 
 const DISCORD: &[Info] = &[
@@ -126,6 +153,12 @@ const DISCORD: &[Info] = &[
         "Notice channel",
         "New public uploads are announced here by the bot, by the channel's id. Empty: no notices from the bot.",
         Field::ChannelId,
+    ),
+    f(
+        NEEDS_LINK,
+        "Only linked accounts upload",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like discord:name) and belongs to no account.",
+        Field::Switch,
     ),
     f(
         "webhook_url",
@@ -166,7 +199,7 @@ pub fn name(c: &Value) -> String {
 pub fn connection(c: &Value) -> Value {
     let mut c = c.clone();
     if let Some(m) = c.as_object_mut() {
-        for k in ["upload_channel_id", "notification_channel_id", "webhook_url"] {
+        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK] {
             m.remove(k);
         }
     }
@@ -216,7 +249,7 @@ fn unused(ty: &str, c: &Value) -> bool {
 
 /// A new bot of a type: switched off, to be filled in.
 pub fn blank(ty: &str) -> Value {
-    let mut c = json!({ "id": crate::util::random_hex(6), "type": ty, "enabled": false });
+    let mut c = json!({ "id": crate::util::random_hex(6), "type": ty, "enabled": false, NEEDS_LINK: true });
     match ty {
         "irc" => {
             c["port"] = json!(6697);
@@ -291,6 +324,10 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
     let mut secret: Option<(&'static Info, bool)> = None;
     for i in fields(&ty) {
         let is_secret = matches!(i.kind, Field::Secret | Field::SecretLink);
+        // not sent: stays as it is, rather than letting everyone upload
+        if i.key == NEEDS_LINK && body.get(i.key).is_none() {
+            continue;
+        }
         if i.kind == Field::Switch {
             c[i.key] = json!(is_on(body, i.key));
             continue;
@@ -347,7 +384,10 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
 
 /// The fields that differ, for the audit log (names only: some are secrets).
 pub fn changed(old: &Value, new: &Value) -> Vec<&'static str> {
-    std::iter::once("enabled").chain(fields(text(new, "type")).iter().map(|i| i.key)).filter(|k| old[*k] != new[*k]).collect()
+    std::iter::once("enabled")
+        .chain(fields(text(new, "type")).iter().map(|i| i.key))
+        .filter(|k| if *k == NEEDS_LINK { needs_link(old) != needs_link(new) } else { old[*k] != new[*k] })
+        .collect()
 }
 
 /// `prefix` and `level` of a bot admin, checked.
@@ -393,6 +433,7 @@ pub fn page(st: &AppState) -> Value {
                 .iter()
                 .map(|i| {
                     let (kind, value) = match i.kind {
+                        Field::Switch if i.key == NEEDS_LINK => ("bool", json!(needs_link(c))),
                         Field::Switch => ("bool", json!(truthy(&c[i.key]))),
                         Field::Secret | Field::SecretLink => ("secret", json!(!text(c, i.key).is_empty())),
                         Field::Channels | Field::Rooms => ("lines", json!(lines_of(&c[i.key]))),
@@ -547,9 +588,14 @@ mod tests {
         let a = json!({ "id": "1", "type": "matrix", "token": "t", "upload_channel_id": "!a" });
         let mut b = a.clone();
         b["upload_channel_id"] = json!("!b");
+        b[NEEDS_LINK] = json!(false);
         assert_eq!(connection(&a), connection(&b));
         b["token"] = json!("u");
         assert_ne!(connection(&a), connection(&b));
-        assert_eq!(changed(&a, &b), ["token", "upload_channel_id"]);
+        assert_eq!(changed(&a, &b), ["token", "upload_channel_id", NEEDS_LINK]);
+        // on unless it was switched off, also for bots saved before there was a switch
+        assert!(needs_link(&a) && !needs_link(&b));
+        assert!(!needs_link(&from_form(&b, &json!({})).unwrap()), "a form without it changes nothing");
+        assert!(needs_link(&from_form(&b, &json!({ NEEDS_LINK: ["off", "on"] })).unwrap()));
     }
 }

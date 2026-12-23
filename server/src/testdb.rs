@@ -3246,9 +3246,25 @@ mod tests {
         message(AL, UP, cmd, json!({ "type": 19, "referenced_message": { "author": { "id": BO }, "content": "", "attachments": file["attachments"] } }));
         says(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "repost");
 
-        // the console
         let ck = format!("session={}", t.login(12).await);
         let id = bot()["id"].as_str().unwrap().to_string();
+        // linking switched off, while it stays connected: people without an account upload under
+        // their chat name
+        let link = |on: &'static str| [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("require_link", on)];
+        assert!(t.post("/api/v2/admin/chatbots/save", &link("off"), &ck, true).await.body.contains("\"success\":true"));
+        assert_eq!(bot()["status"]["state"], "online");
+        sqlx::query("UPDATE items SET checksum = 'x', phash = NULL WHERE usernetwork = 'Discord'").execute(t.db()).await.unwrap();
+        message(BO, UP, cmd, file.clone());
+        says(&next(&to(NEWS)).await, "discord:bo uploaded a new");
+        next(&format!("DELETE {UP}/messages/300000000000000001")).await;
+        says(&next(&to(UP)).await, "link: ");
+        let who: Vec<String> = sqlx::query_scalar("SELECT username FROM items WHERE usernetwork = 'Discord' ORDER BY id").fetch_all(t.db()).await.unwrap();
+        assert_eq!(who, ["alice", "discord:bo"]);
+        assert!(t.post("/api/v2/admin/chatbots/save", &link("on"), &ck, true).await.body.contains("\"success\":true"));
+        message(BO, UP, cmd, file.clone());
+        says(&next(&to(UP)).await, "link your Discord account");
+
+        // the console
         let page = t.get("/admin/chatbots", Some(&ck)).await.body;
         assert!(page.contains(&format!("<option value=\"{id} {OTHER}\">Srv #talk</option>")) && !page.contains("TOK.EN"));
         let f = [("csrf_token", "testcsrf"), ("to", &format!("{id} {OTHER}")), ("text", "/me waves")];
