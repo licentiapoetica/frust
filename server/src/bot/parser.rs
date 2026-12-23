@@ -11,6 +11,7 @@
 //!   (`!link`) unless the bot's settings say otherwise; Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
 //!   rest of a media group started with `!w`.
 
+use super::card::{self, Told};
 use super::events::Runtime;
 use super::{Client, Kind, Message, discord, get_level, menu, pipeline};
 use crate::config::Config;
@@ -82,6 +83,11 @@ pub enum Site {
     YouTube,
     FourChan,
     Generic,
+}
+
+/// The video of a YouTube link.
+pub fn youtube_id(link: &str) -> Option<String> {
+    RE_YT.captures(link).map(|c| c[1].to_string())
 }
 
 pub fn site(link: &str) -> Site {
@@ -663,7 +669,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         let mut new = vec![];
         for link in links {
             match ctx.known(&link).await {
-                Some(id) => ctx.say(&e, &repost_of_link(st, id).await).await,
+                Some(id) => ctx.repost(&e, "link", id).await,
                 None => new.push(link),
             }
         }
@@ -682,7 +688,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
 /// An upload whose rating and tags come from a menu (menu.rs), `sent`: that message, which
 /// shows the outcome. Who may upload is checked again, a while may have passed.
-pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
+pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::Source, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
     let st = &rt.st;
     let cfg = st.cfg();
     let mut ctx = Upload {
@@ -693,7 +699,7 @@ pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, links: Vec<Str
         tags,
         large: false,
         skip_approval: false,
-        menu: Some(Outcome { sent, lines: Default::default() }),
+        menu: Some(Shown { sent, source, all: Default::default() }),
     };
     let user = match linked_user(st, &e).await {
         Ok(None) if st.bot.needs_link(&cfg, &e.client) => Err(link_first(&e, cfg.url_full())),
@@ -751,10 +757,6 @@ async fn account_may(st: &crate::state::AppState, user: Option<&(i64, String)>) 
     Ok((perms::can(st, Some(&sess), P::UploadLarge), perms::can(st, Some(&sess), P::UploadSkipApproval)))
 }
 
-async fn repost_of_link(st: &crate::state::AppState, id: i64) -> String {
-    format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)
-}
-
 /// Setting: who may upload by forwarding a message to the Telegram bot.
 pub const FORWARDS: &str = "main.telegram_forwards";
 
@@ -796,9 +798,10 @@ struct NewItem {
 }
 
 /// The message of a menu the upload was started from: it shows what became of it.
-struct Outcome {
+struct Shown {
     sent: Value,
-    lines: Mutex<Vec<String>>,
+    source: card::Source,
+    all: tokio::sync::Mutex<Vec<card::Outcome>>,
 }
 
 struct Upload {
@@ -811,22 +814,42 @@ struct Upload {
     skip_approval: bool,
     rating: Option<Rating>,
     tags: Vec<String>,
-    menu: Option<Outcome>,
+    menu: Option<Shown>,
 }
 
 impl Upload {
-    /// Tells what became of a link: a reply, or a line in the menu's message.
+    /// Tells why a link wasn't uploaded.
     async fn say(&self, e: &Message, text: &str) {
-        let Some(m) = &self.menu else {
+        self.tell(e, text, card::Outcome { told: Told::Failed, text: text.into(), url: None }).await;
+    }
+
+    /// It is on the site already. `how`: what gave it away.
+    async fn repost(&self, e: &Message, how: &str, id: i64) {
+        let url = super::repost_url(&self.rt.st, id).await;
+        let public = url.starts_with("http");
+        let o = card::Outcome { told: Told::Repost, text: if public { "" } else { "That item isn't public." }.into(), url: public.then(|| url.clone()) };
+        self.tell(e, &format!("repost motherf0cker ({how}): {url}"), o).await;
+    }
+
+    /// It is uploaded. `about`: size and the like.
+    async fn done(&self, e: &Message, manual: bool, text: &str, about: String, url: String) {
+        let told = if manual { Told::Waiting } else { Told::Done };
+        // (an item that waits opens for nobody but the moderators)
+        let o = card::Outcome { told, text: about, url: (!manual).then_some(url) };
+        self.tell(e, &format!("{}{text}", if manual { "[approval pending] " } else { "" }), o).await;
+    }
+
+    /// What became of a link: a reply with `text`, or on the menu's card.
+    async fn tell(&self, e: &Message, text: &str, o: card::Outcome) {
+        let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else {
             e.reply(text).await;
             return;
         };
-        let all = {
-            let mut l = m.lines.lock();
-            l.push(text.to_string());
-            l.join("\n")
-        };
-        e.edit_reply(&m.sent, &all).await;
+        let mut all = m.all.lock().await;
+        all.push(o);
+        if !d.edit_with(&m.sent, &card::outcome(&m.source, self.rating, &self.tags, &all)).await {
+            d.edit_with(&m.sent, &card::bare(&all)).await;
+        }
     }
 
     /// The item that has this link as its source.
@@ -854,7 +877,7 @@ impl Upload {
 
         if !matches!(s, Site::Mxc | Site::Discord) {
             if let Some(id) = pipeline::check_repost_link(st, &shown).await.unwrap_or(None) {
-                self.say(e, &repost_of_link(st, id).await).await;
+                self.repost(e, "link", id).await;
                 return Ok(true);
             }
         }
@@ -1150,7 +1173,11 @@ impl Upload {
         }
         if let Some(id) = repost {
             let _ = tokio::fs::remove_file(&source).await;
-            progress.say(&format!("repost motherf0cker (checksum): {}", super::repost_url(st, id).await)).await;
+            if self.menu.is_some() {
+                self.repost(e, "checksum", id).await;
+            } else {
+                progress.say(&format!("repost motherf0cker (checksum): {}", super::repost_url(st, id).await)).await;
+            }
             return Ok(false);
         }
 
@@ -1169,12 +1196,12 @@ impl Upload {
 
         let speed = crate::util::calc_speed(size as f64, secs as f64);
         let speed = if speed.is_finite() { format!("{speed:.2} Mbit/s") } else { "yes".into() };
-        let out =
-            format!("{}size: {} | speed: {speed} | link: {link}", if manual { "[approval pending] " } else { "" }, crate::util::format_size_f(size as f64));
+        let size = crate::util::format_size_f(size as f64);
+        let out = format!("size: {size} | speed: {speed} | link: {link}");
         if let Some(m) = &progress.sent {
             e.delete_reply(m).await;
         }
-        self.say(e, &out).await;
+        self.done(e, manual, &out, size, link).await;
         Ok(true)
     }
 
@@ -1296,7 +1323,7 @@ impl Upload {
         }
         let yt_url = format!("https://www.youtube.com/watch?v={video_id}");
         if let Some(id) = pipeline::check_repost_link(st, &yt_url).await.unwrap_or(None) {
-            self.say(e, &repost_of_link(st, id).await).await;
+            self.repost(e, "link", id).await;
             return Ok(true);
         }
         let manual = self.needs_approval(e).await;
@@ -1312,7 +1339,7 @@ impl Upload {
         };
         match self.add_item(e, item).await {
             Ok(url) => {
-                self.say(e, &format!("{}youtube | link: {url}", if manual { "[approval pending] " } else { "" })).await;
+                self.done(e, manual, &format!("youtube | link: {url}"), String::new(), url).await;
                 Ok(true)
             }
             Err(err) => {

@@ -15,6 +15,7 @@
 //!
 //! [`BotHandle`] is the interface the web side uses (`st.bot.send(..)`, `st.bot.announce(..)`).
 
+pub mod card;
 pub mod config;
 pub mod discord;
 pub mod events;

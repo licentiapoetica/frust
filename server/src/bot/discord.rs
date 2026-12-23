@@ -382,13 +382,23 @@ impl Discord {
         r.map(|_| ()).map_err(|(_, e)| format!("Discord: {e}"))
     }
 
-    /// Changes a message of the bot's; buttons it had are gone.
+    /// Changes a message of the bot's.
     pub async fn edit(&self, sent: &Value, text: &str) {
         let (Some(ch), Some(id)) = (sent["channel_id"].as_str(), sent["id"].as_str()) else { return };
-        let body = json!({ "content": parts(&format(text)).first(), "components": [], "allowed_mentions": { "parse": [] } });
+        let body = json!({ "content": parts(&format(text)).first(), "allowed_mentions": { "parse": [] } });
         if let Err((_, e)) = self.api(reqwest::Method::PATCH, &format!("/channels/{ch}/messages/{id}"), Some(&body)).await {
             self.events.send(Event::Error(format!("[Discord] editing a message failed: {e}")));
         }
+    }
+
+    /// Makes a card of the bot's another one; false when Discord doesn't take it.
+    pub async fn edit_with(&self, sent: &Value, body: &Value) -> bool {
+        let (Some(ch), Some(id)) = (sent["channel_id"].as_str(), sent["id"].as_str()) else { return false };
+        let r = self.api(reqwest::Method::PATCH, &format!("/channels/{ch}/messages/{id}"), Some(body)).await;
+        if let Err((_, e)) = &r {
+            self.events.send(Event::Error(format!("[Discord] editing a message failed: {e}")));
+        }
+        r.is_ok()
     }
 
     /// Deletes a message of the bot's.

@@ -3270,8 +3270,15 @@ mod tests {
         message(AL, UP, "!w", file.clone());
         next(&format!("PUT {UP}/messages/400000000000000001/reactions/👀/@me")).await;
         let menu = next(&to(UP)).await;
-        says(&menu, "pick one");
-        let button = |row: usize, i: usize| menu["components"][row]["components"][i]["custom_id"].as_str().unwrap().to_string();
+        let shows = |v: &Value, what: &str| assert!(v.to_string().contains(what), "{what}: {v}");
+        shows(&menu, "New upload");
+        assert_eq!(menu["message_reference"]["message_id"], "400000000000000001");
+        let button = |what: &str| {
+            let v = menu.to_string();
+            let at = v.find(&format!(":{what}\"")).unwrap();
+            let from = v[..at].rfind('"').unwrap() + 1;
+            format!("{}:{what}", &v[from..at])
+        };
         let click = |who: &str, id: &str, more: Value| {
             let mut data = json!({ "custom_id": id });
             data.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -3280,23 +3287,23 @@ mod tests {
                 .unwrap();
         };
         let answered = "POST 77/CLICK/callback";
-        click(BO, &button(0, 0), json!({}));
+        click(BO, &button("sfw"), json!({}));
         assert_eq!(next(answered).await["data"]["flags"], 64);
-        click(AL, &button(0, 0), json!({}));
-        says(&next(answered).await["data"], "SFW");
-        click(AL, &button(1, 0), json!({}));
+        click(AL, &button("sfw"), json!({}));
+        shows(&next(answered).await["data"], "✓ SFW");
+        click(AL, &button("type"), json!({}));
         let window = next(answered).await;
         assert_eq!(window["type"], 9);
         let typed = json!({ "components": [{ "type": 18, "component": { "type": 4, "custom_id": "tags", "value": "big city, two, three" } }] });
         click(AL, window["data"]["custom_id"].as_str().unwrap(), typed);
         let ready = next(answered).await;
-        assert_eq!(ready["data"]["components"][1]["components"][1]["disabled"], false, "{ready}");
-        click(AL, &button(1, 1), json!({}));
+        shows(&ready, "\"disabled\":false");
+        click(AL, &button("go"), json!({}));
         let r = next(answered).await;
-        says(&r["data"], "downloading");
-        assert_eq!(r["data"]["components"], json!([]));
+        shows(&r["data"], "### Uploading");
+        assert!(!r.to_string().contains("custom_id"));
         says(&next(&to(NEWS)).await, "alice uploaded a new");
-        says(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "link: ");
+        shows(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "### Uploaded");
         let tags: Vec<String> =
             sqlx::query_scalar("SELECT t.tag FROM tags_assign a JOIN tags t ON t.id = a.tag_id WHERE a.item_id = (SELECT max(id) FROM items) ORDER BY t.tag")
                 .fetch_all(t.db())
@@ -3305,8 +3312,9 @@ mod tests {
         assert_eq!(tags, ["big city", "sfw", "three", "two"]);
         // cancelled: the menu and the 👀 go
         message(AL, UP, "!w", file.clone());
-        let id_of = next(&to(UP)).await["components"][1]["components"][2]["custom_id"].as_str().unwrap().to_string();
-        click(AL, &id_of, json!({}));
+        let again = next(&to(UP)).await;
+        let id_of = again["components"][0]["components"][7]["components"][1]["custom_id"].as_str().unwrap();
+        click(AL, id_of, json!({}));
         next(&format!("DELETE {UP}/messages/300000000000000001")).await;
         next(&format!("DELETE {UP}/messages/400000000000000001/reactions/👀/@me")).await;
         // switched off: how to write it, as before
