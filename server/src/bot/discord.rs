@@ -29,8 +29,8 @@ const API: &str = "https://discord.com/api/v10";
 const USER_AGENT: &str = concat!("DiscordBot (https://github.com/licentiapoetica/frust, ", env!("CARGO_PKG_VERSION"), ")");
 /// GUILDS, GUILD_MESSAGES, DIRECT_MESSAGES, MESSAGE_CONTENT
 const INTENTS: u64 = 1 | 1 << 9 | 1 << 12 | 1 << 15;
-/// See channels, write there and in threads, read the history (needed for replies)
-const PERMISSIONS: u64 = 1 << 10 | 1 << 11 | 1 << 16 | 1 << 38;
+/// Add reactions, see channels, write there and in threads, read the history (needed for replies)
+const PERMISSIONS: u64 = 1 << 6 | 1 << 10 | 1 << 11 | 1 << 16 | 1 << 38;
 const MAX_AGE_SECS: i64 = 60;
 /// Discord's limit of a message, in UTF-16 units
 const MAX_LEN: usize = 2000;
@@ -318,6 +318,40 @@ impl Discord {
         }
     }
 
+    /// Sends a message with buttons, as a reply to one, and returns it.
+    pub async fn send_with(&self, channel: &str, mut body: Value, reply_to: Option<&str>) -> Option<Value> {
+        if let Some(id) = reply_to {
+            body["message_reference"] = json!({ "message_id": id, "fail_if_not_exists": false });
+        }
+        match self.api(reqwest::Method::POST, &format!("/channels/{channel}/messages"), Some(&body)).await {
+            Ok(m) => Some(m),
+            Err((_, e)) => {
+                self.events.send(Event::Error(format!("[Discord] sending to {channel} failed: {e}")));
+                None
+            }
+        }
+    }
+
+    /// Puts the bot's reaction on a message, or takes it off. A server may not allow it: no matter.
+    pub async fn react(&self, channel: &str, message: &str, emoji: &str, on: bool) {
+        let method = if on { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+        let path = format!(
+            "/channels/{channel}/messages/{message}/reactions/{}/@me",
+            percent_encoding::utf8_percent_encode(emoji, percent_encoding::NON_ALPHANUMERIC)
+        );
+        if let Err((_, e)) = self.api(method, &path, None).await {
+            self.events.send(Event::Debug(format!("[Discord] reacting in {channel} failed: {e}")));
+        }
+    }
+
+    /// Answers a click (`INTERACTION_CREATE`); Discord waits 3 s for it.
+    pub async fn answer(&self, click: &Value, body: &Value) {
+        let (Some(id), Some(token)) = (click["id"].as_str(), click["token"].as_str()) else { return };
+        if let Err((_, e)) = self.api(reqwest::Method::POST, &format!("/interactions/{id}/{token}/callback"), Some(body)).await {
+            self.events.send(Event::Error(format!("[Discord] answering a click failed: {e}")));
+        }
+    }
+
     /// The channel of the direct messages with someone.
     async fn dm_channel(&self, user: &str) -> Result<String, (u16, String)> {
         let r = self.api(reqwest::Method::POST, "/users/@me/channels", Some(&json!({ "recipient_id": user }))).await?;
@@ -348,10 +382,10 @@ impl Discord {
         r.map(|_| ()).map_err(|(_, e)| format!("Discord: {e}"))
     }
 
-    /// Changes a message of the bot's.
+    /// Changes a message of the bot's; buttons it had are gone.
     pub async fn edit(&self, sent: &Value, text: &str) {
         let (Some(ch), Some(id)) = (sent["channel_id"].as_str(), sent["id"].as_str()) else { return };
-        let body = json!({ "content": parts(&format(text)).first(), "allowed_mentions": { "parse": [] } });
+        let body = json!({ "content": parts(&format(text)).first(), "components": [], "allowed_mentions": { "parse": [] } });
         if let Err((_, e)) = self.api(reqwest::Method::PATCH, &format!("/channels/{ch}/messages/{id}"), Some(&body)).await {
             self.events.send(Event::Error(format!("[Discord] editing a message failed: {e}")));
         }
@@ -678,11 +712,16 @@ impl Discord {
                     self.events.send(Event::Message(m));
                 }
             }
+            "INTERACTION_CREATE" => {
+                if let Some(me) = self.this.upgrade() {
+                    self.events.send(Event::Click(me, d.clone()));
+                }
+            }
             _ => {}
         }
     }
 
-    fn message(&self, d: &Value) -> Option<Message> {
+    pub(super) fn message(&self, d: &Value) -> Option<Message> {
         let user = user_of(&d["author"]);
         let channelid = d["channel_id"].as_str()?.to_string();
         let channel = match d["guild_id"].as_str() {
@@ -801,7 +840,7 @@ mod tests {
         );
         assert_eq!(d.targets(), [("72".to_string(), "Srv #thr".to_string()), ("70".to_string(), "Srv #up".to_string())]);
         assert!(d.is_in("72", "70") && d.is_in("70", "70") && !d.is_in("70", "72"));
-        assert_eq!(d.invite_url(), "https://discord.com/oauth2/authorize?client_id=98&scope=bot&permissions=274877975552");
+        assert_eq!(d.invite_url(), "https://discord.com/oauth2/authorize?client_id=98&scope=bot&permissions=274877975616");
 
         let raw = json!({ "id": "5", "channel_id": "70", "guild_id": "7", "content": "<@99> !w -sfw", "author": { "id": "42", "username": "al_", "global_name": "Al" } });
         let m = d.message(&raw).unwrap();

@@ -3123,7 +3123,7 @@ mod tests {
                         },
                         d = push.recv() => match d {
                             Some(Value::Null) | None => return,
-                            Some(d) => { n += 1; s.send(ev(n, "MESSAGE_CREATE", d)).await.unwrap(); }
+                            Some(d) => { n += 1; let t = if d["token"].is_string() { "INTERACTION_CREATE" } else { "MESSAGE_CREATE" }; s.send(ev(n, t, d)).await.unwrap(); }
                         }
                     }
                 }
@@ -3145,6 +3145,7 @@ mod tests {
             )
             .route("/gw", any(gateway))
             .route("/channels/{*p}", any(rest))
+            .route("/interactions/{*p}", any(rest))
             .route("/users/@me/channels", post(|| async { axum::Json(json!({ "id": DM })) }))
             .route(
                 "/hook",
@@ -3263,6 +3264,57 @@ mod tests {
         assert!(t.post("/api/v2/admin/chatbots/save", &link("on"), &ck, true).await.body.contains("\"success\":true"));
         message(BO, UP, cmd, file.clone());
         says(&next(&to(UP)).await, "link your Discord account");
+
+        // without rating and tags: 👀 and a menu, which only its owner can use; it becomes the outcome
+        sqlx::query("UPDATE items SET checksum = 'y' || id, phash = NULL WHERE usernetwork = 'Discord'").execute(t.db()).await.unwrap();
+        message(AL, UP, "!w", file.clone());
+        next(&format!("PUT {UP}/messages/400000000000000001/reactions/👀/@me")).await;
+        let menu = next(&to(UP)).await;
+        says(&menu, "pick one");
+        let button = |row: usize, i: usize| menu["components"][row]["components"][i]["custom_id"].as_str().unwrap().to_string();
+        let click = |who: &str, id: &str, more: Value| {
+            let mut data = json!({ "custom_id": id });
+            data.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            push.send(json!({ "id": "77", "token": "CLICK", "member": { "user": { "id": who } }, "data": data,
+                              "message": { "id": "300000000000000001", "channel_id": UP } }))
+                .unwrap();
+        };
+        let answered = "POST 77/CLICK/callback";
+        click(BO, &button(0, 0), json!({}));
+        assert_eq!(next(answered).await["data"]["flags"], 64);
+        click(AL, &button(0, 0), json!({}));
+        says(&next(answered).await["data"], "SFW");
+        click(AL, &button(1, 0), json!({}));
+        let window = next(answered).await;
+        assert_eq!(window["type"], 9);
+        let typed = json!({ "components": [{ "type": 18, "component": { "type": 4, "custom_id": "tags", "value": "big city, two, three" } }] });
+        click(AL, window["data"]["custom_id"].as_str().unwrap(), typed);
+        let ready = next(answered).await;
+        assert_eq!(ready["data"]["components"][1]["components"][1]["disabled"], false, "{ready}");
+        click(AL, &button(1, 1), json!({}));
+        let r = next(answered).await;
+        says(&r["data"], "downloading");
+        assert_eq!(r["data"]["components"], json!([]));
+        says(&next(&to(NEWS)).await, "alice uploaded a new");
+        says(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "link: ");
+        let tags: Vec<String> =
+            sqlx::query_scalar("SELECT t.tag FROM tags_assign a JOIN tags t ON t.id = a.tag_id WHERE a.item_id = (SELECT max(id) FROM items) ORDER BY t.tag")
+                .fetch_all(t.db())
+                .await
+                .unwrap();
+        assert_eq!(tags, ["big city", "sfw", "three", "two"]);
+        // cancelled: the menu and the 👀 go
+        message(AL, UP, "!w", file.clone());
+        let id_of = next(&to(UP)).await["components"][1]["components"][2]["custom_id"].as_str().unwrap().to_string();
+        click(AL, &id_of, json!({}));
+        next(&format!("DELETE {UP}/messages/300000000000000001")).await;
+        next(&format!("DELETE {UP}/messages/400000000000000001/reactions/👀/@me")).await;
+        // switched off: how to write it, as before
+        let off = [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("upload_menu", "off")];
+        assert!(t.post("/api/v2/admin/chatbots/save", &off, &ck, true).await.body.contains("\"success\":true"));
+        assert_eq!(bot()["status"]["state"], "online");
+        message(AL, UP, "!w", file.clone());
+        says(&next(&to(UP)).await, "!w -sfw");
 
         // a command of its own, at once; the one for all bots does nothing here then
         let own = [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("trigger", "yoink")];
