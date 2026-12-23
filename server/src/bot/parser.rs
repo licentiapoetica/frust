@@ -54,9 +54,20 @@ pub fn trigger_word(cfg: &Config) -> String {
     cfg.str_or("main.trigger", "!w").split_whitespace().next().unwrap_or("!w").to_string()
 }
 
-/// Trigger pattern: any link, or a message starting with the trigger word.
-pub fn pattern(cfg: &Config) -> String {
-    format!(r"(?i){ALL}|^{}(0bm)?\b", regex::escape(&trigger_word(cfg)))
+/// Trigger pattern: any link, or a message starting with the upload command.
+pub fn pattern(word: &str) -> String {
+    format!(r"(?i){ALL}|^{}", command(word).trim_start_matches(LEAD))
+}
+
+const LEAD: &str = r"(?:^|\s)";
+
+/// The upload command in a message (`!w`, also `!w0bm`), as a regex. An ordinary word counts only at
+/// the start of the message, as people also just use it.
+fn command(word: &str) -> String {
+    let plain = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let lead = if plain(word.chars().next()) { r"^\s*" } else { LEAD };
+    let end = if plain(word.chars().last()) { r"(?:0bm)?\b" } else { r"(?:\s|$)" };
+    format!("{lead}{}{end}", regex::escape(word))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,10 +215,10 @@ pub fn parse_w_args(message: &str, trigger: &str, rules: Rules) -> WArgs {
     let input = match tag_match {
         Some(c) => c[1].to_string(),
         None if rules.bare_tags => {
-            let trig = Regex::new(&format!(r"(?i){}(0bm)?\b", regex::escape(trigger))).ok();
+            let trig = Regex::new(&format!("(?i){}", command(trigger))).ok();
             let s = RE_ALL.replace_all(message, "");
             let s = match trig {
-                Some(t) => t.replace(&s, "").into_owned(),
+                Some(t) => t.replace(&s, " ").into_owned(),
                 None => s.into_owned(),
             };
             let s = RE_FLAGS.replace_all(&s, "");
@@ -400,7 +411,7 @@ pub(crate) async fn alias_user(st: &crate::state::AppState, kind: &str, alias: &
 pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let st = &rt.st;
     let cfg = st.cfg();
-    let trigger = trigger_word(&cfg);
+    let trigger = st.bot.trigger(&cfg, &e.client);
     let full = cfg.url_full().to_string();
     let mut links = extract_links(&e.message, cfg.domain());
     if let Some(m) = &e.media {
@@ -414,7 +425,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 
     // Discord: its files, else the message it replies to. Only with the command, and only where
     // uploads are taken (direct messages always are).
-    let is_w = rt.regex(&format!(r"(?i){}(0bm)?\b", regex::escape(&trigger))).is_some_and(|r| r.is_match(&e.message));
+    let is_w = rt.regex(&format!("(?i){}", command(&trigger))).is_some_and(|r| r.is_match(&e.message));
     if let Client::Discord(discord) = &e.client {
         let room = cfg.client("discord").and_then(|c| c["upload_channel_id"].as_str()).filter(|s| !s.is_empty());
         let in_room = room.is_some_and(|r| discord.is_in(&e.channelid, r));
@@ -426,7 +437,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         if links.is_empty() && replied.is_object() {
             let own = e.user.account.as_deref() == replied["author"]["id"].as_str();
             if !own && !in_room && e.discord_public() && get_level(&cfg, &e.user).0 <= 10 {
-                e.reply("You can only !w your own messages in this channel.").await;
+                e.reply(&format!("You can only {trigger} your own messages in this channel.")).await;
                 return Ok(());
             }
             links = extract_links(&discord::text(replied), cfg.domain());
@@ -444,7 +455,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
             let in_upload_room = upload_room.as_ref().is_some_and(|r| *r == e.channelid);
             let level = get_level(&cfg, &e.user).0;
             if e.user.account.as_deref() != Some(r.sender.as_str()) && !in_upload_room && level <= 10 {
-                e.reply("You can only !w your own messages in this room.").await;
+                e.reply(&format!("You can only {trigger} your own messages in this room.")).await;
                 return Ok(());
             }
             if let Some(m) = &r.mxc_url {
@@ -1239,6 +1250,23 @@ mod tests {
         // rating names don't count as tags (like the web upload)
         assert_eq!(parse_w_args("!w -sfw -t sfw, a", "!w", r2), WArgs::TooFewTags(1));
     }
+
+    #[test]
+    fn any_word_can_upload() {
+        let re = |p: String| Regex::new(&format!("(?i){p}")).unwrap();
+        let has = |word: &str, m: &str| re(command(word)).is_match(m);
+        for w in ["!w", ".up", "yoink", "w!", "??", "🦀", "a+b", "$^"] {
+            assert!(has(w, w) && has(w, &format!("{w} -sfw")) && Regex::new(&pattern(w)).unwrap().is_match(&format!("{w} -sfw")), "{w}");
+            assert!(!has(w, &format!("{w}x -sfw")), "{w}");
+            let r = Rules { min_tags: 0, ..TG };
+            assert_eq!(parse_w_args(&format!("{w} -sfw a, b"), w, r), WArgs::Ok { rating: Some(Rating::Sfw), tags: vec!["a".into(), "b".into()] }, "{w}");
+        }
+        assert!(has("!w", "look at this !w0bm") && has("!w", "!W") && !has("!w", "oh!w"));
+        // an ordinary word is no command in the middle of a sentence
+        assert!(has("yoink", "Yoink https://x.org/a") && !has("yoink", "I want to yoink https://x.org/a"));
+        assert!(!Regex::new(&pattern("yoink")).unwrap().is_match("so yoink"));
+    }
+
     #[test]
     fn builds_ytdlp_args() {
         let cfg = test_cfg(json!({ "main": { "socks": "socks5://127.0.0.1:9050" } }));
@@ -1324,7 +1352,7 @@ mod tests {
     #[test]
     fn trigger_pattern() {
         let cfg = test_cfg(json!({ "main": { "trigger": "!w" } }));
-        let re = Regex::new(&pattern(&cfg)).unwrap();
+        let re = Regex::new(&pattern(&trigger_word(&cfg))).unwrap();
         assert!(re.is_match("!w -sfw -t a"));
         assert!(re.is_match("!W0bm"));
         assert!(re.is_match("see https://x.org/v.mp4"));

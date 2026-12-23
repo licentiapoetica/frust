@@ -86,10 +86,11 @@ impl Runtime {
         }
         let cfg = self.st.cfg();
         let level = get_level(&cfg, &e.user).0;
+        let word = self.st.bot.trigger(&cfg, &e.client);
         self.triggers
             .iter()
             .filter(|t| t.active && t.clients.contains(&e.kind) && t.level <= level)
-            .filter(|t| self.regex(&t.call.pattern(&cfg)).is_some_and(|r| r.is_match(&e.message)))
+            .filter(|t| self.regex(&t.call.pattern(&cfg, &word)).is_some_and(|r| r.is_match(&e.message)))
             .collect()
     }
 
