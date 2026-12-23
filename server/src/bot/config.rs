@@ -28,7 +28,7 @@ pub const MAX_ADMINS: usize = 100;
 /// Highest level of a bot admin (`!del` needs it).
 pub const MAX_LEVEL: i64 = 100;
 
-/// The kinds a bot can be added as (`type`, name). Discord has no bot, only a webhook.
+/// The kinds a bot can be added as (`type`, name). Discord can be a bot, a webhook for the upload notices, or both.
 pub const TYPES: [(&str, &str); 4] = [("irc", "IRC"), ("tg", "Telegram"), ("matrix", "Matrix"), ("discord", "Discord")];
 
 /// What a bot's field holds: its input on the page, and the check on save.
@@ -54,6 +54,8 @@ pub enum Field {
     Rooms,
     /// one Matrix room by its id, or empty
     RoomId,
+    /// one Discord channel by its id, or empty
+    ChannelId,
 }
 
 pub struct Info {
@@ -106,8 +108,32 @@ const MATRIX: &[Info] = &[
     f("notification_channel_id", "Notice room", "New public uploads are announced here, by its id (starts with !). Empty: no notices.", Field::RoomId),
 ];
 
-const DISCORD: &[Info] =
-    &[f("webhook_url", "Webhook", "New public uploads are announced through it. Discord: channel settings → Integrations → Webhooks.", Field::SecretLink)];
+const DISCORD: &[Info] = &[
+    f(
+        "token",
+        "Bot token",
+        "From discord.com/developers/applications: your application → Bot. Switch on Message Content Intent there too. Empty: no bot, only the webhook.",
+        Field::Secret,
+    ),
+    f(
+        "upload_channel_id",
+        "Upload channel",
+        "The only channel (with its threads) the bot takes uploads in, by its id: Discord's settings → Advanced → Developer Mode, then right-click the channel. Direct messages always work. Empty: every channel.",
+        Field::ChannelId,
+    ),
+    f(
+        "notification_channel_id",
+        "Notice channel",
+        "New public uploads are announced here by the bot, by the channel's id. Empty: no notices from the bot.",
+        Field::ChannelId,
+    ),
+    f(
+        "webhook_url",
+        "Webhook",
+        "Announces new public uploads without a bot. Discord: channel settings → Integrations → Webhooks. Not needed with a notice channel.",
+        Field::SecretLink,
+    ),
+];
 
 pub fn fields(ty: &str) -> &'static [Info] {
     match ty {
@@ -140,7 +166,7 @@ pub fn name(c: &Value) -> String {
 pub fn connection(c: &Value) -> Value {
     let mut c = c.clone();
     if let Some(m) = c.as_object_mut() {
-        for k in ["upload_channel_id", "notification_channel_id"] {
+        for k in ["upload_channel_id", "notification_channel_id", "webhook_url"] {
             m.remove(k);
         }
     }
@@ -166,7 +192,7 @@ pub fn import(cfg: &Config, key: &str) -> Value {
         }
         // the webhook was used whatever `enabled` said
         if ty == "discord" {
-            c["enabled"] = json!(!text(&c, "webhook_url").is_empty());
+            c["enabled"] = json!(!text(&c, "webhook_url").is_empty() || truthy(&c["enabled"]) && connects(&c));
         }
         if !truthy(&c["enabled"]) && unused(&ty, &c) {
             continue;
@@ -253,6 +279,7 @@ fn check(kind: Field, raw: &str) -> Result<Value, &'static str> {
             lines(&|c| word(c, 255) && (c.starts_with('!') || c.starts_with('#') && c.contains(':'))).ok_or("rooms like #name:server or !id, one per line")
         }
         Field::RoomId => some(t.is_empty() || word(t, 255) && t.starts_with('!'), json!(t), "the room's id, which starts with ! (not its #name)"),
+        Field::ChannelId => some(t.is_empty() || super::discord::is_id(t), json!(t), "the channel's id, a long number (not its #name)"),
     }
 }
 
@@ -294,10 +321,14 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
             "irc" => &["network", "host", "nickname"],
             "matrix" => &["baseUrl", "token"],
             "tg" => &["token"],
-            _ => &["webhook_url"],
+            _ if text(&c, "webhook_url").is_empty() => &["token"],
+            _ => &[],
         };
         if let Some(i) = fields(&ty).iter().find(|i| needed.contains(&i.key) && text(&c, i.key).is_empty()) {
             return Err((i.key, format!("{}: needed to switch the bot on", i.label)));
+        }
+        if ty == "discord" && !text(&c, "token").chars().all(|x| x.is_ascii_alphanumeric() || "._-".contains(x)) {
+            return Err(("token", "Bot token: has to be the token alone, letters and numbers with two dots".into()));
         }
         // it ends up in the API's address
         if ty == "tg" && !text(&c, "token").chars().all(|x| x.is_ascii_alphanumeric() || ":_-".contains(x)) {
@@ -411,13 +442,18 @@ pub fn statuses(st: &AppState) -> Value {
     Value::Object(all)
 }
 
+/// Is it a bot? Discord without a token is only a webhook.
+pub fn connects(c: &Value) -> bool {
+    c["type"] != "discord" || !text(c, "token").is_empty()
+}
+
 /// The bots of the config that connect somewhere and are switched on.
 pub fn wanted(cfg: &Config) -> Vec<(Kind, Value)> {
     cfg.get(CLIENTS)
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|c| truthy(&c["enabled"]))
+        .filter(|c| truthy(&c["enabled"]) && connects(c))
         .filter_map(|c| Some((Kind::parse(text(c, "type"))?, c.clone())))
         .collect()
 }
@@ -488,6 +524,13 @@ mod tests {
         assert_eq!(from_form(&blank("tg"), &json!({ "enabled": "on", "token": "" })).unwrap_err().0, "token");
         assert_eq!(from_form(&blank("tg"), &json!({ "enabled": "on", "token": "1:a/../x" })).unwrap_err().0, "token");
         assert_eq!(from_form(&blank("discord"), &json!({ "webhook_url": "http://x" })).unwrap_err().0, "webhook_url");
+        // Discord: a webhook, a bot or both
+        let d = |b: Value| from_form(&blank("discord"), &b);
+        assert_eq!(d(json!({ "enabled": "on", "token": "", "webhook_url": "" })).unwrap_err().0, "token");
+        assert!(!connects(&d(json!({ "enabled": "on", "webhook_url": "https://discord.com/api/webhooks/1/x" })).unwrap()));
+        assert!(connects(&d(json!({ "enabled": "on", "token": "MTA.a-b.c_d", "upload_channel_id": "123456789012345678" })).unwrap()));
+        assert_eq!(d(json!({ "enabled": "on", "token": "Bot MTA.x" })).unwrap_err().0, "token");
+        assert_eq!(d(json!({ "upload_channel_id": "#uploads" })).unwrap_err().0, "upload_channel_id");
     }
 
     #[test]

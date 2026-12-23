@@ -11,7 +11,7 @@
     {% include "snippets/admin-back.html" %}
     <div class="container adm adm-site" id="adm-site">
         <h2>Chat bots</h2>
-        <p class="adm-page-intro">Bots on IRC, Telegram and Matrix take uploads from chat, answer links to this site and announce new uploads; Discord gets the announcements through a webhook. A saved change applies at once.</p>
+        <p class="adm-page-intro">Bots on IRC, Telegram, Matrix and Discord take uploads from chat, answer links to this site and announce new uploads. For announcements alone, Discord also works with a webhook and no bot. A saved change applies at once.</p>
 
         <section class="adm-section adm-site-section" id="bots-list">
             <h3 class="adm-section-title">Bots</h3>
@@ -117,7 +117,7 @@
 
         <section class="adm-section adm-site-section" id="bot-admins">
             <h3 class="adm-section-title">Bot admins</h3>
-            <p class="adm-site-intro">People who can do more in chat than everyone else. Level {{ max_level }} deletes any item with !del; above 10, someone may upload other people's messages on Matrix. The bot answers !self with the identity to enter here. On IRC they also have to be logged in to NickServ.</p>
+            <p class="adm-site-intro">People who can do more in chat than everyone else. Level {{ max_level }} deletes any item with !del; above 10, someone may upload other people's messages on Matrix and Discord. The bot answers !self with the identity to enter here. On IRC they also have to be logged in to NickServ.</p>
             <div class="adm-panel" data-bot-admins>
                 {% for a in bot_admins %}
                 <div class="adm-row adm-row-wrap">

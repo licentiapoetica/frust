@@ -24,7 +24,7 @@
     </header>
     {% if session %}
     {% include "snippets/upload-form.html" %}
-    <p class="nojs-only fy-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled %}; without it, post your links to the bot{% endif %}.</p>
+    <p class="nojs-only fy-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
     {% else %}
     <div class="fy-empty">
       <h2>{{ t("upload_page.auth_required_title") }}</h2>

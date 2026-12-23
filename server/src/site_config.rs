@@ -969,7 +969,7 @@ pub const SETTINGS: &[Setting] = &[
         section: BOTS,
         group: "",
         label: "Upload channels",
-        description: "IRC channels and Telegram groups with this in their name take every link as an upload, without the command. Matrix always needs the command. Empty: w0bm.",
+        description: "IRC channels and Telegram groups with this in their name take every link as an upload, without the command. Matrix and Discord always need the command. Empty: w0bm.",
         kind: Kind::Text { max: 60 },
         default: r#""w0bm""#,
         restart: false,

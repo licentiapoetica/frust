@@ -42,7 +42,7 @@
         {% if (not session.is_anon and enable_user_api_keys) %}
         <a href="#apikey"><i class="fa-solid fa-key"></i> API Key</a>
         {% endif %}
-        {% if (not session.is_anon and (matrix_enabled or telegram_enabled or irc_enabled)) %}
+        {% if (not session.is_anon and (matrix_enabled or telegram_enabled or discord_enabled or irc_enabled)) %}
         <a href="#linked"><i class="fa-solid fa-link"></i> {{ t("settings.linked_accounts") }}</a>
         {% endif %}
         {% if (not session.is_anon and enable_user_invites) %}
@@ -978,11 +978,11 @@
       </div>
       {% endif %}
 
-      {% if (not guest and not session.is_anon and (matrix_enabled or telegram_enabled or irc_enabled)) %}
+      {% if (not guest and not session.is_anon and (matrix_enabled or telegram_enabled or discord_enabled or irc_enabled)) %}
       <!-- ═══════════════════════════════ LINKED ACCOUNTS ═══════════════════════════════ -->
       <h2 id="linked"><i class="fa-solid fa-link"></i> {{ t("settings.linked_accounts") }}</h2>
       <div class="linked-accounts-wrapper">
-        <p>{{ t("settings.matrix_link_desc") }}</p>
+        {% if matrix_enabled %}<p>{{ t("settings.matrix_link_desc") }}</p>{% endif %}
 
         <div id="linked-accounts-container" class="settings-linked-current">
           <strong>{{ t("settings.active_links") }}</strong>
@@ -993,12 +993,19 @@
 
         <div class="link-action-area">
           <h4 class="settings-linked-heading">{{ t("settings.add_new_link") }}</h4>
+          {% if matrix_enabled %}
           <p class="settings-muted settings-small-note">
             {{ t("settings.matrix_instructions") }}
           </p>
+          {% endif %}
           {% if telegram_enabled %}
           <p class="settings-muted settings-small-note">
             <strong>Telegram:</strong> Generate a token below, then send <code>!link &lt;TOKEN&gt;</code> to the Telegram bot.
+          </p>
+          {% endif %}
+          {% if discord_enabled %}
+          <p class="settings-muted settings-small-note">
+            <strong>Discord:</strong> Generate a token below, then send <code>!link &lt;TOKEN&gt;</code> to the bot in a direct message. Never post the token in a channel.
           </p>
           {% endif %}
           {% if irc_enabled %}

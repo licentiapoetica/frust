@@ -1052,22 +1052,12 @@ async fn file_upload(
         let st = st.clone();
         let cfg = st.cfg();
         let payload = new_item_payload(&cfg, ctx, item_id, &filename, &actual);
-        let (manual, visibility, owner, mime_type) = (ctx.manual, ctx.visibility, ctx.owner.clone(), actual.clone());
+        let (manual, visibility, owner) = (ctx.manual, ctx.visibility, ctx.owner.clone());
         tokio::spawn(async move {
-            let link = crate::bot::item_url(&st, item_id).await;
-            if visibility == 0 {
-                if let Some(hook) = cfg.discord_webhook() {
-                    let kind = mime_type.split('/').next().unwrap_or("");
-                    let msg = format!("{owner} uploaded a new {kind}: {link}");
-                    if let Err(e) = st.http.post(hook).json(&json!({ "content": msg })).send().await {
-                        tracing::error!("[UPLOAD] Discord Webhook failed: {e}");
-                    }
-                }
-            }
             if !manual {
                 notify_new_item(&st, &payload).await;
                 if visibility == 0 {
-                    st.bot.notify_matrix(&cfg, &crate::bot::upload_notice(&st, &owner, "item", item_id).await).await;
+                    st.bot.announce(&st, &crate::bot::upload_notice(&st, &owner, "item", item_id).await).await;
                 }
             } else {
                 queue::notify_admins(&st, item_id).await;

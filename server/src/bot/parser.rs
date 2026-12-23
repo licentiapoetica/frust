@@ -5,12 +5,13 @@
 //! Flow per platform:
 //! * IRC: any link in a channel whose name contains `main.upload_channel_keyword` (`w0bm`),
 //!   or anywhere with the trigger (`!w`). IRC follows the site's rating/tag rules (tags only after `-t`).
+//! * Discord: like Matrix, with the files attached to the message or to the one it replies to.
 //! * Telegram/Matrix: `!w -sfw|-nsfw|-nsfl -t tag1, tag2` (site rating/tag rules), account must be linked
 //!   (`!link`); Matrix only in `upload_channel_id` if set; Telegram also forwarded messages and the
 //!   rest of a media group started with `!w`.
 
 use super::events::Runtime;
-use super::{Client, Kind, Message, get_level, pipeline};
+use super::{Client, Kind, Message, discord, get_level, pipeline};
 use crate::config::Config;
 use crate::db::RowExt;
 use crate::perms::{self, P};
@@ -61,6 +62,8 @@ pub fn pattern(cfg: &Config) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Site {
     Mxc,
+    /// A file attached to a Discord message
+    Discord,
     Pornhub,
     Instagram,
     Imgur,
@@ -260,7 +263,7 @@ pub fn meta_args(cfg: &Config, s: Site, link: &str) -> Vec<String> {
         Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", FMT])].concat(),
         Site::Imgur => [proxy, base].concat(),
         Site::YouTube => [proxy, base, strings(&["-f", FMT, "-I", "1"])].concat(),
-        Site::Generic | Site::Mxc => [guard(), base, strings(&["-f", FMT])].concat(),
+        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", FMT])].concat(),
     };
     a.extend(strings(&["--skip-download", "--dump-json", "--", link]));
     a
@@ -275,7 +278,7 @@ pub fn download_args(cfg: &Config, s: Site, link: &str, max_bytes: f64, out_temp
         Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", FMT])].concat(),
         Site::Imgur => [proxy, base, strings(&["-f", FMT_IMGUR])].concat(),
         Site::YouTube => [proxy, base, strings(&["-f", FMT, "-I", "1"])].concat(),
-        Site::Generic | Site::Mxc => [guard(), base, strings(&["-f", FMT])].concat(),
+        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", FMT])].concat(),
     };
     a.extend([
         "--max-filesize".to_string(),
@@ -340,7 +343,7 @@ async fn file_mime(path: &Path) -> Result<String> {
     Ok(crate::proc::spawn("file", &["--mime-type", "-b", &path.to_string_lossy()]).await?.stdout_str().trim().to_string())
 }
 
-/// Message shown while downloading; on Telegram it is edited with the outcome.
+/// Message shown while downloading; on Telegram and Discord it is edited with the outcome.
 struct Progress<'a> {
     e: &'a Message,
     sent: Option<Value>,
@@ -348,14 +351,12 @@ struct Progress<'a> {
 
 impl Progress<'_> {
     async fn say(&self, text: &str) {
-        match (&self.e.kind, &self.sent) {
-            (Kind::Tg, Some(m)) if m["message_id"].is_i64() => {
-                self.e.edit_message_text(&m["chat"]["id"], m["message_id"].as_i64().unwrap_or(0), text, json!({})).await
-            }
-            _ => {
-                self.e.reply(text).await;
+        if let Some(m) = &self.sent {
+            if self.e.edit_reply(m, text).await {
+                return;
             }
         }
+        self.e.reply(text).await;
     }
 }
 
@@ -363,12 +364,13 @@ fn trunc(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// The website account (`id`, `user`) linked to the sender's Telegram/Matrix/IRC account
+/// The website account (`id`, `user`) linked to the sender's Telegram/Matrix/Discord/IRC account
 /// (`!link`). On IRC the account comes from a fresh WHOIS (`irc_identified`), never from the nick.
 pub(crate) async fn linked_user(st: &crate::state::AppState, e: &Message) -> Result<Option<(i64, String)>> {
     let (kind, alias) = match e.kind {
         Kind::Matrix => ("matrix", e.user.account.clone().unwrap_or_default()),
         Kind::Tg => ("telegram", e.user.account.clone().unwrap_or_default()),
+        Kind::Discord => ("discord", e.user.account.clone().unwrap_or_default()),
         Kind::Irc => match e.irc_identified().await {
             Some(account) => ("irc", super::irc_alias(&account, &e.network)),
             None => return Ok(None),
@@ -408,6 +410,33 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let upload_room = cfg.client("matrix").and_then(|c| c["upload_channel_id"].as_str()).filter(|s| !s.is_empty()).map(str::to_string);
     if e.kind == Kind::Matrix && upload_room.as_ref().is_some_and(|r| *r != e.channelid) {
         return Ok(());
+    }
+
+    // Discord: its files, else the message it replies to. Only with the command, and only where
+    // uploads are taken (direct messages always are).
+    let is_w = rt.regex(&format!(r"(?i){}(0bm)?\b", regex::escape(&trigger))).is_some_and(|r| r.is_match(&e.message));
+    if let Client::Discord(discord) = &e.client {
+        let room = cfg.client("discord").and_then(|c| c["upload_channel_id"].as_str()).filter(|s| !s.is_empty());
+        let in_room = room.is_some_and(|r| discord.is_in(&e.channelid, r));
+        if !is_w || room.is_some() && !in_room && e.discord_public() {
+            return Ok(());
+        }
+        links.extend(discord::files(&e.raw));
+        let replied = &e.raw["referenced_message"];
+        if links.is_empty() && replied.is_object() {
+            let own = e.user.account.as_deref() == replied["author"]["id"].as_str();
+            if !own && !in_room && e.discord_public() && get_level(&cfg, &e.user).0 <= 10 {
+                e.reply("You can only !w your own messages in this channel.").await;
+                return Ok(());
+            }
+            links = extract_links(&discord::text(replied), cfg.domain());
+            links.extend(discord::files(replied));
+        }
+        if links.is_empty() {
+            let usage = Rules::from_site(&cfg, st.settings.min_tags(), true).usage(&trigger, false);
+            e.reply(&format!("{usage}: with a link or a file, or as a reply to one")).await;
+            return Ok(());
+        }
     }
 
     if links.is_empty() {
@@ -452,7 +481,6 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
         return Ok(());
     }
 
-    let is_w = rt.regex(&format!(r"(?i){}(0bm)?\b", regex::escape(&trigger))).is_some_and(|r| r.is_match(&e.message));
     let forwarded = e.raw.get("forward_origin").is_some() || e.raw.get("forward_from").is_some() || e.raw.get("forward_date").is_some();
     if forwarded && e.kind == Kind::Tg && forward_rule(&cfg, true) == Forward::Ignore {
         return Ok(());
@@ -471,7 +499,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let usage = rules.usage(&trigger, irc);
     let mut rating: Option<Rating> = None;
     let mut tags: Vec<String> = vec![];
-    if irc || (is_w && matches!(e.kind, Kind::Matrix | Kind::Tg)) {
+    if irc || (is_w && matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord)) {
         match parse_w_args(&e.message, &trigger, rules) {
             WArgs::Ok { rating: r, tags: t } => {
                 rating = r;
@@ -529,15 +557,20 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
             }
         }
     }
-    if matches!(e.kind, Kind::Matrix | Kind::Tg) {
+    if matches!(e.kind, Kind::Matrix | Kind::Tg | Kind::Discord) {
         match linked_user(st, &e).await {
             Ok(u) => website_user = u,
             Err(err) => tracing::error!("[PARSER] DB Link check error: {err:#}"),
         }
         if is_w && website_user.is_none() {
-            let lt = if e.kind == Kind::Tg { "Telegram" } else { "matrix" };
+            let lt = match e.kind {
+                Kind::Tg => "Telegram",
+                Kind::Discord => "Discord",
+                _ => "matrix",
+            };
             e.reply(&format!(
-                "You must link your account to use this command. Go to {full}/settings to link your {lt} account. Then send !link <TOKEN> to this bot."
+                "You must link your account to use this command. Go to {full}/settings to link your {lt} account. Then send !link <TOKEN> to this bot{}.",
+                if e.discord_public() { " in a direct message" } else { "" }
             ))
             .await;
             return Ok(());
@@ -648,10 +681,11 @@ impl Upload {
     async fn process(&self, e: &Message, link: &str) -> Result<bool> {
         let st = &self.rt.st;
         let cfg = &self.cfg;
-        let shown = super::telegram::sanitize_url(link);
-        let s = site(link);
+        let file = e.kind == Kind::Discord && discord::is_file(link);
+        let shown = if file { discord::shown(link) } else { super::telegram::sanitize_url(link) };
+        let s = if file { Site::Discord } else { site(link) };
 
-        if s != Site::Mxc {
+        if !matches!(s, Site::Mxc | Site::Discord) {
             if let Some(id) = pipeline::check_repost_link(st, &shown).await.unwrap_or(None) {
                 e.reply(&format!("repost motherf0cker (link): {}", super::repost_url(st, id).await)).await;
                 return Ok(true);
@@ -666,6 +700,8 @@ impl Upload {
 
         // extension probe
         let ext = match s {
+            // decided by what is in it, once it is here
+            Site::Discord => None,
             Site::Mxc => {
                 let r = e.reply_to.as_ref();
                 let mime = r.and_then(|r| r.mimetype.clone());
@@ -705,7 +741,7 @@ impl Upload {
             .as_deref()
             .map(str::to_lowercase)
             .is_some_and(|x| cfg.mimes().values().any(|v| v.as_str() == Some(x.as_str())) || (x == "mpg" && cfg.mimes().contains_key("video/mpeg")));
-        if s != Site::Mxc && !ext_ok {
+        if !matches!(s, Site::Mxc | Site::Discord) && !ext_ok {
             // fix: the old message echoed the raw link — for Telegram files that includes the bot token
             let msg = trunc(&format!("lol, go f0ck yourself (mime schmime: {} for {shown})", ext.as_deref().unwrap_or("undefined")), 1024);
             e.reply(&msg).await;
@@ -744,6 +780,16 @@ impl Upload {
             let ext = ext.filter(|x| *x != "bin" && x.chars().all(|c| c.is_ascii_alphanumeric())).unwrap_or("bin");
             let dest = tmp.join(format!("{uuid}.{ext}"));
             tokio::fs::write(&dest, bytes).await.map_err(|_| fail.clone())?;
+            return Ok(dest);
+        }
+        if s == Site::Discord {
+            let Client::Discord(d) = &e.client else { return Err(fail) };
+            let part = tmp.join(format!("{uuid}.tmp"));
+            d.download(link, &part, max_bytes as u64).await.map_err(|err| format!("Discord download failed: {err}"))?;
+            let mime = file_mime(&part).await.unwrap_or_default();
+            let ext = cfg.mimes().get(&mime).and_then(|v| v.as_str()).unwrap_or("bin").to_string();
+            let dest = tmp.join(format!("{uuid}.{ext}"));
+            tokio::fs::rename(&part, &dest).await.map_err(|_| fail)?;
             return Ok(dest);
         }
         let who = match &self.website_user {
@@ -942,15 +988,19 @@ impl Upload {
         tokio::fs::copy(&source, dest_dir.join(&filename)).await?;
         let _ = tokio::fs::remove_file(&source).await;
 
-        let src = if e.media.is_some() || link.contains("api.telegram.org") || link.starts_with("mxc://") { String::new() } else { trunc(link, 255) };
+        let src = if e.media.is_some() || discord::is_file(link) || link.contains("api.telegram.org") || link.starts_with("mxc://") {
+            String::new()
+        } else {
+            trunc(link, 255)
+        };
         let link = self.add_item(e, NewItem { src, dest: filename, mime, size: size as i64, checksum, phash, link: link.to_string(), manual }).await?;
 
         let speed = crate::util::calc_speed(size as f64, secs as f64);
         let speed = if speed.is_finite() { format!("{speed:.2} Mbit/s") } else { "yes".into() };
         let out =
             format!("{}size: {} | speed: {speed} | link: {link}", if manual { "[approval pending] " } else { "" }, crate::util::format_size_f(size as f64));
-        if let (Kind::Tg, Some(m)) = (e.kind, &progress.sent) {
-            e.delete_message(&m["chat"]["id"], m["message_id"].as_i64().unwrap_or(0)).await;
+        if let Some(m) = &progress.sent {
+            e.delete_reply(m).await;
         }
         e.reply(&out).await;
         Ok(true)
@@ -1057,7 +1107,7 @@ impl Upload {
                 "is_album": false, "album_count": 0,
             });
             crate::social::helpers::notify(st, "new_item", &payload).await;
-            st.bot.notify_matrix(cfg, &format!("{username} uploaded a new video {url}")).await;
+            st.bot.announce(st, &format!("{username} uploaded a new video {url}")).await;
         }
         Ok(url)
     }

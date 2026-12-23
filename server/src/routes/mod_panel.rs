@@ -492,19 +492,7 @@ async fn approve(st: AppState, mut req: Req) -> Res {
         }
 
         if item.i64("visibility").unwrap_or(0) == 0 {
-            let cfg = st.cfg();
-            let message = format!("{username} uploaded a new video {}", crate::bot::item_url(&st, id64).await);
-            if let Some(hook) = cfg.discord_webhook().map(str::to_string) {
-                let (http, msg) = (st.http.clone(), message.clone());
-                tokio::spawn(async move {
-                    match http.post(&hook).json(&json!({ "content": msg })).send().await {
-                        Ok(r) if r.status().as_u16() >= 400 => tracing::error!("[MOD APPROVE] Webhook returned status {}", r.status().as_u16()),
-                        Ok(_) => {}
-                        Err(e) => tracing::error!("[MOD APPROVE] Webhook failed: {e}"),
-                    }
-                });
-            }
-            st.bot.notify_matrix(&cfg, &crate::bot::upload_notice(&st, &username, "video", id64).await).await;
+            st.bot.announce(&st, &crate::bot::upload_notice(&st, &username, "video", id64).await).await;
             notify(&st, "new_item", &new_item_payload(&item, id64)).await;
         }
     }

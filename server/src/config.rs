@@ -220,6 +220,11 @@ impl Config {
         self.client("discord").filter(|c| truthy(&c["enabled"]))?["webhook_url"].as_str().filter(|h| !h.is_empty())
     }
 
+    /// Is there a Discord bot that is switched on (not only a webhook)?
+    pub fn discord_bot(&self) -> bool {
+        self.client("discord").is_some_and(|c| truthy(&c["enabled"]) && crate::bot::config::connects(c))
+    }
+
     pub fn client_enabled(&self, kind: &str) -> bool {
         self.client(kind).map(|c| truthy(&c["enabled"])).unwrap_or(false)
     }

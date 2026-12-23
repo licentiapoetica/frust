@@ -257,7 +257,7 @@ impl TestDb {
         let mut cfg = (*self.st.cfg()).clone();
         cfg.paths = crate::config::resolve_paths(&dir);
         let p = &cfg.paths;
-        for d in [&p.b, &p.t, &p.ca] {
+        for d in [&p.b, &p.t, &p.ca, &p.tmp] {
             std::fs::create_dir_all(d).unwrap();
         }
         for base in [&p.pending, &p.deleted] {
@@ -1975,7 +1975,8 @@ mod tests {
         let b = t.get("/api/v2/settings/invites", Some(&bob)).await.body;
         assert!(b.contains("\"slots_consumed\":2") && b.contains("\"slots_available\":0"), "{b}");
         let session = crate::app::user_session(&t.st, 11).await.unwrap();
-        let matrix = async || crate::routes::apiv2::settings::create_invite(&t.st, &session, Some("@bob:example.org")).await.unwrap();
+        let matrix =
+            async || crate::routes::apiv2::settings::create_invite(&t.st, &session, Some((crate::bot::Kind::Matrix, "@bob:example.org"))).await.unwrap();
         assert!(matrix().await.is_err());
         // deleted: free again
         let id: i32 = sqlx::query_scalar("SELECT min(id) FROM invite_tokens WHERE created_by = 11").fetch_one(t.db()).await.unwrap();
@@ -2011,7 +2012,7 @@ mod tests {
             return;
         };
         let bob = crate::app::user_session(&t.st, 11).await.unwrap();
-        assert!(crate::routes::apiv2::settings::create_invite(&t.st, &bob, Some("@bob:example.org")).await.unwrap().is_err());
+        assert!(crate::routes::apiv2::settings::create_invite(&t.st, &bob, Some((crate::bot::Kind::Matrix, "@bob:example.org"))).await.unwrap().is_err());
         t.finish().await;
     }
 
@@ -3034,5 +3035,241 @@ mod tests {
         until("QUIT :bye").await;
         until("gone").await;
         t.finish().await;
+    }
+
+    /// The Discord bot against a small Discord of our own (gateway, API and files): it logs in, links
+    /// an account by direct message only, takes an attached file as an upload, announces it, resumes
+    /// a dropped connection where it was, writes what the console sends and says goodbye.
+    #[tokio::test]
+    async fn a_discord_bot_talks_and_uploads() {
+        use axum::extract::ws::{Message as Ws, WebSocketUpgrade};
+        use axum::extract::{Path, State};
+        use axum::routing::{any, get, post};
+        use serde_json::{Value, json};
+        use tokio::sync::{Mutex, mpsc};
+        if ["ffmpeg", "magick", "file"].iter().any(|c| std::process::Command::new(c).arg("--version").output().is_err()) {
+            return;
+        }
+        const UP: &str = "100000000000000001";
+        const NEWS: &str = "100000000000000002";
+        const OTHER: &str = "100000000000000003";
+        const DM: &str = "100000000000000004";
+        const AL: &str = "200000000000000001";
+        const BO: &str = "200000000000000002";
+
+        type Calls = mpsc::UnboundedSender<(String, Value)>;
+        #[derive(Clone)]
+        struct Fake {
+            url: String,
+            calls: Calls,
+            /// what the gateway sends next; null: it hangs up
+            push: Arc<Mutex<mpsc::UnboundedReceiver<Value>>>,
+            png: Arc<Vec<u8>>,
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let api = format!("http://{addr}");
+        let Some(t) = open(|c| {
+            c["clients"] = json!([{ "type": "discord", "enabled": true, "token": "TOK.EN", "api": api, "webhook_url": format!("{api}/hook"),
+                                    "upload_channel_id": UP, "notification_channel_id": NEWS }]);
+        })
+        .await
+        else {
+            return;
+        };
+        let st = &t.st;
+        let dir = t.scratch_storage();
+        let png = dir.join("in.png").to_string_lossy().into_owned();
+        crate::proc::spawn("magick", &["-size", "64x64", "plasma:red-blue", &png]).await.unwrap();
+
+        let (calls, mut called) = mpsc::unbounded_channel();
+        let (push, pushed) = mpsc::unbounded_channel::<Value>();
+        let fake = Fake { url: api.clone(), calls, push: Arc::new(Mutex::new(pushed)), png: Arc::new(std::fs::read(&png).unwrap()) };
+        async fn gateway(State(f): State<Fake>, ws: WebSocketUpgrade) -> axum::response::Response {
+            ws.on_upgrade(async move |mut s| {
+                let mut push = f.push.lock().await;
+                let ev = |n: i64, t: &str, d: Value| Ws::text(json!({ "op": 0, "s": n, "t": t, "d": d }).to_string());
+                s.send(Ws::text(json!({ "op": 10, "d": { "heartbeat_interval": 200 } }).to_string())).await.unwrap();
+                let mut n = 10;
+                loop {
+                    tokio::select! {
+                        m = s.recv() => match m {
+                            Some(Ok(Ws::Text(m))) => {
+                                let v: Value = serde_json::from_str(&m).unwrap();
+                                match v["op"].as_i64().unwrap() {
+                                    1 => s.send(Ws::text(r#"{"op":11}"#)).await.unwrap(),
+                                    2 => {
+                                        let ws = f.url.replace("http", "ws") + "/gw";
+                                        s.send(ev(1, "READY", json!({ "session_id": "SESS", "resume_gateway_url": ws, "user": { "id": "9", "username": "f0ck" },
+                                            "application": { "id": "8" }, "guilds": [{ "id": "7", "unavailable": true }] }))).await.unwrap();
+                                        let ch = |id: &str, name: &str| json!({ "id": id, "name": name, "type": 0 });
+                                        s.send(ev(2, "GUILD_CREATE", json!({ "id": "7", "name": "Srv", "threads": [],
+                                            "channels": [ch(UP, "uploads"), ch(NEWS, "news"), ch(OTHER, "talk")] }))).await.unwrap();
+                                        f.calls.send(("identify".into(), v["d"].clone())).unwrap();
+                                    }
+                                    6 => {
+                                        s.send(ev(50, "RESUMED", json!({}))).await.unwrap();
+                                        f.calls.send(("resume".into(), v["d"].clone())).unwrap();
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            Some(Ok(Ws::Close(c))) => {
+                                f.calls.send(("bye".into(), json!(c.map(|c| c.code)))).unwrap();
+                                return;
+                            }
+                            Some(Ok(_)) => {}
+                            _ => return,
+                        },
+                        d = push.recv() => match d {
+                            Some(Value::Null) | None => return,
+                            Some(d) => { n += 1; s.send(ev(n, "MESSAGE_CREATE", d)).await.unwrap(); }
+                        }
+                    }
+                }
+            })
+        }
+        async fn rest(State(f): State<Fake>, m: axum::http::Method, Path(p): Path<String>, h: axum::http::HeaderMap, b: String) -> axum::Json<Value> {
+            assert_eq!(h["authorization"], "Bot TOK.EN");
+            assert!(h["user-agent"].to_str().unwrap().starts_with("DiscordBot ("));
+            let _ = f.calls.send((format!("{m} {p}"), serde_json::from_str(&b).unwrap_or_default()));
+            let ch = p.split('/').next().unwrap_or("").to_string();
+            axum::Json(json!({ "id": "300000000000000001", "channel_id": ch }))
+        }
+        let app = axum::Router::new()
+            .route(
+                "/gateway/bot",
+                get(|State(f): State<Fake>| async move {
+                    axum::Json(json!({ "url": f.url.replace("http", "ws") + "/gw", "session_start_limit": { "remaining": 9 } }))
+                }),
+            )
+            .route("/gw", any(gateway))
+            .route("/channels/{*p}", any(rest))
+            .route("/users/@me/channels", post(|| async { axum::Json(json!({ "id": DM })) }))
+            .route(
+                "/hook",
+                post(|State(f): State<Fake>, axum::Json(b): axum::Json<Value>| async move {
+                    let _ = f.calls.send(("hook".into(), b));
+                }),
+            )
+            .route(
+                "/attachments/{*p}",
+                get(|State(f): State<Fake>, h: axum::http::HeaderMap| async move {
+                    assert!(h.get("authorization").is_none(), "files don't get the token");
+                    f.png.to_vec()
+                }),
+            )
+            .with_state(fake);
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        // the next call of a kind; those before it are kept for the message on failure
+        let mut next = async |want: &str| {
+            let mut seen = vec![];
+            let find = async {
+                loop {
+                    let (what, body) = called.recv().await.unwrap();
+                    if what == want {
+                        return body;
+                    }
+                    seen.push((what, body));
+                }
+            };
+            let r = tokio::time::timeout(std::time::Duration::from_secs(30), find).await;
+            r.unwrap_or_else(|_| panic!("never came: {want}; but {seen:?}"))
+        };
+        let message = |who: &str, ch: &str, text: &str, more: Value| {
+            let mut m = json!({ "id": "400000000000000001", "type": 0, "channel_id": ch, "content": text, "timestamp": chrono::Utc::now().to_rfc3339(),
+                                "author": { "id": who, "username": if who == AL { "al" } else { "bo" } } });
+            if ch != DM {
+                m["guild_id"] = json!("7");
+            }
+            m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            push.send(m).unwrap();
+        };
+        let to = |ch: &str| format!("POST {ch}/messages");
+        let says = |b: &Value, what: &str| assert!(b["content"].as_str().unwrap().contains(what), "{b}");
+
+        crate::bot::start(st);
+        let hello = next("identify").await;
+        assert_eq!((&hello["token"], &hello["intents"]), (&json!("TOK.EN"), &json!(37377)));
+        let bot = || crate::bot::config::page(st)["bots"][0].clone();
+        for _ in 0..100 {
+            if bot()["status"]["state"] == "online" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(bot()["status"], json!({ "state": "online", "text": "Connected as f0ck in 1 server" }));
+        assert!(!bot().to_string().contains("TOK.EN"));
+
+        // help, and who one is
+        message(BO, OTHER, "<@9> !help", json!({}));
+        let r = next(&to(OTHER)).await;
+        says(&r, "!w ");
+        assert_eq!((&r["message_reference"]["message_id"], &r["allowed_mentions"]), (&json!("400000000000000001"), &json!({ "parse": [] })));
+        message(AL, DM, "!self", json!({}));
+        says(&next(&to(DM)).await, "al!200000000000000001@Discord");
+
+        // linking: a token shown to everyone is void, one in a direct message links
+        for tok in ["SHOWN", "GOOD"] {
+            sqlx::query("INSERT INTO link_token (user_id, token) VALUES (10, $1)").bind(tok).execute(t.db()).await.unwrap();
+        }
+        message(BO, OTHER, "!link SHOWN", json!({}));
+        says(&next(&to(OTHER)).await, "Never post your token");
+        message(BO, DM, "!link SHOWN", json!({}));
+        says(&next(&to(DM)).await, "Invalid or expired");
+        message(AL, DM, "!link GOOD", json!({}));
+        says(&next(&to(DM)).await, "Successfully linked");
+
+        // uploads: nothing outside the upload channel, not without an account, not other people's
+        let file = json!({ "attachments": [{ "url": format!("{api}/attachments/1/2/cat.png?ex=SIGNED"), "filename": "cat.png" }] });
+        let cmd = "!w -sfw -t one, two, three";
+        message(AL, OTHER, cmd, file.clone());
+        message(BO, UP, cmd, file.clone());
+        says(&next(&to(UP)).await, "link your Discord account");
+        message(AL, UP, "!w", json!({}));
+        says(&next(&to(UP)).await, "with a link or a file");
+        message(AL, UP, cmd, file.clone());
+        says(&next(&to(UP)).await, "downloading");
+        let news = next(&to(NEWS)).await;
+        says(&news, "alice uploaded a new");
+        assert_eq!(next("hook").await["content"], news["content"]);
+        next(&format!("DELETE {UP}/messages/300000000000000001")).await;
+        says(&next(&to(UP)).await, "link: ");
+        let items: Vec<(String, String, String, String)> =
+            sqlx::query_as("SELECT username, src, dest, mime FROM items WHERE usernetwork = 'Discord'").fetch_all(t.db()).await.unwrap();
+        assert_eq!(items.len(), 1);
+        let (user, src, dest, mime) = &items[0];
+        assert_eq!((user.as_str(), src.as_str(), mime.as_str()), ("alice", "", "image/png"));
+        assert!(dest.ends_with(".png") && st.cfg().paths.b.join(dest).exists());
+        // the same again, as a reply to it: the message says so in place
+        message(AL, UP, cmd, json!({ "type": 19, "referenced_message": { "author": { "id": BO }, "content": "", "attachments": file["attachments"] } }));
+        says(&next(&format!("PATCH {UP}/messages/300000000000000001")).await, "repost");
+
+        // the console
+        let ck = format!("session={}", t.login(12).await);
+        let id = bot()["id"].as_str().unwrap().to_string();
+        let page = t.get("/admin/chatbots", Some(&ck)).await.body;
+        assert!(page.contains(&format!("<option value=\"{id} {OTHER}\">Srv #talk</option>")) && !page.contains("TOK.EN"));
+        let f = [("csrf_token", "testcsrf"), ("to", &format!("{id} {OTHER}")), ("text", "/me waves")];
+        assert!(t.post("/api/v2/admin/chatbots/say", &f, &ck, true).await.body.contains("\"success\":true"));
+        assert_eq!(next(&to(OTHER)).await["content"], "*waves*");
+        let settings = t.get("/settings", Some(&format!("session={}", t.login(10).await))).await.body;
+        assert!(settings.contains("<strong>Discord:</strong>") && !settings.contains("<strong>IRC"));
+
+        // hung up on: it goes on where it was
+        push.send(Value::Null).unwrap();
+        let r = next("resume").await;
+        assert_eq!(r["session_id"], "SESS");
+        assert!(r["seq"].as_i64().unwrap() > 10, "{r}");
+        message(BO, OTHER, "!help", json!({}));
+        next(&to(OTHER)).await;
+        assert_eq!(bot()["status"]["state"], "online");
+
+        let f = [("csrf_token", "testcsrf"), ("id", id.as_str())];
+        t.post("/api/v2/admin/chatbots/remove", &f, &ck, true).await;
+        assert_eq!(next("bye").await, json!(1000));
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
