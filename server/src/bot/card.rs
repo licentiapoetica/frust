@@ -2,8 +2,7 @@
 //! a box whose edge has the colour of its state, with sections, lines between them and a preview.
 //!
 //! - A message sent as a card stays one: its text is in the components, never in `content`.
-//! - Links in a card aren't unfurled. An upload that went through is therefore told in an ordinary
-//!   reply (`Upload::settle` in parser.rs); the card is for what else can happen.
+//! - Links in a card aren't unfurled, so it has a preview of its own.
 
 use super::discord::{is_file, shown};
 use super::parser::{Rating, Rules};
@@ -13,6 +12,9 @@ use serde_json::{Value, json};
 const V2: u64 = 1 << 15;
 /// Most characters of the tags shown (Discord takes 4000 in all)
 const MAX_TAGS: usize = 1200;
+
+/// Most links listed
+const MAX_LINES: usize = 12;
 
 const GREY: u32 = 0x4E5058;
 const BLUE: u32 = 0x5865F2;
@@ -213,6 +215,13 @@ fn button_url(url: &str) -> bool {
 
 /// What became of it.
 pub fn outcome(source: &Source, rating: Option<Rating>, tags: &[String], all: &[Outcome]) -> Value {
+    // all went well: the address is all there is to say
+    let urls: Vec<&str> = all.iter().filter(|o| o.told == Told::Done).filter_map(|o| o.url.as_deref()).collect();
+    if !urls.is_empty() && urls.len() == all.len() {
+        let more = if urls.len() > MAX_LINES { format!("\n-# and {} more", urls.len() - MAX_LINES) } else { String::new() };
+        let shown = urls.iter().take(MAX_LINES).copied().collect::<Vec<_>>().join("\n");
+        return message(GREEN, vec![head("Uploaded", &format!("{shown}{more}"), source, rating)]);
+    }
     let count = |t: Told| all.iter().filter(|o| o.told == t).count();
     let (colour, title) = match all {
         [one] => match one.told {
@@ -266,7 +275,7 @@ pub fn outcome(source: &Source, rating: Option<Rating>, tags: &[String], all: &[
                     let more = o.url.clone().unwrap_or_else(|| plain(&short(&o.text, 150)));
                     format!("- {what}: {more}")
                 })
-                .take(12)
+                .take(MAX_LINES)
                 .collect();
             parts.extend([line(), text(&lines.join("\n"))]);
         }
@@ -276,7 +285,7 @@ pub fn outcome(source: &Source, rating: Option<Rating>, tags: &[String], all: &[
 
 /// The same without anything Discord might not take.
 pub fn bare(all: &[Outcome]) -> Value {
-    let lines: Vec<String> = all.iter().map(|o| format!("{} {}", plain(&short(&o.text, 150)), o.url.as_deref().unwrap_or(""))).take(12).collect();
+    let lines: Vec<String> = all.iter().map(|o| format!("{} {}", plain(&short(&o.text, 150)), o.url.as_deref().unwrap_or(""))).take(MAX_LINES).collect();
     message(GREY, vec![text(&format!("### Outcome\n{}", lines.join("\n")))])
 }
 
@@ -348,12 +357,17 @@ mod tests {
         let tags = ["cats".to_string()];
         let show = |all: &[Outcome]| outcome(&s, Some(Rating::Sfw), &tags, all);
 
+        // nothing but the address, beside the preview
         let v = show(&[o(Told::Done, "4 MB", Some("https://f0ck.example/1"))]);
-        let t = check(&v);
-        assert!(t.contains("### Uploaded") && t.contains("**SFW**  `cats`"), "{t}");
-        assert!(v.to_string().contains(r#""label":"Open""#));
+        assert_eq!(check(&v), "### Uploaded\nhttps://f0ck.example/1\n");
+        assert_eq!((&v["components"][0]["accent_color"], v.to_string().contains("my_cat.png")), (&json!(GREEN), true));
+        let lots: Vec<Outcome> = (0..30).map(|i| o(Told::Done, "", Some(&format!("https://f0ck.example/{i}")))).collect();
+        assert!(check(&show(&lots)).contains("and 18 more"));
+        let t = check(&show(&[o(Told::Waiting, "4 MB", None)]));
+        assert!(t.contains("Waiting for approval") && t.contains("**SFW**  `cats`"), "{t}");
+        assert!(show(&[o(Told::Repost, "", Some("https://f0ck.example/1"))]).to_string().contains(r#""label":"Open""#));
         // Discord refuses a button to such an address
-        let v = show(&[o(Told::Done, "", Some("http://localhost:1337/1"))]);
+        let v = show(&[o(Told::Repost, "", Some("http://localhost:1337/1"))]);
         assert!(check(&v).contains("http://localhost:1337/1") && !v.to_string().contains("Open"));
         let t = check(&show(&[o(Told::Failed, "too large lol", None)]));
         assert!(t.contains("### Not uploaded") && t.contains("too large lol") && !t.contains("cats"), "{t}");
