@@ -3264,6 +3264,15 @@ mod tests {
         message(BO, UP, cmd, file.clone());
         says(&next(&to(UP)).await, "link your Discord account");
 
+        // a command of its own, at once; the one for all bots does nothing here then
+        let own = [("csrf_token", "testcsrf"), ("id", id.as_str()), ("enabled", "on"), ("trigger", "yoink")];
+        assert!(t.post("/api/v2/admin/chatbots/save", &own, &ck, true).await.body.contains("\"success\":true"));
+        message(AL, UP, "!w", json!({}));
+        message(AL, UP, "yoink", json!({}));
+        says(&next(&to(UP)).await, "yoink ");
+        message(AL, UP, "!help", json!({}));
+        says(&next(&to(UP)).await, "yoink ");
+
         // the console
         let page = t.get("/admin/chatbots", Some(&ck)).await.body;
         assert!(page.contains(&format!("<option value=\"{id} {OTHER}\">Srv #talk</option>")) && !page.contains("TOK.EN"));

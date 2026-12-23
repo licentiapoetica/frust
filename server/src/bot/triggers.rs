@@ -18,17 +18,17 @@ use std::sync::Arc;
 
 pub type Handler = fn(Arc<Runtime>, Message) -> BoxFuture<'static, Result<()>>;
 
-/// Trigger pattern: a fixed regex or one built from the config.
+/// Trigger pattern: a fixed regex or one built from the config and the bot's upload command.
 pub enum Call {
     Re(&'static str),
-    Dyn(fn(&Config) -> String),
+    Dyn(fn(&Config, &str) -> String),
 }
 
 impl Call {
-    pub fn pattern(&self, cfg: &Config) -> String {
+    pub fn pattern(&self, cfg: &Config, word: &str) -> String {
         match self {
             Call::Re(s) => s.to_string(),
-            Call::Dyn(f) => f(cfg),
+            Call::Dyn(f) => f(cfg, word),
         }
     }
 }
@@ -58,7 +58,7 @@ pub fn all() -> Vec<Trigger> {
         t("self", Call::Re(r"(?i)^!self$"), 0, Kind::ALL, None, h!(self_info)),
         t("delete", Call::Re(r"(?i)^!(del|rm) .*"), 100, Kind::ALL, Some("!del <id or slug> ..."), h!(delete)),
         t("recover", Call::Re(r"(?i)^!(recover) .*"), 100, Kind::ALL, None, h!(recover)),
-        t("f0ckgag", Call::Dyn(f0ckgag_pattern), 0, Kind::ALL, None, h!(f0ckgag)),
+        t("f0ckgag", Call::Dyn(|cfg, _| f0ckgag_pattern(cfg)), 0, Kind::ALL, None, h!(f0ckgag)),
         t("f0ck", Call::Re(r"(?i)^!f0ck .*"), 100, Kind::ALL, None, h!(f0ck)),
         t("help", Call::Re(r"(?i)^!help$"), 0, Kind::ALL, Some("!help"), h!(help)),
         t("invite_matrix", Call::Re(r"(?i)^!invite$"), 0, &[Kind::Matrix], Some("!invite"), h!(invite_matrix)),
@@ -69,7 +69,7 @@ pub fn all() -> Vec<Trigger> {
         t("discord_link", Call::Re(r"(?i)^!link(?:\s+(.+))?$|^[0-9a-f]{64}$"), 0, &[Kind::Discord], None, h!(discord_link)),
         t("tags show", Call::Re(r"(?i)^!tags show [A-Za-z0-9_-]+$"), 100, Kind::ALL, None, h!(tags_show)),
         t("thumbnailer", Call::Re(r"(?i)^!thumb .*"), 100, Kind::ALL, None, h!(thumbnailer)),
-        t("parser", Call::Dyn(super::parser::pattern), 0, Kind::ALL, None, h!(super::parser::run)),
+        t("parser", Call::Dyn(|_, word| super::parser::pattern(word)), 0, Kind::ALL, None, h!(super::parser::run)),
     ]
 }
 
@@ -357,7 +357,7 @@ fn format_help(kind: Kind, cmds: &[String]) -> String {
 async fn help(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let cfg = rt.st.cfg();
     let level = get_level(&cfg, &e.user).0;
-    let text = help_text(&rt, e.kind, level, &super::parser::trigger_word(&cfg));
+    let text = help_text(&rt, e.kind, level, &rt.st.bot.trigger(&cfg, &e.client));
     e.reply(&text).await;
     Ok(())
 }
@@ -660,9 +660,9 @@ mod tests {
     fn patterns_compile_and_match() {
         let cfg = test_cfg(json!({ "main": { "url": { "full": "https://f0ck.me", "domain": "f0ck.me", "regex": "f0ck\\.me" }, "trigger": "!w" } }));
         for t in all() {
-            regex::Regex::new(&t.call.pattern(&cfg)).unwrap_or_else(|e| panic!("{}: {e}", t.name));
+            regex::Regex::new(&t.call.pattern(&cfg, "!w")).unwrap_or_else(|e| panic!("{}: {e}", t.name));
         }
-        let re = |name: &str| regex::Regex::new(&all().into_iter().find(|t| t.name == name).unwrap().call.pattern(&cfg)).unwrap();
+        let re = |name: &str| regex::Regex::new(&all().into_iter().find(|t| t.name == name).unwrap().call.pattern(&cfg, "!w")).unwrap();
         assert!(re("delete").is_match("!rm 123"));
         assert!(!re("delete").is_match("!rm"));
         assert!(re("matrix_link").is_match("ab12cd"));

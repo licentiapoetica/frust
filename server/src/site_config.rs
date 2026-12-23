@@ -959,7 +959,7 @@ pub const SETTINGS: &[Setting] = &[
         section: BOTS,
         group: "",
         label: "Upload command",
-        description: "The word that uploads the links of a message, or the message it replies to. Empty: !w.",
+        description: "The word that uploads the links of a message, or the message it replies to. Used by every bot that has no upload command of its own. Empty: !w.",
         kind: Kind::Text { max: 20 },
         default: r#""!w""#,
         restart: false,

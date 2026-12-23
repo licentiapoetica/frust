@@ -54,6 +54,8 @@ pub enum Field {
     Rooms,
     /// one Matrix room by its id, or empty
     RoomId,
+    /// the word that uploads, or empty
+    Command,
     /// one Discord channel by its id, or empty
     ChannelId,
 }
@@ -75,6 +77,17 @@ pub const NEEDS_LINK: &str = "require_link";
 pub fn needs_link(c: &Value) -> bool {
     c[NEEDS_LINK].is_null() || truthy(&c[NEEDS_LINK])
 }
+
+/// A bot's own upload command; empty: `main.trigger`, the one for all bots.
+pub const TRIGGER: &str = "trigger";
+const COMMAND: Info = f(
+    TRIGGER,
+    "Upload command",
+    "This bot's own word for uploading: any word, like !w, .up or yoink. One that starts with a letter or number has to be the first word of the message. Empty: the command set below for all bots.",
+    Field::Command,
+);
+/// The other commands of the bots (triggers.rs): an upload command can't be one of them.
+const TAKEN: [&str; 12] = ["!level", "!self", "!del", "!rm", "!recover", "!f0ck", "!help", "!invite", "!link", "!tags", "!thumb", "!ignore"];
 
 const IRC: &[Info] = &[
     f(
@@ -98,6 +111,7 @@ const IRC: &[Info] = &[
     f("sasl", "Log in with SASL", "Logs in to the bot's services account with the user name and password.", Field::Switch),
     f("password", "Password", "With SASL: the services account's. Without: the server's own password, mostly none.", Field::Secret),
     f("channels", "Channels", "Joined after connecting, one per line, like #f0ckm.", Field::Channels),
+    COMMAND,
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
@@ -108,6 +122,7 @@ const IRC: &[Info] = &[
 
 const TG: &[Info] = &[
     f("token", "Bot token", "From @BotFather, like 123456789:AA... Also used to import Telegram sticker packs.", Field::Secret),
+    COMMAND,
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
@@ -127,6 +142,7 @@ const MATRIX: &[Info] = &[
     ),
     f("upload_channel_id", "Upload room", "The only room the bot takes uploads in, by its id (starts with !). Empty: every room it is in.", Field::RoomId),
     f("notification_channel_id", "Notice room", "New public uploads are announced here, by its id (starts with !). Empty: no notices.", Field::RoomId),
+    COMMAND,
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
@@ -154,6 +170,7 @@ const DISCORD: &[Info] = &[
         "New public uploads are announced here by the bot, by the channel's id. Empty: no notices from the bot.",
         Field::ChannelId,
     ),
+    COMMAND,
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
@@ -199,7 +216,7 @@ pub fn name(c: &Value) -> String {
 pub fn connection(c: &Value) -> Value {
     let mut c = c.clone();
     if let Some(m) = c.as_object_mut() {
-        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK] {
+        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK, TRIGGER] {
             m.remove(k);
         }
     }
@@ -312,6 +329,10 @@ fn check(kind: Field, raw: &str) -> Result<Value, &'static str> {
             lines(&|c| word(c, 255) && (c.starts_with('!') || c.starts_with('#') && c.contains(':'))).ok_or("rooms like #name:server or !id, one per line")
         }
         Field::RoomId => some(t.is_empty() || word(t, 255) && t.starts_with('!'), json!(t), "the room's id, which starts with ! (not its #name)"),
+        Field::Command => {
+            let free = !TAKEN.contains(&t.to_lowercase().as_str()) && t != "!i";
+            some(word(t, 20) && free, json!(t), "one word, at most 20 characters, and not one of the bot's other commands")
+        }
         Field::ChannelId => some(t.is_empty() || super::discord::is_id(t), json!(t), "the channel's id, a long number (not its #name)"),
     }
 }
@@ -384,9 +405,11 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
 
 /// The fields that differ, for the audit log (names only: some are secrets).
 pub fn changed(old: &Value, new: &Value) -> Vec<&'static str> {
+    // a field that is new in this version and left empty is no change
+    let set = |c: &Value, k: &str| Some(c[k].clone()).filter(|v| !v.is_null() && *v != "");
     std::iter::once("enabled")
         .chain(fields(text(new, "type")).iter().map(|i| i.key))
-        .filter(|k| if *k == NEEDS_LINK { needs_link(old) != needs_link(new) } else { old[*k] != new[*k] })
+        .filter(|k| if *k == NEEDS_LINK { needs_link(old) != needs_link(new) } else { set(old, k) != set(new, k) })
         .collect()
 }
 
@@ -589,10 +612,14 @@ mod tests {
         let mut b = a.clone();
         b["upload_channel_id"] = json!("!b");
         b[NEEDS_LINK] = json!(false);
+        b[TRIGGER] = json!("");
         assert_eq!(connection(&a), connection(&b));
         b["token"] = json!("u");
         assert_ne!(connection(&a), connection(&b));
         assert_eq!(changed(&a, &b), ["token", "upload_channel_id", NEEDS_LINK]);
+        for (word, ok) in [("yoink", true), (".up", true), ("w!", true), ("", true), ("!LINK", false), ("two words", false), (&"x".repeat(21), false)] {
+            assert_eq!(from_form(&a, &json!({ TRIGGER: word })).is_ok(), ok, "{word}");
+        }
         // on unless it was switched off, also for bots saved before there was a switch
         assert!(needs_link(&a) && !needs_link(&b));
         assert!(!needs_link(&from_form(&b, &json!({})).unwrap()), "a form without it changes nothing");

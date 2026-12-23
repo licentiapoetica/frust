@@ -543,9 +543,19 @@ impl BotHandle {
     /// Does the bot a message came to take uploads from linked accounts only? As it is set now, not
     /// when the bot started.
     pub fn needs_link(&self, cfg: &Config, client: &Client) -> bool {
-        let id = self.clients.read().iter().find(|r| r.client.is(client)).map(|r| r.id.clone());
-        let conf = id.and_then(|id| cfg.get(config::CLIENTS).as_array()?.iter().find(|c| c["id"] == id));
-        conf.is_none_or(config::needs_link)
+        self.settings(cfg, client).is_none_or(config::needs_link)
+    }
+
+    /// The word that uploads with this bot: its own, else the one for all bots.
+    pub fn trigger(&self, cfg: &Config, client: &Client) -> String {
+        let own = self.settings(cfg, client).and_then(|c| c[config::TRIGGER].as_str()).map(str::trim).filter(|w| !w.is_empty());
+        own.map_or_else(|| parser::trigger_word(cfg), str::to_string)
+    }
+
+    /// A running bot's entry of the settings, as it is now.
+    fn settings<'a>(&self, cfg: &'a Config, client: &Client) -> Option<&'a Value> {
+        let id = self.clients.read().iter().find(|r| r.client.is(client)).map(|r| r.id.clone())?;
+        cfg.get(config::CLIENTS).as_array()?.iter().find(|c| c["id"] == id)
     }
 
     /// The running bot of an entry of the settings, once it is connected.
