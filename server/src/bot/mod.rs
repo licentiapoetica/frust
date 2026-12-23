@@ -109,6 +109,16 @@ impl Client {
         }
     }
 
+    fn is(&self, other: &Client) -> bool {
+        match (self, other) {
+            (Client::Irc(a), Client::Irc(b)) => Arc::ptr_eq(a, b),
+            (Client::Tg(a), Client::Tg(b)) => Arc::ptr_eq(a, b),
+            (Client::Matrix(a), Client::Matrix(b)) => Arc::ptr_eq(a, b),
+            (Client::Discord(a), Client::Discord(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
     /// Network name (`clients[].network` for IRC, fixed names for the others).
     pub fn network(&self) -> String {
         match self {
@@ -528,6 +538,14 @@ impl BotHandle {
 
     pub fn clients(&self) -> Vec<Client> {
         self.clients.read().iter().map(|r| r.client.clone()).collect()
+    }
+
+    /// Does the bot a message came to take uploads from linked accounts only? As it is set now, not
+    /// when the bot started.
+    pub fn needs_link(&self, cfg: &Config, client: &Client) -> bool {
+        let id = self.clients.read().iter().find(|r| r.client.is(client)).map(|r| r.id.clone());
+        let conf = id.and_then(|id| cfg.get(config::CLIENTS).as_array()?.iter().find(|c| c["id"] == id));
+        conf.is_none_or(config::needs_link)
     }
 
     /// The running bot of an entry of the settings, once it is connected.
