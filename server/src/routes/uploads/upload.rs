@@ -756,7 +756,10 @@ async fn file_upload(
     if let Some(f) = &file {
         media::move_file(&f.path, &tmp.path).await?;
     } else if let Some(u) = &input_url {
-        match download(cfg, u, &uuid, ctx.max_bytes).await {
+        let own = crate::proc::own_download_turn(cfg, &ctx.owner).await;
+        let got = download(cfg, u, &uuid, ctx.max_bytes).await;
+        drop(own);
+        match got {
             Download::Ok(p) => {
                 if tokio::fs::metadata(&p).await?.len() as f64 > ctx.max_bytes {
                     return fail(400, "File too large");

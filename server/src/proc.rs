@@ -214,6 +214,37 @@ pub async fn download_turn() -> Option<tokio::sync::SemaphorePermit<'static>> {
     DOWNLOADS.acquire().await.ok()
 }
 
+/// The downloads of one person at the same time, with the limit they were made for.
+static OWN_DOWNLOADS: once_cell::sync::Lazy<dashmap::DashMap<(String, usize), std::sync::Arc<tokio::sync::Semaphore>>> =
+    once_cell::sync::Lazy::new(dashmap::DashMap::new);
+
+/// One of a person's own downloads, over when dropped.
+pub struct OwnTurn {
+    key: (String, usize),
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+}
+
+impl Drop for OwnTurn {
+    fn drop(&mut self) {
+        self.permit = None;
+        // Nobody else holds or waits for one: only the map still knows it
+        OWN_DOWNLOADS.remove_if(&self.key, |_, s| std::sync::Arc::strong_count(s) == 1);
+    }
+}
+
+/// Wait until `who` has fewer than `main.downloads_per_user` downloads running on this server (0: no
+/// limit), so one person's slow links can't take every place. Taken before [`download_turn`]'s
+/// place, never while holding one.
+pub async fn own_download_turn(cfg: &crate::config::Config, who: &str) -> Option<OwnTurn> {
+    let max = usize::try_from(cfg.int("main.downloads_per_user").unwrap_or(2)).ok().filter(|m| *m > 0)?;
+    let key = (who.to_lowercase(), max);
+    let lane = OWN_DOWNLOADS.entry(key.clone()).or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(max))).clone();
+    // Made before waiting: a caller that gives up (the visitor left) cleans up too
+    let mut turn = OwnTurn { key, permit: None };
+    turn.permit = lane.acquire_owned().await.ok();
+    Some(turn)
+}
+
 /// Wait for the turn of `cmd` (its timeout counts from then on).
 async fn turn(cmd: &str, timeout: Duration) -> Option<tokio::sync::SemaphorePermit<'static>> {
     let lane = match cmd {
@@ -338,6 +369,23 @@ mod tests {
         assert!(tokio::time::timeout(Duration::from_secs(5), turn("ffprobe", long)).await.unwrap().is_some());
         held.pop();
         assert!(tokio::time::timeout(Duration::from_secs(5), turn("yt-dlp", long)).await.unwrap().is_some());
+    }
+
+    /// One person's downloads wait for each other, not for (or before) anyone else's.
+    #[tokio::test]
+    async fn a_person_has_their_own_queue() {
+        let cfg = |n: i64| crate::media::test_cfg(&format!("main:\n  downloads_per_user: {n}\n"));
+        let soon = Duration::from_millis(100);
+        let two = cfg(2);
+        let a = own_download_turn(&two, "queue-Alice").await;
+        let b = own_download_turn(&two, "queue-alice").await;
+        assert!(tokio::time::timeout(soon, own_download_turn(&two, "queue-alice")).await.is_err(), "a third one waits");
+        assert!(tokio::time::timeout(soon, own_download_turn(&two, "queue-bob")).await.is_ok(), "someone else's doesn't");
+        drop(a);
+        assert!(tokio::time::timeout(soon, own_download_turn(&two, "queue-alice")).await.is_ok());
+        drop(b);
+        assert!(!OWN_DOWNLOADS.iter().any(|e| e.key().0.starts_with("queue-")), "nothing is left behind");
+        assert!(own_download_turn(&cfg(0), "queue-alice").await.is_none(), "0: no limit");
     }
 
     fn tempfile_dir() -> PathBuf {

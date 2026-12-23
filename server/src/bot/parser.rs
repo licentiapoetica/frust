@@ -746,6 +746,11 @@ impl Upload {
             tokio::fs::write(&dest, bytes).await.map_err(|_| fail.clone())?;
             return Ok(dest);
         }
+        let who = match &self.website_user {
+            Some((_, name)) => name.clone(),
+            None => format!("{}:{}", e.kind.as_str(), e.user.account.as_deref().unwrap_or(&e.user.nick)),
+        };
+        let _own = crate::proc::own_download_turn(cfg, &who).await;
         let template = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().to_string();
         let args = download_args(cfg, s, link, max_bytes, &template);
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
