@@ -355,7 +355,7 @@ cd f0ckm
   <h2 class="big">Questions, frequently imagined</h2>
   <div class="faq">
     <details open><summary>Is it really free?</summary><p>Yes. f0ckm is MIT licensed: run it, change it, rename it. You pay for your own server.</p></details>
-    <details><summary>What do I need to run it?</summary><p>A machine with Docker. For a public site you also need a domain pointing at it and ports 80 and 443 open. Leave the domain empty to try it on localhost first.</p></details>
+    <details><summary>What do I need to run it?</summary><p>A machine with Docker. The cheapest VPS you can get will do; the first install compiles f0ckm, so add some swap if it is short on memory. For a public site you also need a domain pointing at it and ports 80 and 443 open. Leave the domain empty to try it on localhost first.</p></details>
     <details><summary>Can I move an existing site over?</summary><p>Yes. <code>./install.sh --import-db dump.sql</code> loads a Postgres dump and f0ckm upgrades it on first start. Copy the uploaded files over separately.</p></details>
     <details><summary>Can I keep strangers out?</summary><p>Yes. Close registration, use invites or applications, or turn on the private society, which shows visitors a convincing error page instead of your site.</p></details>
     <details><summary>Where does the name come from?</summary><p>From a viral meme clip of Van Darkholme saying “fuck you”, which sounds a lot like “f0ck you”. The site built on that joke was f0ck, an open-source alternative to pr0gramm. Then came f0ckv2, and then f0ckm. Our brand agency was a video clip.</p></details>
