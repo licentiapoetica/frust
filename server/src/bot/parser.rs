@@ -1380,7 +1380,11 @@ impl Upload {
     /// website user.
     async fn assign_tags(&self, item_id: i64) -> Result<()> {
         let db = &self.rt.st.db;
-        let user_id = self.website_user.as_ref().map(|(id, _)| *id as i32).unwrap_or(1);
+        // without an account: in the name of the site's first user (1, unless that one was deleted)
+        let user_id = match &self.website_user {
+            Some((id, _)) => *id as i32,
+            None => sql!("SELECT id FROM \"user\" ORDER BY id LIMIT 1").fetch_scalar::<i32, _>(db).await?.unwrap_or(1),
+        };
         let item = item_id as i32;
         if let Some(rating) = self.rating {
             let rating_tag = rating.tag_id(&self.cfg) as i32;
