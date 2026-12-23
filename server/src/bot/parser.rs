@@ -687,7 +687,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
 }
 
 /// An upload whose rating and tags come from a menu (menu.rs), `sent`: that message, which
-/// makes way for the outcome. Who may upload is checked again, a while may have passed.
+/// shows the outcome. Who may upload is checked again, a while may have passed.
 pub async fn from_menu(rt: Arc<Runtime>, e: Message, sent: Value, source: card::Source, links: Vec<String>, rating: Option<Rating>, tags: Vec<String>) {
     let st = &rt.st;
     let cfg = st.cfg();
@@ -853,16 +853,10 @@ impl Upload {
         }
     }
 
-    /// A menu's upload is through: the card goes and a reply with nothing but the item's address
-    /// takes its place. If there is more to say, the card says it.
+    /// A menu's upload is through: its card says what became of it.
     async fn settle(&self, e: &Message) {
         let (Some(m), Client::Discord(d)) = (&self.menu, &e.client) else { return };
         let all = std::mem::take(&mut *m.all.lock());
-        let urls: Vec<&str> = all.iter().filter(|o| o.told == Told::Done).filter_map(|o| o.url.as_deref()).collect();
-        if !urls.is_empty() && urls.len() == all.len() && e.reply(&urls.join("\n")).await.is_some() {
-            d.delete(&m.sent).await;
-            return;
-        }
         if !d.edit_with(&m.sent, &card::outcome(&m.source, self.rating, &self.tags, &all)).await {
             d.edit_with(&m.sent, &card::bare(&all)).await;
         }

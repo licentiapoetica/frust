@@ -3303,11 +3303,11 @@ mod tests {
         shows(&r["data"], "### Uploading");
         assert!(!r.to_string().contains("custom_id"));
         says(&next(&to(NEWS)).await, "alice uploaded a new");
-        // nothing but the address, and the card goes
-        let done = next(&to(UP)).await;
+        // the card has the address, and no buttons any more
+        let done = next(&format!("PATCH {UP}/messages/300000000000000001")).await;
         let last: i64 = sqlx::query_scalar("SELECT max(id)::bigint FROM items").fetch_one(t.db()).await.unwrap();
-        assert_eq!(done["content"], json!(crate::bot::item_url(st, last).await));
-        next(&format!("DELETE {UP}/messages/300000000000000001")).await;
+        shows(&done, &format!("### Uploaded\\n{}\"", crate::bot::item_url(st, last).await));
+        assert!(!done.to_string().contains("custom_id"));
         // the same again: the card says so
         message(AL, UP, "!w", file.clone());
         let menu = next(&to(UP)).await;
