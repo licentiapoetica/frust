@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<title>f0ckm product site</title>
+<meta name="claude:search" content="Landing page for f0ckm, a self-hosted open-source imageboard. A glossy dark startup-style product site with a tilted app mockup, bento feature grid, joke pricing, FAQ and install commands. Visitors try search filters and switch between ten colour themes that recolour the whole page.">
+<meta name="description" content="f0ckm is a self-hosted imageboard with tags, real search, ten themes and five frontends. Free, MIT licensed, installs with one script.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.gif">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="a-cat" viewBox="0 0 100 100"><path fill="#f6a23c" d="M0 0h100v100H0z"/><circle cx="78" cy="22" r="34" fill="#ffc465"/><path fill="#2a1a2e" d="M20 100V48L24 20l18 14q8-3 17 0l17-14 5 28v52z"/><path fill="#46304c" d="M62 34l14-14 5 28v52H66z"/><circle cx="38" cy="56" r="8" fill="#d9ff66"/><circle cx="63" cy="56" r="8" fill="#d9ff66"/><path fill="#111" d="M36.500 49h3v14h-3zM61.500 49h3v14h-3z"/><path fill="#ff8f9c" d="M46 68h9l-4.500 5z"/></symbol>
+  <symbol id="a-sun" viewBox="0 0 100 100"><path fill="#2a0a4a" d="M0 0h100v100H0z"/><path fill="#5d1470" d="M0 30h100v32H0z"/><circle cx="50" cy="48" r="27" fill="#ff5fa2"/><path fill="#ffc14d" d="M25 38a27 27 0 0150 0z"/><path fill="#5d1470" d="M20 48h60v3H20zM20 55h60v4H20z"/><path fill="#12021f" d="M0 62h100v38H0z"/><path stroke="#2de2f6" stroke-width="1.200" d="M0 66h100M0 74h100M0 86h100M50 62v38M36 62L8 100M64 62l28 38M22 62l-30 24M78 62l30 24"/></symbol>
+  <symbol id="a-vinyl" viewBox="0 0 100 100"><path fill="#e9402f" d="M0 0h100v100H0z"/><circle cx="46" cy="54" r="40" fill="#141414"/><g fill="none" stroke="#3a3a3a"><circle cx="46" cy="54" r="34"/><circle cx="46" cy="54" r="28"/><circle cx="46" cy="54" r="22"/></g><circle cx="46" cy="54" r="14" fill="#ffd9a0"/><circle cx="46" cy="54" r="3" fill="#141414"/><path fill="none" stroke="#fff" stroke-width="4" d="M90 8v40L66 66"/></symbol>
+  <symbol id="a-ufo" viewBox="0 0 100 100"><path fill="#0b2233" d="M0 0h100v100H0z"/><path fill="#9f0" opacity=".45" d="M38 44h24l24 56H14z"/><path fill="#a6e3ff" d="M34 34a16 16 0 0132 0z"/><ellipse cx="50" cy="38" rx="34" ry="9" fill="#93a4b4"/><path fill="#5e6f80" d="M16 38a34 9 0 0068 0z"/><g fill="#ffe14d"><circle cx="30" cy="41" r="2.500"/><circle cx="50" cy="44" r="2.500"/><circle cx="70" cy="41" r="2.500"/></g><path fill="#fff" d="M43 78q7-9 14 0v10H43zM43 86h4v7h-4zM53 86h4v7h-4z"/><path fill="#07141f" d="M0 95h100v5H0z"/></symbol>
+  <symbol id="a-cube" viewBox="0 0 100 100"><path fill="#00a7a0" d="M0 0h100v100H0z"/><path fill="#dffff8" d="M50 16l32 17-32 18-32-18z"/><path fill="#ffcf33" d="M18 33l32 18v36L18 69z"/><path fill="#e0503c" d="M82 33L50 51v36l32-18z"/></symbol>
+  <symbol id="a-frog" viewBox="0 0 100 100"><path fill="#b9dcff" d="M0 0h100v100H0z"/><path fill="#4a9a3b" d="M10 100q-4-46 40-46t40 46z"/><circle cx="31" cy="42" r="17" fill="#5db54b"/><circle cx="69" cy="42" r="17" fill="#5db54b"/><path fill="#5db54b" d="M10 66q0-26 40-26t40 26-40 26-40-26z"/><circle cx="31" cy="40" r="10" fill="#fff"/><circle cx="69" cy="40" r="10" fill="#fff"/><circle cx="34" cy="42" r="5"/><circle cx="66" cy="42" r="5"/><path fill="none" stroke="#a33a2c" stroke-width="5" d="M22 70q28 10 56 0"/></symbol>
+  <symbol id="a-planet" viewBox="0 0 100 100"><path fill="#190f3d" d="M0 0h100v100H0z"/><g fill="#fff"><circle cx="14" cy="18" r="1.500"/><circle cx="80" cy="14" r="2"/><circle cx="90" cy="70" r="1.500"/><circle cx="20" cy="84" r="2"/></g><circle cx="50" cy="50" r="25" fill="#ff9d5c"/><path fill="#d9663f" d="M68 33a25 25 0 01-36 34 30 30 0 0036-34z"/><ellipse cx="50" cy="50" rx="44" ry="10" fill="none" stroke="#ffe3b0" stroke-width="5" transform="rotate(-20 50 50)"/><path fill="#ff9d5c" d="M27 42a25 25 0 0145-6L29 52z"/></symbol>
+  <symbol id="a-spacecat" viewBox="0 0 100 100"><path fill="#4b1d8f" d="M0 0h100v100H0z"/><path fill="#6b2fc0" d="M0 70q50-40 100 0v30H0z"/><path fill="#e8ecf5" d="M18 100q0-24 32-24t32 24z"/><circle cx="50" cy="48" r="33" fill="#e8ecf5"/><circle cx="50" cy="48" r="27" fill="#13233f"/><path fill="#c9c2bd" d="M30 62V46l4-15 9 8h14l9-8 4 15v16q-20 14-40 0z"/><circle cx="42" cy="51" r="4"/><circle cx="58" cy="51" r="4"/><path fill="#ff8f9c" d="M47 58h6l-3 4z"/><path fill="none" stroke="#fff" stroke-width="3" d="M30 38q6-11 16-13"/></symbol>
+  <symbol id="a-tape" viewBox="0 0 100 100"><path fill="#ffd23f" d="M0 0h100v100H0z"/><path fill="#22252b" d="M10 24h80v54H10z"/><path fill="#f3efe4" d="M18 31h64v30H18z"/><path fill="#ff5c5c" d="M18 31h64v7H18z"/><circle cx="35" cy="50" r="8" fill="#22252b"/><circle cx="65" cy="50" r="8" fill="#22252b"/><circle cx="35" cy="50" r="3" fill="#fff"/><circle cx="65" cy="50" r="3" fill="#fff"/><path fill="#4a4f59" d="M28 78l5-11h34l5 11z"/></symbol>
+  <symbol id="a-ghost" viewBox="0 0 100 100"><path fill="#ff7ac8" d="M0 0h100v100H0z"/><path fill="#fff" d="M22 88V46a28 28 0 0156 0v42l-9-8-9 8-10-8-10 8-9-8z"/><path fill="#ecd3e6" d="M64 22a28 28 0 0114 24v42l-9-8-5 4z"/><path fill="#111" d="M34 42h12v7H34zM54 42h12v7H54zM32 40h36v3H32z"/><circle cx="50" cy="62" r="5" fill="#111"/></symbol>
+  <symbol id="a-stick" viewBox="0 0 100 100"><path fill="#fff" d="M0 0h100v100H0z"/><path fill="#ddd" d="M0 86h100v14H0z"/><g fill="none" stroke="#111" stroke-width="5" stroke-linecap="square"><path d="M28 42v24L18 86M28 66l10 20M28 48l22-6M28 50L14 60M74 40l-6 26-14 6M68 66l14 20M72 48l14-12M72 48L60 58"/></g><circle cx="28" cy="32" r="10"/><circle cx="77" cy="29" r="10"/><path fill="#e22" d="M50 24l5 10 11-3-6 9 9 7-12 1-1 12-7-9-10 5 4-11-9-6 11-3z"/></symbol>
+  <symbol id="a-floppy" viewBox="0 0 100 100"><path fill="#1d5cff" d="M0 0h100v100H0z"/><path fill="#11131a" d="M18 16h56l10 10v58H18z"/><path fill="#c7cede" d="M32 16h34v24H32z"/><path fill="#11131a" d="M54 20h7v16h-7z"/><path fill="#fff" d="M28 50h46v34H28z"/><path stroke="#9aa3b8" stroke-width="3" d="M34 59h34M34 67h34M34 75h20"/></symbol>
+  <symbol id="a-rocket" viewBox="0 0 100 100"><path fill="#06283d" d="M0 0h100v100H0z"/><circle cx="82" cy="18" r="11" fill="#f5efcf"/><path fill="#ff8a1f" d="M41 70h18l-9 30z"/><path fill="#ffe14d" d="M45 70h10l-5 17z"/><path fill="#f04a4a" d="M36 50L22 74h16zM64 50l14 24H62z"/><path fill="#f7f7f7" d="M50 8q22 26 13 64H37Q28 34 50 8z"/><path fill="#cfd6df" d="M50 8q22 26 13 64H53q8-34-3-64z"/><circle cx="50" cy="40" r="8" fill="#1fb2b0"/></symbol>
+  <symbol id="a-pizza" viewBox="0 0 100 100"><path fill="#14996b" d="M0 0h100v100H0z"/><path fill="#c97a2b" d="M10 24q40-24 80 0l-4 11H14z"/><path fill="#ffc94a" d="M15 33q35-16 70 0L52 94z"/><g fill="#d8382c"><circle cx="38" cy="40" r="7"/><circle cx="62" cy="42" r="7"/><circle cx="51" cy="62" r="7"/></g></symbol>
+  <symbol id="a-crt" viewBox="0 0 100 100"><path fill="#cfc4a4" d="M0 0h100v100H0z"/><path fill="#efe7cf" d="M12 14h76v60H12z"/><path fill="#b3a783" d="M12 68h76v6H12zM36 74h28v8H36zM26 82h48v6H26z"/><path fill="#0a1f0d" d="M20 21h60v41H20z"/><path fill="none" stroke="#9f0" stroke-width="4" d="M28 31l9 8-9 8M42 49h16"/></symbol>
+</svg>
+
+<header class="nav">
+  <a class="brand" href="#top"><img src="favicon.gif" alt="" width="28" height="28">f0ckm</a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/licentiapoetica/frust/wiki">Docs</a>
+  </nav>
+  <a class="btn small" href="#install">Get started</a>
+</header>
+
+<main id="top">
+<section class="hero">
+  <a class="pill" href="#features"><b>New</b> Rewritten in Rust, obviously</a>
+  <h1>The imageboard platform for <em>modern shitposting teams</em></h1>
+  <p class="lead">Upload, tag, search and argue in the comments, all on a server you own. f0ckm is the open-source alternative to big tech platforms.</p>
+  <p class="cta"><a class="btn" href="#install">Start for free</a><a class="btn ghost" href="https://github.com/licentiapoetica/frust">View on GitHub</a></p>
+  <p class="fine">No credit card required. There is nowhere to type one.</p>
+
+  <div class="stage">
+    <div class="app">
+      <div class="bar">
+        <span class="brand"><img src="favicon.gif" alt="" width="22" height="22">f0ckm</span>
+        <span class="links"><i>upload</i><i>meme</i><i>lists</i><i>tags</i></span>
+        <span class="who">anon</span>
+      </div>
+      <fieldset class="query">
+        <legend>Try a search</legend>
+        <label><input type="radio" name="q" id="q-all" checked>everything</label>
+        <label><input type="radio" name="q" id="q-cat">cat</label>
+        <label><input type="radio" name="q" id="q-audio">type:audio</label>
+        <label><input type="radio" name="q" id="q-space">space -ufo</label>
+        <label><input type="radio" name="q" id="q-swf">ext:swf</label>
+      </fieldset>
+      <div class="body">
+        <div class="grid">
+          <a class="cat" data-l="gif / mira"><svg role="img" aria-label="Black cat"><use href="#a-cat"/></svg></a>
+          <a data-l="mp4 / dosenbier"><svg role="img" aria-label="Neon sunset"><use href="#a-sun"/></svg></a>
+          <a class="audio" data-l="mp3 / 33rpm"><svg role="img" aria-label="Vinyl record"><use href="#a-vinyl"/></svg></a>
+          <a class="ufo" data-l="webm / truth"><svg role="img" aria-label="UFO abduction"><use href="#a-ufo"/></svg></a>
+          <a class="swf" data-l="swf / cube99"><svg role="img" aria-label="Cube game"><use href="#a-cube"/></svg></a>
+          <a data-l="png / kermit"><svg role="img" aria-label="Unimpressed frog"><use href="#a-frog"/></svg></a>
+          <a class="space" data-l="jpg / orbit"><svg role="img" aria-label="Ringed planet"><use href="#a-planet"/></svg></a>
+          <a class="cat space" data-l="mp4 / mira"><svg role="img" aria-label="Cat in a space helmet"><use href="#a-spacecat"/></svg></a>
+          <a class="audio" data-l="ogg / mixtape"><svg role="img" aria-label="Cassette tape"><use href="#a-tape"/></svg></a>
+          <a data-l="webp / boo"><svg role="img" aria-label="Ghost with sunglasses"><use href="#a-ghost"/></svg></a>
+          <a class="swf" data-l="swf / newgrnd"><svg role="img" aria-label="Stick figure fight"><use href="#a-stick"/></svg></a>
+          <a data-l="png / 1440kb"><svg role="img" aria-label="Floppy disk"><use href="#a-floppy"/></svg></a>
+          <a class="space" data-l="webm / orbit"><svg role="img" aria-label="Rocket launch"><use href="#a-rocket"/></svg></a>
+          <a data-l="jpg / lunch"><svg role="img" aria-label="Pizza slice"><use href="#a-pizza"/></svg></a>
+          <a data-l="gif / tty0"><svg role="img" aria-label="Old computer"><use href="#a-crt"/></svg></a>
+        </div>
+        <aside aria-label="Sample comments">
+          <p><b>mira</b>he has seen things</p>
+          <p><b>33rpm</b>sauce on the b-side?</p>
+          <p><b>tty0</b>still runs better than my laptop</p>
+          <p><b>truth</b>I told you all in 2016</p>
+          <p><b>lunch</b>that is not a repost, that is a tradition</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <fieldset class="themes">
+    <legend>Ten built-in themes. Pick one<span class="js-only">, or press <kbd>t</kbd> like in the real thing</span>.</legend>
+    <label><input type="radio" name="theme" id="t-f0ck" checked>f0ck</label>
+    <label><input type="radio" name="theme" id="t-amoled">amoled</label>
+    <label><input type="radio" name="theme" id="t-atmos">atmos</label>
+    <label><input type="radio" name="theme" id="t-f0ck95d">f0ck95d</label>
+    <label><input type="radio" name="theme" id="t-iced">iced</label>
+    <label><input type="radio" name="theme" id="t-orange">orange</label>
+    <label><input type="radio" name="theme" id="t-p1nk">p1nk</label>
+    <label><input type="radio" name="theme" id="t-teletext">teletext</label>
+    <label><input type="radio" name="theme" id="t-outrun">outrun</label>
+    <label><input type="radio" name="theme" id="t-4d">4d</label>
+  </fieldset>
+  <p class="fine">Simplified interface with sample posts drawn for this page.</p>
+</section>
+
+<section class="ticker" aria-label="Supported formats and services">
+  <h2>Seamlessly integrates with your existing mess</h2>
+  <div class="track">
+    <ul><li>MP4</li><li>WebM</li><li>Telegram</li><li>GIF</li><li>Matrix</li><li>MP3</li><li>YouTube</li><li>PNG</li><li>IRC</li><li>WebP</li><li>Flash</li><li>Tor</li><li>PDF</li><li>Discord webhooks</li></ul>
+    <ul aria-hidden="true"><li>MP4</li><li>WebM</li><li>Telegram</li><li>GIF</li><li>Matrix</li><li>MP3</li><li>YouTube</li><li>PNG</li><li>IRC</li><li>WebP</li><li>Flash</li><li>Tor</li><li>PDF</li><li>Discord webhooks</li></ul>
+  </div>
+</section>
+
+<section id="features" class="wrap">
+  <h2 class="big">Everything you need to <em>waste an evening at scale</em></h2>
+  <p class="lead">Nearly all of it can be switched on or off from the admin panel.</p>
+  <div class="bento">
+    <article class="w4">
+      <div class="art search"><code><b>cat</b> <i>type:video</i> <i>duration:&lt;30</i> <s>-dog</s> <i>sort:views</i></code></div>
+      <h3>Search that does what you typed</h3>
+      <p>Tags, exact phrases, wildcards, OR, exclusions, and operators for uploader, length, size, date and rating. No engagement model second-guessing you.</p>
+    </article>
+    <article class="w2">
+      <div class="art dm"><span>did you see it</span><span class="me">8fK2pQ7xZr0v…</span></div>
+      <h3>Encrypted messages</h3>
+      <p>Direct messages are end-to-end encrypted in the browser with ECDH and AES-GCM.</p>
+    </article>
+    <article class="w2">
+      <div class="art phone"><svg aria-hidden="true"><use href="#a-spacecat"/></svg></div>
+      <h3>A doomscroller, on purpose</h3>
+      <p>Full-screen, one post at a time, with auto-next and saved filters. Includes a left hand mode. The settings page explains it as “You know why.”</p>
+    </article>
+    <article class="w4">
+      <div class="art fronts">
+        <div class="f1"><u></u><span>f0ckm</span></div><div class="f2"><u></u><span>w0bm</span></div><div class="f3"><u></u><span>f0ckv2</span></div><div class="f4"><u></u><span>f0ckgle</span></div><div class="f5"><u></u><span>f0ckyou</span></div>
+      </div>
+      <h3>Five frontends, one of which looks like a search engine</h3>
+      <p>The modern layout, two faithful classics, and two parodies: a search homepage and a video site. Every visitor picks their own.</p>
+    </article>
+    <article class="w3">
+      <div class="art chat"><p><b>mira</b> !w -sfw -t cat,space,helmet</p><p class="dim">uploads the file you replied to, tagged and rated</p></div>
+      <h3>Post without leaving the group chat</h3>
+      <p>Built-in bots for IRC, Telegram and Matrix turn links and files into posts, and announce new uploads.</p>
+    </article>
+    <article class="w3">
+      <div class="art swf"><svg aria-hidden="true"><use href="#a-stick"/></svg><svg aria-hidden="true"><use href="#a-cube"/></svg></div>
+      <h3>Flash is not dead here</h3>
+      <p>Switch on SWF support and the old games and loops play right in the page through Ruffle.</p>
+    </article>
+    <article class="w2">
+      <h3>.onion included</h3>
+      <p>Tor ships in the stack and generates a hidden service address for your site.</p>
+    </article>
+    <article class="w2">
+      <h3>Works without JavaScript</h3>
+      <p>Browsing, posting, voting and settings all have a plain HTML path. With scripts on, everything is live.</p>
+    </article>
+    <article class="w2">
+      <h3>Burn after read</h3>
+      <p>Uploads can expire on a timer, or delete themselves once they have been seen.</p>
+    </article>
+  </div>
+</section>
+
+<section class="numbers">
+  <h2 class="sr">f0ckm in numbers</h2>
+  <dl class="wrap">
+    <div><dt>Rust binary runs the site, the bots and the jobs</dt><dd>1</dd></div>
+    <div><dt>themes built in</dt><dd>10</dd></div>
+    <div><dt>frontends to switch between</dt><dd>5</dd></div>
+    <div><dt>the year this all started</dt><dd>2016</dd></div>
+  </dl>
+</section>
+
+<section id="install" class="wrap split">
+  <div>
+    <h2 class="big">From zero to imageboard in one script</h2>
+    <p class="lead">You need a server with Docker. The installer asks for your domain and admin account, then handles the rest.</p>
+    <ul class="ticks">
+      <li>Generates the config and its secrets</li>
+      <li>Sets up nginx with Let’s Encrypt, or uses your own proxy</li>
+      <li>Imports an existing database dump if you have one</li>
+      <li>Updates later with <code>./install.sh update</code></li>
+    </ul>
+  </div>
+  <div class="term">
+    <div class="bar"><span>bash</span><button type="button" id="copy" class="js-only">Copy</button></div>
+<pre id="cmd"><code>git clone https://github.com/licentiapoetica/frust.git f0ckm
+cd f0ckm
+./install.sh</code></pre>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2 class="big">Loved by <em>our own README</em></h2>
+  <p class="lead">Most product pages invent their testimonials. These are real quotes, from our own files.</p>
+  <div class="quotes">
+    <blockquote><p>Built with every human emotion you can think of by Flummi and Kibi starting in 2016 still going strong.</p><footer>README.md, credits</footer></blockquote>
+    <blockquote><p>The software comes without any warranties or entitlements of any kind!</p><footer>README.md, paragraph four</footer></blockquote>
+    <blockquote><p>The developer is not responsible for anything you do with the use of this software.</p><footer>README.md, one sentence later</footer></blockquote>
+  </div>
+</section>
+
+<section id="pricing" class="wrap">
+  <h2 class="big">Simple, transparent pricing</h2>
+  <p class="lead">Three plans, because product websites have three plans. They are the same software.</p>
+  <div class="plans">
+    <article>
+      <h3>Hobby</h3><p class="price">$0<span>forever</span></p>
+      <p>For you and the four people in your group chat.</p>
+      <ul class="ticks"><li>Every feature</li><li>Your own server</li><li>MIT license</li></ul>
+      <a class="btn ghost" href="#install">Start for free</a>
+    </article>
+    <article class="hot">
+      <h3>Pro <b>Most popular</b></h3><p class="price">$0<span>per seat, per month</span></p>
+      <p>For people who feel better picking the middle one.</p>
+      <ul class="ticks"><li>Everything in Hobby</li><li>A highlighted border</li><li>The word “Pro”</li></ul>
+      <a class="btn" href="#install">Upgrade to Pro</a>
+    </article>
+    <article>
+      <h3>Enterprise</h3><p class="price">$0<span>billed annually</span></p>
+      <p>For organizations that need to explain this to procurement.</p>
+      <ul class="ticks"><li>Everything in Pro</li><li>Source code included</li><li>Private mode behind a fake 502 page</li></ul>
+      <a class="btn ghost" href="https://github.com/licentiapoetica/frust/issues">Contact sales (GitHub issues)</a>
+    </article>
+  </div>
+</section>
+
+<section id="faq" class="wrap split">
+  <h2 class="big">Questions, frequently imagined</h2>
+  <div class="faq">
+    <details open><summary>Is it really free?</summary><p>Yes. f0ckm is MIT licensed: run it, change it, rename it. You pay for your own server.</p></details>
+    <details><summary>What do I need to run it?</summary><p>A machine with Docker. For a public site you also need a domain pointing at it and ports 80 and 443 open. Leave the domain empty to try it on localhost first.</p></details>
+    <details><summary>Can I move an existing site over?</summary><p>Yes. <code>./install.sh --import-db dump.sql</code> loads a Postgres dump and f0ckm upgrades it on first start. Copy the uploaded files over separately.</p></details>
+    <details><summary>Can I keep strangers out?</summary><p>Yes. Close registration, use invites or applications, or turn on the private society, which shows visitors a convincing “502 Bad Gateway”.</p></details>
+    <details><summary>Where does the name come from?</summary><p>f0ckm grew out of f0ckv2, which grew out of the original f0ck, an open-source alternative to pr0gramm.</p></details>
+  </div>
+</section>
+
+<section class="final">
+  <h2>Ready to 10x your <em>reposts</em>?</h2>
+  <p class="cta"><a class="btn" href="#install">Get f0ckm</a><a class="btn ghost" href="https://github.com/licentiapoetica/frust/wiki">Read the docs</a></p>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>MIT licensed. Made by Flummi and Kibi.</p>
+    <nav aria-label="Footer"><a href="https://github.com/licentiapoetica/frust">GitHub</a><a href="https://github.com/licentiapoetica/frust/wiki">Wiki</a><a href="https://github.com/licentiapoetica/frust/wiki/API">API</a><a href="#top">Back to top</a></nav>
+  </div>
+  <p class="word" aria-hidden="true">f0ckm</p>
+</footer>
+</body>
+</html>
