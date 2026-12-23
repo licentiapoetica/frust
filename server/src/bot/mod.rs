@@ -1,21 +1,22 @@
-//! Chat bots (IRC, Telegram, Matrix) — native replacement for the `cuffeo` package plus the
+//! Chat bots (IRC, Telegram, Matrix, Discord) — native replacement for the `cuffeo` package plus the
 //! bot runtime of `src/index.mjs` (`self._trigger`, event registration), `src/inc/events/*` and
 //! `src/inc/trigger/*`.
 //!
 //! Layout:
-//! * `irc.rs`, `telegram.rs`, `matrix.rs` — protocol clients (`cuffeo/src/clients/*`).
+//! * `irc.rs`, `telegram.rs`, `matrix.rs` — protocol clients (`cuffeo/src/clients/*`), and `discord.rs`.
 //!   Each client runs its own reconnect loop with backoff and never blocks or crashes the web server.
 //! * `config.rs` — the bots' settings, set at /admin/chatbots; [`sync`] makes the running bots follow
 //!   them without a restart of the server.
-//! * `net.rs` (TCP/TLS for IRC).
+//! * `net.rs` (TCP/TLS for IRC and Discord's gateway).
 //! * `events.rs` — `src/inc/events/*` (message dispatch, CTCP, logging).
 //! * `triggers.rs` — `src/inc/trigger/*` except the link parser; `parser.rs` — `trigger/parser.mjs`.
 //! * `pipeline.rs` — the parts of the upload pipeline (`queue.mjs`, `lib_delete.mjs`, …) the
 //!   triggers need; the heavy ones are `TODO(port)` stubs until `port/uploads` lands.
 //!
-//! [`BotHandle`] is the interface the web side uses (`st.bot.send(..)`, `st.bot.notify_matrix(..)`).
+//! [`BotHandle`] is the interface the web side uses (`st.bot.send(..)`, `st.bot.announce(..)`).
 
 pub mod config;
+pub mod discord;
 pub mod events;
 pub mod irc;
 pub mod matrix;
@@ -40,6 +41,7 @@ pub enum Kind {
     Irc,
     Tg,
     Matrix,
+    Discord,
 }
 
 impl Kind {
@@ -48,6 +50,7 @@ impl Kind {
             Kind::Irc => "irc",
             Kind::Tg => "tg",
             Kind::Matrix => "matrix",
+            Kind::Discord => "discord",
         }
     }
 
@@ -56,23 +59,24 @@ impl Kind {
             "irc" => Some(Kind::Irc),
             "tg" => Some(Kind::Tg),
             "matrix" => Some(Kind::Matrix),
+            "discord" => Some(Kind::Discord),
             _ => None,
         }
     }
 
-    /// Default `clients` of a trigger (`["irc", "tg", "matrix"]`).
-    pub const ALL: &'static [Kind] = &[Kind::Irc, Kind::Tg, Kind::Matrix];
+    /// Default `clients` of a trigger (every network).
+    pub const ALL: &'static [Kind] = &[Kind::Irc, Kind::Tg, Kind::Matrix, Kind::Discord];
 }
 
 /// `e.user` of the old message objects.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct User {
     /// Used for admin matching (`cfg.admins[].prefix`), e.g. `nick!user@host@network`,
-    /// `username!123@Telegram`, `@a:b!@a:b`.
+    /// `username!123@Telegram`, `@a:b!@a:b`, `username!123@Discord`.
     pub prefix: String,
     pub nick: String,
     pub username: Option<String>,
-    /// IRC services account / Telegram numeric id / Matrix id.
+    /// IRC services account / Telegram or Discord numeric id / Matrix id.
     pub account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hostname: Option<String>,
@@ -92,6 +96,7 @@ pub enum Client {
     Irc(Arc<irc::Irc>),
     Tg(Arc<telegram::Telegram>),
     Matrix(Arc<matrix::Matrix>),
+    Discord(Arc<discord::Discord>),
 }
 
 impl Client {
@@ -100,6 +105,7 @@ impl Client {
             Client::Irc(_) => Kind::Irc,
             Client::Tg(_) => Kind::Tg,
             Client::Matrix(_) => Kind::Matrix,
+            Client::Discord(_) => Kind::Discord,
         }
     }
 
@@ -109,6 +115,7 @@ impl Client {
             Client::Irc(c) => c.network.clone(),
             Client::Tg(_) => "Telegram".into(),
             Client::Matrix(_) => "Matrix".into(),
+            Client::Discord(_) => "Discord".into(),
         }
     }
 
@@ -118,6 +125,7 @@ impl Client {
             Client::Irc(c) => c.joined().into_iter().map(|n| (n.clone(), n)).collect(),
             Client::Tg(c) => c.chats(),
             Client::Matrix(c) => c.joined(),
+            Client::Discord(c) => c.targets(),
         }
     }
 
@@ -127,6 +135,7 @@ impl Client {
             Client::Irc(c) => c.say(target, text).await,
             Client::Tg(c) => c.say(target, text).await,
             Client::Matrix(c) => c.say(target, text).await,
+            Client::Discord(c) => c.say(target, text).await,
         }
     }
 
@@ -138,6 +147,9 @@ impl Client {
                 c.send(target, msg, None, &json!({})).await;
             }
             Client::Matrix(c) => c.sendmsg(target, msg).await,
+            Client::Discord(c) => {
+                c.send(target, msg, None).await;
+            }
         }
     }
 }
@@ -170,7 +182,7 @@ pub struct Message {
     /// Telegram: URL of an attached file (`e.media`).
     pub media: Option<String>,
     pub reply_to: Option<ReplyTo>,
-    /// Raw protocol data (Telegram message object, Matrix event, IRC `{prefix, command, params}`).
+    /// Raw protocol data (Telegram or Discord message object, Matrix event, IRC `{prefix, command, params}`).
     pub raw: Value,
     /// Where replies go (channel / chat id / room id; the sender for IRC private messages).
     pub target: String,
@@ -202,7 +214,7 @@ impl Message {
         self.kind == Kind::Irc && !self.channel.starts_with(['#', '&', '+', '!'])
     }
 
-    /// `e.reply(msg)`. Telegram returns the sent message (`result` of sendMessage).
+    /// `e.reply(msg)`. Telegram and Discord return the sent message.
     pub async fn reply(&self, text: &str) -> Option<Value> {
         self.reply_opts(text, json!({})).await
     }
@@ -219,6 +231,7 @@ impl Message {
                 c.send(&self.target, &matrix::Outgoing::Text(matrix::format(text)), "text").await;
                 None
             }
+            Client::Discord(c) => c.send(&self.target, text, self.raw["id"].as_str()).await,
         }
     }
 
@@ -239,6 +252,9 @@ impl Message {
                 c.send(&self.target, &format!("Uwe {text}"), self.raw["message_id"].as_i64(), &json!({})).await;
             }
             Client::Matrix(c) => c.send(&self.target, &matrix::Outgoing::Text(matrix::format(text)), "emote").await,
+            Client::Discord(_) => {
+                self.reply(&format!("[i]{text}[/i]")).await;
+            }
         }
     }
 
@@ -259,18 +275,34 @@ impl Message {
         }
     }
 
-    /// Telegram: `e.editMessageText(chat_id, message_id, text, opt)`.
-    pub async fn edit_message_text(&self, chat_id: &Value, message_id: i64, text: &str, opts: Value) {
-        if let Client::Tg(c) = &self.client {
-            c.edit_message_text(chat_id, message_id, text, &opts).await;
+    /// Changes a message [`Message::reply`] returned (Telegram, Discord); false on networks that
+    /// can't.
+    pub async fn edit_reply(&self, sent: &Value, text: &str) -> bool {
+        match &self.client {
+            Client::Tg(c) if sent["message_id"].is_i64() => {
+                c.edit_message_text(&sent["chat"]["id"], sent["message_id"].as_i64().unwrap_or(0), text, &json!({})).await;
+                true
+            }
+            Client::Discord(c) => {
+                c.edit(sent, text).await;
+                true
+            }
+            _ => false,
         }
     }
 
-    /// Telegram: `e.deleteMessage(chat_id, message_id)`.
-    pub async fn delete_message(&self, chat_id: &Value, message_id: i64) {
-        if let Client::Tg(c) = &self.client {
-            c.delete_message(chat_id, message_id).await;
+    /// Deletes a message [`Message::reply`] returned (Telegram, Discord).
+    pub async fn delete_reply(&self, sent: &Value) {
+        match &self.client {
+            Client::Tg(c) => c.delete_message(&sent["chat"]["id"], sent["message_id"].as_i64().unwrap_or(0)).await,
+            Client::Discord(c) => c.delete(sent).await,
+            _ => {}
         }
+    }
+
+    /// Discord: written in a server, where others read it, not in a direct message.
+    pub fn discord_public(&self) -> bool {
+        self.kind == Kind::Discord && self.raw["guild_id"].is_string()
     }
 
     /// The client's user cache entry for a nick (`e.self.user.get(nick)`), as JSON.
@@ -279,6 +311,7 @@ impl Message {
             Client::Irc(c) => c.cached_user(name),
             Client::Tg(c) => c.cached_user(name),
             Client::Matrix(_) => None,
+            Client::Discord(c) => c.cached_user(name),
         }
     }
 }
@@ -462,10 +495,15 @@ struct Running {
 
 impl Running {
     fn stop(self) {
-        if let Client::Irc(c) = &self.client {
-            c.quit();
+        match &self.client {
+            Client::Irc(c) => c.quit(),
+            // its task ends by itself, after the goodbye
+            Client::Discord(c) => c.quit(),
+            _ => {}
         }
-        self.task.abort();
+        if self.client.kind() != Kind::Discord {
+            self.task.abort();
+        }
         tracing::info!("[BOT] stopped {} client ({})", self.client.kind().as_str(), self.client.network());
     }
 }
@@ -498,7 +536,7 @@ impl BotHandle {
     }
 
     /// Send a plain-text message to a channel/room on the given network
-    /// (`"matrix"`, `"tg"`, `"irc"`, or an IRC network name). Errors are logged, never returned.
+    /// (`"matrix"`, `"tg"`, `"irc"`, `"discord"`, or an IRC network name). Errors are logged, never returned.
     pub async fn send(&self, network: &str, target: &str, message: &str) {
         let client = {
             let clients = self.clients();
@@ -512,10 +550,18 @@ impl BotHandle {
         }
     }
 
-    /// Matrix upload notification (`clients[type=matrix].notification_channel_id`).
-    pub async fn notify_matrix(&self, cfg: &Config, message: &str) {
-        if let Some(ch) = cfg.client("matrix").and_then(|c| c["notification_channel_id"].as_str()).filter(|c| !c.is_empty()) {
-            self.send("matrix", ch, message).await;
+    /// Announces a new public upload: in the notice room of Matrix, the notice channel of Discord
+    /// (`notification_channel_id`) and through Discord's webhook, where they are set.
+    pub async fn announce(&self, st: &AppState, message: &str) {
+        let cfg = st.cfg();
+        for kind in [Kind::Matrix, Kind::Discord] {
+            let client = cfg.client(kind.as_str()).filter(|_| kind != Kind::Discord || cfg.discord_bot());
+            if let Some(ch) = client.and_then(|c| c["notification_channel_id"].as_str()).filter(|c| !c.is_empty()) {
+                self.send(kind.as_str(), ch, message).await;
+            }
+        }
+        if let Some(hook) = cfg.discord_webhook() {
+            discord::webhook(&st.http, hook, message).await;
         }
     }
 }
@@ -582,6 +628,10 @@ fn run(st: &AppState, kind: Kind, conf: Value, events: Emitter, pause: Duration)
             let c = matrix::Matrix::new(&conf, events.clone());
             (Client::Matrix(c.clone()), tokio::spawn(async move { (tokio::time::sleep(pause).await, c.run().await).1 }))
         }
+        Kind::Discord => {
+            let c = discord::Discord::new(&conf, events.clone());
+            (Client::Discord(c.clone()), tokio::spawn(async move { (tokio::time::sleep(pause).await, c.run().await).1 }))
+        }
     };
     tracing::info!("[BOT] starting {} client ({})", kind.as_str(), client.network());
     Running { id: conf["id"].clone(), conf, client, events, task: task.abort_handle() }
@@ -594,8 +644,8 @@ pub fn status(st: &AppState, c: &Value) -> Value {
     if !crate::config::truthy(&c["enabled"]) {
         return say("off", "Off".into());
     }
-    if c["type"] == "discord" {
-        return say("online", "On".into());
+    if c["type"] == "discord" && !config::connects(c) {
+        return say("online", "On (webhook only, no bot)".into());
     }
     let running = st.bot.clients.read();
     let Some(r) = running.iter().find(|r| r.id == c["id"]) else { return say("off", "Not running on this server".into()) };
@@ -613,6 +663,11 @@ pub fn status(st: &AppState, c: &Value) -> Value {
         },
         Client::Tg(c) => format!("@{}", c.me()["username"].as_str().unwrap_or("")),
         Client::Matrix(c) => c.user_id(),
+        Client::Discord(c) => match c.servers() {
+            0 => return say("warning", format!("Connected as {}, but it is in no server yet. Add it with {}", c.name(), c.invite_url())),
+            1 => format!("{} in 1 server", c.name()),
+            n => format!("{} in {n} servers", c.name()),
+        },
     };
     match s.problem {
         Some(what) => say("warning", format!("Connected as {who}, but: {what}")),

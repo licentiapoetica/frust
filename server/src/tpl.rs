@@ -974,6 +974,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("matrix_enabled", json!(cfg.client_enabled("matrix")));
     put("telegram_enabled", json!(cfg.client_enabled("tg")));
     put("irc_enabled", json!(cfg.client_enabled("irc")));
+    put("discord_enabled", json!(cfg.discord_bot()));
     // settings → linked accounts: who to /msg and on which network
     put("irc_bot_nick", cfg.client("irc").map(|c| c["nickname"].clone()).unwrap_or(Value::Null));
     put("irc_network", cfg.client("irc").map(|c| c["network"].clone()).unwrap_or(Value::Null));

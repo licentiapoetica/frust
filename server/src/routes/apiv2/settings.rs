@@ -1152,9 +1152,13 @@ async fn invite_slots_used(db: impl sqlx::PgExecutor<'_>, user_id: i32) -> anyho
     Ok(q.fetch_scalar::<i64, _>(db).await?.unwrap_or(0))
 }
 
-/// A new invite of `s`' account, or why it can't have one. `matrix`: the Matrix id it was asked
-/// from (`!invite`); the same rules and slots as on the settings page.
-pub(crate) async fn create_invite(st: &AppState, s: &crate::session::Session, matrix: Option<&str>) -> anyhow::Result<Result<String, String>> {
+/// A new invite of `s`' account, or why it can't have one. `chat`: the Matrix or Discord id
+/// it was asked from (`!invite`); the same rules and slots as on the settings page.
+pub(crate) async fn create_invite(
+    st: &AppState,
+    s: &crate::session::Session,
+    chat: Option<(crate::bot::Kind, &str)>,
+) -> anyhow::Result<Result<String, String>> {
     if invites_disabled(st) {
         return Ok(Err("Invite system is disabled".into()));
     }
@@ -1179,15 +1183,18 @@ pub(crate) async fn create_invite(st: &AppState, s: &crate::session::Session, ma
         }
     }
     let token = crate::util::random_hex(16).to_uppercase();
+    let from = |kind| chat.filter(|(k, _)| *k == kind).map(|(_, id)| id.to_string());
     sql!(
-        "INSERT INTO invite_tokens (token, created_at, created_by, created_by_matrix) VALUES (",
+        "INSERT INTO invite_tokens (token, created_at, created_by, created_by_matrix, created_by_discord) VALUES (",
         token.clone(),
         ", ",
         crate::util::now_secs(),
         ", ",
         user_id,
         ", ",
-        matrix.map(str::to_string),
+        from(crate::bot::Kind::Matrix),
+        ", ",
+        from(crate::bot::Kind::Discord),
         ")"
     )
     .execute(&mut *tx)

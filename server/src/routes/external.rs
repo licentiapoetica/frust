@@ -642,8 +642,7 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
         let msg = crate::bot::upload_notice(st, &session.user, "item", item_id).await;
         let bst = st.clone();
         tokio::spawn(async move {
-            let cfg = bst.cfg();
-            bst.bot.notify_matrix(&cfg, &msg).await;
+            bst.bot.announce(&bst, &msg).await;
         });
     }
 

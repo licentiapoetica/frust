@@ -65,6 +65,8 @@ pub fn all() -> Vec<Trigger> {
         t("matrix_link", Call::Re(r"(?i)(^!link(?:\s+(.+))?$)|(^(?:[a-z0-9]{6}|[0-9a-f]{64})$)"), 0, &[Kind::Matrix], None, h!(matrix_link)),
         t("telegram_link", Call::Re(r"(?i)^!link(?:\s+(.+))?$"), 0, &[Kind::Tg], None, h!(telegram_link)),
         t("irc_link", Call::Re(r"(?i)^!link(?:\s+(.+))?$"), 0, &[Kind::Irc], None, h!(irc_link)),
+        t("invite_discord", Call::Re(r"(?i)^!invite$"), 0, &[Kind::Discord], Some("!invite"), h!(invite_discord)),
+        t("discord_link", Call::Re(r"(?i)^!link(?:\s+(.+))?$|^[0-9a-f]{64}$"), 0, &[Kind::Discord], None, h!(discord_link)),
         t("tags show", Call::Re(r"(?i)^!tags show [A-Za-z0-9_-]+$"), 100, Kind::ALL, None, h!(tags_show)),
         t("thumbnailer", Call::Re(r"(?i)^!thumb .*"), 100, Kind::ALL, None, h!(thumbnailer)),
         t("parser", Call::Dyn(super::parser::pattern), 0, Kind::ALL, None, h!(super::parser::run)),
@@ -86,7 +88,9 @@ async fn level(rt: Arc<Runtime>, e: Message) -> Result<()> {
 }
 
 async fn self_info(_rt: Arc<Runtime>, e: Message) -> Result<()> {
-    e.reply(&serde_json::to_string(&e.user)?).await;
+    let me = serde_json::to_string(&e.user)?;
+    // Discord reads the _ of a name as markup: as code it can be copied
+    e.reply(&if e.kind == Kind::Discord { format!("[pre]{}[/pre]", me.replace('`', "'")) } else { me }).await;
     Ok(())
 }
 
@@ -227,8 +231,10 @@ async fn f0ckgag(rt: Arc<Runtime>, e: Message) -> Result<()> {
             e.reply_rich(&body, &html).await;
         }
         _ => {
-            // IRC: the ID, not the link, so clients don't preview the same item a second time
-            let (head, r) = if e.kind == Kind::Irc {
+            // IRC and Discord: the ID, not the link, so the same item isn't previewed a second time
+            let (head, r) = if e.kind == Kind::Discord {
+                (format!("[{id}]"), format!("[b]{rating}[/b]"))
+            } else if e.kind == Kind::Irc {
                 let color = match rating.as_str() {
                     "sfw" => "green",
                     "nsfw" => "red",
@@ -332,7 +338,7 @@ pub fn help_text(rt: &Runtime, kind: Kind, level: i64, trigger_word: &str) -> St
         rt.triggers.iter().filter(|t| t.active && t.clients.contains(&kind) && t.level <= level).filter_map(|t| t.help.map(str::to_string)).collect();
     let rules = |bare_tags| super::parser::Rules::from_site(&rt.st.cfg(), rt.st.settings.min_tags(), bare_tags);
     cmds.push(match kind {
-        Kind::Matrix | Kind::Tg => rules(true).usage(trigger_word, false),
+        Kind::Matrix | Kind::Tg | Kind::Discord => rules(true).usage(trigger_word, false),
         Kind::Irc => rules(false).usage(trigger_word, true),
     });
     cmds.sort();
@@ -371,7 +377,7 @@ async fn invite_matrix(rt: Arc<Runtime>, e: Message) -> Result<()> {
         matrix.sendmsg(&mxid, &format!("Link your account first: get a token on {full}/settings, then send !link <TOKEN> to this bot.")).await;
         return Ok(());
     };
-    let token = match crate::routes::apiv2::settings::create_invite(st, &session, Some(&mxid)).await? {
+    let token = match crate::routes::apiv2::settings::create_invite(st, &session, Some((Kind::Matrix, &mxid))).await? {
         Ok(t) => t,
         Err(why) => {
             matrix.sendmsg(&mxid, &why).await;
@@ -383,6 +389,41 @@ async fn invite_matrix(rt: Arc<Runtime>, e: Message) -> Result<()> {
     Ok(())
 }
 
+/// `!invite` on Discord: an invite of the linked account, by direct message.
+async fn invite_discord(rt: Arc<Runtime>, e: Message) -> Result<()> {
+    let Client::Discord(discord) = &e.client else { return Ok(()) };
+    let st = &rt.st;
+    let who = e.user.account.clone().unwrap_or_default();
+    let full = url_full(&st.cfg());
+    let session = match super::parser::linked_user(st, &e).await? {
+        Some((uid, _)) => crate::app::user_session(st, uid).await,
+        None => None,
+    };
+    let Some(session) = session.filter(|s| !s.banned) else {
+        e.reply(&format!("Link your account first: get a token on {full}/settings#linked, then send me !link <TOKEN> in a direct message.")).await;
+        return Ok(());
+    };
+    // a direct message has to get through before an invite is used up for it
+    if e.discord_public() && !discord.dm(&who, "Here comes your invite.").await {
+        e.reply(NO_DM).await;
+        return Ok(());
+    }
+    let token = match crate::routes::apiv2::settings::create_invite(st, &session, Some((Kind::Discord, &who))).await? {
+        Ok(t) => t,
+        Err(why) => {
+            e.reply(&why).await;
+            return Ok(());
+        }
+    };
+    discord.dm(&who, &format!("[b]Your Invite Token:[/b] {token}\n[b]Register here:[/b] {full}/register?token={token}")).await;
+    if e.discord_public() {
+        e.reply("I've sent you a direct message with your invite token.").await;
+    }
+    Ok(())
+}
+
+const NO_DM: &str = "I can't send you a direct message. Allow them in this server's privacy settings, or write to me first.";
+
 // ── matrix_link.mjs / telegram_link.mjs ─────────────────────────────────────
 
 enum LinkResult {
@@ -392,7 +433,7 @@ enum LinkResult {
     Linked,
 }
 
-/// Link a chat account (`alias`, `kind` = `matrix`/`telegram`/`irc`) to the website user owning `token`.
+/// Link a chat account (`alias`, `kind` = `matrix`/`telegram`/`irc`/`discord`) to the website user owning `token`.
 /// Fix: tokens expire (`link_token.expires_at`, 10 minutes) — the old code accepted them forever.
 async fn link_account(rt: &Runtime, token: &str, alias: &str, kind: &str, case_insensitive: bool) -> Result<LinkResult> {
     let db = &rt.st.db;
@@ -484,6 +525,46 @@ async fn telegram_link(rt: Arc<Runtime>, e: Message) -> Result<()> {
         }
         Err(err) => {
             tracing::error!("[Telegram Link] Error: {err:#}");
+            "An internal error occurred while linking your account.".to_string()
+        }
+    };
+    e.reply(&text).await;
+    Ok(())
+}
+
+/// `!link <TOKEN>` on Discord, or the token alone. Only in a direct message: one posted in a server
+/// is deleted, as anyone there could link their own account with it.
+async fn discord_link(rt: Arc<Runtime>, e: Message) -> Result<()> {
+    let Client::Discord(discord) = &e.client else { return Ok(()) };
+    let full = url_full(&rt.st.cfg());
+    let command = e.message.to_lowercase().starts_with("!link");
+    let token = if command { e.args.first().cloned().unwrap_or_default() } else { e.message.clone() }.trim().to_uppercase();
+    let alias = e.user.account.clone().unwrap_or_default();
+    let how = format!("Generate a link token at {full}/settings#linked and send it here: !link <TOKEN>");
+    if e.discord_public() {
+        if !token.is_empty() {
+            let gone = sql!("DELETE FROM link_token WHERE token = ", token).execute(&rt.st.db).await?;
+            if command || gone > 0 {
+                e.reply(&format!("Never post your token where others can read it. It no longer works: generate a new one at {full}/settings#linked and send it to me in a direct message.")).await;
+            }
+        } else if discord.dm(&alias, &how).await {
+            e.reply("I've sent you a direct message. Send me your token there.").await;
+        } else {
+            e.reply(NO_DM).await;
+        }
+        return Ok(());
+    }
+    if token.is_empty() {
+        e.reply(&how).await;
+        return Ok(());
+    }
+    let text = match link_account(&rt, &token, &alias, "discord", false).await {
+        Ok(LinkResult::Invalid) => format!("Invalid or expired token. Please generate a new one at {full}/settings#linked"),
+        Ok(LinkResult::AlreadyLinked) => "This Discord account is already linked to your website profile.".to_string(),
+        Ok(LinkResult::Taken) => "This Discord account is already linked to a different website profile.".to_string(),
+        Ok(LinkResult::Linked) => format!("Successfully linked your Discord account (ID: {alias}) to your website profile!"),
+        Err(err) => {
+            tracing::error!("[Discord Link] Error: {err:#}");
             "An internal error occurred while linking your account.".to_string()
         }
     };

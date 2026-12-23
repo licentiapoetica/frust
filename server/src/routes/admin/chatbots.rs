@@ -67,9 +67,9 @@ async fn add(st: AppState, mut req: Req) -> Res {
         if list.len() >= bots::MAX_BOTS {
             return Err(("type", format!("There can be at most {} bots.", bots::MAX_BOTS)));
         }
-        // only one webhook is used
+        // only one is used
         if ty == "discord" && list.iter().any(|c| c["type"] == "discord") {
-            return Err(("type", "There is a Discord webhook already.".into()));
+            return Err(("type", "There is a Discord bot already. It can be in any number of servers.".into()));
         }
         list.push(bots::blank(&ty));
         Ok((format!("{name} added. Fill it in and switch it on."), json!({ "added": name })))
