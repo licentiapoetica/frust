@@ -16,13 +16,14 @@
 {%- else -%}
   {%- set ch_doc_title = domain -%}
 {%- endif -%}
-{#- light or dark (README "Light and dark"): the visitor's pick (the scheme cookie, /scheme/<x>),
-    else chan's own light (blue, or red on a NSFW board: html.ch-red). scheme-early.js resolves "auto" to scheme-light / scheme-dark and
-    switches in place; the shared pages in the shell take f0ckm's light theme along when light
-    ("auto" renders it, scheme-early.js drops it on a dark device) -#}
-{%- set ch_scheme = (color_scheme if (color_scheme is defined and color_scheme in ["light", "dark", "auto"]) else "light") -%}
+{#- the style the visitor picked (snippets/style-select.html): <html data-style>, with class ch-styled
+    when its colours are in styles.css; ch-red: the red of a NSFW board. Each style is light or dark
+    (README "Light and dark"): scheme-early.js resolves "auto" to scheme-light / scheme-dark, and the
+    shared pages in the shell take f0ckm's light theme along when light -#}
+{%- set ch_scheme = ch_style.scheme -%}
+{%- set ch_red_board = (board is defined and board and board.nsfw) -%}
 <!doctype html>
-<html lang="{{ (lang or "en") }}" class="no-js{% if ch_is_shell %} f0ck-shell{% endif %} scheme-{{ ch_scheme }}{% if (board is defined and board and board.nsfw) %} ch-red{% endif %}{% if user_font_css %} ch-user-font{% endif %}{% if user_font_size %} user-fs-{{ user_font_size }}{% endif %}" data-user-font-class="ch-user-font" data-scheme="{{ ch_scheme }}" data-scheme-default="light"{% if (ch_is_shell and ch_scheme != "dark") %} theme="light"{% endif %}>
+<html lang="{{ (lang or "en") }}" class="no-js{% if ch_is_shell %} f0ck-shell{% endif %} scheme-{{ ch_scheme }}{% if ch_style.own %} ch-styled{% endif %}{% if (ch_style.name == "yotsuba" or (ch_red_board and ch_style.name != "yotsubab")) %} ch-red{% endif %}{% if user_font_css %} ch-user-font{% endif %}{% if user_font_size %} user-fs-{{ user_font_size }}{% endif %}" data-user-font-class="ch-user-font" data-style="{{ ch_style.name }}"{% if ch_red_board %} data-red{% endif %} data-scheme="{{ ch_scheme }}" data-scheme-default="light"{% if (ch_is_shell and ch_scheme != "dark") %} theme="light"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,7 +33,7 @@
   <meta name="description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
   {% endif %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <meta name="theme-color" content="{{ ("#1d1f21" if ch_scheme == "dark" else "#eef2ff") }}" data-light="#eef2ff" data-dark="#1d1f21">
+  <meta name="theme-color" content="{{ ch_style.bg }}" data-light="{{ ch_style.bg }}" data-dark="{{ ("#1d1f21" if ch_scheme == "auto" else ch_style.bg) }}">
   <script src="/s/js/scheme-early.js?v={{ mtime("/public/s/js/scheme-early.js") }}"></script>
   <link rel="manifest" href="/manifest.json">
   {% if not (no_preview is defined and no_preview) %}
@@ -59,6 +60,7 @@
   {% if (comment_section is defined and comment_section) %}<link rel="stylesheet" href="/s/css/comments.css?v={{ mtime("/public/s/css/comments.css") }}">{% endif %}
   <link rel="stylesheet" href="/s/fe/chan/css/chan.css?v={{ mtime("/public/s/fe/chan/css/chan.css") }}">
   <link rel="stylesheet" href="/s/fe/chan/css/board.css?v={{ mtime("/public/s/fe/chan/css/board.css") }}">
+  <link rel="stylesheet" href="/s/fe/chan/css/styles.css?v={{ mtime("/public/s/fe/chan/css/styles.css") }}">
   {#- comment effects [rb] [reich] [krebs] [glitch] [badapple], shared with the other frontends -#}
   <link rel="stylesheet" href="/s/css/comment-fx.css?v={{ mtime("/public/s/css/comment-fx.css") }}">
   <link rel="stylesheet" href="/s/css/glitchfx.css?v={{ mtime("/public/s/css/glitchfx.css") }}">

@@ -12,6 +12,7 @@ mod burn;
 mod cap;
 mod cap_image;
 mod chan_http;
+mod chan_style;
 mod cli;
 mod comment_render;
 mod config;

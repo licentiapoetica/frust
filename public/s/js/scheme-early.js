@@ -60,6 +60,8 @@
   window.f0ckScheme = {
     get: choice,
     resolved: () => resolve(choice()),
+    // for a frontend that remembers the choice itself (chan's styles)
+    show: (s) => apply(s, true),
     set: (s) => {
       apply(s, true);
       return fetch(`/scheme/${encodeURIComponent(s)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => {});

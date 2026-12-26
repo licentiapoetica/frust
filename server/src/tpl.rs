@@ -1287,6 +1287,9 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     // own): the `scheme` cookie, /scheme/<x> (routes/theme.rs), views/frontends/README.md
     let scheme = req.and_then(|r| r.cookie("scheme")).filter(|s| matches!(*s, "light" | "dark" | "auto")).unwrap_or("");
     ctx.insert("color_scheme".into(), json!(scheme));
+    let (style, styles) = crate::chan_style::template_data(req);
+    ctx.insert("ch_style".into(), style);
+    ctx.insert("ch_styles".into(), styles);
     // the media filter (mime picker): the "mime" cookie, e.g. "video,audio" (empty: everything)
     if !ctx.contains_key("mime_filter") {
         let mime = req.and_then(|r| r.cookie("mime")).map(crate::util::decode_lossy).unwrap_or_default();
@@ -2196,9 +2199,10 @@ mod tests {
                 "archive_hours": 48, "purge_days": 3, "reply_cooldown": 15, "thread_cooldown": 60 })
         };
         let nav = serde_json::json!([{ "name": "Leisure", "boards": [board("a", "Anime", false), board("t", "Tech", false)] }, { "name": "Other", "boards": [board("b", "Random", true)] }]);
+        let (ch_style, ch_styles) = crate::chan_style::template_data(None);
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontend": "chan", "frontends": ["f0ckm", "chan"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "halls_enabled": true,
-            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });
+            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "ch_style": ch_style, "ch_styles": ch_styles, "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });
         let render = |view: &str, data: serde_json::Value| {
             let mut ctx = base.clone();
             ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
@@ -2270,10 +2274,16 @@ mod tests {
         let red = render(
             &fe("board"),
             on_board(serde_json::json!({ "board": board("b", "Random", true), "ch_view": "index", "threads": [], "page": 1, "pages": 1,
-            "post_problem": "Only members can post here.", "color_scheme": "dark" })),
+            "post_problem": "Only members can post here.", "ch_style": { "name": "outrun", "scheme": "dark", "bg": "#110420", "own": true } })),
         );
         dump("board-red", &red);
-        assert!(red.contains(" scheme-dark ch-red\"") && red.contains("Only members can post here.") && !red.contains("id=\"ch-postform\""));
+        assert!(
+            red.contains(" scheme-dark ch-styled ch-red\"")
+                && red.contains(" data-style=\"outrun\" data-red ")
+                && red.contains("data-own selected>outrun</option>")
+                && red.contains("Only members can post here.")
+                && !red.contains("id=\"ch-postform\"")
+        );
         let catalog = render(&fe("board"), on_board(serde_json::json!({ "ch_view": "catalog", "threads": [thread], "order": "replies", "search": "cat" })));
         dump("catalog", &catalog);
         assert!(catalog.contains("<div class=\"ch-ct\" id=\"ct100\"") && catalog.contains("<option value=\"replies\" selected>"));

@@ -5,7 +5,8 @@
   {% if not share_view %}
   <nav class="ch-foot-boards" aria-label="Boards">{% include "frontends/chan/snippets/boardlinks.html" %}</nav>
   {% endif %}
-  {% set ch_scheme_class = "ch-foot-scheme" %}{% include "frontends/chan/snippets/scheme-switch.html" %}
+  {#- (under a board's threads it is next to "Delete Post": boardbottom.html) -#}
+  {% if not (ch_view is defined and ch_view in ["index", "thread"]) %}{% include "frontends/chan/snippets/style-select.html" %}{% endif %}
   {% if not share_view %}
   <p class="ch-foot-links"><a href="/about">About</a> &bull; <a href="/rules">Rules</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a>{% if session %} &bull; <a href="/settings">Settings</a>{% endif %}</p>
   <p class="ch-foot-note">All posts are the responsibility of the poster. Threads don't live forever.</p>
