@@ -751,7 +751,7 @@
     });
     const restore = () => { const p = store.get(`pos.${id}`, null); if (p && win.isConnected) fit(p[0] * innerWidth, p[1] * innerHeight); };
     addEventListener('resize', debounce(restore, 100));
-    return { win, body, restore, title: $('.chx-win-title', bar) };
+    return { win, body, restore, fit, title: $('.chx-win-title', bar) };
   };
 
   // ── quick reply ──
@@ -888,6 +888,13 @@
       if (!on('qrPersistent')) closeQR(true);
     };
     f.addEventListener('submit', e => { e.preventDefault(); submit(); });
+    // pulling the field's corner makes the window grow to the right and down: it has to hang on its
+    // left top corner for that, and to be on the screen again afterwards
+    com.addEventListener('pointerdown', () => {
+      const here = () => { const r = w.win.getBoundingClientRect(); w.fit(r.left, r.top); };
+      here();
+      addEventListener('pointerup', here, { once: true });
+    });
     com.addEventListener('input', () => { count.textContent = com.value.length ? String(com.value.length) : ''; });
     file.addEventListener('change', () => { takeFile(file.files[0]); file.value = ''; });
     com.addEventListener('paste', e => {

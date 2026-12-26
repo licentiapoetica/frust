@@ -831,8 +831,11 @@ body:not(.ch-page-shell, .ch-page-login) {
   flex: 1;
 }
 
+/* as wide as the comment field, which has the corner to pull; everything else fills that width
+   (0 wide by itself, so a long file name or message doesn't stretch the window) */
 #chx-qr {
-  width: 20rem;
+  width: fit-content;
+  min-width: min(20rem, 98vw);
   max-width: 98vw;
 }
 
@@ -855,11 +858,32 @@ body:not(.ch-page-shell, .ch-page-login) {
 
 .chx-qr-line input[type="text"] {
   flex: 1;
+  width: 0;
   min-width: 0;
 }
 
+.chx-captcha,
+#chx-qr .chx-warn {
+  width: 0;
+  min-width: 100%;
+}
+
+.chx-captcha cap-widget {
+  --cap-widget-width: 100%;
+  --cap-background: var(--ch-field);
+  --cap-border-color: var(--ch-field-line);
+  --cap-color: var(--ch-text);
+  --cap-font: inherit;
+  display: block;
+}
+
 #chx-qr textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 100%;
+  max-width: calc(98vw - 6px);
   min-height: 6rem;
+  max-height: 75vh;
   resize: both;
 }
 
@@ -871,6 +895,7 @@ body:not(.ch-page-shell, .ch-page-login) {
 
 .chx-qr-file .chx-fname {
   flex: 1;
+  width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
