@@ -49,6 +49,7 @@
   // Square corners everywhere; dark look for widgets with class "cap-dark"
   const style = document.createElement('style');
   style.textContent = `cap-widget { --cap-border-radius: 0px; --cap-checkbox-border-radius: 0px; }
+  cap-widget::part(troubleshoot) { border-radius: 0; box-shadow: none; }
   cap-widget.cap-dark {
     --cap-background: #1b1b1b; --cap-border-color: #3a3a3a; --cap-color: #e0e0e0;
     --cap-checkbox-background: #262626; --cap-checkbox-border: 1px solid #555;
