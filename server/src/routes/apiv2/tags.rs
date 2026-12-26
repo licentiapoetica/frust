@@ -265,6 +265,12 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
             if !PROTECTED.contains(&rating.as_str()) {
                 return j(json!({ "success": false, "msg": "Invalid rating. Choose sfw, nsfw, or nsfl" }), 400);
             }
+            // (threads keep their board's)
+            let threads = crate::boards::threads_among(&st, &item_ids).await?;
+            item_ids.retain(|id| !threads.contains(id));
+            if item_ids.is_empty() {
+                return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
+            }
             let nsfl = nsfl_id(&st).await;
             let target = match rating.as_str() {
                 "sfw" => 1,
@@ -470,6 +476,9 @@ async fn cycle_rating(st: AppState, mut req: Req) -> Res {
     if !perms::may_rate_item(&st, req.session(), is_owner) {
         return j(json!({ "success": false, "msg": "Unauthorized" }), 403);
     }
+    if !crate::boards::threads_among(&st, &[postid]).await?.is_empty() {
+        return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
+    }
 
     let nsfl = nsfl_id(&st).await;
     // NSFL only when it's enabled and its tag exists: inserting a missing tag id fails the whole cycle
@@ -645,6 +654,12 @@ async fn delete_tag(st: AppState, mut req: Req) -> Res {
         let tags = tags_of(&st, postid, sref, sub.as_deref()).await;
         return j(json!({ "success": false, "msg": "tag is not assigned", "tags": tags }), 200);
     };
+
+    if PROTECTED.contains(&lower.as_str()) {
+        if !crate::boards::threads_among(&st, &[postid]).await?.is_empty() {
+            return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
+        }
+    }
 
     // postgres.js resolves a DELETE to a (truthy) result array, so the old `reply = !!q` is always true.
     let reply = true;

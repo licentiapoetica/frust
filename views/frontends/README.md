@@ -223,7 +223,8 @@ pages in a frontend that brings the views `board` and `board-thread`
 (`tpl::frontend_has_view(st, req, "board")`). A thread is a normal item and a post one of its
 comments, so the other frontends need nothing for them: there `/<board>` leads to `/` and
 `/<board>/thread/<no>` to the item page, `/<item>#c<no>`. In chan an item on a board leads to its
-thread. The data (server/src/routes/boards/pages.rs, the JSON in view.rs):
+thread. The rating is the board's: its threads carry that rating tag and nobody changes it on the
+thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pages.rs, the JSON in view.rs):
 - Every page of such a frontend gets `boards_nav`: `[{name, boards: [{slug, name, description, nsfw,
   locked}]}]`, by category; `locked`: not for this visitor. The homepage (`index.html` without a
   listing) gets `boards_home`: `boards` (the same), `popular` (threads, answered last), `stats`

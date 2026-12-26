@@ -71,6 +71,7 @@ async fn thread_state(st: AppState, mut req: Req) -> Res {
                 return fail(400, "The thread is on this board already.");
             }
             sql!("UPDATE board_threads SET board_id = ", to.id as i32, " WHERE item_id = ", item).execute(&st.db).await?;
+            lifetime::sync_ratings(&st).await?;
             lifetime::enforce(&st, &to).await?;
             url = to.thread_path(t.no);
             crate::audit::log(&st, by, "board_thread_move", "board_post", t.no.to_string(), json!({ "from": t.board.slug, "to": to.slug })).await;

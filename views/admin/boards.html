@@ -10,12 +10,13 @@
         <label class="adm-board-field"><span>Name</span><input type="text" name="name" class="adm-text" value="{{ b.name }}" maxlength="80" placeholder="Random" required></label>
         <label class="adm-board-field"><span>Category</span><input type="text" name="category" class="adm-text" value="{{ b.category }}" maxlength="60" list="board-categories"><small>Boards are grouped by it.</small></label>
         <label class="adm-board-field adm-board-wide"><span>Description</span><input type="text" name="description" class="adm-text" value="{{ b.description }}" maxlength="500"></label>
-        <label class="adm-board-field"><span>Rating of new threads</span>
+        <label class="adm-board-field"><span>Rating</span>
             <select name="rating" class="adm-text adm-select">
                 {%- for r in ["sfw", "nsfw"] + (["nsfl"] if (enable_nsfl or b.rating == "nsfl") else []) %}
                 <option value="{{ r }}"{% if b.rating == r %} selected{% endif %}>{{ r|upper }}</option>
                 {%- endfor %}
             </select>
+            <small>Of the whole board: its threads have no rating of their own.</small>
         </label>
         <label class="adm-board-field"><span>Who may post</span>
             <select name="post_access" class="adm-text adm-select">

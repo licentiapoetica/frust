@@ -187,6 +187,9 @@ async fn save(st: AppState, mut req: Req) -> Res {
     boards::changed(&st).await;
     // the new limits apply to the threads that are there
     if let Some(now) = boards::find(&st, &b.slug) {
+        if old.as_ref().is_some_and(|o| o.rating != now.rating) {
+            lifetime::sync_ratings(&st).await?;
+        }
         lifetime::enforce(&st, &now).await?;
         if old.as_ref().is_some_and(|o| o.purge_days != now.purge_days) {
             lifetime::reschedule(&st, &now).await?;

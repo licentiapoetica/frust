@@ -87,6 +87,9 @@ async fn submit(st: AppState, mut req: Req) -> Res {
         if !["sfw", "nsfw"].contains(&r.as_str()) && !(r == "nsfl" && cfg.enable_nsfl()) {
             return j(json!({ "success": false, "msg": "Invalid rating." }), 400);
         }
+        if !crate::boards::threads_among(&st, &[item]).await?.is_empty() {
+            return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
+        }
         if current_rating(&st, item).await.as_deref() == Some(r.as_str()) {
             return j(json!({ "success": false, "msg": format!("The post is already rated {}.", r.to_uppercase()) }), 400);
         }
@@ -359,6 +362,9 @@ async fn apply_rating(st: AppState, req: Req) -> Res {
     let live = sql!("SELECT 1 FROM items WHERE id = ", item_id, " AND active = true AND is_deleted = false").fetch_optional(&st.db).await?.is_some();
     if !live {
         return j(json!({ "success": false, "msg": "Item not found" }), 404);
+    }
+    if !crate::boards::threads_among(&st, &[item_id]).await?.is_empty() {
+        return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
     }
     let set = crate::routes::apiv2::index::set_item_rating(&st, &session, item_id, None, Some(&rating), Value::Null, None).await?;
     let uid = session.id as i32;

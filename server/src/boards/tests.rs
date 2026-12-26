@@ -814,3 +814,44 @@ async fn a_repost_outlives_the_first_file() {
     assert!(p.status == 200 && json_of(&p)["success"] == true && !p.body.contains("uploader_ip") && !p.body.contains("203.0.113.7"), "{}", p.body);
     s.finish().await;
 }
+
+/// The rating is the board's; its threads follow it.
+#[tokio::test]
+async fn threads_have_their_boards_rating() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("rating", "nsfw")]).await;
+    s.board("g", &[]).await;
+    let no = s.thread(&s.alice, "b", "hello").await;
+    let item = s.item(no).await;
+    let rating = async || {
+        let q = "SELECT tag_id FROM tags_assign WHERE item_id = $1 ORDER BY tag_id";
+        sqlx::query_scalar::<_, i32>(q).bind(item).fetch_all(s.t.db()).await.unwrap()
+    };
+    assert_eq!(rating().await, [2]);
+    // nobody changes it on the thread, staff neither
+    let id = item.to_string();
+    let p = s.t.post(&format!("/api/v2/item/{id}/rating"), &[CSRF, ("rating", "sfw")], &s.root, true).await;
+    assert!(p.status == 400 && p.body.contains(RATED_BY_BOARD), "{}", p.body);
+    let req = axum::http::Request::post("/api/v2/tags/bulk")
+        .header("cookie", &s.root)
+        .header("content-type", "application/json")
+        .header("host", "localhost")
+        .header("origin", "http://localhost")
+        .header("user-agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
+        .header("accept", "application/json")
+        .body(axum::body::Body::from(serde_json::json!({ "action": "set_rating", "rating": "sfw", "item_ids": [item], "csrf_token": "testcsrf" }).to_string()))
+        .unwrap();
+    let peer = axum::extract::ConnectInfo("127.0.0.1:5555".parse().unwrap());
+    assert_eq!(crate::app::handle(axum::extract::State(s.t.st.clone()), peer, req).await.status(), 400);
+    assert_eq!(rating().await, [2]);
+    // the board's changes, the thread moves, a tag goes missing: it follows
+    s.board("b", &[("rating", "sfw")]).await;
+    assert_eq!(rating().await, [1]);
+    s.board("g", &[("rating", "nsfw")]).await;
+    s.staff("/api/v2/boards/mod", &[("no", &no.to_string()), ("action", "move"), ("board", "g")]).await;
+    assert_eq!(rating().await, [2]);
+    s.sql("DELETE FROM tags_assign WHERE tag_id = 2").await;
+    lifetime::run_once(&s.t.st).await.unwrap();
+    assert_eq!(rating().await, [2]);
+    s.finish().await;
+}
