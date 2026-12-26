@@ -1419,7 +1419,7 @@ mod tests {
         crate::private_items::init(&t.st).await;
         let owner = format!("session={}", t.login(11).await);
         let other = format!("session={}", t.login(10).await);
-        let urls: Vec<String> = ALBUM_14.iter().map(|(d, f)| format!("/{d}/{f}")).collect();
+        let urls: Vec<String> = ALBUM_14.iter().map(|(d, f)| format!("/{}/{f}", if *d == "b" { "media" } else { d })).collect();
         for u in &urls {
             assert_eq!(t.get(u, None).await.status, 502, "guest {u}");
             assert_eq!(t.get(u, Some(&other)).await.status, 502, "alice {u}");
@@ -2230,7 +2230,7 @@ mod tests {
             std::fs::write(paths.t.join(crate::thumbs::file(2)), "THUMBMARK").unwrap();
             std::fs::write(paths.b.join("edge2.jpg"), "FILEMARK").unwrap();
             let bob = format!("session={}", t.login(11).await);
-            for (path, mark) in [(crate::thumbs::url(2).as_str(), "THUMBMARK"), ("/b/edge2.jpg", "FILEMARK")] {
+            for (path, mark) in [(crate::thumbs::url(2).as_str(), "THUMBMARK"), ("/media/edge2.jpg", "FILEMARK")] {
                 assert_eq!(t.get(path, None).await.body.contains(mark), !private, "guest, private {private}: {path}");
                 assert!(t.get(path, Some("session=nonsense")).await.body.contains(mark) != private, "{path}");
                 assert!(t.get(path, Some(&bob)).await.body.contains(mark), "member, private {private}: {path}");
@@ -2238,6 +2238,19 @@ mod tests {
             std::fs::remove_dir_all(dir).unwrap();
             t.finish().await;
         }
+    }
+
+    /// Item media is at /media/; links from when it was /b/ lead there, also in a private society
+    /// (embeds elsewhere), and a config.yaml that still says /b gives the new address.
+    #[tokio::test]
+    async fn old_media_links_redirect() {
+        let Some(t) = open(|c| c["websrv"]["private_society"] = true.into()).await else { return };
+        let p = t.get("/b/edge2.jpg?x=1", None).await;
+        assert_eq!((p.status, p.location.as_deref()), (301, Some("/media/edge2.jpg?x=1")));
+        for other in ["/b", "/b/thread/1", "/b/catalog", "/b/x/y.png", "/b/.jpg"] {
+            assert_ne!(t.get(other, None).await.status, 301, "{other}");
+        }
+        t.finish().await;
     }
 
     /// A moderator's ban of an address range doesn't reach admins, and can't be huge.

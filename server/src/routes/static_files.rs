@@ -8,8 +8,8 @@ use axum::response::Response;
 
 pub fn register(r: &mut Router) {
     // Item media: one plain file name, exactly the one the private/rating gates checked (app.rs)
-    r.get(r"^\/b\/", |st: AppState, req: Req| async move {
-        match plain_name(req.path.strip_prefix("/b/").unwrap_or("")) {
+    r.get(r"^\/media\/", |st: AppState, req: Req| async move {
+        match plain_name(req.path.strip_prefix("/media/").unwrap_or("")) {
             Some(name) => {
                 // Items mirrored from a remote f0ck: streamed through, or stored on first request (remote.rs)
                 if let Some(r) = crate::remote::serve_file(&st, &req, &name).await {

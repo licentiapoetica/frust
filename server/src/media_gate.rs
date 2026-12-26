@@ -4,7 +4,7 @@
 //! Files of items with an NSFP tag (`/admin/nsfp`) get a 403 for everyone not signed in, with the
 //! same exceptions as the listings' nsfp filter (`f0cklib::global_filter`).
 //!
-//! Gated: `/b/<dest>` (items and album entries), `/t/<name>.webp`, `/t/<album entry>.webp`,
+//! Gated: `/media/<dest>` (items and album entries), `/t/<name>.webp`, `/t/<album entry>.webp`,
 //! `/ca/<name>.webp` ([`crate::thumbs`]). `/t/<name>_blur.webp` stays public. Ratings are looked up per file and cached
 //! for a few seconds; a failed lookup counts as nsfl (fail closed).
 
@@ -53,7 +53,7 @@ static CACHE: Lazy<TtlCache<Flags>> = Lazy::new(|| TtlCache::new(Duration::from_
 fn target(path: &str) -> Option<Target> {
     let clean = |s: &str| crate::util::decode_lossy(s).split(['?', '#']).next().unwrap_or("").to_string();
     let stem = |f: &str| f.rsplit_once('.').map(|(b, _)| b.to_string()).unwrap_or_else(|| f.to_string());
-    if let Some(rest) = path.strip_prefix("/b/") {
+    if let Some(rest) = path.strip_prefix("/media/") {
         let dest = clean(rest);
         return (!dest.is_empty() && !dest.contains('/')).then_some(Target::Dest(dest));
     }
@@ -200,10 +200,10 @@ mod tests {
 
     #[test]
     fn targets() {
-        assert_eq!(target("/b/abc.mp4"), Some(Target::Dest("abc.mp4".into())));
-        assert_eq!(target("/b/a%20b.png"), Some(Target::Dest("a b.png".into())));
-        assert_eq!(target("/b/"), None);
-        assert_eq!(target("/b/x/y.png"), None);
+        assert_eq!(target("/media/abc.mp4"), Some(Target::Dest("abc.mp4".into())));
+        assert_eq!(target("/media/a%20b.png"), Some(Target::Dest("a b.png".into())));
+        assert_eq!(target("/media/"), None);
+        assert_eq!(target("/media/x/y.png"), None);
         assert_eq!(target(&crate::thumbs::url(123)), Some(Target::Thumb(Some(123), crate::thumbs::stem(123))));
         assert_eq!(target("/t/abcdef.webp"), Some(Target::Thumb(None, "abcdef".into())));
         assert_eq!(target(&format!("/t/{}", crate::thumbs::blur_file(123))), None);

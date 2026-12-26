@@ -37,7 +37,7 @@ nsfp:
   - 3
   - 4
 # Scraper guard (admin panel → Scrapers, where these are set once saved there): counts per client the
-# distinct items it opens and original files (/b/) it downloads in a sliding window, and logs per hour
+# distinct items it opens and original files (/media/) it downloads in a sliding window, and logs per hour
 # what each client fetched. Guests per IP (the /64 for IPv6, kept as a keyed hash), signed-in users
 # per account, .onion visitors per Tor circuit (websrv.tor_port); admins and moderators never.
 # mode: off | log (count and record who would be blocked) | block (over the limit: a "checking your
@@ -85,7 +85,7 @@ websrv:
   registration_applications: false
   registration_applications_require_email: false
   paths:
-    images: /b
+    images: /media
     thumbnails: /t
     coverarts: /ca
     emojis: /emojis

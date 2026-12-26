@@ -67,7 +67,7 @@ pub async fn reload_item(st: &AppState, id: i64) {
     }
 }
 
-/// Private/unavailable lookup for /b/<dest>, /t/ and /ca/ of items ([`crate::thumbs`]), and /t/ and /ca/ of album entries
+/// Private/unavailable lookup for /media/<dest>, /t/ and /ca/ of items ([`crate::thumbs`]), and /t/ and /ca/ of album entries
 /// (`<entry's file name>.webp`).
 pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
     let p = st.caches.private_items.read();
@@ -75,7 +75,7 @@ pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
         let d = crate::util::decode_lossy(s);
         d.split(['?', '#']).next().unwrap_or("").to_string()
     };
-    let id = if let Some(rest) = path.strip_prefix("/b/") {
+    let id = if let Some(rest) = path.strip_prefix("/media/") {
         *p.files.get(&clean(rest))?
     } else {
         let name = clean(path.strip_prefix("/t/").or_else(|| path.strip_prefix("/ca/"))?);

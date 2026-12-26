@@ -1001,7 +1001,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("custom_brand_images_json", json!(json_script(&brand_images)));
     put("allowed_comment_images_json", json!(json_script(&allowed_comment_images)));
     put("allowed_comment_images", allowed_comment_images);
-    put("paths_images", json!(cfg.str_or("websrv.paths.images", "/b")));
+    put("paths_images", json!(cfg.str_or("websrv.paths.images", "/media")));
     put("default_comment_display_mode", if crate::config::truthy(&w("default_comment_display_mode")) { w("default_comment_display_mode") } else { json!(0) });
     put("allow_fileupload_comments", if crate::config::truthy(&w("allow_fileupload_comments")) { w("allow_fileupload_comments") } else { json!(false) });
     put(
@@ -1875,7 +1875,7 @@ mod tests {
 
         // item: the actions are plain forms
         let tags = serde_json::json!([{ "id": 1, "tag": "sfw", "normalized": "sfw", "can_exclude": false }, { "id": 9, "tag": "Cat", "normalized": "cat", "can_exclude": true, "is_excluded": true }]);
-        let it = serde_json::json!({ "id": 7, "username": "al", "mime": "video/mp4", "dest": "/b/7.mp4", "size": "1 MB", "tags": tags, "timestamp": { "timeago": "1 day ago", "timefull": "x" },
+        let it = serde_json::json!({ "id": 7, "username": "al", "mime": "video/mp4", "dest": "/media/7.mp4", "size": "1 MB", "tags": tags, "timestamp": { "timeago": "1 day ago", "timefull": "x" },
             "favorites": [{ "user": "bob", "avatar": 5 }], "src": { "short": "f0ck.test", "long": "f0ck.test" } });
         // a comment with a poll, and a reply with a closed one (results only)
         let mut closed_poll = sample_poll(false, true);
@@ -2229,7 +2229,7 @@ mod tests {
         assert!(!guest.contains("v2-hall-form") && !guest.contains("v2-modal\""));
 
         // the item's halls box
-        let item = serde_json::json!({ "id": 7, "username": "al", "mime": "image/png", "dest": "/b/7.png", "tags": [], "favorites": [],
+        let item = serde_json::json!({ "id": 7, "username": "al", "mime": "image/png", "dest": "/media/7.png", "tags": [], "favorites": [],
             "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null },
             "primaryHall": { "slug": "best", "name": "Best" }, "otherHalls": [] });
         let item_ctx = serde_json::json!({ "item": item, "session": { "user": "bob", "id": 1, "ruffle_volume": 0.5 }, "url": { "pathname": "/7", "search": "", "qs": {} },
@@ -2514,7 +2514,7 @@ mod tests {
         assert!(home.contains("<span class=\"fy-watched\" title=\"watched\"></span>"));
         // the play time on the thumbnail, and the video to preview on hover
         assert!(home.contains("<span class=\"fy-badges\"><span class=\"fy-tbadge fy-time\">1:15</span></span>"));
-        assert!(home.contains("<a class=\"fy-thumb\" href=\"/7\" tabindex=\"-1\" aria-hidden=\"true\" data-preview=\"/b/abc.mp4\">"));
+        assert!(home.contains("<a class=\"fy-thumb\" href=\"/7\" tabindex=\"-1\" aria-hidden=\"true\" data-preview=\"/media/abc.mp4\">"));
         assert!(home.contains("class=\"fy-ava fy-ava-letter fy-ava-color\" style=\"--user-color: #f00\""));
         assert!(home.contains("<div class=\"fy-grid\" data-fy-feed>"));
         assert!(home.contains("<a class=\"fy-pg fy-pg-end\" href=\"/p/3\" rel=\"next\">"));
@@ -2572,7 +2572,7 @@ mod tests {
         );
         dump("search", &search);
         assert!(search.contains("<p class=\"search-understood fy-search-understood\">Showing f0cks tagged \u{201c}cat\u{201d}</p>"));
-        assert!(search.contains("data-preview=\"/b/s.mp4\"") && search.contains("<span class=\"fy-tbadge fy-time\">1:02</span>"));
+        assert!(search.contains("data-preview=\"/media/s.mp4\"") && search.contains("<span class=\"fy-tbadge fy-time\">1:02</span>"));
         assert!(search.contains("<img class=\"fy-ava\" src=\"/a/a.webp\" alt=\"\" loading=\"lazy\"><span>Al B</span>") && search.contains("3 views"));
         assert!(search.contains("<h3 class=\"fy-row-title\"><a href=\"/search/7?q=cat&amp;match=all\">cat #7</a></h3>"));
         assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
@@ -2582,7 +2582,7 @@ mod tests {
 
         // watch page: the actions are plain forms, the regions they change are swapped in by f0ckyou.js
         let tags = serde_json::json!([{ "id": 1, "tag": "sfw", "normalized": "sfw", "can_exclude": false }, { "id": 9, "tag": "Cat", "normalized": "cat", "can_exclude": true, "is_excluded": true }]);
-        let it = serde_json::json!({ "id": 7, "username": "al", "author_color": "#0f0", "mime": "video/mp4", "dest": "/b/7.mp4", "size": "1 MB", "tags": tags,
+        let it = serde_json::json!({ "id": 7, "username": "al", "author_color": "#0f0", "mime": "video/mp4", "dest": "/media/7.mp4", "size": "1 MB", "tags": tags,
             "timestamp": { "timeago": "1 day ago", "timefull": "x" }, "favorites": [{ "user": "bob", "avatar": 5 }], "src": { "short": "f0ck.test", "long": "f0ck.test" }, "views": "12345" });
         let rec = serde_json::json!({ "id": 9, "slug": null, "title": null, "tags": ["cat", "dog"], "username": "al", "display_name": "Al", "mime": "video/mp4",
             "stamp": 1_794_700_000, "views": 1, "personalized": true, "rating_class": "nsfw", "has_coverart": false, "duration": 3725, "dest": "r.webm" });
@@ -2669,7 +2669,7 @@ mod tests {
         // f0ckyou.js puts v0ck on it)
         let mut song = it.clone();
         song["mime"] = serde_json::json!("audio/mpeg");
-        song["dest"] = serde_json::json!("/b/7.mp3");
+        song["dest"] = serde_json::json!("/media/7.mp3");
         song["coverart"] = serde_json::json!("/ca/7.webp");
         let audio = render(
             &fe("item"),
@@ -2679,7 +2679,7 @@ mod tests {
         dump("item-audio", &audio);
         assert!(audio.contains("<div class=\"fy-player fy-player-audio\">"));
         assert!(audio.contains("<img class=\"fy-audio-cover\" src=\"/ca/7.webp\" alt=\"\">"));
-        assert!(audio.contains("<audio id=\"my-video\" class=\"fy-media fy-media-audio\"") && audio.contains(" controls loop src=\"/b/7.mp3\""));
+        assert!(audio.contains("<audio id=\"my-video\" class=\"fy-media fy-media-audio\"") && audio.contains(" controls loop src=\"/media/7.mp3\""));
         assert!(page.contains("<body class=\"fy-page-watch\">"));
         assert!(page.contains("<video id=\"my-video\" class=\"fy-media\""));
         assert!(page.contains("<a class=\"fy-btn\" id=\"fy-prev\" href=\"/tag/cat/8\""));
@@ -2771,7 +2771,7 @@ mod tests {
                 "<span class=\"fy-badges\"><span class=\"fy-tbadge fy-rate-nsfw\">NSFW</span><span class=\"fy-tbadge fy-time\">1:02:05</span></span>"
             )
         );
-        assert!(page.contains("<span class=\"fy-upnext-thumb\" data-preview=\"/b/r.webm\">"));
+        assert!(page.contains("<span class=\"fy-upnext-thumb\" data-preview=\"/media/r.webm\">"));
         assert!(page.contains("1 view &middot; <time") && page.contains("<span class=\"fy-foryou\">For you</span>"));
         // in a tag: the tag's list under its own tab first (its cards stay in the tag), the recommendations beside it
         let tagged = render(
@@ -3205,7 +3205,7 @@ mod tests {
             "signed_in": signed_in, "back": "/5" })
         };
         let render = |session: Value, sec: Value, mods: bool| {
-            let item = serde_json::json!({ "id": 5, "username": "al", "mime": "video/mp4", "dest": "/b/5.mp4", "tags": [{ "id": 1, "tag": "sfw", "normalized": "sfw" }],
+            let item = serde_json::json!({ "id": 5, "username": "al", "mime": "video/mp4", "dest": "/media/5.mp4", "tags": [{ "id": 1, "tag": "sfw", "normalized": "sfw" }],
                 "favorites": [], "timestamp": { "timeago": "1 day ago", "timefull": "x" }, "src": { "long": "", "short": null }, "is_comments_locked": sec["locked"] });
             env.get_template("frontends/w0bm/item.html")
                 .unwrap()
@@ -3268,7 +3268,7 @@ mod tests {
         assert!(denied.contains("<p class=\"cm-notice\">You don&#39;t have permission to comment.</p>"), "{denied}");
         // no comments (or none shown to guests): the button counts 0, no comment scripts
         let none = env.get_template("frontends/w0bm/item.html").unwrap()
-            .render(to_jvalue(serde_json::json!({ "item": { "id": 5, "mime": "image/png", "dest": "/b/5.png", "tags": [], "favorites": [], "timestamp": { "timeago": "", "timefull": "" }, "src": {} },
+            .render(to_jvalue(serde_json::json!({ "item": { "id": 5, "mime": "image/png", "dest": "/media/5.png", "tags": [], "favorites": [], "timestamp": { "timeago": "", "timefull": "" }, "src": {} },
                 "enable_comments": true, "hide_comments_from_public": true, "pagination": {}, "link": { "main": "/", "suffix": "" } }))).unwrap();
         assert!(!none.contains("comments-shared.js") && !none.contains("id=\"comments\""));
 
@@ -3303,7 +3303,7 @@ mod tests {
             let item = |local: Value| {
                 serde_json::json!({ "id": 6250458, "is_chan": true, "external_board": "wsg", "external_tid": 6250450,
                 "external_id": 6250458, "local_id": local, "local_path": if local.is_null() { Value::Null } else { Value::from("6BHrY1UUphB") },
-                "timestamp": { "timefull": "x", "timeago": "1 day ago" }, "tags": {}, "mime": "video/mp4", "dest": "/b/x.mp4", "favorites": [] })
+                "timestamp": { "timefull": "x", "timeago": "1 day ago" }, "tags": {}, "mime": "video/mp4", "dest": "/media/x.mp4", "favorites": [] })
             };
             let render = |local: Value| {
                 env.get_template(view).unwrap().render(to_jvalue(serde_json::json!({ "item": item(local), "enable_item_slugs": true }))).unwrap()
@@ -3340,7 +3340,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let tags = serde_json::json!([{ "id": 2, "tag": "nsfw", "normalized": "nsfw", "badge": "badge-danger" }]);
-        let item = serde_json::json!({ "id": 7, "username": "al", "mime": "video/mp4", "dest": "/b/7.mp4", "tags": tags, "is_nsfw": true, "favorites": [],
+        let item = serde_json::json!({ "id": 7, "username": "al", "mime": "video/mp4", "dest": "/media/7.mp4", "tags": tags, "is_nsfw": true, "favorites": [],
             "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } });
         let ctx = |propose: bool| {
             serde_json::json!({ "item": item, "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "enable_nsfl": true,
@@ -3457,7 +3457,7 @@ mod tests {
             { "user_id": null, "user": "anonymous", "login": "anonymous", "is_anon": true, "hide_fav_badge": false },
             { "user_id": 3, "user": "cy", "login": "cy", "avatar_file": "default.png", "hide_fav_badge": false },
         ]);
-        let ctx = serde_json::json!({ "item": { "id": 7, "username": "al", "mime": "image/png", "dest": "/b/7.png", "tags": [], "favorites": favs,
+        let ctx = serde_json::json!({ "item": { "id": 7, "username": "al", "mime": "image/png", "dest": "/media/7.png", "tags": [], "favorites": favs,
                 "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
             "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "captcha_scopes": [],
             "url": { "pathname": "/7", "search": "", "qs": {} }, "here": "/7", "pagination": { "start": 1, "end": 9 }, "link": { "main": "/", "suffix": "" } });
@@ -3481,7 +3481,7 @@ mod tests {
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         // items 1 (oldest) to 9 (newest)
         for (id, newer, older) in [(9, None, Some(8)), (5, Some(6), Some(4)), (1, Some(2), None::<i64>)] {
-            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/b/x.mp4", "tags": [], "favorites": [],
+            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/media/x.mp4", "tags": [], "favorites": [],
                     "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
                 "session": { "user": "bob", "id": 1, "is_moderator": true }, "csrf_token": "tok", "is_mod_or_admin": true, "domain": "f0ck.test", "captcha_scopes": [],
                 "url": { "pathname": format!("/tag/cat/{id}"), "search": "", "qs": {} }, "here": format!("/tag/cat/{id}"), "tmp": { "tag": "cat" },
@@ -3579,7 +3579,7 @@ mod tests {
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         // (item, newer, older, "first" / » on)
         for (id, newer, older, first_on) in [(5, Some("6"), Some("4"), true), (1, Some("2"), Some("0"), false), (0, Some("1"), None, false)] {
-            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/b/x.mp4", "tags": [], "favorites": [],
+            let ctx = serde_json::json!({ "item": { "id": id, "username": "al", "mime": "video/mp4", "dest": "/media/x.mp4", "tags": [], "favorites": [],
                     "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
                 "session": { "user": "bob", "id": 1 }, "csrf_token": "tok", "domain": "f0ck.test", "captcha_scopes": [],
                 "url": { "pathname": format!("/{id}"), "search": "", "qs": {} }, "here": format!("/{id}"), "tmp": {},
@@ -3633,7 +3633,7 @@ mod tests {
             html
         };
         let picture = |dest: &str, w: i64, h: i64| serde_json::json!({ "mime": "image/png", "dest": dest, "width": w, "height": h });
-        for (name, dest, w, h) in [("tall", "/b/tall.png", 800, 2400), ("wide", "/b/wide.png", 3000, 600), ("small", "/b/small.png", 200, 150)] {
+        for (name, dest, w, h) in [("tall", "/media/tall.png", 800, 2400), ("wide", "/media/wide.png", 3000, 600), ("small", "/media/small.png", 200, 150)] {
             let html = render(name, picture(dest, w, h));
             let media = &html[html.find("<div class=\"w0bm-image\">").unwrap()..];
             let media = &media[..media.find("</div>").unwrap()];
@@ -3644,19 +3644,19 @@ mod tests {
         }
         // an album: its pictures open the zoom view too
         let shot = |n: i64, mime: &str, first: bool| {
-            serde_json::json!({ "src": format!("/b/a{n}"), "thumb": format!("/t/a{n}.webp"), "mime": mime, "is_first": first,
+            serde_json::json!({ "src": format!("/media/a{n}"), "thumb": format!("/t/a{n}.webp"), "mime": mime, "is_first": first,
             "is_video": mime.starts_with("video"), "display_index": n })
         };
-        let mut album = picture("/b/a1", 800, 600);
+        let mut album = picture("/media/a1", 800, 600);
         album["is_album"] = serde_json::json!(true);
         album["album"] = serde_json::json!([shot(1, "image/png", true), shot(2, "video/mp4", false), shot(3, "image/jpeg", false)]);
         let html = render("album", album);
         assert!(
-            html.contains("<a href=\"#w0bm-zoom\" class=\"w0bm-album-link\" title=\"Zoom\"><img class=\"w0bm-album-image\" src=\"/b/a1\"")
+            html.contains("<a href=\"#w0bm-zoom\" class=\"w0bm-album-link\" title=\"Zoom\"><img class=\"w0bm-album-image\" src=\"/media/a1\"")
                 && html.contains("id=\"w0bm-zoom\"")
         );
         // a video: neither
-        let video = render("video", serde_json::json!({ "mime": "video/mp4", "dest": "/b/v.mp4" }));
+        let video = render("video", serde_json::json!({ "mime": "video/mp4", "dest": "/media/v.mp4" }));
         assert!(!video.contains("w0bm-zoom") && !video.contains("w0bm-img-expand"));
         // no "Expand images inline on click" in its settings
         assert!(!std::fs::read_to_string(root.join("views/frontends/w0bm/settings-prefs.html")).unwrap().contains("\"image_expand\""));
@@ -3669,7 +3669,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let ctx = serde_json::json!({ "enable_item_slugs": true, "session": { "user": "bob", "id": 1 }, "tmp": {},
-            "item": { "id": 7, "slug": "eFqWVn9cYGi", "mime": "video/webm", "dest": "/b/x.webm", "tags": [], "favorites": [] },
+            "item": { "id": 7, "slug": "eFqWVn9cYGi", "mime": "video/webm", "dest": "/media/x.webm", "tags": [], "favorites": [] },
             "pagination": { "prev": "a", "next": "b" }, "link": { "main": "/search/", "path": "", "suffix": "?q=type%3Avideo%20duration%3A%3C15s" },
             "search_ctx": { "q": "type:video duration:<15s", "strict": false, "position": 2, "total": 38751, "page": 1, "results": "/search?q=type%3Avideo%20duration%3A%3C15s" } });
         for view in ["item-partial-modern.html", "item-partial-legacy.html"] {

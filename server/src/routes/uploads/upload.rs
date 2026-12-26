@@ -1065,7 +1065,7 @@ async fn file_upload(
         });
     }
 
-    let images = cfg.str("websrv.paths.images").filter(|p| !p.is_empty()).unwrap_or("/b");
+    let images = cfg.str("websrv.paths.images").filter(|p| !p.is_empty()).unwrap_or("/media");
     let file_url = if ctx.manual { Value::Null } else { Value::String(format!("{}{images}/{filename}", cfg.url_full())) };
     if ctx.burn {
         crate::burn::reload_item(st, item_id).await;
