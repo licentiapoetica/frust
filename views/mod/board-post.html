@@ -44,7 +44,9 @@
             </div>
         </section>
 
-        {% if post.guest_key or (post.author_id and not post.banned) %}
+        {% if own and not ban %}
+        <p class="adm-muted">This is your own post.</p>
+        {% elif post.guest_key or (post.author_id and not post.banned) %}
         <section class="adm-section">
             <h2 class="adm-section-title">{{ ("Unban" if (ban and post.guest_key) else "Ban") }}</h2>
             <div class="adm-panel">

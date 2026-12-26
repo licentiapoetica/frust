@@ -295,7 +295,7 @@ impl Author {
     pub fn of(req: &Req) -> Option<Author> {
         match req.session() {
             Some(s) => Some(Author::User(s.id)),
-            None => req.cookie(GUEST_COOKIE).filter(|c| c.len() == 48).map(guest_key).map(Author::Guest),
+            None => guest_of(req).map(Author::Guest),
         }
     }
 
@@ -314,6 +314,11 @@ impl Author {
             Author::Guest(k) => post.str("guest_key") == Some(k.as_str()),
         }
     }
+}
+
+/// The key this browser posts under as a guest, also while it is logged in.
+pub fn guest_of(req: &Req) -> Option<String> {
+    req.cookie(GUEST_COOKIE).filter(|c| c.len() == 48).map(guest_key)
 }
 
 fn guest_key(token: &str) -> String {

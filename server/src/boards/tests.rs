@@ -529,9 +529,37 @@ async fn bans() {
     s.board("b", &[]).await;
 
     // with the address: a new cookie doesn't help
-    let p = s.staff("/api/v2/boards/ban", &[("no", &n), ("duration", "24h"), ("ip", "1")]).await;
+    // (not one's own address: these requests all come from the same one, so ban another, then use it)
+    let with_ip = [("no", n.as_str()), ("duration", "24h"), ("ip", "1")];
+    let p = s.staff("/api/v2/boards/ban", &with_ip).await;
+    assert!(p.status == 400 && p.body.contains("your own IP address"), "{}", p.body);
+    s.sql("UPDATE board_posts SET ip = '203.0.113.9' WHERE guest_key IS NOT NULL").await;
+    let p = s.staff("/api/v2/boards/ban", &with_ip).await;
     assert_eq!(p.status, 200, "{}", p.body);
-    assert_eq!(s.send("frontend=chan", &[("thread", &n), ("com", "x")], false).await.status, 403);
+    assert!(crate::security::is_ip_banned(&s.t.st, "203.0.113.9").await.is_some());
+    s.finish().await;
+}
+
+/// Staff can't lock themselves out: not their account, not their guest cookie, not their address.
+#[tokio::test]
+async fn nobody_bans_themselves() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.root, "b", "mine").await;
+    let page = s.t.get(&format!("/mod/boards/post/{no}"), Some(&s.root)).await.body;
+    assert!(page.contains("This is your own post") && !page.contains("/api/v2/admin/ban\""), "{page}");
+    let p = s.staff("/api/v2/admin/ban", &[("user_id", "12"), ("reason", "gt"), ("duration", "24h")]).await;
+    assert!(p.status == 403 && p.body.contains("can't ban yourself"), "{}", p.body);
+    let banned: bool = sqlx::query_scalar(r#"SELECT banned FROM "user" WHERE id = 12"#).fetch_one(s.t.db()).await.unwrap();
+    assert!(!banned);
+    // written logged out, with this browser
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "mine too")], true).await;
+    let (me, no) = (guest(&p), json_of(&p)["no"].to_string());
+    let ck = format!("{}; {}", s.root, me);
+    let p = s.t.post("/api/v2/boards/ban", &[("csrf_token", "testcsrf"), ("no", &no), ("duration", "24h")], &ck, true).await;
+    assert!(p.status == 400 && p.body.contains("your own post"), "{}", p.body);
+    let p = s.staff("/api/v2/admin/bans/ip/ban", &[("ip", "127.0.0.1"), ("duration", "24h")]).await;
+    assert!(p.body.contains("your own address"), "{}", p.body);
     s.finish().await;
 }
 
