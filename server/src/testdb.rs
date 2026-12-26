@@ -915,6 +915,41 @@ mod tests {
         t.finish().await;
     }
 
+    /// Moving letters: the picture is a GIF, the right characters give a token that a form takes once,
+    /// wrong ones use the picture up, and Cap's puzzles (which programs solve) are refused.
+    #[tokio::test]
+    async fn captcha_with_moving_letters() {
+        let Some(t) = open(|c| {
+            c["cap"]["enabled"] = true.into();
+            c["cap"]["human"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        let json = |p: &Page| serde_json::from_str::<serde_json::Value>(&p.body).unwrap();
+        let page = t.get("/?register=1", None).await.body;
+        assert!(page.contains("/s/cap/human.js") && !page.contains("cap.min.js"));
+        let new = json(&t.get("/api/cap/human", None).await);
+        let id: &'static str = new["id"].as_str().unwrap().to_string().leak();
+        assert_eq!(new["length"], 4);
+        assert!(!new.to_string().contains(&crate::cap_image::answer_of(id)), "the answer isn't given away");
+        assert!(t.get(&format!("/api/cap/image/{id}"), None).await.body.starts_with("GIF89a"));
+        let wrong = json(&t.post("/api/cap/human", &[("id", id), ("answer", "????")], "", true).await);
+        assert_eq!((&wrong["success"], &wrong["error"]), (&false.into(), &"wrong".into()));
+        let id: &'static str = json(&t.get("/api/cap/human", None).await)["id"].as_str().unwrap().to_string().leak();
+        let answer: &'static str = crate::cap_image::answer_of(id).to_lowercase().leak();
+        let right = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
+        let token = right["token"].as_str().expect("a token");
+        assert!(matches!(crate::cap::verify(Some(token)), crate::cap::Captcha::Ok));
+        assert!(!matches!(crate::cap::verify(Some(token)), crate::cap::Captcha::Ok), "once");
+        let again = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
+        assert_eq!(again["success"], false, "one try per picture");
+        let puzzles = json(&t.post("/api/cap/challenge", &[("x", "1")], "", true).await);
+        assert!(puzzles["error"].is_string());
+        t.finish().await;
+    }
+
     /// Remote: config.yaml's redact_src (true / admins / false) is taken over as the matching choice,
     /// and the choice reaches the source policy.
     #[tokio::test]

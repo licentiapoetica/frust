@@ -888,6 +888,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("abyss_enabled", json!(cfg.enabled("websrv.abyss_enabled")));
     put("smtp_enabled", json!(crate::smtp::resets_passwords(cfg)));
     put("captcha_enabled", json!(crate::cap::enabled(cfg)));
+    put("captcha_human", json!(crate::cap::human(cfg)));
     put("show_background_cfg", json!(cfg.enabled("websrv.background")));
     put("allowed_mimes", json!(allowed_mimes));
     // the drop zones list these: [{kind: "video", exts: ["webm", "mp4", …]}, …]

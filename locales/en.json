@@ -1067,6 +1067,9 @@
     "expired_aria": "Verification expired, click to verify again",
     "gate_title": "Quick check",
     "gate_text": "Please confirm you're human to continue.",
-    "gate_cancel": "Cancel"
+    "gate_cancel": "Cancel",
+    "letters": "Type the moving letters",
+    "letters_wrong": "Not quite. Try these.",
+    "letters_alt": "Moving letters and digits to type in"
   }
 }

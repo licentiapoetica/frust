@@ -1,0 +1,92 @@
+/* the moving letters (human.js), inside the widget's shadow root: as wide as the place it is in */
+:host {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cap-border-color, #ddd);
+  background: var(--cap-background, #fdfdfd);
+  color: var(--cap-color, #212121);
+  font: 14px/1.4 var(--cap-font, system-ui, sans-serif);
+  text-align: left;
+}
+
+.picture {
+  position: relative;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 340 / 100;
+  background: #2a2a2a;
+  image-rendering: pixelated;
+}
+
+.new {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 7px;
+  border: 0;
+  background: rgba(0, 0, 0, .75);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: .1em;
+}
+
+input::placeholder {
+  color: inherit;
+  letter-spacing: normal;
+  opacity: .7;
+}
+
+input:focus-visible,
+.new:focus-visible {
+  outline: 2px solid #4a90d9;
+  outline-offset: -2px;
+}
+
+p {
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.note {
+  padding-top: 0;
+  color: #d33;
+}
+
+.note:empty,
+.done,
+.solved > :not(.done) {
+  display: none;
+}
+
+.solved > .done {
+  display: block;
+  color: #1a9c5b;
+  font-weight: 700;
+}

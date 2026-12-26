@@ -297,6 +297,6 @@
   {% endif %}
 </div>
 {% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
+<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>{% endif %}
 {#- danmaku (comments flying over the player, f0ckm's), fed by /s/js/comments-shared.js (snippets/footer.html) -#}
 {% if not v2_share %}<script src="/s/js/danmaku.js?v={{ mtime("/public/s/js/danmaku.js") }}"></script>{% endif %}

@@ -662,7 +662,7 @@
 {% if captcha_enabled %}
 {# Cap captcha for the register modal, the login modal (after repeated failures) and the report modal in footer.html (reports need it for everyone) #}
 <script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>
+<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
 {% endif %}
 
 {% if (session and ((session.admin or session._is_impersonating) or session._preview_role)) %}

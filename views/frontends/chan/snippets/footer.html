@@ -28,6 +28,7 @@
 {%- if not ch_is_shell_foot and not share_view %}
 {#- boards: quick reply, live threads, watcher, filters, gallery, ... (chanx.js), on every page for
     the watcher and the settings -#}
+{%- set ch_cap_widget -%}{% include "snippets/cap-widget-src.html" %}{%- endset %}
 <script type="application/json" id="chx-data">{{ {
   "view": ((ch_view if (ch_view is defined and ch_view) else none)),
   "board": ((board if (board is defined and board) else none)),
@@ -39,6 +40,7 @@
   "lookup": ((ch_lookup if ch_lookup is defined else false)),
   "canPost": ((board is defined and board and not post_problem)),
   "maxFile": max_file_size_bytes,
+  "capWidget": ch_cap_widget,
   "boards": (boards_nav or [])
 }|tojson }}</script>
 <script src="/s/fe/chan/js/chanx.js?v={{ mtime("/public/s/fe/chan/js/chanx.js") }}"></script>

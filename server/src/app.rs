@@ -1043,6 +1043,7 @@ const CSRF_EXEMPT: &[&str] = &[
     // No session state involved: captcha puzzles and browser CSP reports
     "/api/cap/challenge",
     "/api/cap/redeem",
+    "/api/cap/human",
     crate::csp::REPORT_PATH,
     "/flash-frame",
 ];

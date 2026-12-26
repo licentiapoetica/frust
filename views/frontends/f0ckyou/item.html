@@ -496,7 +496,7 @@
 </div>
 {% endif %}
 {% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
+<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>{% endif %}
 {% endif %}
 {% include "frontends/f0ckyou/snippets/footer.html" %}
 {% endif %}

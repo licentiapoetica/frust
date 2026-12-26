@@ -1038,6 +1038,9 @@
     "expired_aria": "Controle verlopen, klik om opnieuw te bevestigen",
     "gate_title": "Even controleren",
     "gate_text": "Bevestig dat je een mens bent om verder te gaan.",
-    "gate_cancel": "Annuleren"
+    "gate_cancel": "Annuleren",
+    "letters": "Typ de bewegende tekens",
+    "letters_wrong": "Dat klopt niet. Probeer deze.",
+    "letters_alt": "Bewegende letters en cijfers om over te typen"
   }
 }

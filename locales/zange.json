@@ -86,6 +86,7 @@
     "url_tracker_view": "Ansehen →"
   },
   "auth": {
+    "captcha_new": "Klicken Sie für neue Zeichen",
     "registering": "Registrierung wird in die Wege geleitet...",
     "already_logged_in": "Sie sind bereits angemeldet, Mensch",
     "login_title": "Anmeldung",
@@ -1027,6 +1028,9 @@
     "expired_aria": "Prüfung abgelaufen, klicken Sie, um erneut zu bestätigen",
     "gate_title": "Kurze Prüfung",
     "gate_text": "Bitte bestätigen Sie, dass Sie ein Mensch sind, um fortzufahren.",
-    "gate_cancel": "Abbrechen"
+    "gate_cancel": "Abbrechen",
+    "letters": "Bitte die bewegten Zeichen eintippen",
+    "letters_wrong": "Das war leider nicht richtig. Bitte versuchen Sie es erneut:",
+    "letters_alt": "Bewegte Buchstaben und Ziffern zum Eintippen"
   }
 }

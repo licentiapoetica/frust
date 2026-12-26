@@ -691,7 +691,7 @@
       s.onerror = res;
       document.head.appendChild(s);
     });
-    capLoading = add('/s/cap/cap-config.js').then(() => add('/s/cap/cap.min.js'));
+    capLoading = add('/s/cap/cap-config.js').then(() => add($('cap-widget[data-cap-widget-src]')?.dataset.capWidgetSrc || '/s/cap/cap.min.js'));
     return capLoading;
   }
   // Widgets in the page load Cap right away, those in modals when the modal opens
