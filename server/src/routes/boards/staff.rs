@@ -115,10 +115,12 @@ async fn author(st: AppState, req: Req) -> Res {
             .fetch_optional(&st.db)
             .await?;
     let by = req.session().map(|s| s.id).unwrap_or(0);
+    let own = user.is_some_and(|u| i64::from(u) == by) || post.str("guest_key").is_some_and(|k| boards::guest_of(&req).as_deref() == Some(k));
     crate::audit::log(&st, by, "board_post_author", "board_post", no.to_string(), json!({})).await;
     let thread = thread_by_no(&st, no.into()).await?;
     let data = json!({
         "session": req.session_value(),
+        "own": own,
         "post": post,
         "ban": ban,
         "others": others,
@@ -139,6 +141,13 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
         return fail(404, "This post doesn't exist any more.");
     };
     let Some(key) = p.str("guest_key") else { return fail(400, "This post was written with an account. Ban the account instead.") };
+    if boards::guest_of(&req).as_deref() == Some(key) {
+        return fail(400, "This is your own post, you can't ban yourself.");
+    }
+    let with_ip = !matches!(str_of(&body, "ip").as_str(), "" | "0") && p.str("ip").is_some();
+    if with_ip && p.str("ip").is_some_and(|ip| crate::security::is_own_ip(&st.cfg(), &req, ip)) {
+        return fail(400, "This post came from your own IP address. Untick the IP address to ban only the guest.");
+    }
     let (by, admin) = req.session().map(|s| (s.id, s.admin)).unwrap_or_default();
     let duration = bans::requested_duration(&body);
     if let Some(why) = bans::mod_duration_error(admin, duration.as_deref()) {
@@ -163,7 +172,6 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
     )
     .execute(&st.db)
     .await?;
-    let with_ip = !matches!(str_of(&body, "ip").as_str(), "" | "0") && p.str("ip").is_some();
     if let (true, Some(ip)) = (with_ip, p.str("ip")) {
         // as it was stored: an address, or its hash (bans.rs ip_ban)
         let hashed = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());

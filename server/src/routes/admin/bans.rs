@@ -338,6 +338,9 @@ async fn ip_ban(st: AppState, mut req: Req) -> Res {
         if subnet.is_some_and(|n| n.contains(&req.real_ip())) {
             anyhow::bail!("Your own address is in this range.");
         }
+        if subnet.is_none() && crate::security::is_own_ip(&cfg, &req, &ip) {
+            anyhow::bail!("This is your own address.");
+        }
         // Already a stored hash (banned from the IP list) or a raw address typed by the moderator
         let is_hash = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
         let ip_hash = match subnet {
@@ -403,6 +406,9 @@ async fn user_ban(st: AppState, mut req: Req) -> Res {
     let r: anyhow::Result<Result<(), &'static str>> = async {
         let user_id = body_id(&body, "user_id").ok_or_else(|| anyhow::anyhow!("User not found"))? as i32;
         let reason = body_str(&body, "reason");
+        if i64::from(user_id) == session.id {
+            return Ok(Err("You can't ban yourself."));
+        }
         let duration = requested_duration(&body);
         let Some(target) = sql!(r#"select admin, "user", login from "user" where id = "#, user_id, " limit 1").fetch_optional(&st.db).await? else {
             anyhow::bail!("User not found");

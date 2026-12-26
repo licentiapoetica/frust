@@ -156,6 +156,16 @@ pub fn plain_addr(ip: &str) -> Option<std::net::IpAddr> {
     ip.trim().parse::<std::net::IpAddr>().ok().map(|a| a.to_canonical())
 }
 
+/// Whether `ip` (an address, or the hash of one as it is stored) is the visitor's own: nobody locks
+/// themselves out with a ban.
+pub fn is_own_ip(cfg: &Config, req: &crate::http::Req, ip: &str) -> bool {
+    let own = req.real_ip();
+    match plain_addr(ip) {
+        Some(a) => plain_addr(&own) == Some(a),
+        None => hash_ip_candidates(cfg, &own).iter().any(|h| h.eq_ignore_ascii_case(ip.trim())),
+    }
+}
+
 /// The form in which an IP may be stored: `None` when logging is off, hashed or raw otherwise.
 pub fn storable_ip(cfg: &Config, ip: &str) -> Option<String> {
     if !cfg.truthy("websrv.log_user_ips") || ip.is_empty() || ip == "unknown" {
