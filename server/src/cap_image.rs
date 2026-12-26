@@ -18,7 +18,8 @@
 //! With `cap.human` on, the picture is the moving one ([`crate::cap_motion`]) and everybody gets it:
 //! with JavaScript the widget is public/s/cap/human.js, which asks GET /api/cap/human for a picture and
 //! trades the characters for a form token (POST /api/cap/human). Cap's puzzles, which any program
-//! solves, are refused then (cap.rs).
+//! solves, are refused then (cap.rs). A board can ask for moving letters on its own (`boards.captcha`);
+//! the frame and the picture then carry `?letters`.
 //!
 //! IPs with repeated failed logins / registrations (`security::needs_hard_captcha`) get 7
 //! characters instead of 5 (6 instead of 4 in the moving picture) and need such an image where a hard Cap challenge is needed.
@@ -45,6 +46,8 @@ struct Pending {
     answer: String,
     seed: u64,
     hard: bool,
+    /// Moving letters
+    moving: bool,
     expires: i64,
 }
 
@@ -65,21 +68,26 @@ fn no_store(v: Value) -> Res {
     Ok(r)
 }
 
+/// Moving letters are asked for somewhere: site-wide, or by a board.
+fn letters_used(st: &AppState) -> bool {
+    crate::cap::human(&st.cfg()) || crate::boards::list(st).iter().any(crate::boards::Board::wants_letters)
+}
+
 /// GET /api/cap/human → { id, length }: a picture for the widget, at /api/cap/image/<id>.
 async fn human_new(st: AppState, req: Req) -> Res {
-    if !crate::cap::human(&st.cfg()) {
+    if !letters_used(&st) {
         return Ok(raw(404, ""));
     }
     let id = new_id();
-    match open(&st, &req, &id).await {
-        Some((answer, _)) => no_store(json!({ "success": true, "id": id, "length": answer.len() })),
+    match open(&st, &req, &id, true).await {
+        Some((answer, ..)) => no_store(json!({ "success": true, "id": id, "length": answer.len() })),
         None => no_store(json!({ "success": false, "error": "Too many requests, try again in a minute" })),
     }
 }
 
 /// POST /api/cap/human { id, answer } → { token } for the form's `cap-token`. One try per picture.
 async fn human_answer(st: AppState, mut req: Req) -> Res {
-    if !crate::cap::human(&st.cfg()) {
+    if !letters_used(&st) {
         return Ok(raw(404, ""));
     }
     let body = req.post_value().await;
@@ -88,7 +96,7 @@ async fn human_answer(st: AppState, mut req: Req) -> Res {
     if !matches!(check(field("id"), field("answer"), false), Captcha::Ok) {
         return no_store(json!({ "success": false, "error": "wrong" }));
     }
-    match crate::cap::issue(hard) {
+    match crate::cap::issue(hard, true) {
         Some(token) => no_store(json!({ "success": true, "token": token })),
         None => no_store(json!({ "success": false, "error": "Server busy, try again later" })),
     }
@@ -96,7 +104,8 @@ async fn human_answer(st: AppState, mut req: Req) -> Res {
 
 /// The picture as a link to itself with `?new` (see the module docs).
 async fn frame(st: AppState, req: Req) -> Res {
-    if !crate::cap::enabled(&st.cfg()) {
+    let letters = req.query("letters").is_some() && letters_used(&st);
+    if !letters && !crate::cap::enabled(&st.cfg()) {
         return Ok(raw(404, ""));
     }
     let id = req.param("id").unwrap_or("").to_string();
@@ -105,7 +114,7 @@ async fn frame(st: AppState, req: Req) -> Res {
     }
     // In both URLs, so neither the frame nor the picture comes from the browser's cache
     let v = crate::util::random_hex(4);
-    let mut r = crate::http::html(crate::tpl::render(&st, Some(&req), "cap-image-frame", serde_json::json!({ "id": id, "v": v })));
+    let mut r = crate::http::html(crate::tpl::render(&st, Some(&req), "cap-image-frame", serde_json::json!({ "id": id, "v": v, "letters": letters })));
     r.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(r)
 }
@@ -129,14 +138,26 @@ pub fn check(id: Option<&str>, answer: Option<&str>, need_hard: bool) -> Captcha
     }
 }
 
+/// Like [`check`], but only for moving letters.
+pub fn check_letters(id: Option<&str>, answer: Option<&str>) -> Captcha {
+    let still = id.map(str::trim).is_some_and(|id| PENDING.get(id).is_some_and(|p| !p.moving));
+    match check(id, answer, false) {
+        Captcha::Ok if still => Captcha::Failed,
+        r => r,
+    }
+}
+
 async fn image(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
-    if !crate::cap::enabled(&cfg) {
+    let id = req.param("id").unwrap_or("").to_string();
+    // The widget's, or the frame's for a board with moving letters (`?letters`): not only site-wide
+    let known = PENDING.contains_key(&id);
+    let letters = crate::cap::human(&cfg) || (req.query("letters").is_some() && letters_used(&st));
+    if !known && !letters && !crate::cap::enabled(&cfg) {
         return Ok(raw(404, ""));
     }
-    let id = req.param("id").unwrap_or("").to_string();
-    let Some((answer, seed)) = open(&st, &req, &id).await else { return Ok(raw(429, "")) };
-    let (kind, body) = if crate::cap::human(&cfg) {
+    let Some((answer, seed, moving)) = open(&st, &req, &id, letters).await else { return Ok(raw(429, "")) };
+    let (kind, body) = if moving {
         let mut rng = Rng(seed);
         let mask = moving_mask(&answer, &mut rng);
         ("image/gif", crate::cap_motion::gif(&mask, move || rng.next()))
@@ -151,11 +172,11 @@ async fn image(st: AppState, req: Req) -> Res {
 }
 
 /// The characters and drawing seed of a picture, chosen the first time its id is asked for. `None`:
-/// too many of them.
-async fn open(st: &AppState, req: &Req, id: &str) -> Option<(String, u64)> {
+/// too many of them. `moving` counts for a new one; one that is there stays what it is.
+async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(String, u64, bool)> {
     let now = crate::util::now_ms();
     sweep(now);
-    let existing = PENDING.get(id).filter(|p| p.expires > now).map(|p| (p.answer.clone(), p.seed));
+    let existing = PENDING.get(id).filter(|p| p.expires > now).map(|p| (p.answer.clone(), p.seed, p.moving));
     match existing {
         Some(a) => Some(a),
         None => {
@@ -163,7 +184,7 @@ async fn open(st: &AppState, req: &Req, id: &str) -> Option<(String, u64)> {
                 return None;
             }
             let hard = crate::security::needs_hard_captcha(st, &req.real_ip()).await;
-            let count = match (crate::cap::human(&st.cfg()), hard) {
+            let count = match (moving, hard) {
                 (true, false) => 4,
                 (true, true) => 6,
                 (false, false) => 5,
@@ -173,8 +194,8 @@ async fn open(st: &AppState, req: &Req, id: &str) -> Option<(String, u64)> {
             let (chars, seed) = bytes.split_at(bytes.len() - 8);
             let answer: String = chars.iter().map(|b| CHARS[*b as usize % CHARS.len()] as char).collect();
             let seed = u64::from_le_bytes(seed.try_into().unwrap_or([7; 8])) | 1;
-            PENDING.insert(id.to_string(), Pending { answer: answer.clone(), seed, hard, expires: now + TTL_MS });
-            Some((answer, seed))
+            PENDING.insert(id.to_string(), Pending { answer: answer.clone(), seed, hard, moving, expires: now + TTL_MS });
+            Some((answer, seed, moving))
         }
     }
 }
@@ -419,10 +440,10 @@ mod tests {
     #[test]
     fn answer_works_once() {
         let exp = crate::util::now_ms() + 60_000;
-        PENDING.insert("aa".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, expires: exp });
+        PENDING.insert("aa".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
         assert!(matches!(check(Some("aa"), Some(" ac3 k7 "), false), Captcha::Ok));
         assert!(matches!(check(Some("aa"), Some("AC3K7"), false), Captcha::Failed));
-        PENDING.insert("bb".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, expires: exp });
+        PENDING.insert("bb".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
         assert!(matches!(check(Some("bb"), Some("AC3K7"), true), Captcha::Failed));
         assert!(matches!(check(Some("cc"), Some(""), false), Captcha::Missing));
         assert!(matches!(check(None, Some("X"), false), Captcha::Missing));

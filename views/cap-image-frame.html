@@ -9,6 +9,6 @@
   <link rel="stylesheet" href="/s/css/cap-image-frame.css?v={{ mtime("/public/s/css/cap-image-frame.css") }}">
 </head>
 <body>
-  <a href="/api/cap/image/{{ id }}/frame?new={{ v }}" class="cap-image-new" title="{{ t("auth.captcha_new") }}"><img src="/api/cap/image/{{ id }}?v={{ v }}" width="340" height="100" alt="{{ t("auth.captcha_image_alt") }}"><span class="cap-image-new-mark" aria-hidden="true">&#x21bb;</span></a>
+  <a href="/api/cap/image/{{ id }}/frame?new={{ v }}{% if letters %}&amp;letters=1{% endif %}" class="cap-image-new" title="{{ t("auth.captcha_new") }}"><img src="/api/cap/image/{{ id }}?v={{ v }}{% if letters %}&amp;letters=1{% endif %}" width="340" height="100" alt="{{ t("auth.captcha_image_alt") }}"><span class="cap-image-new-mark" aria-hidden="true">&#x21bb;</span></a>
 </body>
 </html>

@@ -53,6 +53,8 @@ struct Redeemed {
 static CHALLENGES: Lazy<DashMap<String, Pending>> = Lazy::new(DashMap::new);
 /// `"<id>:<sha256(vertoken)>"` -> expiry (the plain token is only ever sent to the client).
 static TOKENS: Lazy<DashMap<String, Redeemed>> = Lazy::new(DashMap::new);
+/// First character of a token for moving letters (the others' start with a hex digit).
+const LETTERS: char = 'm';
 static IP_HITS: Lazy<DashMap<String, (i64, u32)>> = Lazy::new(DashMap::new);
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 
@@ -92,6 +94,15 @@ pub fn verify_form(token: Option<&str>, image_id: Option<&str>, image_answer: Op
         return check(token, hard);
     }
     crate::cap_image::check(image_id, image_answer, hard)
+}
+
+/// Like [`verify_form`], but only solved moving letters pass (a board that asks for them).
+pub fn verify_letters(token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>) -> Captcha {
+    match token.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) if t.starts_with(LETTERS) => check(Some(t), false),
+        Some(_) => Captcha::Failed,
+        None => crate::cap_image::check_letters(image_id, image_answer),
+    }
 }
 
 fn check(token: Option<&str>, need_hard: bool) -> Captcha {
@@ -217,8 +228,13 @@ const SINGLE_PASS_MS: i64 = 5 * 60 * 1000;
 /// Pass length for this account: `cap.pass_minutes_anon` for anonymous accounts (falls back to
 /// `cap.pass_minutes`), `cap.pass_minutes` for everyone else. 0 = one captcha per upload / comment.
 fn pass_minutes(cfg: &Config, session: &crate::session::Session) -> i64 {
+    pass_minutes_for(cfg, Some(session))
+}
+
+/// `None`: a guest, as an anonymous account.
+pub fn pass_minutes_for(cfg: &Config, session: Option<&crate::session::Session>) -> i64 {
     let all = cfg.int_or("cap.pass_minutes", 10);
-    let minutes = if crate::settings::is_anon_session(Some(session)) { cfg.int_or("cap.pass_minutes_anon", all) } else { all };
+    let minutes = if session.is_none() || crate::settings::is_anon_session(session) { cfg.int_or("cap.pass_minutes_anon", all) } else { all };
     minutes.clamp(0, 24 * 60)
 }
 
@@ -350,20 +366,20 @@ async fn redeem(st: AppState, mut req: Req) -> Res {
     if !check_solutions(token, pending.count, SALT_LEN, pending.difficulty, &solutions) {
         return fail("Invalid solution");
     }
-    match issue(pending.hard) {
+    match issue(pending.hard, false) {
         Some(token) => reply(json!({ "success": true, "token": token, "expires": now + TOKEN_TTL_MS })),
         None => fail("Server busy, try again later"),
     }
 }
 
-/// A form token for a solved captcha. `None`: too many are open.
-pub fn issue(hard: bool) -> Option<String> {
+/// A form token for a solved captcha; `letters`: for moving letters. `None`: too many are open.
+pub fn issue(hard: bool, letters: bool) -> Option<String> {
     let now = crate::util::now_ms();
     sweep(now);
     if TOKENS.len() >= MAX_PENDING {
         return None;
     }
-    let id = crate::util::random_hex(8);
+    let id = format!("{}{}", if letters { LETTERS.to_string() } else { String::new() }, crate::util::random_hex(8));
     let vertoken = crate::util::random_hex(15);
     TOKENS.insert(format!("{id}:{}", crate::util::sha256(&vertoken)), Redeemed { expires: now + TOKEN_TTL_MS, hard });
     Some(format!("{id}:{vertoken}"))

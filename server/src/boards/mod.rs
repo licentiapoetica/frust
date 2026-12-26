@@ -56,6 +56,8 @@ pub struct Board {
     pub rating: String,
     /// Who may post: see [`ACCESS`]
     pub post_access: String,
+    /// Whether posting here takes the site's captcha or moving letters: see [`CAPTCHA`]
+    pub captcha: String,
     /// Names and tripcodes are shown (off: everyone is Anonymous)
     pub names: bool,
     /// An ID per poster and thread
@@ -86,7 +88,26 @@ pub const ACCESS: [(&str, &str); 4] = [
     ("staff", "Moderators and admins"),
 ];
 
+/// `boards.captcha` and its label. Staff never solves one.
+pub const CAPTCHA: [(&str, &str); 3] =
+    [("site", "Like the rest of the site"), ("anon", "Moving letters: guests and anonymous accounts"), ("all", "Moving letters: everyone, members too")];
+
 impl Board {
+    /// It asks for moving letters, whatever the site does (`cap.human`).
+    pub fn wants_letters(&self) -> bool {
+        self.captcha != "site"
+    }
+
+    /// This visitor has to solve them to post.
+    pub fn letters_needed(&self, session: Option<&Session>) -> bool {
+        self.wants_letters()
+            && match session {
+                None => true,
+                Some(s) if s.is_admin_or_mod() || s.api_key_auth => false,
+                Some(_) => self.captcha == "all" || crate::settings::is_anon_session(session),
+            }
+    }
+
     pub fn pages(&self) -> i64 {
         (self.max_threads + self.threads_per_page - 1) / self.threads_per_page.max(1)
     }
@@ -110,7 +131,7 @@ impl Board {
     }
 }
 
-const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days";
+const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days";
 
 /// What every process keeps of the boards; reloaded on `pg_notify('boards')`.
 #[derive(Default)]
@@ -335,20 +356,22 @@ pub fn guest_author(cfg: &Config, req: &Req) -> Author {
     Author::Guest(guest_key(&token))
 }
 
-/// The guest solved a captcha: no new one for `cap.pass_minutes_anon` minutes. A signed cookie, so it
-/// counts on every server.
-pub fn give_pass(st: &AppState, cfg: &Config, req: &Req, who: &Author) {
-    let minutes = cfg.int_or("cap.pass_minutes_anon", cfg.int_or("cap.pass_minutes", 10)).clamp(0, 24 * 60);
+/// The poster solved a captcha (`letters`: moving letters): no new one for `cap.pass_minutes_anon`
+/// minutes (members: `cap.pass_minutes`). A signed cookie, so it counts on every server.
+pub fn give_pass(st: &AppState, cfg: &Config, req: &Req, who: &Author, letters: bool) {
+    let minutes = crate::cap::pass_minutes_for(cfg, req.session());
     if minutes > 0 {
         let until = crate::util::now_secs() + minutes * 60;
-        let sig = hmac(st, "pass", &format!("{until}:{}", who.key()));
+        let sig = hmac(st, if letters { "letters" } else { "pass" }, &format!("{until}:{}", who.key()));
         req.set_cookie(format!("{PASS_COOKIE}={until}.{sig}; {}", crate::http::cookie_options(cfg, crate::http::CookieExpiry::MaxAge(minutes * 60), true)));
     }
 }
 
-pub fn has_pass(st: &AppState, req: &Req, who: &Author) -> bool {
+/// `letters`: only one for moving letters counts (which counts everywhere).
+pub fn has_pass(st: &AppState, req: &Req, who: &Author, letters: bool) -> bool {
     let Some((until, sig)) = req.cookie(PASS_COOKIE).and_then(|c| c.split_once('.')) else { return false };
-    until.parse::<i64>().is_ok_and(|u| u > crate::util::now_secs()) && crate::util::ct_eq(sig, &hmac(st, "pass", &format!("{until}:{}", who.key())))
+    let signed = |kind: &str| crate::util::ct_eq(sig, &hmac(st, kind, &format!("{until}:{}", who.key())));
+    until.parse::<i64>().is_ok_and(|u| u > crate::util::now_secs()) && (signed("letters") || (!letters && signed("pass")))
 }
 
 /// Whether the board's threads are for this visitor: its rating, as for every listing (guests:

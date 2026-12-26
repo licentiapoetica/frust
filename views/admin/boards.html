@@ -25,6 +25,14 @@
                 {%- endfor %}
             </select>
         </label>
+        <label class="adm-board-field"><span>Captcha</span>
+            <select name="captcha" class="adm-text adm-select">
+                {%- for c in captchas %}
+                <option value="{{ c[0] }}"{% if b.captcha == c[0] %} selected{% endif %}>{{ c[1] }}</option>
+                {%- endfor %}
+            </select>
+            <small>Moving letters can't be read from a screenshot. They work here also when the site's captcha is off. Staff never solves one.</small>
+        </label>
     </div>
     <div class="adm-board-checks">
         <label><input type="checkbox" name="names" value="1"{% if b.names %} checked{% endif %}> Names and tripcodes</label>
@@ -62,7 +70,7 @@
             {% elif not chan_default %}
             <p class="adm-board-note">Visitors see the boards once they pick the chan frontend (<a href="/frontend/chan">switch to it</a>). To show it to everyone, make it the default in the <a href="/admin/settings">site settings</a>.</p>
             {% endif %}
-            {% if boardsList|selectattr("post_access", "equalto", "everyone")|list and not captcha_on %}
+            {% if boardsList|selectattr("post_access", "equalto", "everyone")|selectattr("captcha", "equalto", "site")|list and not captcha_on %}
             <p class="adm-board-note adm-board-warn">A board is open to everyone, but the captcha is switched off: bots can post there. Switch it on in the <a href="/admin/settings">site settings</a>.</p>
             {% endif %}
             {% if approval_on %}

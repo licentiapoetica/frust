@@ -69,21 +69,30 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
     let mut b = serde_json::to_value(board).unwrap_or(Value::Null);
     b["nsfw"] = json!(board.is_nsfw());
     b["mimes"] = json!(board.mimes(&v.cfg));
-    json!({
+    let mut data = json!({
         "board": b,
         "boards": boards::grouped(st, &v.cfg, req.session()),
         "ch_staff": v.staff,
         "ch_lookup": crate::perms::can(st, req.session(), crate::perms::P::ModBan),
         "post_problem": boards::post_problem(st, &v.cfg, req.session(), board),
-        "board_captcha": board_captcha(st, req, v),
+        "board_captcha": board_captcha(st, req, v, board),
         "page_meta": { "title": format!("/{}/ - {}", board.slug, board.name), "description": board.description },
         "tmp": null,
-    })
+    });
+    if board.wants_letters() {
+        // The whole page uses them (there is one <cap-widget> per page), also with the site's captcha off
+        data["captcha_human"] = json!(true);
+        data["nojs_captcha_id"] = json!(crate::cap_image::new_id());
+    }
+    data
 }
 
-/// A guest has to solve one with the form (accounts: the popup, `captcha_scopes`).
-fn board_captcha(st: &AppState, req: &Req, v: &Viewer) -> bool {
-    req.session().is_none() && crate::cap::enabled(&v.cfg) && !v.author.as_ref().is_some_and(|a| boards::has_pass(st, req, a))
+/// The visitor has to solve one with the form: guests, and on a board with its own captcha accounts too
+/// (otherwise they get the popup, `captcha_scopes`).
+fn board_captcha(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> bool {
+    let letters = board.wants_letters();
+    let needed = if letters { board.letters_needed(req.session()) } else { req.session().is_none() && crate::cap::enabled(&v.cfg) };
+    needed && !v.author.as_ref().is_some_and(|a| boards::has_pass(st, req, a, letters))
 }
 
 async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Res {
