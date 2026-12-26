@@ -2310,12 +2310,14 @@ mod tests {
             page.contains("action=\"/api/v2/boards/mod\"") && page.contains("<option value=\"b\">/b/ - Random</option>") && page.contains("name=\"capcode\"")
         );
         assert!(!page.contains("data-cm"), "a thread isn't the shared comment part");
+        assert_eq!(page.matches("class=\"ch-filereply\">[<a href=\"/a/thread/100?quote=100#q100\"").count(), 1, "on the first post's file only");
         let closed = render(&fe("board-thread"), in_thread(serde_json::json!({ "thread": old, "can_reply": false })));
         dump("thread-archived", &closed);
         assert!(
             closed.contains("Thread archived.")
                 && closed.contains("This thread is archived and will be deleted")
                 && !closed.contains("id=\"ch-postform\"")
+                && !closed.contains("ch-filereply")
                 && !closed.contains("ch-staff")
         );
         let guest = render(&fe("board-thread"), in_thread(serde_json::json!({ "board_captcha": true, "nojs_captcha_id": "cid" })));

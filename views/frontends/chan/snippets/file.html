@@ -1,6 +1,7 @@
 {#- One file of a post: f. -#}
 <div class="ch-file" data-kind="{{ f.kind }}" data-ext="{{ f.ext }}" data-mime="{{ f.mime }}" data-name="{{ f.name }}" data-bytes="{{ f.bytes }}" data-hash="{{ f.hash }}" data-w="{{ f.w }}" data-h="{{ f.h }}" data-url="{{ f.url }}"{% if f.spoiler %} data-spoiler{% endif %}>
-  <div class="ch-filetext">File: <a href="{{ f.url }}" target="_blank" title="{{ f.name }}">{% if f.spoiler %}Spoiler File{% else %}{{ f.name }}{% endif %}</a> ({{ f.size }}{% if f.w %}, {{ f.w }}x{{ f.h }}{% endif %})</div>
+  <div class="ch-filetext">File: <a href="{{ f.url }}" target="_blank" title="{{ f.name }}">{% if f.spoiler %}Spoiler File{% else %}{{ f.name }}{% endif %}</a> ({{ f.size }}{% if f.w %}, {{ f.w }}x{{ f.h }}{% endif %})
+    {%- if p.op and can_reply is defined and can_reply %} <span class="ch-filereply">[<a href="{{ thread.url }}?quote={{ p.no }}#q{{ p.no }}" title="Reply to this thread">Reply</a>]</span>{% endif %}</div>
   <a class="ch-thumb" href="{{ f.url }}" target="_blank" title="{{ f.size }}">
     {%- if f.spoiler %}<span class="ch-spoiler-thumb">Spoiler</span>
     {%- elif f.kind in ["image", "video"] %}<img src="{{ f.thumb }}" alt="{{ f.size }}" loading="lazy"{% if f.tw %} width="{{ f.tw }}" height="{{ f.th }}"{% endif %}>{% if f.kind == "video" %}<span class="ch-play" aria-hidden="true">&#9654;</span>{% endif %}
