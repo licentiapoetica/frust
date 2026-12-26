@@ -4,7 +4,7 @@
 //! (routes/admin/scrapers.rs).
 //!
 //! Counted per client: the distinct items it opens (every route with an `itemid`, and
-//! `/api/v2/item/<id>`) and the distinct original files it downloads (`/b/`), in a sliding window.
+//! `/api/v2/item/<id>`) and the distinct original files it downloads (`/media/`), in a sliding window.
 //! Over the limit (guests / signed-in users have their own) the client is blocked for a while; in
 //! log-only mode that is only recorded ("would have been blocked"). Clients:
 //!   * signed-in users by account (`u:<id>`),
@@ -385,7 +385,7 @@ fn client_key(cfg: &crate::config::Config, req: &Req, who: &Who) -> Option<Strin
 fn kind(req: &Req, params: &HashMap<String, String>) -> (Kind, Option<u64>) {
     let p = req.path.as_str();
     let get = req.method == Method::GET || req.method == Method::HEAD;
-    if p.starts_with("/b/") {
+    if p.starts_with("/media/") {
         return (Kind::File, get.then(|| thing_hash(&format!("b:{p}"))));
     }
     if p.starts_with("/t/") || p.starts_with("/ca/") {

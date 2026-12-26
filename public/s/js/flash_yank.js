@@ -37,7 +37,7 @@
         }
 
         const path = window.location.pathname;
-        const isForbidden = /^\/(s|b|t|ca|a|login|register|settings|about|terms|rules|api|logout|auth|admin|mod|comments|notifications|feed|upload|tags|halls|ranking|abyss|random|scroller)(\/|$)/.test(path);
+        const isForbidden = /^\/(s|b|media|t|ca|a|login|register|settings|about|terms|rules|api|logout|auth|admin|mod|comments|notifications|feed|upload|tags|halls|ranking|abyss|random|scroller)(\/|$)/.test(path);
         if (isForbidden) return false;
 
         const segments = path.split('/').filter(Boolean);

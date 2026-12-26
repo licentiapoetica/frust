@@ -266,6 +266,13 @@ fn env_first(names: &[&str]) -> Option<String> {
 
 /// Values that come from the environment, not the file. Applied at startup and after every reload.
 fn apply_overrides(cfg: &mut Value) {
+    // Item media moved from /b/ to /media/ (2026-12): a config.yaml written before that still says
+    // /b, which now only redirects (app.rs `old_media_url`)
+    if let Some(images) = cfg.pointer_mut("/websrv/paths/images") {
+        if images.as_str().is_some_and(|p| p.trim_end_matches('/') == "/b") {
+            *images = Value::String("/media".into());
+        }
+    }
     if !cfg["sql"].is_object() {
         cfg["sql"] = Value::Object(Default::default());
     }

@@ -1081,7 +1081,7 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
             .as_str()
             .filter(|f| !f.is_empty())
             .map(str::to_string)
-            .unwrap_or_else(|| target["dest"].as_str().unwrap_or("").trim_start_matches("/b/").to_string());
+            .unwrap_or_else(|| target["dest"].as_str().unwrap_or("").trim_start_matches("/media/").to_string());
         actitem.insert("dest".into(), json!(filename));
         actitem.insert("mime".into(), target["mime"].clone());
         actitem.insert("width".into(), target["width"].clone());

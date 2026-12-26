@@ -17,7 +17,7 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/favs\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+)$", favs_item);
     r.get(r"^\/user\/(?<user>[^/]+)\/(?<itemid>(?!(?:f0cks|uploads|favs|comments|tags|halls|lists)$)[a-zA-Z0-9_-]+)$", generic);
     r.get(
-        r"^(?!\/(s|b|t|ca|a|4|login|register|settings|about|terms|rules|api|logout|auth|admin|comments|notifications|feed)\/)\/?(?:\/tag\/(?<tag>.+?))?(?:\/list\/(?<hall>.+?))?(?:\/user\/(?<user>.+?)\/(?<mode>f0cks|uploads|favs))?(?:\/(?<mime>(?:video|audio|image)(?:,(?:video|audio|image))*))?(?:\/p\/(?<page>\d+))?(?:\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+))?\/?(?:\?.*)?$",
+        r"^(?!\/(s|b|media|t|ca|a|4|login|register|settings|about|terms|rules|api|logout|auth|admin|comments|notifications|feed)\/)\/?(?:\/tag\/(?<tag>.+?))?(?:\/list\/(?<hall>.+?))?(?:\/user\/(?<user>.+?)\/(?<mode>f0cks|uploads|favs))?(?:\/(?<mime>(?:video|audio|image)(?:,(?:video|audio|image))*))?(?:\/p\/(?<page>\d+))?(?:\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+))?\/?(?:\?.*)?$",
         generic,
     );
     // a f0ck in a search: walks through the results (routes/search.rs nav)
@@ -858,7 +858,7 @@ async fn onara_page(st: &AppState, req: &Req, tpl_req: &Req, opts: &FeedOpts<'_>
             let first = |keys: &[&str]| keys.iter().map(|k| &item[*k]).find(|v| crate::config::truthy(v)).cloned();
             let thumb =
                 first(&["thumb", "thumbnail"]).or_else(|| crate::config::as_int(&item["id"]).map(|id| json!(crate::thumbs::url(id)))).unwrap_or(Value::Null);
-            let dest = item["dest"].as_str().map(|d| d.strip_prefix("/b/").unwrap_or(d).to_string()).unwrap_or_default();
+            let dest = item["dest"].as_str().map(|d| d.strip_prefix("/media/").unwrap_or(d).to_string()).unwrap_or_default();
             let mut g = item.clone();
             g["tag_id"] = tag_id;
             g["thumb"] = thumb;

@@ -111,7 +111,7 @@ window.loadReports = async function(page) {
             var isComment = !!r.comment_id;
             if (isItem && !isComment) {
                 var mime = r.resolved_item_mime || '';
-                var src  = '/b/' + r.resolved_item_dest;
+                var src  = '/media/' + r.resolved_item_dest;
                 var href = '/' + r.resolved_item_id;
                 if (mime === 'video/youtube') {
                     var ytId = r.resolved_item_dest.replace('yt:', '');

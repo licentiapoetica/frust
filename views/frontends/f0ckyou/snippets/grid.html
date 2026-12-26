@@ -12,7 +12,7 @@
   <article class="fy-card" data-id="{{ p.id }}">
     {#- a video plays muted while the pointer is on its thumbnail (f0ckyou.js, as f0ckm's grid) -#}
     {%- set fy_preview = (p.mime and p.mime.startswith("video/") and p.mime != "video/youtube" and p.dest and not p.dest.endswith(".gif")) -%}
-    <a class="fy-thumb" href="{{ href }}" tabindex="-1" aria-hidden="true"{% if fy_preview %} data-preview="{{ (paths_images or "/b") }}/{{ p.dest }}"{% endif %}>
+    <a class="fy-thumb" href="{{ href }}" tabindex="-1" aria-hidden="true"{% if fy_preview %} data-preview="{{ (paths_images or "/media") }}/{{ p.dest }}"{% endif %}>
       {% if (p.is_audio and not p.has_coverart and not p.thumb) %}<span class="fy-thumb-audio">{{ fy.ico("music") }}</span>{% else %}<img src="{{ (p.thumb or thumb_url(p.id)) }}" alt="" loading="lazy">{% endif %}
       {% if p.is_pinned %}<span class="fy-badge-tl">{{ fy.ico("pin") }}Pinned</span>{% endif %}
       {#- bottom right: the rating (not SFW), then the play time (or the album size, or the type) -#}

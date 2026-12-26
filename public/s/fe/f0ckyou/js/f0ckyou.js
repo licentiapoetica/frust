@@ -859,7 +859,7 @@
   const EXT = m => (m.includes('/') ? m.split('/')[1] : '')
     .replace('jpeg', 'jpg').replace('x-shockwave-flash', 'flash').replace('x-flac', 'flac').replace('mpeg', 'mp3').toUpperCase();
   // where the files are (websrv.paths.images, as on the thumbnails the server rendered)
-  const MEDIA = (document.querySelector('[data-preview]')?.dataset.preview || '/b/x').replace(/\/[^/]*$/, '');
+  const MEDIA = (document.querySelector('[data-preview]')?.dataset.preview || '/media/x').replace(/\/[^/]*$/, '');
   const ICONS = document.querySelector('use[href*="/icons.svg"]')?.getAttribute('href')?.split('#')[0] || '/s/fe/f0ckyou/img/icons.svg';
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -1196,7 +1196,7 @@
   // Paths that load as usual: files and the API, the shared pages (they render in the shell with
   // their own scripts), sign-in / sign-out, settings that change the whole site (the light/dark
   // links switch in place with scheme-early.js), the upload page.
-  const FULL = /^\/(?:api|b|t|a|s|ca|tag_image|list_image|user_list_image|logout|login|register|forgot-password|frontend|scheme|settings|messages|admin|mod|pending|privacy|banned|upload|scroller|chan|meme|activity|flash-frame|maintenance)(?:\/|$)/;
+  const FULL = /^\/(?:api|b|media|t|a|s|ca|tag_image|list_image|user_list_image|logout|login|register|forgot-password|frontend|scheme|settings|messages|admin|mod|pending|privacy|banned|upload|scroller|chan|meme|activity|flash-frame|maintenance)(?:\/|$)/;
   // scripts a page may bring that only need to be there once (custom elements, settings)
   const ONCE = /\/(?:flash-embed|cap-config|cap\.min)\.js$/;
   const loaded = new Set([...document.scripts].map(sc => sc.src && new URL(sc.src, location.href).pathname).filter(Boolean));

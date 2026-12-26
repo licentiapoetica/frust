@@ -216,7 +216,7 @@ pub fn intercept(st: &AppState, req: &Req) -> Option<Response> {
     Some(unavailable(r))
 }
 
-/// Media files (`/b/`, `/t/`, …) while maintenance is on.
+/// Media files (`/media/`, `/t/`, …) while maintenance is on.
 pub fn media_unavailable() -> Response {
     unavailable(raw(503, "Down for maintenance"))
 }
@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn parse_cleans_values() {
-        let m = parse(r#"{"enabled":true,"video_url":"/b/../x.mp4","glitch":{"headline":{"on":true,"strength":"x","mode":"hover"},"bogus":{"on":true}}}"#);
+        let m = parse(r#"{"enabled":true,"video_url":"/media/../x.mp4","glitch":{"headline":{"on":true,"strength":"x","mode":"hover"},"bogus":{"on":true}}}"#);
         assert!(m.enabled);
         assert_eq!(m.video_url, "");
         assert_eq!(m.glitch.len(), ELEMENTS.len());

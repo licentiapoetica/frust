@@ -298,13 +298,13 @@ fn asset_cache(path: &str, query: &str) -> &'static str {
 fn static_cache_headers(st: &AppState, req: &Req) {
     let p = req.path.as_str();
     let starts = |prefixes: &[&str]| prefixes.iter().any(|x| p.starts_with(x));
-    if starts(&["/t/", "/ca/", "/b/", "/s/", "/a/", "/c/"]) {
+    if starts(&["/t/", "/ca/", "/media/", "/s/", "/a/", "/c/"]) {
         req.set_header("access-control-allow-origin", "*");
     }
     if st.settings.protect_files() || crate::private_items::is_private_path(st, p) {
         return;
     }
-    if p.starts_with("/b/") {
+    if p.starts_with("/media/") {
         req.set_header("cache-control", "public, max-age=31536000, immutable");
     } else if is_thumb_path(p) {
         req.set_header("cache-control", THUMB_CACHE);
@@ -315,6 +315,16 @@ fn static_cache_headers(st: &AppState, req: &Req) {
     } else if starts(&["/memes/", "/s/emojis/", "/s/koepfe/"]) {
         req.set_header("cache-control", "public, max-age=3600");
     }
+}
+
+/// Where a media address from before `/b/` became `/media/` is now: posts, embeds and mirrors
+/// (remote.rs) still link to `/b/<file>`. Only real file names (with an extension).
+fn old_media_url(req: &Req) -> Option<String> {
+    let name = req.path.strip_prefix("/b/")?;
+    if name.contains('/') || !name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty()) {
+        return None;
+    }
+    Some(if req.raw_query.is_empty() { format!("/media/{name}") } else { format!("/media/{name}?{}", req.raw_query) })
 }
 
 /// Minimal session row for media gating (id, user, admin, mod, banned, anon fingerprint).
@@ -381,9 +391,13 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
     if path == "/manifest.json" || path == "/sw.js" {
         return Ok(None);
     }
+    if let Some(url) = old_media_url(req) {
+        let r = crate::http::redirect_code(&url, 301);
+        return Ok(Some(crate::http::with_header(r, "cache-control", "public, max-age=86400")));
+    }
 
     // Media URLs: private/unavailable items and protect_files
-    static MEDIA: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(b|c|t|ca|a|memes)/").unwrap());
+    static MEDIA: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(media|c|t|ca|a|memes)/").unwrap());
     if MEDIA.is_match(&path) || path.starts_with("/s/emojis/") {
         // Maintenance mode: item media only for admins (emojis stay, the login page uses them)
         if MEDIA.is_match(&path) && st.settings.maintenance_on() && !cfg.truthy("websrv.private_society") {
@@ -471,13 +485,13 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 .as_ref()
                 .filter(|u| !u.bool("banned"))
                 .is_some_and(|u| u.bool("admin") || u.bool("is_moderator") || crate::burn::is_owner(id, &u.string("user")));
-            if !crate::burn::may_view(st, req, id, privileged, path.starts_with("/b/"), true).await {
+            if !crate::burn::may_view(st, req, id, privileged, path.starts_with("/media/"), true).await {
                 return Ok(Some(crate::burn::gone()));
             }
             // The first viewer's copy of the file: count what goes out (handle → burn::track); their
             // browser may keep it to loop or replay it, the item is gone once it's all out
             if !privileged {
-                if let Some(file) = path.strip_prefix("/b/").and_then(crate::http::files::plain_name) {
+                if let Some(file) = path.strip_prefix("/media/").and_then(crate::http::files::plain_name) {
                     req.set_header("cache-control", "private, max-age=86400");
                     req.out.lock().burn = Some((id, file));
                 }
@@ -573,7 +587,7 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
 
             // Ban check (IP and fingerprint)
             static IPBAN_EXEMPT: once_cell::sync::Lazy<regex::Regex> =
-                once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(banned|logout|s/|a/|t/|b/|c/|favicon\.ico)(/)?$").unwrap());
+                once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(banned|logout|s/|a/|t/|media/|c/|favicon\.ico)(/)?$").unwrap());
             // Not for admins: a moderator's ban of an address (or a range) must not lock them out
             if !session.admin && !IPBAN_EXEMPT.is_match(&path) {
                 let ip = req.real_ip();

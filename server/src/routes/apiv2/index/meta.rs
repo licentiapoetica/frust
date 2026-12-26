@@ -339,7 +339,7 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
     }
     let not_found = || Ok(j(json!({ "success": false, "msg": "File not found" }), 404));
     let numeric = !item_id.is_empty() && item_id.bytes().all(|b| b.is_ascii_digit());
-    if (!filename.is_empty() && !may_see(st, req, &format!("/b/{filename}")))
+    if (!filename.is_empty() && !may_see(st, req, &format!("/media/{filename}")))
         || (numeric && item_id.parse::<i32>().is_ok_and(|id| !may_see(st, req, &crate::thumbs::url(id))))
     {
         return not_found();
@@ -347,7 +347,7 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
     // The number of someone's unlisted or burn-after-read item says nothing about it; a burn item's
     // file name or slug doesn't either, except to its first viewer
     if !filename.is_empty() {
-        if let Some(id) = crate::burn::item_for_path(&format!("/b/{filename}")) {
+        if let Some(id) = crate::burn::item_for_path(&format!("/media/{filename}")) {
             if !crate::f0cklib::may_read_item(st, req, id as i32).await? {
                 return not_found();
             }
@@ -396,7 +396,7 @@ async fn audio_metadata_inner(st: &AppState, req: &Req) -> anyhow::Result<Res> {
         match row {
             Some(r) => {
                 let dest = r.string("dest");
-                if !may_see(st, req, &format!("/b/{dest}")) {
+                if !may_see(st, req, &format!("/media/{dest}")) {
                     return not_found();
                 }
                 if full.is_none() && crate::media::is_plain_name(&dest) {

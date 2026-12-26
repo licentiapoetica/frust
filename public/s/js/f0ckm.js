@@ -1950,7 +1950,7 @@ window.cancelAnimFrame = (function () {
           targetThumb.dataset.user = extraMeta.user;
         }
         if (extraMeta.dest && !targetThumb.dataset.file) {
-          targetThumb.dataset.file = String(extraMeta.dest).replace(/^\/b\//, '');
+          targetThumb.dataset.file = String(extraMeta.dest).replace(/^\/(?:media|b)\//, '');
         }
         if (extraMeta.numericId && !targetThumb.dataset.itemId) {
           targetThumb.dataset.itemId = String(extraMeta.numericId);
@@ -2084,7 +2084,7 @@ window.cancelAnimFrame = (function () {
       synthThumb.dataset.user = user;
     }
     if (dest) {
-      synthThumb.dataset.file = String(dest).replace(/^\/b\//, '');
+      synthThumb.dataset.file = String(dest).replace(/^\/(?:media|b)\//, '');
     }
     let baseThumbUrl = thumb || '/s/img/404.gif';
     const blurNsfw = localStorage.getItem('blurNsfw') === 'true';
@@ -2133,7 +2133,7 @@ window.cancelAnimFrame = (function () {
             existingThumb.dataset.user = extraMeta.user;
           }
           if (extraMeta.dest && !existingThumb.dataset.file) {
-            existingThumb.dataset.file = String(extraMeta.dest).replace(/^\/b\//, '');
+            existingThumb.dataset.file = String(extraMeta.dest).replace(/^\/(?:media|b)\//, '');
           }
         }
         scrollOnaraThumbIntoView(existingThumb, false);
@@ -22372,7 +22372,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (card) card.classList.add('previewing');
 
             const video = document.createElement('video');
-            video.src = `/b/${file}`;
+            video.src = `/media/${file}`;
             video.muted = true;
             video.loop = true;
             video.className = 'preview-video';

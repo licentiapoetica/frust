@@ -3,7 +3,7 @@
 //! - A burn upload is at least unlisted, so no listing, feed or random pick shows it: it's only
 //!   reached through its link (the item page, or the file's direct URL).
 //! - The first visit that isn't the uploader or staff claims it: the item page (also its ajax
-//!   version) or the file itself under `/b/`. Bots and link previews (Discord, Telegram, ...),
+//!   version) or the file itself under `/media/`. Bots and link previews (Discord, Telegram, ...),
 //!   prefetches and HEAD requests never claim, they get a 404 like everyone after.
 //! - Claiming stores the sha256 of the visitor's [`COOKIE`] in `burn_claim`. Only that visitor
 //!   gets the files, and only until they have them: every byte sent to them is counted
@@ -146,7 +146,7 @@ pub fn forget(id: i64) {
     ix.thumbs.retain(|_, v| *v != id);
 }
 
-/// The burn item behind a media path: `/b/<file>`, `/t/<name>.webp`, `/t/<name>_blur.webp`
+/// The burn item behind a media path: `/media/<file>`, `/t/<name>.webp`, `/t/<name>_blur.webp`
 /// ([`crate::thumbs`]), `/t/<album entry>.webp`, `/ca/<name>.webp`.
 pub fn item_for_path(path: &str) -> Option<i64> {
     let ix = INDEX.read();
@@ -154,7 +154,7 @@ pub fn item_for_path(path: &str) -> Option<i64> {
         return None;
     }
     let clean = |s: &str| crate::util::decode_lossy(s).split(['?', '#']).next().unwrap_or("").to_string();
-    if let Some(rest) = path.strip_prefix("/b/") {
+    if let Some(rest) = path.strip_prefix("/media/") {
         return ix.files.get(&clean(rest)).copied();
     }
     let (rest, thumb) = match path.strip_prefix("/t/") {
@@ -196,7 +196,7 @@ fn set_claim(id: i64, claim: Option<String>) {
 }
 
 /// May this request see burn item `id`? `privileged`: the uploader or staff (never claims).
-/// `claim`: this request may claim an unclaimed item (the page or `/b/`, not a thumbnail).
+/// `claim`: this request may claim an unclaimed item (the page or `/media/`, not a thumbnail).
 /// `known_burn`: the caller knows it's a burn item, so a missing index entry means "no".
 /// Not a burn item: true.
 pub async fn may_view(st: &AppState, req: &Req, id: i64, privileged: bool, claim: bool, known_burn: bool) -> bool {
@@ -404,7 +404,7 @@ pub async fn file_allowed(st: &AppState, session: Option<&crate::session::Sessio
     if viewer == Viewer::Guest && st.settings.protect_files() {
         return false;
     }
-    !matches!(crate::media_gate::check(st, &format!("/b/{dest}"), || async move { viewer }).await, Decision::Deny { .. })
+    !matches!(crate::media_gate::check(st, &format!("/media/{dest}"), || async move { viewer }).await, Decision::Deny { .. })
 }
 
 /// The answer for everyone who may not see a burn item's file.
@@ -430,20 +430,20 @@ mod tests {
             ix.files.insert("def.png".into(), 77);
             ix.thumbs.insert("def".into(), 77);
         }
-        assert_eq!(item_for_path("/b/abc.mp4"), Some(77));
-        assert_eq!(item_for_path("/b/abc.mp4?x=1"), Some(77));
-        assert_eq!(item_for_path("/b/def.png"), Some(77));
+        assert_eq!(item_for_path("/media/abc.mp4"), Some(77));
+        assert_eq!(item_for_path("/media/abc.mp4?x=1"), Some(77));
+        assert_eq!(item_for_path("/media/def.png"), Some(77));
         assert_eq!(item_for_path(&format!("/t/{}.webp", crate::thumbs::stem(77))), Some(77));
         assert_eq!(item_for_path(&format!("/t/{}_blur.webp", crate::thumbs::stem(77))), Some(77));
         assert_eq!(item_for_path("/t/def.webp"), Some(77));
         assert_eq!(item_for_path("/t/77.webp"), None, "not by number");
         assert_eq!(item_for_path(&format!("/ca/{}.webp", crate::thumbs::stem(77))), Some(77));
-        assert_eq!(item_for_path("/b/other.mp4"), None);
+        assert_eq!(item_for_path("/media/other.mp4"), None);
         assert_eq!(item_for_path(&format!("/t/{}.webp", crate::thumbs::stem(78))), None);
         assert!(is_owner(77, "AL"));
         assert!(!is_owner(77, "bob"));
         forget(77);
-        assert_eq!(item_for_path("/b/abc.mp4"), None);
+        assert_eq!(item_for_path("/media/abc.mp4"), None);
     }
 
     #[test]

@@ -8,7 +8,7 @@
  *
  *   const el = document.createElement('f0ck-flash');
  *   container.appendChild(el);
- *   el.load({ url: '/b/x.swf' })           // or { data: ArrayBuffer | Blob }
+ *   el.load({ url: '/media/x.swf' })           // or { data: ArrayBuffer | Blob }
  *     .then(...)                            // resolves when the movie is loaded
  *   el.play(); el.pause(); el.volume = 0.5; el.isPlaying / el.is_playing
  *   el.snapshot({ max: 640 })               // Promise<Blob|null>, JPEG of the current frame

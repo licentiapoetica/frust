@@ -222,7 +222,7 @@ passes on to f0ckm.
 The rules are in [config/anubis/botPolicy.yaml](config/anubis/botPolicy.yaml) (apply with
 `docker compose restart anubis`). Without a check pass:
 
-- files (`/b/`, `/t/`, `/a/`, `/s/`, ...), so media linked or embedded elsewhere keeps loading;
+- files (`/media/`, `/t/`, `/a/`, `/s/`, ...), so media linked or embedded elsewhere keeps loading;
 - clients that don't claim to be a browser: API tools, feed readers, and most link-preview bots
   (Telegram, Slack, WhatsApp, Signal, Twitter/X, Facebook, Mastodon, Matrix, ...);
 - verified search engines, `robots.txt`, `favicon`, `/.well-known/`.
@@ -262,7 +262,7 @@ are MIT-licensed, so replacing them on your server is fine; the "Protected by An
 ## Scraper guard
 
 Anubis checks a client once, then lets it in for days, and files pass it unchecked. f0ckm itself counts
-what each client fetches: the distinct items it opens and the distinct original files (`/b/`) it
+what each client fetches: the distinct items it opens and the distinct original files (`/media/`) it
 downloads in a sliding window. Guests are counted per IP (the /64 for IPv6, kept only as a keyed
 hash), signed-in users per account, `.onion` visitors per Tor circuit (see below); admins and
 moderators never.

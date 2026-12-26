@@ -25,7 +25,7 @@
 //!   [`unlock`]). A link without a limit takes it on the first visit (GET, no prefetch, no bot).
 //! - The item's files are served under `/<token>/f/<file>`, its thumbnails and cover art under
 //!   `/<token>/t|c/<alias>.webp` ([`alias`]: no post id in the page), only to an open claim (and
-//!   to [`previews`]). The site's own media URLs (`/b/`, `/t/`, ...) keep their gates.
+//!   to [`previews`]). The site's own media URLs (`/media/`, `/t/`, ...) keep their gates.
 //! - A one-view link is burn after read: one visitor gets it. With an expiry they keep its page and
 //!   files until the link expires; without one its page shows once (a reload or a later visit gets
 //!   the expired page). Its files work while the visitor's claim is open, like any link's, so a
@@ -691,14 +691,14 @@ fn alias(token: &str, kind: &str, stem: &str) -> String {
     crate::util::sha256(&format!("{token}:{kind}:{stem}"))[..16].to_string()
 }
 
-/// A media URL of the item as the link serves it: the site's `/b/`, `/t/` and `/ca/` URLs (the
+/// A media URL of the item as the link serves it: the site's `/media/`, `/t/` and `/ca/` URLs (the
 /// configured prefixes) become the link's own; others (YouTube) stay.
 fn link_media_url(cfg: &crate::config::Config, token: &str, url: &str) -> String {
     let under = |key: &str, default: &str| {
         let p = cfg.str_or(key, default).trim_end_matches('/').to_string();
         url.strip_prefix(&format!("{p}/")).map(str::to_string)
     };
-    if let Some(name) = under("websrv.paths.images", "/b") {
+    if let Some(name) = under("websrv.paths.images", "/media") {
         return format!("/{token}/f/{name}");
     }
     for (key, default, kind) in [("websrv.paths.thumbnails", "/t", "t"), ("websrv.paths.coverarts", "/ca", "c")] {
@@ -1416,7 +1416,7 @@ mod tests {
                 _ => None,
             };
             assert!(expand.is_none_or(|e| p.body.contains(e)), "{fe} has no expanded view");
-            for no in ["alice", "MOTDMARK", "href=\"/tag/", "edgeItem00", "/b/edge", &crate::thumbs::stem(6)] {
+            for no in ["alice", "MOTDMARK", "href=\"/tag/", "edgeItem00", "/media/edge", &crate::thumbs::stem(6)] {
                 assert!(!p.body.contains(no), "{fe} has {no}");
             }
             for href in p.body.split("href=\"").skip(1).filter_map(|h| h.split('"').next()) {
@@ -1549,7 +1549,7 @@ mod tests {
     fn media_urls_through_the_link() {
         let cfg = crate::config::Config { raw: json!({}), paths: crate::config::resolve_paths(std::path::Path::new("/tmp")), base: "/tmp".into() };
         let t = "AbCdEfGh12345678";
-        assert_eq!(link_media_url(&cfg, t, "/b/x.mp4"), format!("/{t}/f/x.mp4"));
+        assert_eq!(link_media_url(&cfg, t, "/media/x.mp4"), format!("/{t}/f/x.mp4"));
         assert_eq!(link_media_url(&cfg, t, "/t/101.webp"), format!("/{t}/t/{}.webp", alias(t, "t", "101")));
         assert_eq!(link_media_url(&cfg, t, "/ca/101.webp"), format!("/{t}/c/{}.webp", alias(t, "c", "101")));
         assert_eq!(link_media_url(&cfg, t, "yt:abc"), "yt:abc");
