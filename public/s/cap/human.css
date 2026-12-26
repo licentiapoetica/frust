@@ -46,27 +46,28 @@ img {
   cursor: pointer;
 }
 
-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: .1em;
+/* the field is in the page (see human.js), whose own look for fields this one doesn't take */
+::slotted(input[type="text"]) {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 6px 8px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font: inherit !important;
+  letter-spacing: .1em !important;
+  text-align: left !important;
 }
 
-input::placeholder {
-  color: inherit;
-  letter-spacing: normal;
-  opacity: .7;
-}
-
-input:focus-visible,
+::slotted(input[type="text"]:focus-visible),
 .new:focus-visible {
-  outline: 2px solid #4a90d9;
-  outline-offset: -2px;
+  outline: 2px solid #4a90d9 !important;
+  outline-offset: -2px !important;
 }
 
 p {
