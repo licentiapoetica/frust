@@ -54,11 +54,6 @@ body:not(.ch-page-shell, .ch-page-login) {
   text-align: center;
 }
 
-.ch-narrow {
-  width: 90%;
-  margin: .4rem auto;
-}
-
 .ch-ctrl {
   margin: .25rem 0;
 }
@@ -904,43 +899,6 @@ body:not(.ch-page-shell, .ch-page-login) {
 
 .chx-warn:empty {
   display: none;
-}
-
-.chx-dump {
-  display: flex;
-  gap: 2px;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.chx-dump-item {
-  position: relative;
-  flex: none;
-  width: 4.5rem;
-  height: 4.5rem;
-  padding: .15rem;
-  overflow: hidden;
-  border: 1px solid var(--ch-post-line);
-  background: var(--ch-surface-2);
-  cursor: pointer;
-  font-size: .625rem;
-}
-
-.chx-dump-item.on {
-  border-color: var(--ch-danger);
-}
-
-.chx-dump-item img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.chx-dump-item .chx-btn {
-  position: absolute;
-  top: 0;
-  right: .1rem;
-  background: var(--ch-surface-2);
 }
 
 #chx-watcher {
