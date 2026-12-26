@@ -2,11 +2,14 @@
     opens without JavaScript: the arrow of a post links to ?report=<no>#r<no>). -#}
 {%- set ch_here_url = (url.pathname if url else "/") -%}
 {%- set ch_report = (url.qs.report if (url and url.qs and url.qs.report) else "") -%}
+<div class="ch-bottomright">
 <form class="ch-delform" id="ch-del" method="post" action="/api/v2/boards/delete">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="back" value="{{ ("/" ~ board.slug if ch_view != "thread" else ch_here_url) }}">
   Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label> <button type="submit" class="ch-btn">Delete</button>
 </form>
+{% include "frontends/chan/snippets/style-select.html" %}
+</div>
 <div class="ch-modal" id="r{{ ch_report }}" data-ch-report role="dialog" aria-modal="true" aria-label="Report a post">
   <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
   <form class="ch-modal-box" method="post" action="/api/v2/report" id="ch-reportform">

@@ -381,4 +381,22 @@
       flash(err.message || 'could not remove the tag', 'error');
     }
   });
+
+  // ── "Style:": the colours change in place, the cookie remembers them (snippets/style-select.html) ──
+  document.addEventListener('change', e => {
+    const pick = e.target.closest?.('select[data-ch-style]');
+    if (!pick) return;
+    const o = pick.selectedOptions[0];
+    const html = document.documentElement;
+    html.dataset.style = o.value;
+    html.classList.toggle('ch-styled', 'own' in o.dataset);
+    html.classList.toggle('ch-red', o.value === 'yotsuba' || ('red' in html.dataset && o.value !== 'yotsubab'));
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.dataset.light = o.dataset.bg;
+      meta.dataset.dark = o.dataset.scheme === 'auto' ? '#1d1f21' : o.dataset.bg;
+    }
+    window.f0ckScheme?.show(o.dataset.scheme);
+    fetch(`/scheme/chan?style=${encodeURIComponent(o.value)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => {});
+  });
 })();

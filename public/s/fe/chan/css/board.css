@@ -443,8 +443,12 @@
   clear: none;
 }
 
-.ch-delform {
+.ch-bottomright {
   float: right;
+  text-align: right;
+}
+
+.ch-delform {
   margin: 0;
 }
 
@@ -550,7 +554,7 @@
     width: fit-content;
   }
 
-  .ch-delform {
+  .ch-bottomright {
     float: none;
   }
 

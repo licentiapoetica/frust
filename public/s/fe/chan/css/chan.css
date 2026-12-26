@@ -837,10 +837,8 @@ body {
   font-size: .6875rem;
 }
 
-.ch-scheme a[aria-current] {
-  color: var(--ch-text);
-  font-weight: 700;
-  text-decoration: none;
+.ch-styleform {
+  margin: .25rem 0;
 }
 
 /* ── snackbar ── */

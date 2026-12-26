@@ -1,0 +1,499 @@
+/*
+ * chan frontend: the styles to pick from ("Style:" under a thread, snippets/style-select.html), as
+ * html.ch-styled[data-style="<name>"]. The list, with the names and which are dark: server/src/
+ * chan_style.rs. The board's own colours (Yotsuba, Yotsuba B) and Tomorrow (html.scheme-dark) are in
+ * chan.css; here: more classic board styles, then f0ckm's themes. A style sets the --s-* colours (--s-accent: a
+ * lighter one for filled buttons with black text on the shared pages), the block below makes all the others from them. Loaded after chan.css and chan-shell.css.
+ */
+
+html.ch-styled {
+  --ch-bg: var(--s-bg);
+  --ch-top-1: var(--s-top);
+  --ch-text: var(--s-text);
+  --ch-dim: var(--s-dim);
+  --ch-link: var(--s-link);
+  --ch-link-hover: var(--s-hover);
+  --ch-post: var(--s-post);
+  --ch-post-line: var(--s-line);
+  --ch-label: var(--s-label);
+  --ch-head-text: var(--s-on);
+  --ch-title: var(--s-title);
+  --ch-subject: var(--s-subject);
+  --ch-name: var(--s-name);
+  --ch-green: var(--s-green);
+  --ch-quote: var(--s-quote);
+  --ch-on-accent: var(--s-btn);
+  --ch-muted: color-mix(in srgb, var(--s-text) 85%, var(--s-bg));
+  --ch-post-hl: color-mix(in srgb, var(--s-post) 82%, var(--s-link));
+  --ch-post-hl-line: color-mix(in srgb, var(--s-line) 40%, var(--s-link));
+  --ch-head: var(--s-label);
+  --ch-bar: var(--s-post);
+  --ch-accent: var(--s-link);
+  --ch-accent-hover: var(--s-hover);
+  --ch-accent-rgb: var(--s-link-rgb);
+  --ch-accent-tint: rgba(var(--s-link-rgb), .08);
+  --ch-accent-soft: var(--s-post);
+  --ch-accent-soft-line: var(--s-line);
+  --ch-accent-soft-text: var(--s-link);
+  --ch-border: var(--s-line);
+  --ch-surface: var(--s-post);
+  --ch-surface-2: color-mix(in srgb, var(--s-post) 60%, var(--s-bg));
+  --ch-hover: color-mix(in srgb, var(--s-post) 88%, var(--s-text));
+  --ch-hover-tint: rgba(var(--s-link-rgb), .1);
+  --ch-menu-bg: var(--s-post);
+  --ch-btn-text: var(--s-text);
+  --ch-btn-bg: color-mix(in srgb, var(--s-post) 92%, var(--s-text));
+  --ch-toast-bg: var(--s-text);
+  --ch-toast-text: var(--s-bg);
+  --chu-line: var(--ch-border);
+  --chu-line-strong: color-mix(in srgb, var(--s-line) 75%, var(--s-text));
+  --chu-field: var(--ch-field);
+  --chu-soft: var(--ch-surface-2);
+  --chu-hover: var(--ch-hover);
+  --chu-text: var(--s-text);
+  --chu-muted: var(--ch-muted);
+  --chu-faint: var(--s-dim);
+}
+
+html.ch-styled.scheme-light {
+  --ch-field: #fff;
+  --ch-field-line: color-mix(in srgb, var(--s-line) 80%, #000);
+}
+
+html.ch-styled.scheme-dark {
+  --ch-field: color-mix(in srgb, var(--s-post) 94%, #fff);
+  --ch-field-line: color-mix(in srgb, var(--s-line) 80%, #fff);
+}
+
+html.ch-styled:not(.ch-user-font) {
+  --ch-font: var(--s-font, arial, helvetica, sans-serif);
+}
+
+/* the shared pages (settings, messages, admin, ...) in the shell: chan-shell.css */
+html.f0ck-shell.ch-styled:is(.scheme-light, .scheme-dark) {
+  --fe-accent: var(--s-accent, var(--s-link));
+  --fe-accent-rgb: var(--s-accent-rgb, var(--s-link-rgb));
+  --fe-bg: var(--s-bg);
+  --fe-surface: var(--s-post);
+  --fe-surface-2: var(--ch-surface-2);
+  --fe-border: var(--s-line);
+  --fe-text: var(--s-text);
+  --fe-muted: var(--ch-muted);
+  --fe-link: var(--s-link);
+  --fe-font: var(--ch-font);
+  --fe-heading-font: var(--ch-font);
+  --fe-input-bg: var(--ch-field);
+  --black: var(--s-bg);
+  --white: var(--s-text);
+  --gray: var(--s-post);
+  --text: var(--s-text);
+  --text-color: var(--s-text);
+  --fg: var(--s-text);
+  --text-muted: var(--ch-muted);
+  --nav-bg: var(--s-post);
+  --dropdown-bg: var(--s-post);
+  --dropdown-item-hover: var(--ch-hover);
+  --nav-link-hover-bg: var(--ch-hover);
+  --metadata-bg: var(--s-post);
+  --badge-bg: var(--ch-hover);
+  --badge-tag: var(--ch-hover);
+  --tooltip-bg: var(--s-post);
+  --scrollbar-color: var(--s-line);
+}
+
+/* ── classic board styles ── */
+html[data-style="futaba"] {
+  --s-bg: #ffe;
+  --s-top: #ffe;
+  --s-text: #800000;
+  --s-dim: #855a48;
+  --s-link: #00e;
+  --s-link-rgb: 0, 0, 238;
+  --s-hover: #c00;
+  --s-post: #f0e0d6;
+  --s-line: #d9bfb7;
+  --s-label: #ea8;
+  --s-on: #800000;
+  --s-btn: #fff;
+  --s-title: #800000;
+  --s-subject: #c01005;
+  --s-name: #0f6d3d;
+  --s-green: #4f6610;
+  --s-quote: #000080;
+  --s-accent: #d9603f;
+  --s-accent-rgb: 217, 96, 63;
+  --s-font: "times new roman", times, serif;
+}
+
+html[data-style="burichan"] {
+  --s-bg: #eef2ff;
+  --s-top: #eef2ff;
+  --s-text: #000;
+  --s-dim: #5c5c5c;
+  --s-link: #34345c;
+  --s-link-rgb: 52, 52, 92;
+  --s-hover: #b80000;
+  --s-post: #d6daf0;
+  --s-line: #b7c5d9;
+  --s-label: #98e;
+  --s-on: #000;
+  --s-btn: #fff;
+  --s-title: #af0a0f;
+  --s-subject: #0f0c5d;
+  --s-name: #0f6839;
+  --s-green: #4b6110;
+  --s-quote: #b80000;
+  --s-accent: #7b68d9;
+  --s-accent-rgb: 123, 104, 217;
+  --s-font: "times new roman", times, serif;
+}
+
+html[data-style="photon"] {
+  --s-bg: #eee;
+  --s-top: #ddd;
+  --s-text: #333;
+  --s-dim: #595959;
+  --s-link: #a03f00;
+  --s-link-rgb: 160, 63, 0;
+  --s-hover: #b32600;
+  --s-post: #ddd;
+  --s-line: #c4c4c4;
+  --s-label: #ccc;
+  --s-on: #222;
+  --s-btn: #fff;
+  --s-title: #004a99;
+  --s-subject: #111;
+  --s-name: #004a99;
+  --s-green: #4a620d;
+  --s-quote: #a03f00;
+  --s-accent: #d96a1f;
+  --s-accent-rgb: 217, 106, 31;
+}
+
+/* ── f0ckm's themes (f0ckm.css) ── */
+html[data-style="f0ck"] {
+  --s-bg: #111;
+  --s-top: #1c1c1c;
+  --s-text: #eee;
+  --s-dim: #999;
+  --s-link: #9f0;
+  --s-link-rgb: 153, 255, 0;
+  --s-hover: #fff;
+  --s-post: #1f1f1f;
+  --s-line: #383838;
+  --s-label: #2b2b2b;
+  --s-on: #9f0;
+  --s-btn: #000;
+  --s-title: #9f0;
+  --s-subject: #fff;
+  --s-name: #9f0;
+  --s-green: #8fae3f;
+  --s-quote: #9f0;
+}
+
+html[data-style="p1nk"] {
+  --s-bg: #111;
+  --s-top: #201f1f;
+  --s-text: #eee;
+  --s-dim: #999;
+  --s-link: #ff4ddd;
+  --s-link-rgb: 255, 77, 221;
+  --s-hover: #fff;
+  --s-post: #1f1f1f;
+  --s-line: #383838;
+  --s-label: #2b2b2b;
+  --s-on: #ff4ddd;
+  --s-btn: #000;
+  --s-title: #ff4ddd;
+  --s-subject: #fff;
+  --s-name: #ff4ddd;
+  --s-green: #8fae3f;
+  --s-quote: #ff4ddd;
+}
+
+html[data-style="orange"] {
+  --s-bg: #111;
+  --s-top: #1c1c1c;
+  --s-text: #eee;
+  --s-dim: #999;
+  --s-link: #ff8126;
+  --s-link-rgb: 255, 129, 38;
+  --s-hover: #fff;
+  --s-post: #1f1f1f;
+  --s-line: #383838;
+  --s-label: #2b2b2b;
+  --s-on: #ff8126;
+  --s-btn: #000;
+  --s-title: #ff8126;
+  --s-subject: #fff;
+  --s-name: #ff8126;
+  --s-green: #8fae3f;
+  --s-quote: #ff8126;
+}
+
+html[data-style="amoled"] {
+  --s-bg: #000;
+  --s-top: #000;
+  --s-text: #eee;
+  --s-dim: #909090;
+  --s-link: #fff;
+  --s-link-rgb: 255, 255, 255;
+  --s-hover: #a8a8a8;
+  --s-post: #0c0c0c;
+  --s-line: #333;
+  --s-label: #1a1a1a;
+  --s-on: #fff;
+  --s-btn: #000;
+  --s-title: #fff;
+  --s-subject: #fff;
+  --s-name: #fff;
+  --s-green: #8fae3f;
+  --s-quote: #c8c8c8;
+}
+
+html[data-style="atmos"] {
+  --s-bg: #111;
+  --s-top: #202020;
+  --s-text: #eee;
+  --s-dim: #999;
+  --s-link: #2cc4c2;
+  --s-link-rgb: 44, 196, 194;
+  --s-hover: #fff;
+  --s-post: #1e1e1e;
+  --s-line: #383838;
+  --s-label: #2a2a2a;
+  --s-on: #2cc4c2;
+  --s-btn: #000;
+  --s-title: #2cc4c2;
+  --s-subject: #fff;
+  --s-name: #2cc4c2;
+  --s-green: #8fae3f;
+  --s-quote: #2cc4c2;
+}
+
+html[data-style="term"] {
+  --s-bg: #000;
+  --s-top: #040404;
+  --s-text: #00df00;
+  --s-dim: #00a000;
+  --s-link: #5cff5c;
+  --s-link-rgb: 92, 255, 92;
+  --s-hover: #fff;
+  --s-post: #070a07;
+  --s-line: #1d4a1d;
+  --s-label: #0a260a;
+  --s-on: #5cff5c;
+  --s-btn: #000;
+  --s-title: #5cff5c;
+  --s-subject: #a8ffa8;
+  --s-name: #5cff5c;
+  --s-green: #b8d94a;
+  --s-quote: #5cff5c;
+  --s-font: monospace;
+}
+
+html[data-style="iced"] {
+  --s-bg: #031c35;
+  --s-top: #111d37;
+  --s-text: #e8f1fa;
+  --s-dim: #8ea6bd;
+  --s-link: #4aa8ff;
+  --s-link-rgb: 74, 168, 255;
+  --s-hover: #fff;
+  --s-post: #0b2745;
+  --s-line: #23476b;
+  --s-label: #0a3f5a;
+  --s-on: #e8f1fa;
+  --s-btn: #000;
+  --s-title: #7cc0ff;
+  --s-subject: #fff;
+  --s-name: #7cc0ff;
+  --s-green: #9cc054;
+  --s-quote: #4aa8ff;
+}
+
+html[data-style="4d"] {
+  --s-bg: #242424;
+  --s-top: #171717;
+  --s-text: #eee;
+  --s-dim: #a5a5a5;
+  --s-link: #f2ef0b;
+  --s-link-rgb: 242, 239, 11;
+  --s-hover: #fff;
+  --s-post: #171717;
+  --s-line: #404040;
+  --s-label: #333;
+  --s-on: #f2ef0b;
+  --s-btn: #000;
+  --s-title: #f2ef0b;
+  --s-subject: #fff;
+  --s-name: #f2ef0b;
+  --s-green: #8fae3f;
+  --s-quote: #f2ef0b;
+}
+
+html[data-style="xd"] {
+  --s-bg: #0c0c0c;
+  --s-top: #101010;
+  --s-text: #e4e4e4;
+  --s-dim: #949494;
+  --s-link: #31bda7;
+  --s-link-rgb: 49, 189, 167;
+  --s-hover: #fff;
+  --s-post: #181818;
+  --s-line: #3b3b3c;
+  --s-label: #125e53;
+  --s-on: #fff;
+  --s-btn: #000;
+  --s-title: #31bda7;
+  --s-subject: #fff;
+  --s-name: #31bda7;
+  --s-green: #8fae3f;
+  --s-quote: #31bda7;
+}
+
+html[data-style="teletext"] {
+  --s-bg: #000;
+  --s-top: #000;
+  --s-text: #fff;
+  --s-dim: #c0c0c0;
+  --s-link: #0ff;
+  --s-link-rgb: 0, 255, 255;
+  --s-hover: #ff0;
+  --s-post: #000;
+  --s-line: #3a3aff;
+  --s-label: #00f;
+  --s-on: #fff;
+  --s-btn: #000;
+  --s-title: #ff0;
+  --s-subject: #ff0;
+  --s-name: #0f0;
+  --s-green: #0f0;
+  --s-quote: #0ff;
+  --s-font: monospace;
+}
+
+html[data-style="outrun"] {
+  --s-bg: #110420;
+  --s-top: #2c0f4d;
+  --s-text: #f6e9ff;
+  --s-dim: #bda8da;
+  --s-link: #2de2f6;
+  --s-link-rgb: 45, 226, 246;
+  --s-hover: #ff8ad8;
+  --s-post: #1f0a38;
+  --s-line: #5b2196;
+  --s-label: #4a1580;
+  --s-on: #f6e9ff;
+  --s-btn: #110420;
+  --s-title: #ff6ac1;
+  --s-subject: #ffd319;
+  --s-name: #ff6ac1;
+  --s-green: #a6d957;
+  --s-quote: #2de2f6;
+}
+
+html[data-style="95"] {
+  --s-bg: #2f9a9a;
+  --s-top: #2f9a9a;
+  --s-text: #000;
+  --s-dim: #0c2626;
+  --s-link: #000080;
+  --s-link-rgb: 0, 0, 128;
+  --s-hover: #520000;
+  --s-post: #c0c0c0;
+  --s-line: #808080;
+  --s-label: #000080;
+  --s-on: #fff;
+  --s-btn: #fff;
+  --s-title: #000;
+  --s-subject: #000080;
+  --s-name: #002c00;
+  --s-green: #0c2700;
+  --s-quote: #000080;
+  --s-accent: #7888ea;
+  --s-accent-rgb: 120, 136, 234;
+  --s-font: tahoma, "ms sans serif", sans-serif;
+}
+
+html[data-style="f0ck95"] {
+  --s-bg: #2f9a9a;
+  --s-top: #2f9a9a;
+  --s-text: #000;
+  --s-dim: #0c2626;
+  --s-link: #101060;
+  --s-link-rgb: 16, 16, 96;
+  --s-hover: #520000;
+  --s-post: #c0c0c0;
+  --s-line: #282727;
+  --s-label: #3c3c3c;
+  --s-on: #fff;
+  --s-btn: #fff;
+  --s-title: #000;
+  --s-subject: #101060;
+  --s-name: #101010;
+  --s-green: #0c2700;
+  --s-quote: #101060;
+  --s-accent: #8890c0;
+  --s-accent-rgb: 136, 144, 192;
+  --s-font: monospace;
+}
+
+html[data-style="f0ck95d"] {
+  --s-bg: #0e0f0f;
+  --s-top: #0b0a0a;
+  --s-text: #e6e6e6;
+  --s-dim: #a0a0a0;
+  --s-link: #fff;
+  --s-link-rgb: 255, 255, 255;
+  --s-hover: #c0c0c0;
+  --s-post: #1c1b1b;
+  --s-line: #5a5858;
+  --s-label: #3b3939;
+  --s-on: #fff;
+  --s-btn: #000;
+  --s-title: #c0c0c0;
+  --s-subject: #fff;
+  --s-name: #c0c0c0;
+  --s-green: #8fae3f;
+  --s-quote: #fff;
+  --s-font: monospace;
+}
+
+html[data-style="light"],
+html[data-style="paper"] {
+  --s-bg: #f6f8fa;
+  --s-top: #fff;
+  --s-text: #000;
+  --s-dim: #5a6679;
+  --s-link: #005fcc;
+  --s-link-rgb: 0, 95, 204;
+  --s-hover: #0a3d7a;
+  --s-post: #fff;
+  --s-line: #cbd5e1;
+  --s-label: #e2e8f0;
+  --s-on: #000;
+  --s-btn: #fff;
+  --s-title: #005fcc;
+  --s-subject: #000;
+  --s-name: #005fcc;
+  --s-green: #4f6a10;
+  --s-quote: #005fcc;
+  --s-accent: #3b8ff0;
+  --s-accent-rgb: 59, 143, 240;
+}
+
+/* spoilers stay visible as a bar on black posts */
+html.ch-styled.scheme-dark:not(.chx-reveal) .ch-msg :is(.spoiler, .f0ck-spoiler):not(:hover) {
+  background: var(--s-label);
+  color: var(--s-label);
+}
+
+/* raised, like windows of the time */
+html:is([data-style="95"], [data-style="f0ck95"]) :is(.ch-post.reply, .chx-win, .chx-menu, .ch-btn) {
+  border: 2px outset #dfdfdf;
+}
+
+html[data-style="f0ck95d"] :is(.ch-post.reply, .chx-win, .chx-menu, .ch-btn) {
+  border: 2px outset #5a5858;
+}

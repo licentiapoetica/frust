@@ -855,3 +855,24 @@ async fn threads_have_their_boards_rating() {
     assert_eq!(rating().await, [2]);
     s.finish().await;
 }
+
+/// "Style:" is a cookie of its own; without one the light / dark choice of the other frontends counts.
+#[tokio::test]
+async fn a_style_is_remembered() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("rating", "sfw")]).await;
+    s.thread(&s.root, "b", "op").await;
+    let on = async |more: &str| {
+        let p = s.t.get("/b", Some(&format!("{}; {more}", s.root))).await.body;
+        p.split("data-style=\"").nth(1).unwrap().split('"').next().unwrap().to_string()
+    };
+    assert_eq!((on("x=1").await.as_str(), on("scheme=dark").await.as_str()), ("default", "tomorrow"));
+    assert_eq!(on("scheme=dark; ch_style=teletext").await, "teletext");
+    assert_eq!(on("ch_style=nonsense").await, "default");
+    let p = s.t.get("/scheme/chan?style=outrun", None).await;
+    assert!(p.status == 303 && p.cookies.iter().any(|c| c.starts_with("ch_style=outrun")), "{:?}", p.cookies);
+    assert!(s.t.get("/scheme/chan?style=nonsense", None).await.cookies.iter().all(|c| !c.contains("ch_style")));
+    let page = s.t.get("/b", Some(&s.root)).await.body;
+    assert_eq!(page.matches("data-ch-style").count(), 1, "one selector on a page");
+    s.finish().await;
+}

@@ -9,6 +9,7 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/tfull\/", tfull);
     r.get(r"^\/frontend\/(?<name>[A-Za-z0-9_-]{1,32})\/?$", frontend);
     r.get(r"^\/scheme\/(?<scheme>light|dark|auto|default)\/?$", scheme);
+    r.get(r"^\/scheme\/chan\/?$", chan_style);
 }
 
 /// These GET links change a setting: a prefetch (a hovered link loaded ahead) gets nothing and
@@ -69,6 +70,23 @@ async fn frontend(st: AppState, req: Req) -> Res {
     let mut r = redirect_code(back, 303);
     if let Some(v) = crate::tpl::frontend_cookie(&st, &cfg, name).and_then(|c| HeaderValue::from_str(&c).ok()) {
         r.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+/// `/scheme/chan?style=<name>`: the style of the chan frontend (crate::chan_style), in a cookie; then
+/// back (303), or 204 for chan.js switching in place.
+async fn chan_style(st: AppState, req: Req) -> Res {
+    if req.is_prefetch() {
+        return Ok(prefetch_ignored());
+    }
+    let mut r = if req.accepts_json() { raw(204, "") } else { redirect_code(req.header("referer").unwrap_or("/"), 303) };
+    if let Some(s) = req.query("style").and_then(crate::chan_style::find) {
+        let cookie = format!("{}={}; {}", crate::chan_style::COOKIE, s.name, cookie_options(&st.cfg(), CookieExpiry::MaxAge(365 * 24 * 3600), false));
+        if let Ok(v) = HeaderValue::from_str(&cookie) {
+            r.headers_mut().insert(header::SET_COOKIE, v);
+        }
     }
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(r)

@@ -57,7 +57,7 @@
     </div>
     </div>
   </form>
-  <div class="ch-login-foot">{% set ch_scheme_class = "ch-login-scheme" %}{% include "frontends/chan/snippets/scheme-switch.html" %}<span class="ch-login-links"><a href="/about">About</a> &bull; <a href="/rules">Rules</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a></span></div>
+  <div class="ch-login-foot">{% include "frontends/chan/snippets/style-select.html" %}<span class="ch-login-links"><a href="/about">About</a> &bull; <a href="/rules">Rules</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a></span></div>
 </main>
 {#- the rules and terms have to be read before the checkbox gets ticked -#}
 {% include "snippets/tos-consent.html" %}

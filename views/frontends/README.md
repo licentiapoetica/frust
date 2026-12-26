@@ -174,6 +174,12 @@ default, f0ckyou: dark by default) lets visitors pick Light, Dark or Device:
   place and marks the current one with `aria-current`; render `aria-current` on the server's choice
   too). Listen to `f0ck:scheme` (`detail.scheme`, `detail.resolved`) for anything else to redo.
 
+chan goes further: `snippets/style-select.html` ("Style:" under a thread, in the footer elsewhere) offers
+the classic board styles and every theme of `f0ckm.css` (`ch_styles`, `ch_style`: server/src/chan_style.rs;
+the `ch_style` cookie, set by `/scheme/chan?style=<name>`; colours in `css/styles.css` by
+`<html data-style>`). Each style is light, dark or auto and sets `data-scheme` itself. A new theme in
+`f0ckm.css` needs a style there too (`chan_style::tests::all_themes_are_styles`).
+
 **Lists** (called halls in the code: the `hall*` data, the database, the `halls_enabled` switches). Visitors see
 *lists* (f0ckyou: *playlists*), each frontend in its own look. The page addresses are `/lists`,
 `/list/<slug>`, `/user/<name>/lists` and `/user/<name>/list/<slug>`; the old `/halls`, `/h/…`,
