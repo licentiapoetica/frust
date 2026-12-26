@@ -6,6 +6,9 @@
 {%- macro ch_links() -%}
 [<a href="{{ ch_base }}">Return</a>] [<a href="{{ ch_base }}/catalog">Catalog</a>]
 {%- endmacro -%}
+{%- macro ch_update() -%}
+{% if not thread.archived %}<span class="nojs-only">[<a href="{{ thread.url }}">Update</a>]</span><span class="ch-updater js-only"></span>{% endif %}
+{%- endmacro -%}
 {%- macro ch_stats() -%}
 <span class="ch-stats" title="Replies / Files / Posters / Page">{% if thread.sticky %}Sticky / {% endif %}{% if thread.archived %}Archived / {% elif thread.locked %}Closed / {% endif %}<span class="ch-st-r{% if thread.bump_limit %} ch-limit{% endif %}">{{ thread.replies }}</span> / <span class="ch-st-f{% if thread.image_limit %} ch-limit{% endif %}">{{ thread.files }}</span> / <span class="ch-st-p">{{ thread.posters }}</span>{% if thread.page %} / <span class="ch-st-pg{% if thread.page >= board.max_threads / board.threads_per_page %} ch-limit{% endif %}">{{ thread.page }}</span>{% endif %}</span>
 {%- endmacro -%}
@@ -13,7 +16,7 @@
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-board ch-view-thread" id="ch-main">
 {% include "frontends/chan/snippets/boardhead.html" %}
-<div class="ch-ctrl" id="ch-ctrl">{{ ch_links() }} [<a href="#bottom">Bottom</a>] {{ ch_stats() }}</div>
+<div class="ch-ctrl" id="ch-ctrl">{{ ch_links() }} [<a href="#bottom">Bottom</a>] {{ ch_update() }} {{ ch_stats() }}</div>
 <hr>
 <section class="ch-thread" id="t{{ thread.no }}" data-no="{{ thread.no }}" data-last="{{ thread.last_no }}">
 {% set ch_thread = thread %}
@@ -21,7 +24,7 @@
 </section>
 <hr>
 {% if thread.archived %}<p class="ch-closed">This thread is archived{% if thread.expires_at %} and will be deleted <time data-countdown="{{ thread.expires_at }}">{{ ((thread.expires_at * 1000)|locale_date) }}</time>{% endif %}.</p>{% endif %}
-<div class="ch-ctrl ch-ctrl-bottom">{{ ch_links() }} [<a href="#ch-top">Top</a>] {% if not thread.archived %}<span class="nojs-only">[<a href="{{ thread.url }}">Update</a>]</span>{% endif %}<span id="ch-updater" class="js-only"></span> {{ ch_stats() }}</div>
+<div class="ch-ctrl ch-ctrl-bottom">{{ ch_links() }} [<a href="#ch-top">Top</a>] {{ ch_update() }} {{ ch_stats() }}</div>
 <hr class="ch-mobile-hr">
 {% if ch_staff %}
 <details class="ch-staff" id="ch-staff">

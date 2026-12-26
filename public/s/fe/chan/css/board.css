@@ -6,6 +6,17 @@
 /* ── head of a board ── */
 .ch-board {
   padding: .4rem .35rem 0;
+  line-height: normal;
+}
+
+/* only file names and quotes are underlined (:where: every rule with a class wins) */
+:where(.ch-page-board) a {
+  text-decoration: none;
+}
+
+.ch-board .ch-filetext > a,
+.ch-board .ch-quote {
+  text-decoration: underline;
 }
 
 .ch-page-board {
@@ -60,20 +71,19 @@
   margin: 0 0 0 .75rem;
 }
 
-.ch-ctrl-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .3rem .6rem;
-}
-
 .ch-ctrl .ch-stats {
+  float: right;
   margin: 0;
 }
 
-.ch-ctrl-bottom .ch-stats,
-.ch-view-thread > #ch-ctrl .ch-stats {
-  float: right;
-  margin-left: auto;
+.ch-ctrl input[type="checkbox"],
+.ch-delform input[type="checkbox"] {
+  margin: 0 .2rem 0 .1rem;
+  vertical-align: -.15em;
+}
+
+.chx-upd {
+  color: var(--ch-dim);
 }
 
 .ch-limit {
@@ -90,7 +100,11 @@
 
 .ch-fakelink {
   color: var(--ch-link);
-  text-decoration: underline;
+}
+
+.ch-formbox > summary:hover .ch-fakelink,
+.ch-staff > summary:hover .ch-fakelink {
+  color: var(--ch-link-hover);
 }
 
 /* ── the posting form ── */
@@ -208,10 +222,15 @@
   scroll-margin-top: calc(var(--ch-top-h) + .5rem);
 }
 
+/* the first post holds its picture: the replies start below it */
+.ch-post.op {
+  display: flow-root;
+}
+
 .ch-post.reply {
   display: table;
   max-width: 100%;
-  padding: .15rem .25rem;
+  padding: .125rem;
   border: 1px solid var(--ch-post-line);
   border-width: 0 1px 1px 0;
   background: var(--ch-post);
@@ -232,10 +251,10 @@
 }
 
 .ch-check-post {
-  width: .8rem;
-  height: .8rem;
-  margin: .15rem .2rem .15rem 0;
-  vertical-align: middle;
+  width: .8125rem;
+  height: .8125rem;
+  margin: .1875rem .1875rem .1875rem .25rem;
+  vertical-align: -3px;
 }
 
 .ch-subject {
@@ -284,7 +303,7 @@
   display: inline-block;
   margin: 0 .2rem;
   color: var(--ch-link);
-  font-size: .6875rem;
+  font-size: .75rem;
   text-decoration: none;
 }
 
@@ -293,17 +312,17 @@
 }
 
 .ch-msg {
-  margin: .8rem 2.5rem .8rem 2.5rem;
+  margin: 1em 2.5rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
-.ch-post.op .ch-msg {
-  margin: .8rem 2.5rem;
-}
-
 .ch-msg:empty {
   margin: .2rem 0;
+}
+
+.ch-msg .external-link-icon {
+  display: none;
 }
 
 .ch-msg img {
@@ -361,16 +380,9 @@
   visibility: visible;
 }
 
-.ch-file {
-  margin: .15rem 1.25rem .15rem 0;
-}
-
-.ch-post.op .ch-file {
-  float: left;
-}
-
-.ch-post.reply .ch-file {
-  margin-left: 1.25rem;
+/* the file's line has the whole width, the picture is below it, the text beside and under that */
+.ch-file + .ch-file {
+  clear: left;
 }
 
 .ch-filetext {
@@ -379,21 +391,14 @@
 
 .ch-thumb {
   position: relative;
-  display: inline-block;
-  margin: .2rem .3rem 0 0;
-}
-
-.ch-post.reply .ch-thumb {
+  display: block;
   float: left;
-  margin-right: 1.25rem;
-}
-
-.ch-post.reply .ch-msg {
-  overflow: hidden;
+  margin: .1875rem 1.25rem .3125rem;
 }
 
 .ch-thumb img {
   display: block;
+  width: auto;
   max-width: 15.625rem;
   height: auto;
 }
@@ -531,13 +536,18 @@
 }
 
 @media (max-width: 600px) {
-  .ch-msg,
-  .ch-post.op .ch-msg {
+  .ch-msg {
     margin: .6rem .5rem;
   }
 
-  .ch-post.op .ch-file {
+  .ch-thumb {
+    margin-right: .6rem;
+    margin-left: .25rem;
+  }
+
+  .ch-post.op .ch-thumb {
     float: none;
+    width: fit-content;
   }
 
   .ch-delform {
@@ -717,6 +727,7 @@
 /* files */
 .ch-file.chx-expanded .ch-thumb {
   float: none;
+  width: fit-content;
   margin-right: 0;
 }
 

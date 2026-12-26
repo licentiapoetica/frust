@@ -67,11 +67,13 @@
       ['watcher', true, 'Thread watcher', 'Follow threads and see what is new in them.'],
       ['autoWatch', true, 'Watch my threads', 'Threads you start.', 'watcher'],
       ['autoWatchReply', true, 'Watch threads I reply to', '', 'watcher'],
+      ['watchStar', false, 'Watch buttons', 'A star on each thread, not only in the first post\'s menu.', 'watcher'],
       ['watchPrune', false, 'Forget dead threads', 'Archived and deleted ones leave the list.', 'watcher'],
       ['watchQuotes', true, 'Mark replies to you', '', 'watcher'],
     ],
     'Index and catalog': [
-      ['threadHiding', true, 'Hide threads', 'A button on each thread; Shift+click in the catalog.'],
+      ['threadHiding', true, 'Hide threads', 'From a post\'s menu; Shift+click in the catalog.'],
+      ['threadHideButton', false, 'Hide buttons', 'A button on each thread too.', 'threadHiding'],
       ['threadExpansion', true, 'Expand threads', 'Show all replies on the board page.'],
       ['catalogHover', true, 'Catalog preview', 'The whole post when pointing at a thread.'],
       ['openNewTab', false, 'Open threads in a new tab', ''],
@@ -114,11 +116,11 @@
       ['videoSound', true, 'With sound', '', 'videoAutoplay'],
       ['videoLoop', true, 'Repeat videos', ''],
       ['wheelVolume', false, 'Volume with the mouse wheel', 'Over an expanded video.'],
-      ['sauce', true, 'Sauce links', 'Next to a file (Settings → Sauce).'],
-      ['download', true, 'Download link', 'With the original name.'],
+      ['sauceLinks', false, 'Sauce links', 'Next to a file, not only in the post\'s menu (Settings → Sauce).'],
+      ['downloadLink', false, 'Download link', 'Next to a file, not only in the post\'s menu.'],
     ],
     'Posts': [
-      ['postHiding', true, 'Hide posts', 'A button on each reply.'],
+      ['postHideButton', false, 'Hide buttons', 'On each reply, not only in its menu.'],
       ['stubs', true, 'Stubs', 'A line where something hidden was.'],
       ['recursive', true, 'Hide replies too', 'Of a hidden or filtered post.'],
       ['anonymize', false, 'Anonymise', 'Everyone is Anonymous.'],
@@ -416,6 +418,12 @@
     post.classList.toggle('chx-quotesyou', !('you' in post.dataset) && (post.dataset.quotes || '').split(' ').some(q => q && you.has(Number(q))));
   };
   const VIDEO_LINK = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/;
+  // [name, address] of the picture searches in the settings
+  const sauces = d => (d.kind !== 'image' ? [] : conf.sauce.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const [tpl, text] = l.split(/;(?=[^;]*$)/);
+    if (!/^https?:\/\//.test(tpl)) return null;
+    return [text || new URL(tpl).hostname, tpl.replace(/%URL/g, encodeURIComponent(new URL(d.url, location.href).href)).replace(/%name/g, encodeURIComponent(d.name)).replace(/%hash/g, encodeURIComponent(d.hash))];
+  }).filter(Boolean));
   const decorateFile = f => {
     const d = f.dataset;
     const img = $('.ch-thumb img', f);
@@ -428,16 +436,9 @@
     } else if (img && d.kind === 'image' && (d.ext === 'gif' ? on('replaceGif') : on('replaceImage'))) img.src = d.url;
     if ($('.chx-filetools', f)) return;
     const tools = el('span', { class: 'chx-filetools' });
-    if (on('download')) tools.append(el('a', { href: d.url, download: d.name || '', title: 'Download with the original name' }, 'download'));
-    if (on('sauce') && d.kind === 'image') {
-      conf.sauce.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).forEach(l => {
-        const [tpl, text] = l.split(/;(?=[^;]*$)/);
-        if (!/^https?:\/\//.test(tpl)) return;
-        const href = tpl.replace(/%URL/g, encodeURIComponent(new URL(d.url, location.href).href)).replace(/%name/g, encodeURIComponent(d.name)).replace(/%hash/g, encodeURIComponent(d.hash));
-        tools.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text || new URL(tpl).hostname));
-      });
-    }
-    $('.ch-filetext', f)?.append(' ', tools);
+    if (on('downloadLink')) tools.append(el('a', { href: d.url, download: d.name || '', title: 'Download with the original name' }, 'download'));
+    if (on('sauceLinks')) sauces(d).forEach(([text, href]) => tools.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)));
+    if (tools.firstChild) $('.ch-filetext', f)?.append(' ', tools);
   };
   const decorate = post => {
     setTime(post);
@@ -472,7 +473,7 @@
     if ('you' in post.dataset) learnYou([post.dataset.no]);
     pc.classList.toggle('chx-hasfile', Boolean($('.ch-file', post)));
     decorate(post);
-    if (on('postHiding') && post.classList.contains('reply')) {
+    if (on('postHideButton') && post.classList.contains('reply')) {
       pc.prepend(btn('−', () => { hidden[post.dataset.no] = on('recursive') ? 2 : 1; saveHidden(); refreshHiding(); }, { class: 'chx-hidebtn', title: 'Hide this post' }));
     }
   };
@@ -1041,7 +1042,7 @@
     n.onclick = () => { window.focus(); if (url && !location.pathname.endsWith(url)) location.href = url; n.close(); };
   };
   const addWatchButtons = scope => {
-    if (!on('watcher')) return;
+    if (!on('watcher') || !on('watchStar')) return;
     $$('.ch-thread, .ch-ct', scope).forEach(t => {
       if ($('.chx-watchbtn', t)) return;
       const b = btn('☆', e => { e.preventDefault(); toggleWatch(threadInfo(t)); }, { class: 'chx-watchbtn', data: { no: t.dataset.no } });
@@ -1089,7 +1090,7 @@
     if (t.page) put('pg', t.page, last);
     if (on('stats')) $$('.ch-stats').forEach(n => { n.title = `${t.replies} replies, ${t.files} files, ${t.posters} posters${t.page ? `, page ${t.page} of ${t.pages}` : ''}${t.bump_limit ? '; bump limit reached' : ''}${last ? '; about to be archived' : ''}`; });
   };
-  const updaterText = el('button', { type: 'button', class: 'chx-btn', title: 'Update now' });
+  const updaterSays = text => $$('.chx-upd').forEach(n => { n.textContent = text; });
   let nextAt = 0;
   let quiet = 0;
   let updating = null;
@@ -1102,7 +1103,7 @@
   const update = () => {
     if (!inThread) return refreshIndex();
     if (updating) { again = true; return updating; }
-    updaterText.textContent = '…';
+    updaterSays('…');
     updating = (async () => {
       try {
         const atBottom = innerHeight + scrollY >= document.body.scrollHeight - 60;
@@ -1135,13 +1136,13 @@
         const wasDead = dead;
         dead = d.thread.archived;
         drawStats(d.thread);
-        if (dead && !wasDead) { closeQR(true); $('#ch-updater')?.replaceChildren('Archived'); }
+        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); }
         markRead();
         drawUnread();
       } catch (err) {
         if (err.status === 404) {
           dead = true;
-          updaterText.textContent = 'Thread deleted';
+          updaterSays('Thread deleted');
           drawUnread();
         } else quiet++;
       } finally {
@@ -1154,9 +1155,9 @@
   };
   const tick = () => {
     if (!inThread || dead || updating) return;
-    if (!on('autoUpdate')) { updaterText.textContent = 'Update'; return; }
+    if (!on('autoUpdate')) { updaterSays(''); return; }
     const s = Math.ceil((nextAt - Date.now()) / 1000);
-    if (s <= 0) update(); else updaterText.textContent = String(s);
+    if (s <= 0) update(); else updaterSays(String(s));
   };
 
   // ── replies under the post they answer ──
@@ -1214,7 +1215,7 @@
     $$('.ch-thread', scope).forEach(t => {
       if (inThread || t.dataset.chx) return;
       t.dataset.chx = '1';
-      if (on('threadHiding')) t.prepend(btn('−', () => toggleThread(Number(t.dataset.no)), { class: 'chx-hidebtn', title: 'Hide this thread' }));
+      if (on('threadHiding') && on('threadHideButton')) t.prepend(btn('−', () => toggleThread(Number(t.dataset.no)), { class: 'chx-hidebtn', title: 'Hide this thread' }));
       const omitted = $('.ch-omitted', t);
       if (omitted && on('threadExpansion')) omitted.prepend(btn('[+]', () => expandThread(t), { title: 'Show all replies' }), ' ');
       if (on('openNewTab')) $$('.ch-replylink a, .ch-omitted a', t).forEach(a => { a.target = '_blank'; });
@@ -1385,6 +1386,8 @@
       p.op ? !inThread && ['Hide thread', () => toggleThread(no)] : ['Hide only this', () => { hidden[no] = 1; saveHidden(); refreshHiding(); }],
       !p.op && ['Hide with replies', () => { hidden[no] = 2; saveHidden(); refreshHiding(); }],
       on('watcher') && p.op && [isWatched(no) ? 'Stop watching' : 'Watch thread', () => toggleWatch(threadInfo(pc.closest('.ch-thread')))],
+      f && ['Download file', () => el('a', { href: f.url, download: f.name || '' }).click()],
+      ...(f ? sauces($('.ch-file', post).dataset).map(([text, href]) => [`Search on ${text}`, () => window.open(href, '_blank', 'noopener,noreferrer')]) : []),
       ['Copy text', () => copy($('.ch-msg', post).innerText)],
       ['Copy link', () => copy(new URL(`/${post.dataset.board}/thread/${post.dataset.thread}#c${no}`, location.href).href)],
       p.name !== 'Anonymous' && ['Filter name', () => addFilter('name', p.name)],
@@ -1499,7 +1502,7 @@
     if (D.board) bar.append(icon('rotate', 'Update', () => update()));
     bar.append(icon('wrench', 'Settings', () => openSettings()));
   };
-  const MODES = [['paged', 'Pages'], ['infinite', 'Endless'], ['all', 'All pages'], ['catalog', 'Catalog']];
+  const MODES = [['paged', 'Pages'], ['infinite', 'Endless'], ['all', 'All pages']];
   const drawControls = () => {
     if (!inIndex && !inCatalog) return;
     let box = $('#chx-modes');
@@ -1805,10 +1808,8 @@
     drawUnread();
     markRead();
     if (on('updater')) {
-      const box = $('#ch-updater');
-      if (dead) box?.replaceChildren('Archived');
-      else box?.replaceChildren('[', updaterText, '] ', el('label', { class: 'ch-inline-check' }, el('input', { type: 'checkbox', checked: on('autoUpdate'), onchange: e => { conf.autoUpdate = e.target.checked; save(); tick(); } }), 'Auto'), ' ', el('label', { class: 'ch-inline-check' }, el('input', { type: 'checkbox', checked: on('threading'), onchange: e => { conf.threading = e.target.checked; save(); setThreading(e.target.checked); } }), 'Threading'));
-      updaterText.addEventListener('click', update);
+      if (!dead) $$('.ch-updater').forEach(box => box.replaceChildren('[', btn('Update', update), '] [',
+        el('label', {}, el('input', { type: 'checkbox', checked: on('autoUpdate'), onchange: e => { conf.autoUpdate = e.target.checked; save(); $$('.ch-updater input').forEach(i => { i.checked = e.target.checked; }); tick(); } }), 'Auto'), '] ', el('span', { class: 'chx-upd' })));
       nextAt = Date.now() + interval() * 1000;
       setInterval(tick, 1000);
       tick();
