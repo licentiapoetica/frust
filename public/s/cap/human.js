@@ -35,14 +35,15 @@
       const picture = make('div', { className: 'picture' });
       picture.append(this.img, this.fresh);
       this.done = make('p', { className: 'done', textContent: `✓ ${text('solved-label', 'You\'re human')}` });
-      this.box.append(picture, this.input, this.note, this.done);
+      // The field itself stays in the page (shown through the slot): the pages' keyboard shortcuts look
+      // at what is typed in, and would take the letters if all they saw was this element
+      this.box.append(picture, make('slot'), this.note, this.done);
       root.append(make('link', { rel: 'stylesheet', href: '/s/cap/human.css' }), this.box);
-      this.append(this.field);
+      this.append(this.field, this.input);
       this.fresh.addEventListener('click', () => { this.load(); this.input.focus(); });
       // checked by itself with the last letter: no button to find
       this.input.addEventListener('input', () => { if (this.#typed().length >= this.#length) this.solve(); });
       this.input.addEventListener('keydown', (e) => {
-        e.stopPropagation(); // no page shortcuts while typing
         if (e.key === 'Enter') { e.preventDefault(); this.solve(); }
       });
       // a page may hold several widgets in closed dialogs: the picture comes when this one shows
