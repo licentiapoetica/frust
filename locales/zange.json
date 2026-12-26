@@ -1000,5 +1000,33 @@
     "unlisted": "Ungelistet",
     "private": "Privat",
     "change_visibility": "Sichtbarkeit ändern"
+  },
+  "captcha": {
+    "initial_state": "Ich bin ein Mensch",
+    "verifying": "Wird geprüft...",
+    "solved": "Sie sind ein Mensch",
+    "required": "Bitte bestätigen Sie, dass Sie ein Mensch sind",
+    "troubleshooting": "Hilfe",
+    "wasm_disabled": "Aktivieren Sie WASM für eine deutlich schnellere Prüfung",
+    "verify_aria": "Klicken Sie, um zu bestätigen, dass Sie ein Mensch sind",
+    "verifying_aria": "Wird geprüft, bitte warten",
+    "verified_aria": "Bestätigt, Sie können nun fortfahren",
+    "error_aria": "Ein Fehler ist aufgetreten, bitte versuchen Sie es erneut",
+    "group_aria": "Menschen-Prüfung",
+    "csp_error": "Von dieser Seite blockiert",
+    "blocked": "Browser konnte nicht geprüft werden",
+    "start_failed": "Prüfung konnte nicht beginnen",
+    "unavailable": "Prüfung nicht verfügbar",
+    "slow": "Wird noch geprüft…",
+    "retry": "Erneut versuchen",
+    "verify_again": "Erneut bestätigen",
+    "expired": "Abgelaufen",
+    "offline": "Keine Verbindung",
+    "timeout": "Hat zu lange gedauert",
+    "failed": "Etwas ist schiefgelaufen",
+    "expired_aria": "Prüfung abgelaufen, klicken Sie, um erneut zu bestätigen",
+    "gate_title": "Kurze Prüfung",
+    "gate_text": "Bitte bestätigen Sie, dass Sie ein Mensch sind, um fortzufahren.",
+    "gate_cancel": "Abbrechen"
   }
 }

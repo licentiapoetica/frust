@@ -145,3 +145,23 @@ impl Translator {
         Value::String(s)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every language has every text of the captcha widget (a missing one would show in English).
+    #[test]
+    fn captcha_texts_are_translated() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let snippet = std::fs::read_to_string(root.join("views/snippets/cap-i18n.html")).unwrap();
+        let keys: Vec<&str> = snippet.split("t(\"").skip(1).map(|s| s.split('"').next().unwrap()).collect();
+        assert!(keys.len() > 20, "{keys:?}");
+        for lang in VALID_LANGS {
+            let locale: Value = serde_json::from_str(&std::fs::read_to_string(root.join(format!("locales/{lang}.json"))).unwrap()).unwrap();
+            for key in &keys {
+                assert!(deep_get(&locale, key).and_then(Value::as_str).is_some_and(|s| !s.is_empty()), "{lang}: {key}");
+            }
+        }
+    }
+}
