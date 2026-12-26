@@ -11,6 +11,7 @@ mod bot;
 mod burn;
 mod cap;
 mod cap_image;
+mod cap_motion;
 mod chan_http;
 mod chan_style;
 mod cli;

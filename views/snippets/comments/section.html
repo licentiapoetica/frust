@@ -114,7 +114,7 @@
             {% for k, label in [["spam", "Spam"], ["harassment", "Harassment"], ["hate_speech", "Hate speech"], ["threats", "Threats"], ["private_info", "Private information"], ["impersonation", "Impersonation"], ["misinformation", "Misinformation"], ["off_topic", "Off topic"], ["illegal", "Illegal content"], ["other", "Something else"]] %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
           </select>
           <input type="text" name="reason" maxlength="1000" placeholder="{{ w.report_reason }}" aria-label="{{ w.report_reason }}">
-          {% if x.captcha %}<template class="cap-on-demand" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}" data-widget-src="/s/cap/cap.min.js?v=0.1.58"><cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
+          {% if x.captcha %}<template class="cap-on-demand" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}" data-widget-src="{% include "snippets/cap-widget-src.html" %}"><cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
           {% include "snippets/comments/cap-image.html" %}{% endif %}
           <button type="submit">{{ w.report }}</button>
         </form>

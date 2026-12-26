@@ -5,7 +5,7 @@
 {% include "frontends/f0ckyou/snippets/head.html" %}
 {% if (captcha or login_captcha) %}
 <script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>
+<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
 {% endif %}
 <main class="fy-card-page">
   <form class="fy-signin-card" method="post" action="/login">

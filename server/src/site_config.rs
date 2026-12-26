@@ -996,6 +996,14 @@ pub const SETTINGS: &[Setting] = &[
     },
     // Captcha
     toggle("cap.enabled", "captcha", "", "Captcha", "Registration, failed logins, reports and the choices below ask for a captcha.", true),
+    toggle(
+        "cap.human",
+        "captcha",
+        "",
+        "Moving letters (against AI)",
+        "Instead of puzzles the browser solves by itself: letters drawn with moving dots, to be typed in. A screenshot of them is only noise, so an AI looking at the page can't read them. No captcha is proof against everything: a program written for this one can still work them out, and blind visitors can't solve it.",
+        false,
+    ),
     Setting {
         key: "cap.uploads",
         section: "captcha",

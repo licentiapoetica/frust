@@ -15,14 +15,20 @@
 //! The frame only loads without JavaScript: it sits in `.lm-imgcap`, hidden (f0ckm.css) when
 //! JavaScript runs, and is `loading="lazy"`, which browsers don't fetch while hidden.
 //!
+//! With `cap.human` on, the picture is the moving one ([`crate::cap_motion`]) and everybody gets it:
+//! with JavaScript the widget is public/s/cap/human.js, which asks GET /api/cap/human for a picture and
+//! trades the characters for a form token (POST /api/cap/human). Cap's puzzles, which any program
+//! solves, are refused then (cap.rs).
+//!
 //! IPs with repeated failed logins / registrations (`security::needs_hard_captcha`) get 7
-//! characters instead of 5 and need such an image where a hard Cap challenge is needed.
+//! characters instead of 5 (6 instead of 4 in the moving picture) and need such an image where a hard Cap challenge is needed.
 
 use crate::cap::Captcha;
-use crate::http::{Req, Res, Router, raw};
+use crate::http::{Req, Res, Router, json_resp, raw};
 use crate::state::AppState;
 use dashmap::DashMap;
 use once_cell::sync::Lazy;
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicI64, Ordering};
 
 const TTL_MS: i64 = 10 * 60 * 1000;
@@ -49,6 +55,43 @@ static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 pub fn register(r: &mut Router) {
     r.get(r"^\/api\/cap\/image\/(?<id>[0-9a-f]{16,64})\/?$", image);
     r.get(r"^\/api\/cap\/image\/(?<id>[0-9a-f]{16,64})\/frame\/?$", frame);
+    r.get(r"^\/api\/cap\/human\/?$", human_new);
+    r.post(r"^\/api\/cap\/human\/?$", human_answer);
+}
+
+fn no_store(v: Value) -> Res {
+    let mut r = json_resp(&v, 200);
+    r.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+/// GET /api/cap/human → { id, length }: a picture for the widget, at /api/cap/image/<id>.
+async fn human_new(st: AppState, req: Req) -> Res {
+    if !crate::cap::human(&st.cfg()) {
+        return Ok(raw(404, ""));
+    }
+    let id = new_id();
+    match open(&st, &req, &id).await {
+        Some((answer, _)) => no_store(json!({ "success": true, "id": id, "length": answer.len() })),
+        None => no_store(json!({ "success": false, "error": "Too many requests, try again in a minute" })),
+    }
+}
+
+/// POST /api/cap/human { id, answer } → { token } for the form's `cap-token`. One try per picture.
+async fn human_answer(st: AppState, mut req: Req) -> Res {
+    if !crate::cap::human(&st.cfg()) {
+        return Ok(raw(404, ""));
+    }
+    let body = req.post_value().await;
+    let field = |k: &str| body.get(k).and_then(Value::as_str);
+    let hard = field("id").and_then(|id| PENDING.get(id).map(|p| p.hard)).unwrap_or(false);
+    if !matches!(check(field("id"), field("answer"), false), Captcha::Ok) {
+        return no_store(json!({ "success": false, "error": "wrong" }));
+    }
+    match crate::cap::issue(hard) {
+        Some(token) => no_store(json!({ "success": true, "token": token })),
+        None => no_store(json!({ "success": false, "error": "Server busy, try again later" })),
+    }
 }
 
 /// The picture as a link to itself with `?new` (see the module docs).
@@ -92,29 +135,48 @@ async fn image(st: AppState, req: Req) -> Res {
         return Ok(raw(404, ""));
     }
     let id = req.param("id").unwrap_or("").to_string();
+    let Some((answer, seed)) = open(&st, &req, &id).await else { return Ok(raw(429, "")) };
+    let (kind, body) = if crate::cap::human(&cfg) {
+        let mut rng = Rng(seed);
+        let mask = moving_mask(&answer, &mut rng);
+        ("image/gif", crate::cap_motion::gif(&mask, move || rng.next()))
+    } else {
+        ("image/png", encode_png(&draw(&answer, seed), W, H))
+    };
+    let mut r = raw(200, body);
+    let h = r.headers_mut();
+    h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static(kind));
+    h.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+/// The characters and drawing seed of a picture, chosen the first time its id is asked for. `None`:
+/// too many of them.
+async fn open(st: &AppState, req: &Req, id: &str) -> Option<(String, u64)> {
     let now = crate::util::now_ms();
     sweep(now);
-    let existing = PENDING.get(&id).filter(|p| p.expires > now).map(|p| (p.answer.clone(), p.seed));
-    let (answer, seed) = match existing {
-        Some(a) => a,
+    let existing = PENDING.get(id).filter(|p| p.expires > now).map(|p| (p.answer.clone(), p.seed));
+    match existing {
+        Some(a) => Some(a),
         None => {
             if rate_limited(&req.real_ip(), now) || PENDING.len() >= MAX_PENDING {
-                return Ok(raw(429, ""));
+                return None;
             }
-            let hard = crate::security::needs_hard_captcha(&st, &req.real_ip()).await;
-            let bytes = crate::util::random_bytes(if hard { 7 } else { 5 } + 8);
+            let hard = crate::security::needs_hard_captcha(st, &req.real_ip()).await;
+            let count = match (crate::cap::human(&st.cfg()), hard) {
+                (true, false) => 4,
+                (true, true) => 6,
+                (false, false) => 5,
+                (false, true) => 7,
+            };
+            let bytes = crate::util::random_bytes(count + 8);
             let (chars, seed) = bytes.split_at(bytes.len() - 8);
             let answer: String = chars.iter().map(|b| CHARS[*b as usize % CHARS.len()] as char).collect();
             let seed = u64::from_le_bytes(seed.try_into().unwrap_or([7; 8])) | 1;
-            PENDING.insert(id, Pending { answer: answer.clone(), seed, hard, expires: now + TTL_MS });
-            (answer, seed)
+            PENDING.insert(id.to_string(), Pending { answer: answer.clone(), seed, hard, expires: now + TTL_MS });
+            Some((answer, seed))
         }
-    };
-    let mut r = raw(200, encode_png(&draw(&answer, seed), W, H));
-    let h = r.headers_mut();
-    h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("image/png"));
-    h.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
-    Ok(r)
+    }
 }
 
 fn sweep(now: i64) {
@@ -187,6 +249,30 @@ fn glyph(c: u8) -> [u8; 7] {
         b'9' => [0x0e, 0x11, 0x11, 0x0f, 0x01, 0x01, 0x0e],
         _ => [0; 7],
     }
+}
+
+/// Where the characters of the moving picture are: big and bold, a little turned.
+fn moving_mask(text: &str, rng: &mut Rng) -> Vec<bool> {
+    use crate::cap_motion::{H, W};
+    let mut mask = vec![false; W * H];
+    let step = (W as f32 - 8.0) / text.len().max(1) as f32;
+    let (sx, sy) = ((step / 6.2).min(6.2), 6.2);
+    for (i, c) in text.bytes().enumerate() {
+        let bits = glyph(c);
+        let (cx, cy) = (4.0 + step * (i as f32 + 0.5) + rng.range(-1.0, 1.0), H as f32 / 2.0 + rng.range(-1.5, 1.5));
+        let (sin, cos) = rng.range(-0.12, 0.12).sin_cos();
+        for (p, m) in mask.iter_mut().enumerate() {
+            let (dx, dy) = ((p % W) as f32 - cx, (p / W) as f32 - cy);
+            let on = |ox: f32, oy: f32| {
+                let u = (dx * cos + dy * sin + ox) / sx + 2.5;
+                let v = (-dx * sin + dy * cos + oy) / sy + 3.5;
+                u >= 0.0 && v >= 0.0 && (u as usize) < 5 && (v as usize) < 7 && bits[v as usize] & (0x10 >> u as usize) != 0
+            };
+            // Thickened by a dot, so diagonal strokes stay joined
+            *m |= on(0.0, 0.0) || on(1.0, 0.0) || on(-1.0, 0.0) || on(0.0, 1.0) || on(0.0, -1.0);
+        }
+    }
+    mask
 }
 
 /// Grayscale pixels (W x H): light, rotated, wobbling characters with crossing curves and specks
@@ -307,6 +393,11 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 #[cfg(test)]
+pub fn answer_of(id: &str) -> String {
+    PENDING.get(id).map(|p| p.answer.clone()).unwrap_or_default()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -342,11 +433,14 @@ mod tests {
         assert!(CHARS.iter().all(|c| glyph(*c).iter().any(|r| *r != 0)));
     }
 
-    /// `F0CKM_DUMP_CAPTCHA=out.png cargo test cap_image` writes a sample
+    /// `F0CKM_DUMP_CAPTCHA=out.png cargo test cap_image` writes a sample (and the moving one as .gif)
     #[test]
     fn dump_sample() {
         if let Ok(out) = std::env::var("F0CKM_DUMP_CAPTCHA") {
-            std::fs::write(out, encode_png(&draw("KX7MP", 99), W, H)).unwrap();
+            std::fs::write(&out, encode_png(&draw("KX7MP", 99), W, H)).unwrap();
+            let mut rng = Rng(99);
+            let mask = moving_mask("KX7M", &mut rng);
+            std::fs::write(format!("{out}.gif"), crate::cap_motion::gif(&mask, move || rng.next())).unwrap();
         }
     }
 }

@@ -1068,6 +1068,9 @@
     "expired_aria": "Prüfung abgelaufen, klicken, um erneut zu bestätigen",
     "gate_title": "Kurze Prüfung",
     "gate_text": "Bitte bestätige, dass du ein Mensch bist, um fortzufahren.",
-    "gate_cancel": "Abbrechen"
+    "gate_cancel": "Abbrechen",
+    "letters": "Die bewegten Zeichen eintippen",
+    "letters_wrong": "Das war es nicht. Neuer Versuch:",
+    "letters_alt": "Bewegte Buchstaben und Ziffern zum Eintippen"
   }
 }

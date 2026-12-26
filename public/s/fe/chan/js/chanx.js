@@ -818,7 +818,7 @@
       // that is moved (or closed and opened with this window) shows everything twice
       const own = $('.ch-row-cap cap-widget', form);
       const load = src => new Promise((ok, no) => { document.head.append(el('script', { src, onload: ok, onerror: no })); });
-      if (!own && !customElements.get('cap-widget')) { await load('/s/cap/cap-config.js'); await load('/s/cap/cap.min.js?v=0.1.58'); }
+      if (!own && !customElements.get('cap-widget')) { await load('/s/cap/cap-config.js'); await load(D.capWidget); }
       const widget = own ? own.cloneNode(false) : el('cap-widget', { 'data-cap-api-endpoint': '/api/cap/' });
       captcha.replaceChildren(widget);
       window.f0ckCapWatch?.(widget);

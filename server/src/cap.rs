@@ -13,6 +13,8 @@
 //! ("off", "anon", "all") with `pass_minutes` (10; 0 = every time) and `pass_minutes_anon`
 //! (anonymous accounts).
 //!
+//! `cap.human`: moving characters instead of the puzzles (cap_image.rs, cap_motion.rs).
+//!
 //! Login and register: an IP with `security::CAPTCHA_AFTER_FAILURES` failed logins or registrations
 //! gets a harder challenge (`hard_challenge_count`, 0: 4x `challenge_count`; `hard_difficulty`,
 //! 0: `difficulty`). Login then needs a captcha, register (which always needs one) a hard one.
@@ -58,6 +60,11 @@ static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 /// must be solved: by everyone, .onion visitors and localhost included.
 pub fn enabled(cfg: &Config) -> bool {
     cfg.truthy("cap.enabled")
+}
+
+/// The moving picture instead of Cap's puzzles (`cap.human`).
+pub fn human(cfg: &Config) -> bool {
+    enabled(cfg) && cfg.truthy("cap.human")
 }
 
 pub enum Captcha {
@@ -304,7 +311,7 @@ fn rate_limited(ip: &str, now: i64) -> bool {
 
 async fn challenge(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
-    if !enabled(&cfg) {
+    if !enabled(&cfg) || human(&cfg) {
         return reply(json!({ "error": "Captcha is disabled" }));
     }
     let now = crate::util::now_ms();
@@ -324,9 +331,12 @@ async fn challenge(st: AppState, req: Req) -> Res {
     reply(json!({ "challenge": { "c": count, "s": SALT_LEN, "d": difficulty }, "token": token, "expires": expires }))
 }
 
-async fn redeem(_st: AppState, mut req: Req) -> Res {
+async fn redeem(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     let fail = |msg: &str| reply(json!({ "success": false, "error": msg }));
+    if human(&st.cfg()) {
+        return fail("Challenge invalid or expired");
+    }
     let Some(token) = body.get("token").and_then(Value::as_str) else { return fail("Invalid body") };
     let Some(solutions) = body.get("solutions").and_then(Value::as_array) else { return fail("Invalid body") };
     let Some(solutions) = solutions.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>() else { return fail("Invalid body") };
@@ -340,14 +350,23 @@ async fn redeem(_st: AppState, mut req: Req) -> Res {
     if !check_solutions(token, pending.count, SALT_LEN, pending.difficulty, &solutions) {
         return fail("Invalid solution");
     }
+    match issue(pending.hard) {
+        Some(token) => reply(json!({ "success": true, "token": token, "expires": now + TOKEN_TTL_MS })),
+        None => fail("Server busy, try again later"),
+    }
+}
+
+/// A form token for a solved captcha. `None`: too many are open.
+pub fn issue(hard: bool) -> Option<String> {
+    let now = crate::util::now_ms();
+    sweep(now);
     if TOKENS.len() >= MAX_PENDING {
-        return fail("Server busy, try again later");
+        return None;
     }
     let id = crate::util::random_hex(8);
     let vertoken = crate::util::random_hex(15);
-    let expires = now + TOKEN_TTL_MS;
-    TOKENS.insert(format!("{id}:{}", crate::util::sha256(&vertoken)), Redeemed { expires, hard: pending.hard });
-    reply(json!({ "success": true, "token": format!("{id}:{vertoken}"), "expires": expires }))
+    TOKENS.insert(format!("{id}:{}", crate::util::sha256(&vertoken)), Redeemed { expires: now + TOKEN_TTL_MS, hard });
+    Some(format!("{id}:{vertoken}"))
 }
 
 /// Every puzzle `i` (1-based) has salt `prng(token + i, s)` and target `prng(token + i + "d", d)`;
