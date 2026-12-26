@@ -1,0 +1,10 @@
+{#- [Previous] [1] [2] … [Next] -#}
+{% if (pagination is defined and pagination and link is defined and link and pagination.start) %}
+{%- set ch_pg = (link.main ~ link.path) -%}
+{%- set ch_sfx = (link.suffix or "") -%}
+<nav class="ch-pages" aria-label="Pages">
+  {% if pagination.prev %}<a class="ch-pg-end" href="{{ ch_pg }}{{ pagination.prev }}{{ ch_sfx }}" rel="prev">Previous</a>{% endif %}
+  {% for i in (pagination.cheat or []) %}[{% if i == pagination.page %}<strong aria-current="page">{{ i }}</strong>{% else %}<a href="{{ ch_pg }}{{ i }}{{ ch_sfx }}">{{ i }}</a>{% endif %}] {% endfor %}
+  {% if pagination.next %}<a class="ch-pg-end" href="{{ ch_pg }}{{ pagination.next }}{{ ch_sfx }}" rel="next">Next</a>{% endif %}
+</nav>
+{% endif %}

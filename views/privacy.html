@@ -71,7 +71,7 @@
         <li><code>user_sessions.ip</code>: updated on each request of a logged-in session</li>
         <li><code>user_ips</code>: one row per account and IP with first/last seen time</li>
         <li><code>anon_identities.created_ip / last_ip</code> and <code>anon_activity_log.ip</code> for anonymous identities</li>
-        <li><code>items.uploader_ip</code>, <code>comments.ip</code>, <code>reports.reporter_ip</code></li>
+        <li><code>items.uploader_ip</code>, <code>comments.ip</code>, <code>board_posts.ip</code>, <code>reports.reporter_ip</code></li>
       </ul>
       {% if pv.hash_ips %}
       <p><strong>Hashing:</strong> <code>HMAC-SHA256</code> keyed with a server-side secret, stored as 64 hex characters. The same IP always produces the same hash, which is what lets bans and rate limits work. Without the secret a hash can't be reversed or even recomputed, so a leaked database reveals no IP addresses.{% if pv.ip_secret_env %} The secret is supplied through the server environment and is not part of the configuration file or database backups.{% endif %}</p>

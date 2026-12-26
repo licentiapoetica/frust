@@ -6,6 +6,7 @@ mod anon_auth;
 mod app;
 mod audit;
 mod auth;
+mod boards;
 mod bot;
 mod burn;
 mod cap;
@@ -204,6 +205,9 @@ fn spawn_background_tasks(st: &state::AppState) {
     // Expired uploads, 10 s after boot then every 30 s
     media::delete::spawn_expiry_purger(st);
 
+    // Threads on boards: archived when their time is up, every minute
+    boards::lifetime::spawn(st);
+
     // Play time of videos and songs (timecodes on thumbnails), every 30 s
     media::duration::spawn_filler(st);
 
@@ -252,7 +256,7 @@ async fn ban_inactive_users(st: &state::AppState, days: i64) {
     use db::RowExt;
     let cutoff = (util::now_secs() - days * 24 * 3600) as i32;
     let targets = match sql!(
-        r#"SELECT id, login FROM "user" WHERE banned = false AND activated = true AND admin = false AND is_moderator = false AND login != 'deleted_user' AND last_seen <= "#,
+        r#"SELECT id, login FROM "user" WHERE banned = false AND activated = true AND admin = false AND is_moderator = false AND login NOT IN ('deleted_user', 'board_anonymous') AND last_seen <= "#,
         cutoff
     )
     .fetch_all(&st.db)
@@ -475,6 +479,7 @@ async fn main() -> Result<()> {
     thumbs::init(&st).await?;
     private_items::init(&st).await;
     burn::init(&st).await;
+    boards::load(&st).await;
     if st.cfg().enabled("websrv.halls_enabled") {
         st.update_halls_cache().await;
     }

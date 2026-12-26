@@ -26,7 +26,8 @@ bots:
   # still apply. Pages and the API stay checked, and bots that can't get the pages don't learn the
   # file names. Delete this rule to check files too.
   - name: f0ckm-files
-    path_regex: ^/(?:a|b|media|c|e|t|ca|s|memes|tag_cache|hall_cache|hall_custom)/
+    # (with a file name: /c/ or /b/catalog can be a board's page)
+    path_regex: ^/(?:a|b|media|c|e|t|ca|s|memes|tag_cache|hall_cache|hall_custom)/(?:.*/)?[^/]+\.[^/.]+$
     action: ALLOW
 
   # A swarm with one fixed user agent can be turned away here outright, e.g.:

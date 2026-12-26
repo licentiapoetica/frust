@@ -80,7 +80,7 @@ fn parse_ban_length(text: &str) -> Option<Duration> {
 
 /// The length a ban form asked for: the `duration` preset, or `duration_custom` when the preset is
 /// `custom`. A custom pick with nothing typed stays `custom`, which is refused instead of permanent.
-fn requested_duration(body: &Value) -> Option<String> {
+pub(crate) fn requested_duration(body: &Value) -> Option<String> {
     let duration = body_str(body, "duration");
     if duration.as_deref().map(str::trim) != Some("custom") {
         return duration;
@@ -99,13 +99,13 @@ fn ban_length(duration: Option<&str>) -> anyhow::Result<Option<Duration>> {
 }
 
 /// Ban end for a `duration`; `None` = permanent.
-fn ban_expiry(duration: Option<&str>) -> anyhow::Result<Option<DateTime<Utc>>> {
+pub(crate) fn ban_expiry(duration: Option<&str>) -> anyhow::Result<Option<DateTime<Utc>>> {
     Ok(ban_length(duration)?.map(|d| Utc::now() + d))
 }
 
 /// Moderators can ban for at most 48 hours; admins without limit. An unreadable length passes
 /// here and is refused as invalid by `ban_expiry`.
-fn mod_duration_error(is_admin: bool, duration: Option<&str>) -> Option<&'static str> {
+pub(crate) fn mod_duration_error(is_admin: bool, duration: Option<&str>) -> Option<&'static str> {
     if is_admin {
         return None;
     }
@@ -407,8 +407,8 @@ async fn user_ban(st: AppState, mut req: Req) -> Res {
         let Some(target) = sql!(r#"select admin, "user", login from "user" where id = "#, user_id, " limit 1").fetch_optional(&st.db).await? else {
             anyhow::bail!("User not found");
         };
-        if target.str("login") == Some("deleted_user") {
-            anyhow::bail!("The deleted_user account is a protected system ghost and cannot be modified.");
+        if target.str("login").is_some_and(crate::boards::is_system_login) {
+            anyhow::bail!("This account is a protected system account and cannot be modified.");
         }
         if target.bool("admin") && !session.admin {
             return Ok(Err("Moderators cannot ban administrators."));
@@ -480,8 +480,8 @@ async fn user_unban(st: AppState, mut req: Req) -> Res {
     let r = async {
         let user_id = super::require_id(&body, "user_id")?;
         let target = sql!(r#"SELECT login FROM "user" WHERE id = "#, user_id, " LIMIT 1").fetch_optional(&st.db).await?;
-        if target.as_ref().and_then(|t| t.str("login")) == Some("deleted_user") {
-            anyhow::bail!("The deleted_user account is a protected system ghost and cannot be unbanned.");
+        if target.as_ref().and_then(|t| t.str("login")).is_some_and(crate::boards::is_system_login) {
+            anyhow::bail!("This account is a protected system account and cannot be unbanned.");
         }
         sql!(
             r#"update "user" set banned = false, ban_reason = null, ban_expires = null, last_seen = "#,

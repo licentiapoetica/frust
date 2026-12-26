@@ -1,0 +1,161 @@
+//! How long threads live.
+//!
+//! * A reply moves its thread to the top (**bump**), unless it was posted with "sage" or the thread
+//!   has as many replies as the board's bump limit.
+//! * A board keeps `max_threads` live threads. The one at the bottom is **archived** when a new one
+//!   needs its place, or after `archive_hours` without a bump. Pinned threads never are.
+//! * An archived thread can be read, not answered, and is listed at `/<board>/archive`. After
+//!   `purge_days` (0: never, the default) it is deleted for good with its files: archiving sets the
+//!   item's `expires_at`, so the purger of expiring uploads ([`crate::media::delete`]) does it and
+//!   every frontend shows the time that is left.
+//!
+//! [`spawn`] checks every minute; one server at a time (advisory lock), and again is harmless.
+
+use super::Board;
+use crate::db::RowExt;
+use crate::sql;
+use crate::state::AppState;
+use std::time::Duration;
+
+/// Bump a thread for a new reply.
+pub async fn bump(st: &AppState, board: &Board, item_id: i64, sage: bool) -> anyhow::Result<()> {
+    if sage {
+        return Ok(());
+    }
+    sql!(
+        "UPDATE board_threads SET bumped_at = now() WHERE item_id = ",
+        item_id as i32,
+        " AND archived_at IS NULL AND (SELECT count(*) FROM comments c WHERE c.item_id = ",
+        item_id as i32,
+        " AND NOT COALESCE(c.is_deleted, false)) - 1 <= ",
+        board.bump_limit
+    )
+    .execute(&st.db)
+    .await?;
+    Ok(())
+}
+
+/// Archive what no longer fits on a board or had no bump for too long. Returns the items.
+pub async fn enforce(st: &AppState, b: &Board) -> anyhow::Result<Vec<i64>> {
+    let mut tx = st.db.begin().await?;
+    sql!("SELECT pg_advisory_xact_lock(hashtext('boards'), ", b.id as i32, ")").execute(&mut *tx).await?;
+    let mut q = sql!(
+        "UPDATE board_threads SET archived_at = now() WHERE item_id IN (
+            SELECT item_id FROM (
+                SELECT t.item_id, t.bumped_at, row_number() OVER (ORDER BY t.bumped_at DESC, t.item_id DESC) AS place
+                  FROM board_threads t JOIN items i ON i.id = t.item_id
+                 WHERE t.board_id = ",
+        b.id as i32,
+        " AND t.archived_at IS NULL AND NOT t.sticky AND i.active AND NOT i.is_deleted) x WHERE place > ",
+        b.max_threads
+    );
+    if b.archive_hours > 0 {
+        q.push(" OR bumped_at < now() - ").bind(b.archive_hours as i32).push(" * interval '1 hour'");
+    }
+    q.push(") RETURNING item_id");
+    let ids: Vec<i32> = q.fetch_scalar_list(&mut *tx).await?;
+    if !ids.is_empty() {
+        archived(&mut tx, b, &ids).await?;
+    }
+    tx.commit().await?;
+    if !ids.is_empty() {
+        tracing::info!("[BOARDS] /{}/: archived {} thread(s)", b.slug, ids.len());
+        crate::media::delete::expiry_changed();
+    }
+    Ok(ids.into_iter().map(i64::from).collect())
+}
+
+/// Archived threads are closed, and expire when the board says so.
+async fn archived(db: &mut sqlx::PgConnection, b: &Board, ids: &[i32]) -> anyhow::Result<()> {
+    let mut q = sql!("UPDATE items SET is_comments_locked = true, expires_at = ", purge_at(b, crate::util::now_secs()));
+    q.push(" WHERE id = ANY(").bind(ids.to_vec()).push("::int[])");
+    q.execute(db).await?;
+    Ok(())
+}
+
+fn purge_at(b: &Board, archived: i64) -> Option<i64> {
+    (b.purge_days > 0).then(|| archived + b.purge_days * 24 * 3600)
+}
+
+/// Archive one thread now, or bring it back to the top of its board.
+pub async fn set_archived(st: &AppState, b: &Board, item_id: i64, on: bool) -> anyhow::Result<()> {
+    let id = item_id as i32;
+    let mut tx = st.db.begin().await?;
+    if on {
+        sql!("UPDATE board_threads SET archived_at = COALESCE(archived_at, now()), sticky = false WHERE item_id = ", id).execute(&mut *tx).await?;
+        archived(&mut tx, b, &[id]).await?;
+    } else {
+        sql!("UPDATE board_threads SET archived_at = NULL, bumped_at = now() WHERE item_id = ", id).execute(&mut *tx).await?;
+        sql!("UPDATE items SET is_comments_locked = false, expires_at = NULL WHERE id = ", id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    crate::media::delete::expiry_changed();
+    Ok(())
+}
+
+/// The board's `purge_days` changed: also for the threads that are archived already.
+pub async fn reschedule(st: &AppState, b: &Board) -> anyhow::Result<()> {
+    let days = b.purge_days as i32;
+    sql!(
+        "UPDATE items i SET expires_at = CASE WHEN ",
+        days,
+        " > 0 THEN extract(epoch FROM t.archived_at)::bigint + ",
+        days,
+        "::bigint * 86400 END FROM board_threads t WHERE t.item_id = i.id AND t.archived_at IS NOT NULL AND t.board_id = ",
+        b.id as i32,
+        " AND i.is_purged = false"
+    )
+    .execute(&st.db)
+    .await?;
+    crate::media::delete::expiry_changed();
+    Ok(())
+}
+
+/// The replies of purged threads: their files, then the comments (the item itself is gone already).
+pub async fn purge_replies(st: &AppState) -> anyhow::Result<u64> {
+    let rows = sql!(
+        "SELECT c.id FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = t.item_id WHERE i.is_purged ORDER BY c.id LIMIT 1000"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let mut n = 0;
+    for id in rows.iter().filter_map(|r| r.i64("id")) {
+        crate::routes::comments::delete_files(st, id as i32).await?;
+        n += sql!("DELETE FROM comments WHERE id = ", id as i32).execute(&st.db).await?;
+    }
+    if n > 0 {
+        tracing::info!("[BOARDS] Deleted {n} post(s) of purged threads");
+    }
+    Ok(n)
+}
+
+pub async fn run_once(st: &AppState) -> anyhow::Result<()> {
+    for b in super::list(st).iter() {
+        enforce(st, b).await?;
+    }
+    purge_replies(st).await?;
+    Ok(())
+}
+
+pub fn spawn(st: &AppState) {
+    let st = st.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            // One server at a time; the lock goes with the connection
+            let r: anyhow::Result<()> = async {
+                let mut c = st.db.begin().await?;
+                let mine: Option<bool> = sql!("SELECT pg_try_advisory_xact_lock(hashtext('board_lifetime'))").fetch_scalar(&mut *c).await?;
+                if mine == Some(true) {
+                    run_once(&st).await?;
+                }
+                c.commit().await?;
+                Ok(())
+            }
+            .await;
+            if let Err(e) = r {
+                tracing::error!("[BOARDS] Lifetime check failed: {e:#}");
+            }
+        }
+    });
+}

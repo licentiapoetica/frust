@@ -57,6 +57,17 @@ pub fn blur_file(id: impl Into<i64>) -> String {
     format!("{}_blur.webp", stem(id))
 }
 
+/// `<name>_board.webp`: the whole picture (not cut to a square) for a thread on a board
+/// ([`crate::boards`]).
+pub fn board_file(id: impl Into<i64>) -> String {
+    format!("{}_board.webp", stem(id))
+}
+
+/// A picture's name without what says which of the item's pictures it is.
+pub fn base_of(stem: &str) -> &str {
+    stem.strip_suffix("_blur").or_else(|| stem.strip_suffix("_board")).unwrap_or(stem)
+}
+
 /// `/t/<name>.webp`
 pub fn url(id: impl Into<i64>) -> String {
     format!("/t/{}", file(id))

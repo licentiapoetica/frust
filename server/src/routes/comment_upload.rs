@@ -24,7 +24,6 @@ use crate::http::{Req, Res, Router, json_raw};
 use crate::media::multipart::{self, FilePart, MpError, Part};
 use crate::media::{WorkDir, make_public, move_file};
 use crate::perms::{self, P};
-use crate::session::Session;
 use crate::sql;
 use crate::state::AppState;
 use axum::body::Body;
@@ -224,7 +223,7 @@ async fn upload(st: AppState, mut req: Req) -> Res {
 
     let mut results: Vec<Value> = Vec::new();
     for (f, mime) in files.iter().zip(detected) {
-        match process_file(&st, &session, f, mime).await {
+        match process_file(&st, session.id, f, mime, None).await {
             Ok(v) => results.push(v),
             Err(e) => {
                 tracing::error!("[COMMENT_UPLOAD] Error: {e:#}");
@@ -315,10 +314,15 @@ async fn symlink_targets(dir: &Path) -> std::collections::HashSet<PathBuf> {
     out
 }
 
-/// Symlink `dest` to the real file behind `existing` (relative link).
+/// A second name of an existing file instead of a copy: a hard link, which stays when the first one is
+/// deleted (board threads expire all the time), or a symlink where that isn't possible (another file
+/// system).
 async fn link_to(existing: &Path, dest: &Path) -> bool {
     let r: std::io::Result<()> = async {
         let real = tokio::fs::canonicalize(existing).await?;
+        if tokio::fs::hard_link(&real, dest).await.is_ok() {
+            return Ok(());
+        }
         let rel = crate::media::relative_path(dest.parent().unwrap_or(Path::new("/")), &real);
         tokio::fs::symlink(&rel, dest).await
     }
@@ -337,7 +341,27 @@ fn existing_in(dir: &Path, dest: &str) -> Option<PathBuf> {
     crate::media::is_plain_name(dest).then(|| dir.join(dest))
 }
 
-async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mime: String) -> anyhow::Result<Value> {
+/// A post's file on a board ([`crate::boards`]): kept as it was sent (no scaling, no conversion, no
+/// "looks the same" copy), with a thumbnail of the whole picture and its size. Returns its row's id.
+pub(crate) async fn store_board_file(st: &AppState, user_id: i64, file: &FilePart, mime: String, spoiler: bool) -> anyhow::Result<i64> {
+    let cfg = st.cfg();
+    for d in [&cfg.paths.c, &cfg.paths.tmp, &cfg.paths.t] {
+        tokio::fs::create_dir_all(d).await?;
+    }
+    let v = process_file(st, user_id, file, mime, Some(spoiler)).await?;
+    v["id"].as_i64().ok_or_else(|| anyhow::anyhow!("no id for the stored file"))
+}
+
+/// The thumbnail of a whole picture (not cut to a square) for a board's thread.
+pub(crate) async fn whole_thumbnail(cfg: &crate::config::Config, source: &Path, mime: &str, thumb: &Path) -> anyhow::Result<()> {
+    let work = WorkDir::new(cfg, "bthumb").await?;
+    comment_thumbnail(&work, source, mime, thumb, true).await?;
+    make_public(thumb).await;
+    Ok(())
+}
+
+/// `board`: a board's file ([`store_board_file`]), and whether it is a spoiler.
+async fn process_file(st: &AppState, user_id: i64, file: &FilePart, mut mime: String, board: Option<bool>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
     let uuid = crate::media::queue::genuuid();
     let work = WorkDir::new(&cfg, "cupload").await?;
@@ -361,7 +385,7 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
 
     // GIF → WebP (small) or WebM (large), when that is smaller
     let mut converted_gif = false;
-    if mime == "image/gif" {
+    if mime == "image/gif" && board.is_none() {
         let gif_size = file.size;
         let resize = format!("{IMG_MAX_DIM}x{IMG_MAX_DIM}>");
         if gif_size <= GIF_WEBM_THRESHOLD {
@@ -396,7 +420,7 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     }
 
     // Downscale large still images
-    if mime.starts_with("image/") && mime != "image/gif" {
+    if mime.starts_with("image/") && mime != "image/gif" && board.is_none() {
         if let Some(c) = coder(&mime) {
             let first = format!("{c}:{tmp_s}[0]");
             match magick(&[&first, "-format", "%wx%h", "info:"]).await {
@@ -440,7 +464,7 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     let mut phash: Option<String> = None;
     if mime.starts_with("image/") || mime.starts_with("video/") {
         phash = crate::media::queue::generate_phash(&tmp).await;
-        if phash.is_some() && !linked {
+        if phash.is_some() && !linked && board.is_none() {
             if let Some(row) = crate::media::queue::check_comment_repost_phash(st, phash.as_deref()).await? {
                 if let Some(p) = existing_in(&cfg.paths.c, &row.string("dest")) {
                     linked = link_to(&p, &dest_path).await;
@@ -470,7 +494,7 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     }
 
     let thumb = cfg.paths.t.join(format!("cf_{uuid}.webp"));
-    if let Err(e) = comment_thumbnail(&work, &dest_path, &mime, &thumb).await {
+    if let Err(e) = comment_thumbnail(&work, &dest_path, &mime, &thumb, board.is_some()).await {
         tracing::warn!("[COMMENT_UPLOAD] Thumbnail generation failed for {filename}: {e}");
         let spec = format!("{THUMB_SIZE}x{THUMB_SIZE}");
         let _ = magick(&["-size", &spec, "xc:#1a1a1a", &format!("webp:{}", s(&thumb))]).await;
@@ -478,9 +502,10 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     make_public(&thumb).await;
 
     let original = multipart::sanitize_filename(&file.filename);
+    let dims = if board.is_some() { crate::media::queue::dimensions(&tmp, &mime).await } else { None };
     let row = sql!(
-        "INSERT INTO comment_files (user_id, dest, mime, size, checksum, phash, original_filename) VALUES (",
-        session.id as i32,
+        "INSERT INTO comment_files (user_id, dest, mime, size, checksum, phash, original_filename, width, height, spoiler) VALUES (",
+        user_id as i32,
         ", ",
         filename.as_str(),
         ", ",
@@ -493,6 +518,12 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
         phash,
         ", ",
         (!original.is_empty()).then_some(original),
+        ", ",
+        dims.map(|d| d.0),
+        ", ",
+        dims.map(|d| d.1),
+        ", ",
+        board.unwrap_or(false),
         ") RETURNING id, dest, mime"
     )
     .fetch_optional(&st.db)
@@ -507,8 +538,9 @@ async fn process_file(st: &AppState, session: &Session, file: &FilePart, mut mim
     }))
 }
 
-/// `generateCommentThumbnail`: square WebP thumbnail of a comment file.
-async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Path) -> anyhow::Result<()> {
+/// `generateCommentThumbnail`: square WebP thumbnail of a comment file; `whole`: all of the picture,
+/// in its own shape.
+async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Path, whole: bool) -> anyhow::Result<()> {
     let real = tokio::fs::canonicalize(source).await.unwrap_or_else(|_| source.to_path_buf());
     let src = s(&real);
     let tmp_png = work.join("thumb.png");
@@ -530,7 +562,11 @@ async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Pa
                         _ => 10.0,
                     },
                 };
-                let vf = format!("scale={ff}:{ff}:force_original_aspect_ratio=increase,crop={ff}:{ff}");
+                let vf = if whole {
+                    format!("scale={ff}:{ff}:force_original_aspect_ratio=decrease")
+                } else {
+                    format!("scale={ff}:{ff}:force_original_aspect_ratio=increase,crop={ff}:{ff}")
+                };
                 let ss = crate::util::js_num(secs);
                 tool("ffmpeg", &["-y", "-ss", &ss, "-color_trc", "1", "-i", &src, "-frames:v", "1", "-update", "1", "-vf", &vf, &tf]).await?;
             }
@@ -542,7 +578,11 @@ async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Pa
         }
     } else if mime.starts_with("image/") {
         let c = coder(mime).ok_or_else(|| anyhow::anyhow!("no thumbnailer for {mime}"))?;
-        magick(&[&format!("{c}:{src}[0]"), &format!("png:{tf}")]).await?;
+        let (from, to) = (format!("{c}:{src}[0]"), format!("png:{tf}"));
+        // (as always for an upload's own thumbnail; a comment's picture was never turned)
+        let plain = [from.as_str(), to.as_str()];
+        let turned = [from.as_str(), "-auto-orient", to.as_str()];
+        magick(if whole { &turned[..] } else { &plain[..] }).await?;
     } else if mime.starts_with("audio/") {
         let cover =
             tool("ffmpeg", &["-y", "-max_pixels", crate::media::mime::MAX_PIXELS_ARG, "-i", &src, "-an", "-frames:v", "1", "-update", "1", &tf]).await.is_ok()
@@ -556,6 +596,10 @@ async fn comment_thumbnail(work: &WorkDir, source: &Path, mime: &str, thumb: &Pa
     let fill = format!("{spec}^");
     let crop = format!("{spec}+0+0");
     let out = format!("webp:{}", s(thumb));
+    if whole {
+        magick(&[&format!("png:{tf}"), "-resize", &format!("{spec}>"), "-quality", "85", &out]).await?;
+        return Ok(());
+    }
     if magick(&[&format!("png:{tf}"), "-resize", &fill, "-gravity", "center", "-crop", &crop, "+repage", "-quality", "85", &out]).await.is_err() {
         magick(&["-size", &spec, "xc:#1a1a1a", &out]).await?;
     }

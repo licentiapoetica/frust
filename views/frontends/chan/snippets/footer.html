@@ -1,0 +1,55 @@
+{#- chan: the line at the bottom, then the page data and the scripts, end of <body>. shell/footer.html
+    sets ch_shell_foot and closes the page itself (after snippets/shell-foot.html). -#}
+{%- set ch_is_shell_foot = (ch_shell_foot is defined and ch_shell_foot) -%}
+<footer class="ch-foot f0ck-shell-chrome">
+  {% if not share_view %}
+  <nav class="ch-foot-boards" aria-label="Boards">{% include "frontends/chan/snippets/boardlinks.html" %}</nav>
+  {% endif %}
+  {% set ch_scheme_class = "ch-foot-scheme" %}{% include "frontends/chan/snippets/scheme-switch.html" %}
+  {% if not share_view %}
+  <p class="ch-foot-links"><a href="/about">About</a> &bull; <a href="/rules">Rules</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a>{% if session %} &bull; <a href="/settings">Settings</a>{% endif %}</p>
+  <p class="ch-foot-note">All posts are the responsibility of the poster. Threads don't live forever.</p>
+  {% endif %}
+</footer>
+{#- what chan.js needs to know about the page (prev: the newer item, next: the older one) -#}
+<script type="application/json" id="ch-data">{{ {
+  "itemId": ((item.id if (item is defined and item and item.id) else none)),
+  "prev": ((link.main ~ pagination.next ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.next) else none),
+  "next": ((link.main ~ pagination.prev ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.prev) else none)
+}|tojson }}</script>
+{% include "snippets/frontend-scripts.html" %}
+<script src="/s/js/glitchfx.js?v={{ mtime("/public/s/js/glitchfx.js") }}"></script>
+{%- if (item is defined and item and item.id and item.mime is string and item.mime.startswith("video") and item.mime != "video/youtube") %}
+{#- f0ckm's video player for the item's video (v0ck.css: snippets/head.html), started by chan.js -#}
+<script src="/s/js/v0ck.js?v={{ mtime("/public/s/js/v0ck.js") }}"></script>
+{%- endif %}
+<script src="/s/fe/chan/js/chan.js?v={{ mtime("/public/s/fe/chan/js/chan.js") }}"></script>
+{%- if not ch_is_shell_foot and not share_view %}
+{#- boards: quick reply, live threads, watcher, filters, gallery, ... (chanx.js), on every page for
+    the watcher and the settings -#}
+<script type="application/json" id="chx-data">{{ {
+  "view": ((ch_view if (ch_view is defined and ch_view) else none)),
+  "board": ((board if (board is defined and board) else none)),
+  "thread": ((thread if (thread is defined and thread) else none)),
+  "page": ((page if (page is defined and page is number) else none)),
+  "pages": ((pages if (pages is defined and pages is number) else none)),
+  "order": ((order if (order is defined and order) else none)),
+  "staff": ((ch_staff if ch_staff is defined else false)),
+  "lookup": ((ch_lookup if ch_lookup is defined else false)),
+  "canPost": ((board is defined and board and not post_problem)),
+  "maxFile": max_file_size_bytes,
+  "boards": (boards_nav or [])
+}|tojson }}</script>
+<script src="/s/fe/chan/js/chanx.js?v={{ mtime("/public/s/fe/chan/js/chanx.js") }}"></script>
+{%- endif %}
+{%- if (comment_section is defined and comment_section) %}
+{#- the comments (snippets/comments.html): the emoji picker and the shared comment script, after
+    chan.js, which sets window.f0ckFrontend (flash) that the comment script adds its live hooks to -#}
+<script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
+<script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
+{%- endif %}
+{% if session %}{% include "snippets/cap-gate.html" %}{% endif %}
+{%- if not ch_is_shell_foot %}
+</body>
+</html>
+{%- endif %}

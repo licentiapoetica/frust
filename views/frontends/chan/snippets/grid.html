@@ -1,0 +1,17 @@
+{#- Uploads as a catalog: posts (list of items), posts_link (link prefix). -#}
+<div class="ch-grid">
+  {% for p in posts %}
+  {%- set ref = (p.slug if (enable_item_slugs and p.slug) else p.id) -%}
+  {%- set who = ("Anonymous" if is_anonymized else (p.display_name or p.username or "Anonymous")) -%}
+  <a class="ch-card" href="{{ posts_link }}{{ ref }}" data-mode="{{ ("nsfl" if p.tag_id == nsfl_tag_id else ("nsfw" if p.tag_id == 2 else ("sfw" if p.tag_id == 1 else "null"))) }}">
+    <span class="ch-card-img">
+      {% if (p.is_audio and not p.has_coverart and not p.thumb) %}<span class="ch-card-audio">&#9835;</span>{% else %}<img src="{{ (p.thumb or thumb_url(p.id)) }}" alt="" loading="lazy">{% endif %}
+      {% if (p.mime and (p.mime.startswith("video") or p.mime.startswith("audio"))) %}<span class="ch-card-badge">&#9654;</span>{% endif %}
+      {% if (p.is_album and p.album_count > 1) %}<span class="ch-card-badge ch-card-badge-r">&#10697; {{ p.album_count }}</span>{% endif %}
+      {% if p.is_pinned %}<span class="ch-card-badge ch-card-badge-r" title="pinned">&#128204;</span>{% endif %}
+    </span>
+    <span class="ch-card-title">{% if (enable_oc and p.is_oc) %}[OC] {% endif %}{{ (p.title if (enable_item_title and p.title) else ("No." ~ ref)) }}</span>
+    <span class="ch-card-src">{{ who }}{% if p.has_notification %} <span class="ch-card-new">new comments</span>{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>

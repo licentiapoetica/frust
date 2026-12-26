@@ -1,0 +1,58 @@
+{#- chan notifications: a list, the tabs (user / system / admin) above it,
+    "Mark all as read" a form that chan.js sends in place. -#}
+{%- set ch_title = "Notifications" -%}
+{%- set ch_page = "results" -%}
+{%- set ch_tab = "" -%}
+{%- set ch_tab_q = (activeTab or "")|encode_uri_component -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  <h1 class="ch-board-title">Notifications</h1>
+  <hr>
+  <div class="ch-tools">
+    {% if enable_comments %}<a href="/notifications?tab=user"{% if activeTab == "user" %} class="active"{% endif %}>User{% if tabUnread and tabUnread.user %} ({{ tabUnread.user }}){% endif %}</a>{% endif %}
+    <a href="/notifications?tab=system"{% if activeTab == "system" %} class="active"{% endif %}>System{% if tabUnread and tabUnread.system %} ({{ tabUnread.system }}){% endif %}</a>
+    {% if session and session.admin %}<a href="/notifications?tab=admin"{% if activeTab == "admin" %} class="active"{% endif %}>Admin{% if tabUnread and tabUnread.admin %} ({{ tabUnread.admin }}){% endif %}</a>{% endif %}
+    {% if enable_comments %}<a href="/subscriptions">Subscriptions</a>{% endif %}
+    <form method="post" action="/api/notifications/read?tab={{ ch_tab_q }}" class="ch-inline ch-ajax ch-tools-end" data-ch-refresh="notifs">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="/notifications?tab={{ ch_tab_q }}">
+      <button type="submit" class="ch-linkbtn">Mark all as read</button>
+    </form>
+  </div>
+  <ol class="ch-results ch-notifs" data-ch-live="notifs">
+    {% for n in (notifications or []) %}
+    {% set ref = (n.item_slug or n.item_id) %}
+    {% set is_comment = n.type in ["comment", "comment_reply", "mention", "subscription", "upload_comment"] %}
+    {% set href = (("/" ~ ref ~ (("#c" ~ n.reference_id) if (is_comment and n.reference_id) else "")) if n.item_id else "") %}
+    <li class="ch-result{% if not n.is_read %} ch-unread{% endif %}">
+      {% if n.item_id %}<a class="ch-result-thumb" href="{{ href }}"><img src="{{ thumb_url(n.item_id) }}" alt="" loading="lazy"></a>{% endif %}
+      <div class="ch-result-text">
+        <div class="ch-result-head">{% if is_comment %}<a class="ch-result-name" href="/user/{{ (n.from_user or "")|lower|encode_uri_component }}">{{ (n.from_display_name or n.from_user) }}</a>{% else %}<span class="ch-result-name">{{ domain }}</span>{% endif %} <time class="ch-dim" title="{{ n.created_at|locale_string }}">{{ n.created_at|time_ago }}</time>{% if not n.is_read %} <b class="ch-new">new</b>{% endif %}</div>
+        <p class="ch-result-snippet">
+          {% if is_comment %}
+            {% if n.type == "comment_reply" %}Replied to your comment{% elif n.type == "mention" %}Mentioned you{% elif n.type == "upload_comment" %}Commented on your upload{% else %}Commented{% endif %}
+            {% if n.item_id %}on <a href="{{ href }}">No.{{ ref }}</a>{% elif n.unavailable %}on an unavailable upload{% endif %}
+          {% elif n.type == "approve" %}Your upload <a href="/{{ ref }}">No.{{ ref }}</a> was approved.
+          {% elif n.type == "deny" %}Your upload No.{{ ref }} was denied: {{ n.reason }}
+          {% elif n.type == "item_deleted" %}Your upload No.{{ ref }} was deleted: {{ n.reason }}
+          {% elif n.type == "upload_success" %}Upload <a href="/{{ ref }}">No.{{ ref }}</a> is done.
+          {% elif n.type == "upload_error" %}Upload failed: {{ n.reason }}
+          {% elif n.type == "admin_pending" %}A new upload is waiting for <a href="/mod/approve">approval</a>.
+          {% elif n.type == "report" %}New <a href="/mod/reports">report</a> #{{ n.reference_id }}.
+          {% elif n.type == "warning" %}You got a warning: {{ n.reason }}
+          {% elif n.type == "invite_request" %}New <a href="/admin/tokens#invite-requests">invite request</a>.
+          {% elif n.type == "account_application" %}New <a href="/admin/applications">account application</a>.
+          {% elif n.type == "server_error" %}New <a href="/admin/errors">server error</a>{% if n.data and n.data.message %}: {{ n.data.message }}{% endif %}.
+          {% elif n.type == "invite_approved" %}Your invite request was approved.
+          {% elif n.type == "invite_denied" %}Your invite request was denied.
+          {% else %}{{ n.type }}{% endif %}
+        </p>
+      </div>
+    </li>
+    {% else %}
+    <li class="ch-none"><p>No notifications.</p></li>
+    {% endfor %}
+  </ol>
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

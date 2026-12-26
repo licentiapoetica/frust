@@ -76,6 +76,16 @@ struct Ctx {
     max_bytes: f64,
     /// Uploads the account may have (super::insert_in_quota); `None`: no limit
     quota: Option<i64>,
+    /// A thread on a board (crate::boards): the same file may come again, and nobody is subscribed
+    board: bool,
+}
+
+/// In the reply of an upload that worked: the new item's number and file.
+#[derive(Clone)]
+pub(crate) struct Uploaded {
+    pub item_id: i64,
+    pub dest: String,
+    pub mime: String,
 }
 
 impl Ctx {
@@ -342,6 +352,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: max,
         quota,
+        board: false,
     };
 
     if file.is_none() {
@@ -431,7 +442,7 @@ async fn insert_comment(st: &AppState, ctx: &Ctx, item_id: i64) {
 }
 
 async fn subscribe_uploader(st: &AppState, cfg: &Config, ctx: &Ctx, item_id: i64) {
-    if !cfg.enabled("enable_comments") {
+    if !cfg.enabled("enable_comments") || ctx.board {
         return;
     }
     if let Err(e) = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", ctx.user_id(), ", ", item_id as i32, ") ON CONFLICT DO NOTHING")
@@ -509,7 +520,9 @@ fn success(cfg: &Config, ctx: &Ctx, item_id: i64, dest: &str, mime: &str, file_u
         o.insert("display_name".into(), ctx.display_name());
         o.insert("username".into(), json!(ctx.owner));
     }
-    send(v, 200)
+    let mut r = send(v, 200)?;
+    r.extensions_mut().insert(Uploaded { item_id, dest: dest.into(), mime: mime.into() });
+    Ok(r)
 }
 
 // ── YouTube embeds ──────────────────────────────────────────────────────────
@@ -856,7 +869,7 @@ async fn file_upload(
     let dest_path = cfg.paths.pending.join("b").join(&filename);
 
     // Phase B: duplicates
-    let bypass = st.settings.bypass_duplicate_check();
+    let bypass = st.settings.bypass_duplicate_check() || ctx.board;
     if !bypass {
         let (by_sum, by_phash) = tokio::join!(queue::check_repost_sum(st, &checksum), queue::check_repost_phash(st, phash.as_deref()));
         if let Some(id) = by_sum? {
@@ -1071,6 +1084,44 @@ async fn file_upload(
         crate::burn::reload_item(st, item_id).await;
     }
     success(cfg, ctx, item_id, &filename, &actual, file_url)
+}
+
+/// What a new thread on a board brings (crate::routes::boards).
+pub(crate) struct BoardUpload {
+    /// The boards' shared account
+    pub session: Session,
+    pub file: FilePart,
+    pub title: Option<String>,
+    pub rating: String,
+    /// Waits for approval like any upload
+    pub pending: bool,
+    pub max_bytes: f64,
+}
+
+/// Store the file that starts a thread. The reply carries [`Uploaded`] when it worked.
+pub(crate) async fn board_upload(st: &AppState, req: &Req, cfg: &Config, u: BoardUpload) -> Res {
+    let ctx = Ctx {
+        owner: u.session.user.clone(),
+        session: u.session,
+        manual: u.pending,
+        visibility: 0,
+        expires_at: None,
+        burn: false,
+        slug: crate::util::generate_slug(11),
+        now: crate::util::now_secs(),
+        title: u.title,
+        comment: String::new(),
+        is_oc: false,
+        is_album: false,
+        total_album_items: 1,
+        rating: Some(u.rating),
+        tags: vec![],
+        audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
+        max_bytes: u.max_bytes,
+        quota: None,
+        board: true,
+    };
+    file_upload(st, req, cfg, &ctx, &Form::default(), Some(u.file.clone()), vec![u.file], None, vec![]).await
 }
 
 /// The refusal of a duplicate; names the existing item only to those who can open it.

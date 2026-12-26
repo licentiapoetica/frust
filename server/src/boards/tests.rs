@@ -1,0 +1,816 @@
+//! The boards against a real database (crate::testdb): the whole way through the request pipeline.
+
+use super::*;
+use crate::testdb::{Page, TestDb, open};
+use std::path::PathBuf;
+
+const PNG: &[u8] = include_bytes!("../../tests/data/board.png");
+const CSRF: (&str, &str) = ("csrf_token", "testcsrf");
+
+struct Site {
+    t: TestDb,
+    dir: PathBuf,
+    root: String,
+    alice: String,
+    bob: String,
+}
+
+/// A site without a captcha whose visitors can use the chan frontend; `None` without a database or
+/// the programs that make thumbnails.
+async fn site() -> Option<Site> {
+    site_with(|_| {}).await
+}
+
+async fn site_with(config: impl FnOnce(&mut Value)) -> Option<Site> {
+    if ["ffmpeg", "magick", "file"].iter().any(|c| std::process::Command::new(c).arg("--version").output().is_err()) {
+        eprintln!("ffmpeg, ImageMagick or file missing: board test skipped");
+        return None;
+    }
+    let t = open(|c| {
+        c["cap"]["enabled"] = false.into();
+        config(c);
+    })
+    .await?;
+    let dir = t.scratch_storage();
+    std::fs::create_dir_all(&t.st.cfg().paths.c).unwrap();
+    let mut cookies = Vec::new();
+    for id in [12, 10, 11] {
+        cookies.push(format!("frontend=chan; session={}", t.login(id).await));
+    }
+    let [root, alice, bob] = cookies.try_into().unwrap();
+    Some(Site { t, dir, root, alice, bob })
+}
+
+fn json_of(p: &Page) -> Value {
+    serde_json::from_str(&p.body).unwrap_or_else(|_| panic!("no JSON ({}): {}", p.status, p.body))
+}
+
+/// The guest cookie of a first post, as the Cookie header of the next requests.
+fn guest(p: &Page) -> String {
+    let c = p.cookies.iter().find(|c| c.starts_with(GUEST_COOKIE)).expect("a guest cookie");
+    format!("frontend=chan; {}", c.split(';').next().unwrap())
+}
+
+impl Site {
+    /// Save a board as the admin: open to everyone and without waiting times, unless `with` says otherwise.
+    async fn save(&self, slug: &str, with: &[(&str, &str)]) -> Page {
+        let id = find(&self.t.st, slug).map_or(0, |b| b.id).to_string();
+        let mut f = vec![CSRF, ("id", id.as_str()), ("slug", slug), ("name", "Random"), ("post_access", "everyone"), ("names", "1")];
+        f.extend([("thread_cooldown", "0"), ("reply_cooldown", "0")]);
+        for (k, v) in with {
+            f.retain(|(n, _)| n != k);
+            f.push((k, v));
+        }
+        self.t.post("/api/v2/admin/boards", &f, &self.root, true).await
+    }
+
+    async fn board(&self, slug: &str, with: &[(&str, &str)]) -> Board {
+        let p = self.save(slug, with).await;
+        assert_eq!(json_of(&p)["success"], true, "{}", p.body);
+        find(&self.t.st, slug).expect("the board")
+    }
+
+    async fn send(&self, who: &str, fields: &[(&str, &str)], file: bool) -> Page {
+        let mut f = vec![CSRF];
+        f.extend(fields);
+        self.t.multipart("/api/v2/boards/post", &f, file.then_some(("file", "cat.png", PNG)), who, true).await
+    }
+
+    /// The new post's number.
+    async fn ok(&self, who: &str, fields: &[(&str, &str)], file: bool) -> i64 {
+        let p = self.send(who, fields, file).await;
+        assert_eq!(p.status, 200, "{fields:?}: {}", p.body);
+        json_of(&p)["no"].as_i64().unwrap()
+    }
+
+    async fn thread(&self, who: &str, slug: &str, text: &str) -> i64 {
+        self.ok(who, &[("board", slug), ("com", text)], true).await
+    }
+
+    async fn reply(&self, who: &str, thread: i64, text: &str) -> i64 {
+        self.ok(who, &[("thread", &thread.to_string()), ("com", text)], false).await
+    }
+
+    async fn item(&self, no: i64) -> i32 {
+        sqlx::query_scalar("SELECT item_id FROM board_posts WHERE comment_id = $1").bind(no as i32).fetch_one(self.t.db()).await.unwrap()
+    }
+
+    async fn archived(&self, no: i64) -> bool {
+        let q = "SELECT archived_at IS NOT NULL FROM board_threads WHERE item_id = $1";
+        sqlx::query_scalar(q).bind(self.item(no).await).fetch_one(self.t.db()).await.unwrap()
+    }
+
+    /// The live threads of a board, top first.
+    async fn order(&self, b: &Board) -> Vec<i32> {
+        let q = "SELECT p.comment_id FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id AND p.is_op
+                  WHERE t.board_id = $1 AND t.archived_at IS NULL ORDER BY t.bumped_at DESC";
+        sqlx::query_scalar(q).bind(b.id as i32).fetch_all(self.t.db()).await.unwrap()
+    }
+
+    async fn sql(&self, q: &'static str) {
+        sqlx::raw_sql(q).execute(self.t.db()).await.unwrap();
+    }
+
+    async fn staff(&self, path: &str, fields: &[(&str, &str)]) -> Page {
+        let mut f = vec![CSRF];
+        f.extend(fields);
+        self.t.post(path, &f, &self.root, true).await
+    }
+
+    async fn finish(self) {
+        std::fs::remove_dir_all(&self.dir).unwrap();
+        self.t.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn boards_are_made_changed_and_deleted() {
+    let Some(s) = site().await else { return };
+    // the page with no board yet, then with one; members don't get there
+    let p = s.t.get("/admin/boards", Some(&s.root)).await;
+    assert!(p.status == 200 && p.body.contains("No boards yet") && p.body.contains("name=\"slug\""), "{} {}", p.status, p.body);
+    assert_ne!(s.t.get("/admin/boards", Some(&s.alice)).await.status, 200);
+    let p = s.t.post("/api/v2/admin/boards", &[CSRF, ("id", "0"), ("slug", "x"), ("name", "X")], &s.alice, true).await;
+    assert!(p.status != 200 && find(&s.t.st, "x").is_none());
+
+    let b = s.board("b", &[("type_image", "1"), ("purge_days", "3"), ("category", "Odd <b>stuff</b>")]).await;
+    assert_eq!((b.file_types.as_slice(), b.purge_days, b.max_threads, b.names, b.poster_ids), (&["image".to_string()][..], 3, 150, true, false));
+    let p = s.t.get("/admin/boards", Some(&s.root)).await;
+    assert!(p.body.contains(&format!("id=\"board-{}\"", b.id)) && p.body.contains("captcha is switched off"), "{}", p.body);
+    assert!(!p.body.contains("<b>stuff</b>"));
+
+    // without JavaScript: back to the page with a message
+    let id = b.id.to_string();
+    let f = [CSRF, ("back", "/admin/boards#boards"), ("id", &id), ("slug", "rand"), ("name", "Renamed"), ("bump_limit", "7")];
+    let p = s.t.post("/api/v2/admin/boards", &f, &s.root, false).await;
+    assert_eq!((p.status, p.location.as_deref()), (303, Some("/admin/boards#boards")));
+    let now = by_id(&s.t.st, b.id).unwrap();
+    assert_eq!((now.slug.as_str(), now.name.as_str(), now.bump_limit, now.names, now.file_types.len()), ("rand", "Renamed", 7, false, 0));
+    assert_eq!(s.t.get("/rand", Some(&s.alice)).await.status, 200);
+    assert_ne!(s.t.get("/b", Some(&s.alice)).await.status, 200);
+
+    // deleted: with the address typed; its threads stay as uploads, or go to the trash
+    let no = s.thread(&s.alice, "rand", "kept").await;
+    let item = s.item(no).await;
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "b"), ("threads", "trash")]).await;
+    assert_eq!(p.status, 400);
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "rand"), ("threads", "keep")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert!(list(&s.t.st).is_empty());
+    let q = "SELECT is_deleted FROM items WHERE id = $1";
+    assert!(!sqlx::query_scalar::<_, bool>(q).bind(item).fetch_one(s.t.db()).await.unwrap());
+    assert_eq!(s.t.get(&format!("/{item}"), Some(&s.alice)).await.status, 200, "a normal item now");
+
+    let b = s.board("b", &[]).await;
+    let item = s.item(s.thread(&s.alice, "b", "trashed").await).await;
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &b.id.to_string()), ("confirm", "b"), ("threads", "trash")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert!(sqlx::query_scalar::<_, bool>(q).bind(item).fetch_one(s.t.db()).await.unwrap());
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn addresses_of_boards() {
+    let Some(s) = site().await else { return };
+    let long = "a".repeat(17);
+    for bad in ["", "123", "admin", "random", "upload", "about", "b_b", "ä", "abcdefghijk", "search", "tags", long.as_str()] {
+        let p = s.save(bad, &[]).await;
+        assert_eq!(p.status, 400, "{bad}: {}", p.body);
+    }
+    s.board("b", &[]).await;
+    let p = s.t.post("/api/v2/admin/boards", &[CSRF, ("id", "0"), ("slug", "/B/"), ("name", "again")], &s.root, true).await;
+    assert!(p.status == 400 && p.body.contains("already"), "{}", p.body);
+
+    // boards called like folders of files: pages with and without a session, and the files are still files
+    let paths = s.t.st.cfg().paths.clone();
+    std::fs::write(paths.t.join("x.webp"), "THUMB").unwrap();
+    std::fs::write(paths.c.join("x.png"), "COMMENT").unwrap();
+    for slug in ["a", "c", "s", "t"] {
+        s.board(slug, &[("name", &format!("Board {slug}"))]).await;
+        for path in [format!("/{slug}"), format!("/{slug}/1"), format!("/{slug}/catalog"), format!("/{slug}/archive")] {
+            for who in ["frontend=chan", s.alice.as_str()] {
+                let p = s.t.get(&path, Some(who)).await;
+                assert!(p.status == 200 && p.body.contains(&format!("Board {slug}")), "{path} {who}: {}", p.status);
+            }
+        }
+        assert_eq!(s.t.get(&format!("/{slug}/99999"), Some(&s.alice)).await.status, 404);
+    }
+    assert_eq!(s.t.get("/t/x.webp", None).await.body, "THUMB");
+    assert_eq!(s.t.get("/c/x.png", None).await.body, "COMMENT");
+    // another frontend has no board pages
+    let p = s.t.get("/a", Some("frontend=f0ckm")).await;
+    assert_eq!(p.location.as_deref(), Some("/"));
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn a_guest_posts_without_an_account() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    // what a thread needs
+    assert_eq!(s.send("frontend=chan", &[("board", "b"), ("com", "no file")], false).await.status, 400);
+    assert_eq!(s.send("frontend=chan", &[("board", "b")], true).await.status, 400);
+    assert_eq!(s.send("frontend=chan", &[("board", "nope"), ("com", "x")], true).await.status, 404);
+
+    // the plain form: on to the new thread
+    let f = [("board", "b"), ("sub", "My <i>subject</i>"), ("com", "first & words\n>green"), ("back", "/b")];
+    let p = s.t.multipart("/api/v2/boards/post", &f, Some(("file", "cat.png", PNG)), "frontend=chan", false).await;
+    assert_eq!(p.status, 303, "{}", p.body);
+    let me = guest(&p);
+    let url = p.location.unwrap();
+    let no: i64 = url.rsplit_once("#c").unwrap().1.parse().unwrap();
+    assert_eq!(url, format!("/b/thread/{no}#c{no}"));
+    let item = s.item(no).await;
+    let paths = s.t.st.cfg().paths.clone();
+    assert!(paths.t.join(crate::thumbs::board_file(item)).exists(), "the whole thumbnail");
+
+    // a reply with a file, from the plain form
+    let f = [("thread", no.to_string()), ("com", format!(">>{no}\nhello")), ("spoiler", "1".into())];
+    let f: Vec<(&str, &str)> = f.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let p = s.t.multipart("/api/v2/boards/post", &f, Some(("file", "re.png", PNG)), &me, false).await;
+    let re: i64 = p.location.as_deref().and_then(|l| l.rsplit_once("#c")).unwrap_or_else(|| panic!("{} {}", p.status, p.body)).1.parse().unwrap();
+    let (w, h, spoiler): (i32, i32, bool) =
+        sqlx::query_as("SELECT width, height, spoiler FROM comment_files WHERE comment_id = $1").bind(re as i32).fetch_one(s.t.db()).await.unwrap();
+    assert_eq!((w, h, spoiler), (300, 150, true));
+
+    let page = s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("My &lt;i&gt;subject&lt;") && page.body.contains("cat.png") && page.body.contains("re.png"), "{}", page.body);
+    assert!(page.body.contains("class=\"ch-quote\""), "the quote is a link");
+    for path in ["/b", "/b/catalog", "/"] {
+        let p = s.t.get(path, Some("frontend=chan")).await;
+        assert!(p.status == 200 && p.body.contains(&format!("/b/thread/{no}")), "{path}: {}", p.status);
+    }
+    // a reply's number leads to its thread
+    let p = s.t.get(&format!("/b/thread/{re}"), Some("frontend=chan")).await;
+    assert_eq!(p.location, Some(format!("/b/thread/{no}#c{re}")));
+    // new posts for the script
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after={no}"), Some(&me)).await);
+    assert_eq!((v["new"][0]["no"].as_i64(), v["new"][0]["you"].as_bool(), v["live"].as_array().unwrap().len()), (Some(re), Some(true), 2));
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/watch?t={no}:{no},999999:0"), Some("frontend=chan")).await);
+    assert_eq!((v["threads"][no.to_string()]["new"].as_i64(), v["threads"]["999999"]["gone"].as_bool()), (Some(1), Some(true)));
+
+    // a refused plain form goes back with its message
+    let p = s.t.multipart("/api/v2/boards/post", &[("board", "b"), ("back", "/b")], None, &me, false).await;
+    assert_eq!((p.status, p.location.as_deref()), (303, Some("/b")));
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn a_guest_solves_the_captcha() {
+    let Some(s) = site_with(|c| c["cap"]["enabled"] = true.into()).await else { return };
+    s.board("b", &[]).await;
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "x")], true).await;
+    assert_eq!((p.status, json_of(&p)["captcha_required"].is_string()), (403, true), "{}", p.body);
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM board_posts").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(n, 0);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn who_may_post() {
+    let Some(s) = site_with(|c| c["enable_anonymous_access"] = true.into()).await else { return };
+    let anon = format!("frontend=chan; session={}", s.t.login(13).await);
+    let guest = "frontend=chan".to_string();
+    for (access, allowed) in [
+        ("everyone", [true, true, true, true]),
+        ("accounts", [false, true, true, true]),
+        ("members", [false, false, true, true]),
+        ("staff", [false, false, false, true]),
+    ] {
+        s.board("b", &[("post_access", access)]).await;
+        for (who, ok) in [&guest, &anon, &s.alice, &s.root].into_iter().zip(allowed) {
+            let p = s.send(who, &[("board", "b"), ("com", access)], true).await;
+            assert_eq!(p.status, if ok { 200 } else { 403 }, "{access} {who}: {}", p.body);
+        }
+    }
+    // closed: staff only
+    s.board("b", &[("closed", "1")]).await;
+    assert_eq!(s.send(&s.alice, &[("board", "b"), ("com", "x")], true).await.status, 403);
+    s.thread(&s.root, "b", "x").await;
+    // a session's form needs its token
+    s.board("b", &[]).await;
+    let f = [("board", "b"), ("com", "x"), ("csrf_token", "wrong")];
+    let p = s.t.multipart("/api/v2/boards/post", &f, Some(("file", "a.png", PNG)), &s.alice, true).await;
+    assert_eq!(p.status, 403);
+    // a board of a rating guests don't get: neither its pages nor posting
+    s.board("x", &[("rating", "nsfw")]).await;
+    let no = s.thread(&s.alice, "x", "adults").await;
+    for path in ["/x".to_string(), "/x/catalog".into(), format!("/x/thread/{no}")] {
+        let p = s.t.get(&path, Some(&guest)).await;
+        assert!(p.status == 403 && !p.body.contains("adults"), "{path} {}", p.status);
+    }
+    assert_eq!(s.t.get(&format!("/api/v2/boards/thread/{no}"), Some(&guest)).await.status, 404);
+    assert_eq!(s.t.get(&format!("/api/v2/boards/post/{no}"), Some(&guest)).await.status, 404);
+    assert_eq!(s.send(&guest, &[("thread", &no.to_string()), ("com", "x")], false).await.status, 403);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn nobody_sees_who_wrote_a_post() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("poster_ids", "1")]).await;
+    s.sql(
+        "UPDATE \"user\" SET \"user\" = 'Zaphodia', login = 'zaphodia' WHERE id = 10; UPDATE user_options SET display_name = 'Zaphodia B' WHERE user_id = 10;",
+    )
+    .await;
+    let no = s.thread(&s.alice, "b", "who am I").await;
+    let re = s.reply(&s.alice, no, "still me").await;
+    let item = s.item(no).await;
+    let anon = anon_session(&s.t.st).unwrap().id;
+    let (user_id, username): (i32, String) =
+        sqlx::query_as("SELECT c.user_id, i.username::text FROM comments c JOIN items i ON i.id = c.item_id WHERE c.id = $1")
+            .bind(re as i32)
+            .fetch_one(s.t.db())
+            .await
+            .unwrap();
+    assert_eq!((i64::from(user_id), username.as_str()), (anon, ANON_LOGIN));
+
+    let mut pages = vec!["/b".to_string(), "/b/catalog".into(), "/".into(), format!("/b/thread/{no}")];
+    pages.push(format!("/api/v2/boards/thread/{no}?after=0"));
+    pages.push(format!("/api/v2/boards/post/{re}"));
+    pages.push(format!("/api/v2/boards/watch?t={no}:0"));
+    pages.push(format!("/api/comments/{item}"));
+    pages.push(format!("/api/comments/{item}/html"));
+    pages.push(format!("/{item}"));
+    pages.push(format!("/api/v2/item/{item}"));
+    let guest_key = format!("u:{}", 10);
+    for path in &pages {
+        for fe in ["chan", "f0ckm", "w0bm", "f0ckv2"] {
+            // staff too: only the logged lookup tells them
+            for who in [None, Some(&s.bob), Some(&s.root)] {
+                let ck = match who {
+                    Some(w) => w.replace("frontend=chan", &format!("frontend={fe}")),
+                    None => format!("frontend={fe}"),
+                };
+                let body = s.t.get(path, Some(&ck)).await.body;
+                assert!(!body.to_lowercase().contains("zaphodia") && !body.contains(&guest_key), "{path} as {ck}: {body}");
+                for id in ["\"user_id\":10,", "\"author_id\"", "\"guest_key\"", "\"uploader_ip\"", "data-user-id=\"10\""] {
+                    assert!(!body.contains(id), "{path} as {ck}: {id}");
+                }
+            }
+        }
+    }
+    // ... but the author knows their own
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after=0"), Some(&s.alice)).await);
+    assert!(v["new"].as_array().unwrap().iter().all(|p| p["you"] == true));
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after=0"), Some(&s.bob)).await);
+    assert!(v["new"].as_array().unwrap().iter().all(|p| p["you"] == false));
+
+    // the author's own profile and comments don't list them either
+    for path in ["/user/zaphodia", "/user/zaphodia/comments"] {
+        let body = s.t.get(path, Some(&s.bob.replace("chan", "f0ckm"))).await.body;
+        assert!(!body.contains("still me") && !body.contains("who am I"), "{path}");
+    }
+    // IDs: the same in a thread, another in the next one
+    let ids: Vec<(i32, String)> = sqlx::query_as("SELECT comment_id, poster_id FROM board_posts ORDER BY 1").fetch_all(s.t.db()).await.unwrap();
+    assert!(ids[0].1 == ids[1].1 && ids[0].1.len() == 8);
+    let other = s.thread(&s.alice, "b", "elsewhere").await;
+    let id: String = sqlx::query_scalar("SELECT poster_id FROM board_posts WHERE comment_id = $1").bind(other as i32).fetch_one(s.t.db()).await.unwrap();
+    assert_ne!(id, ids[0].1);
+
+    // the lookup: moderators only, and in the audit log
+    let look = format!("/mod/boards/post/{re}");
+    for who in [None, Some(s.bob.as_str())] {
+        assert!(!s.t.get(&look, who).await.body.contains("Zaphodia"));
+    }
+    let logged =
+        || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audit_log WHERE action = 'board_post_author'").fetch_one(s.t.db()).await.unwrap() };
+    assert_eq!(logged().await, 0);
+    for fe in ["chan", "f0ckm"] {
+        let p = s.t.get(&look, Some(&s.root.replace("chan", fe))).await;
+        assert!(p.status == 200 && p.body.contains("/user/zaphodia") && p.body.contains("audit log") && p.body.contains("who am I"), "{} {}", p.status, p.body);
+    }
+    assert_eq!(logged().await, 2);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn names_and_tripcodes() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.ok(&s.alice, &[("board", "b"), ("com", "x"), ("name", "Tripper#secretword"), ("capcode", "1")], true).await;
+    let p = s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await;
+    let trip: String = sqlx::query_scalar("SELECT tripcode FROM board_posts WHERE comment_id = $1").bind(no as i32).fetch_one(s.t.db()).await.unwrap();
+    assert!(trip.starts_with('!') && p.body.contains("Tripper") && p.body.contains(&trip) && !p.body.contains("secretword"), "{trip}");
+    let cap = |no: i64| sqlx::query_scalar::<_, Option<String>>("SELECT capcode FROM board_posts WHERE comment_id = $1").bind(no as i32);
+    assert_eq!(cap(no).fetch_one(s.t.db()).await.unwrap(), None, "a member has no capcode");
+    let re = s.ok(&s.root, &[("thread", &no.to_string()), ("com", "x"), ("capcode", "1")], false).await;
+    assert_eq!(cap(re).fetch_one(s.t.db()).await.unwrap().as_deref(), Some("Admin"));
+    // a board without names
+    s.board("b", &[("names", "")]).await;
+    assert!(!s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await.body.contains("Tripper"));
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn deleting_posts() {
+    // (a fresh install takes the permission from this setting)
+    let Some(s) = site_with(|c| c["websrv"]["allow_comment_deletion"] = true.into()).await else { return };
+    s.board("b", &[]).await;
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "guest thread")], true).await;
+    let (me, no) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
+    let del = async |who: &str, no: i64, more: &[(&str, &str)]| {
+        let n = no.to_string();
+        let mut f = vec![CSRF, ("no", n.as_str())];
+        f.extend(more);
+        s.t.post("/api/v2/boards/delete", &f, who, true).await
+    };
+    let gone =
+        async |no: i64| sqlx::query_scalar::<_, bool>("SELECT is_deleted FROM comments WHERE id = $1").bind(no as i32).fetch_one(s.t.db()).await.unwrap();
+
+    let mine = s.ok(&me, &[("thread", &no.to_string()), ("com", "mine")], true).await;
+    let hers = s.reply(&s.alice, no, "hers").await;
+    for (who, n) in [("frontend=chan", mine), (s.bob.as_str(), mine), (me.as_str(), hers), (s.alice.as_str(), mine)] {
+        assert_eq!(del(who, n, &[]).await.status, 403, "{who}");
+        assert!(!gone(n).await);
+    }
+    // the file alone, then the post
+    let files = async || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM comment_files").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(files().await, 1);
+    assert_eq!(del(&me, mine, &[("file_only", "1")]).await.status, 200);
+    assert_eq!((files().await, gone(mine).await), (0, false));
+    assert_eq!(std::fs::read_dir(&s.t.st.cfg().paths.c).unwrap().count(), 0, "the file is gone too");
+    assert_eq!(del(&me, mine, &[]).await.status, 200);
+    let p = del(&s.alice, hers, &[]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert!(gone(mine).await && gone(hers).await);
+
+    // staff: anyone's, logged
+    let other = s.reply(&me, no, "spam").await;
+    assert_eq!(del(&s.root, other, &[]).await.status, 200);
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'board_post_delete'").fetch_one(s.t.db()).await.unwrap();
+    assert!(gone(other).await && n == 1);
+
+    // the thread with its first post
+    assert_eq!(del(&me, no, &[("file_only", "1")]).await.status, 403);
+    assert_eq!(del(&me, no, &[]).await.status, 200);
+    assert_eq!(s.t.get(&format!("/b/thread/{no}"), Some(&me)).await.status, 404);
+    assert!(!s.t.get("/b", Some(&me)).await.body.contains("guest thread"));
+    assert_eq!(s.send(&me, &[("thread", &no.to_string()), ("com", "x")], false).await.status, 404);
+
+    // everything of one author
+    let (a, b) = (s.thread(&me, "b", "one").await, s.thread(&s.alice, "b", "two").await);
+    let c = s.reply(&me, b, "three").await;
+    let p = s.staff("/api/v2/boards/delete-by", &[("no", &c.to_string()), ("hours", "24")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert!(gone(c).await && !gone(b).await);
+    assert_eq!(s.t.get(&format!("/b/thread/{a}"), Some(&me)).await.status, 404);
+    assert_eq!(s.t.get(&format!("/b/thread/{b}"), Some(&me)).await.status, 200);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn posters_wait_between_posts() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("thread_cooldown", "100"), ("reply_cooldown", "100")]).await;
+    let no = s.thread(&s.alice, "b", "one").await;
+    let p = s.send(&s.alice, &[("board", "b"), ("com", "two")], true).await;
+    let wait = json_of(&p)["wait"].as_i64().unwrap_or(0);
+    assert!(p.status == 429 && (90..=100).contains(&wait), "{} {}", p.status, p.body);
+    // threads and replies apart; the refused one didn't count; staff don't wait
+    s.reply(&s.alice, no, "a").await;
+    assert_eq!(s.send(&s.alice, &[("thread", &no.to_string()), ("com", "b")], false).await.status, 429);
+    s.sql("UPDATE login_attempts SET attempted_at = now() - interval '101 seconds' WHERE type = 'board_reply'").await;
+    s.reply(&s.alice, no, "c").await;
+    s.reply(&s.root, no, "d").await;
+    s.reply(&s.root, no, "e").await;
+    // guests by their address too: a new cookie doesn't help
+    let p = s.send("frontend=chan", &[("thread", &no.to_string()), ("com", "g")], false).await;
+    assert_eq!(p.status, 429, "same address as the others");
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn bans() {
+    // (in development 127.0.0.1, where these requests come from, is never banned otherwise)
+    let set = |c: &mut Value| {
+        c["test_ban_localhost"] = true.into();
+        c["websrv"]["log_user_ips"] = true.into();
+    };
+    let Some(s) = site_with(set).await else { return };
+    s.board("b", &[]).await;
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "bad")], true).await;
+    let (me, no) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
+    let n = no.to_string();
+    let look = format!("/mod/boards/post/{no}");
+    let page = s.t.get(&look, Some(&s.root)).await.body;
+    assert!(page.contains("Ban this guest"), "{page}");
+
+    let ban = [("no", n.as_str()), ("reason", "spam <3"), ("duration", "24h")];
+    assert_eq!(s.staff("/api/v2/boards/ban", &ban).await.status, 200);
+    let p = s.send(&me, &[("thread", &n), ("com", "x")], false).await;
+    assert!(p.status == 403 && p.body.contains("spam <3"), "{}", p.body);
+    s.reply("frontend=chan", no, "someone else").await;
+    let page = s.t.get(&look, Some(&s.root)).await.body;
+    assert!(page.contains("Unban this guest") && page.contains("spam &lt;3"), "{page}");
+    assert_eq!(s.staff("/api/v2/boards/unban", &[("no", &n)]).await.status, 200);
+    assert_eq!(s.staff("/api/v2/boards/unban", &[("no", &n)]).await.status, 404);
+    s.reply(&me, no, "back").await;
+
+    // over: posting works again
+    assert_eq!(s.staff("/api/v2/boards/ban", &ban).await.status, 200);
+    s.sql("UPDATE board_bans SET expires_at = now() - interval '1 minute'").await;
+    s.reply(&me, no, "back again").await;
+
+    // an account's post: the account is banned instead, with the page's own form
+    let hers = s.reply(&s.alice, no, "hers").await;
+    assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &hers.to_string())]).await.status, 400);
+    let page = s.t.get(&format!("/mod/boards/post/{hers}"), Some(&s.root)).await.body;
+    assert!(page.contains("action=\"/api/v2/admin/ban\"") && page.contains("name=\"user_id\" value=\"10\""), "{page}");
+    let p = s.staff("/api/v2/admin/ban", &[("user_id", "10"), ("reason", "r"), ("duration", "24h")]).await;
+    assert!(p.body.contains("\"success\":true"), "{}", p.body);
+    // their session is over (once its copy in memory, 5 seconds at most, is); without it they are a guest
+    s.t.st.invalidate_session_cache(&crate::util::sha256(s.alice.split("session=").nth(1).unwrap()));
+    let p = s.send(&s.alice, &[("thread", &n), ("com", "x")], false).await;
+    assert!(p.status == 307 && p.cookies.iter().any(|c| c.starts_with("session=;")), "{} {}", p.status, p.body);
+    s.board("b", &[("post_access", "accounts")]).await;
+    assert_eq!(s.send("frontend=chan", &[("thread", &n), ("com", "x")], false).await.status, 403);
+    s.board("b", &[]).await;
+
+    // with the address: a new cookie doesn't help
+    let p = s.staff("/api/v2/boards/ban", &[("no", &n), ("duration", "24h"), ("ip", "1")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert_eq!(s.send("frontend=chan", &[("thread", &n), ("com", "x")], false).await.status, 403);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn bumps_sage_and_the_bump_limit() {
+    let Some(s) = site().await else { return };
+    let b = s.board("b", &[("bump_limit", "2"), ("image_limit", "2")]).await;
+    let (one, two) = (s.thread(&s.alice, "b", "one").await, s.thread(&s.alice, "b", "two").await);
+    let (t1, t2) = (one as i32, two as i32);
+    assert_eq!(s.order(&b).await, [t2, t1]);
+    s.ok(&s.bob, &[("thread", &one.to_string()), ("com", "x"), ("options", "Sage")], false).await;
+    assert_eq!(s.order(&b).await, [t2, t1], "sage doesn't bump");
+    s.reply(&s.bob, one, "x").await;
+    assert_eq!(s.order(&b).await, [t1, t2]);
+    s.reply(&s.bob, two, "x").await;
+    s.reply(&s.bob, one, "x").await;
+    assert_eq!(s.order(&b).await, [t2, t1], "the third reply is past the bump limit");
+
+    // the file limit counts the first file; staff may go over it
+    let f = [("thread", two.to_string())];
+    let f = [(f[0].0, f[0].1.as_str())];
+    s.ok(&s.bob, &f, true).await;
+    let p = s.send(&s.bob, &f, true).await;
+    assert!(p.status == 400 && p.body.contains("file limit"), "{}", p.body);
+    s.ok(&s.root, &f, true).await;
+
+    // pinned: first on the page whatever the bumps
+    let state = async |no: i64, action: &str| s.staff("/api/v2/boards/mod", &[("no", &no.to_string()), ("action", action)]).await.status;
+    assert_eq!(state(one, "sticky").await, 200);
+    let page = s.t.get("/b", Some(&s.alice)).await.body;
+    assert!(page.find(&format!("id=\"t{one}\"")).unwrap() < page.find(&format!("id=\"t{two}\"")).unwrap());
+    // closed: only staff reply
+    assert_eq!(state(two, "lock").await, 200);
+    assert_eq!(s.send(&s.bob, &[("thread", &two.to_string()), ("com", "x")], false).await.status, 403);
+    s.reply(&s.root, two, "x").await;
+    // moved: the old address leads to the new one
+    s.board("c", &[]).await;
+    let p = s.staff("/api/v2/boards/mod", &[("no", &two.to_string()), ("action", "move"), ("board", "c")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert_eq!(s.t.get(&format!("/b/thread/{two}"), Some(&s.bob)).await.location, Some(format!("/c/thread/{two}")));
+    // members can't do any of it
+    let p = s.t.post("/api/v2/boards/mod", &[CSRF, ("no", &one.to_string()), ("action", "lock")], &s.bob, true).await;
+    assert_ne!(p.status, 200);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn threads_are_archived_and_purged() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("max_threads", "5"), ("threads_per_page", "2")]).await;
+    let mut nos = Vec::new();
+    for i in 0..5 {
+        nos.push(s.thread(&s.alice, "b", &format!("thread {i}")).await);
+    }
+    s.staff("/api/v2/boards/mod", &[("no", &nos[0].to_string()), ("action", "sticky")]).await;
+    nos.push(s.thread(&s.alice, "b", "thread 5").await);
+    for no in &nos {
+        assert!(!s.archived(*no).await, "five and a pinned one");
+    }
+    nos.push(s.thread(&s.alice, "b", "thread 6").await);
+    assert!(!s.archived(nos[0]).await && s.archived(nos[1]).await && !s.archived(nos[2]).await, "the oldest that isn't pinned");
+    let old = nos[1];
+    let expires = async |no: i64| {
+        let item = s.item(no).await;
+        sqlx::query_scalar::<_, Option<i64>>("SELECT expires_at::bigint FROM items WHERE id = $1").bind(item).fetch_one(s.t.db()).await.unwrap()
+    };
+    assert_eq!(expires(old).await, None, "purge_days 0 keeps it");
+    // read, listed, not answered, not deleted by its author
+    assert_eq!(s.t.get(&format!("/b/thread/{old}"), Some(&s.bob)).await.status, 200);
+    assert!(s.t.get("/b/archive", Some(&s.bob)).await.body.contains(&format!("/b/thread/{old}")));
+    assert!(!s.t.get("/b/catalog", Some(&s.bob)).await.body.contains(&format!("/b/thread/{old}")));
+    for who in [&s.bob, &s.root] {
+        assert_eq!(s.send(who, &[("thread", &old.to_string()), ("com", "x")], false).await.status, 403);
+    }
+    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("no", &old.to_string())], &s.alice, true).await;
+    assert_eq!(p.status, 403);
+    // six live threads of two a page: a third page, no fourth
+    assert_eq!(s.t.get("/b/3", Some(&s.bob)).await.status, 200);
+    assert_eq!(s.t.get("/b/4", Some(&s.bob)).await.status, 404);
+
+    // hours without a bump
+    let b = s.board("b", &[("max_threads", "5"), ("threads_per_page", "2"), ("archive_hours", "2")]).await;
+    assert!(lifetime::enforce(&s.t.st, &b).await.unwrap().is_empty());
+    sqlx::query("UPDATE board_threads SET bumped_at = now() - interval '3 hours' WHERE item_id IN ($1, $2)")
+        .bind(s.item(nos[0]).await)
+        .bind(s.item(nos[2]).await)
+        .execute(s.t.db())
+        .await
+        .unwrap();
+    lifetime::run_once(&s.t.st).await.unwrap();
+    assert!(!s.archived(nos[0]).await && s.archived(nos[2]).await);
+
+    // purge_days: also for what is archived already, and for what comes
+    s.board("b", &[("max_threads", "5"), ("purge_days", "3")]).await;
+    let now = crate::util::now_secs();
+    let in_days = |at: Option<i64>, d: i64| at.is_some_and(|a| (a - now - d * 86400).abs() < 120);
+    assert!(in_days(expires(old).await, 3), "{:?}", expires(old).await);
+    s.staff("/api/v2/boards/mod", &[("no", &nos[3].to_string()), ("action", "archive")]).await;
+    assert!(in_days(expires(nos[3]).await, 3));
+    // back on its board
+    let p = s.staff("/api/v2/boards/mod", &[("no", &nos[3].to_string()), ("action", "unarchive")]).await;
+    assert_eq!((p.status, expires(nos[3]).await), (200, None));
+    s.ok(&s.bob, &[("thread", &nos[3].to_string()), ("com", "again")], true).await;
+    s.staff("/api/v2/boards/mod", &[("no", &nos[3].to_string()), ("action", "archive")]).await;
+
+    // due: the item, its files and the replies are gone, the others stay
+    let item = s.item(nos[3]).await;
+    sqlx::query("UPDATE items SET expires_at = 1 WHERE id = $1").bind(item).execute(s.t.db()).await.unwrap();
+    let paths = s.t.st.cfg().paths.clone();
+    let thumb = paths.t.join(crate::thumbs::board_file(item));
+    assert!(thumb.exists() && std::fs::read_dir(&paths.c).unwrap().count() == 1);
+    crate::media::delete::purge_expired_uploads(&s.t.st).await;
+    lifetime::run_once(&s.t.st).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM comments WHERE item_id = $1").bind(item).fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(left, 0);
+    assert!(!thumb.exists() && std::fs::read_dir(&paths.c).unwrap().count() == 0);
+    assert_eq!(s.t.get(&format!("/b/thread/{}", nos[3]), Some(&s.bob)).await.status, 404);
+    assert_eq!(s.t.get(&format!("/b/thread/{old}"), Some(&s.bob)).await.status, 200);
+
+    // the authors' addresses go after the site's time for them
+    s.sql("UPDATE board_posts SET ip = 'x', created_at = now() - interval '31 days' WHERE is_op").await;
+    crate::retention::run_retention(&s.t.st).await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM board_posts WHERE is_op AND ip IS NOT NULL").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(left, 0);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn threads_in_the_other_frontends() {
+    let Some(s) = site().await else { return };
+    let b = s.board("b", &[]).await;
+    let no = s.thread(&s.alice, "b", "over there").await;
+    let item = s.item(no).await;
+    let id = item.to_string();
+    // chan shows it as a thread, the others the item
+    let p = s.t.get(&format!("/{item}"), Some(&s.bob)).await;
+    assert_eq!((p.status, p.location), (302, Some(format!("/b/thread/{no}"))));
+    for fe in ["f0ckm", "f0ckv2", "w0bm"] {
+        let who = s.bob.replace("chan", fe);
+        let p = s.t.get(&format!("/b/thread/{no}"), Some(&who)).await;
+        assert_eq!(p.location, Some(format!("/{item}#c{no}")), "{fe}");
+        assert_eq!(s.t.get(&format!("/{item}"), Some(&who)).await.status, 200, "{fe}");
+    }
+    // a comment there is a nameless reply here
+    let two = s.thread(&s.alice, "b", "newer").await;
+    let bob = s.bob.replace("chan", "f0ckm");
+    let p = s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", "from outside"), ("parent_id", &no.to_string())], &bob, true).await;
+    let v = json_of(&p);
+    assert_eq!(v["success"], true, "{}", p.body);
+    let re = v["comment"]["id"].as_i64().unwrap();
+    assert!(v["comment"]["user_id"].as_i64() != Some(11) && !p.body.to_lowercase().contains("\"bob\""), "{}", p.body);
+    let (user, author): (i32, i32) = sqlx::query_as("SELECT c.user_id, p.author_id FROM comments c JOIN board_posts p ON p.comment_id = c.id WHERE c.id = $1")
+        .bind(re as i32)
+        .fetch_one(s.t.db())
+        .await
+        .unwrap();
+    assert_eq!((i64::from(user), author), (anon_session(&s.t.st).unwrap().id, 11));
+    assert_eq!(s.order(&b).await, [no as i32, two as i32], "it bumps");
+    let subs: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM comment_subscriptions WHERE item_id = $1 AND user_id = 11").bind(item).fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(subs, 0);
+    // the board's rules hold there too
+    let send = async |text: &str| s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", text)], &bob, true).await.status;
+    s.board("b", &[("reply_cooldown", "100")]).await;
+    assert_eq!((send("first").await, send("second").await), (200, 429));
+    s.board("b", &[("post_access", "staff")]).await;
+    assert_eq!(send("x").await, 403);
+    // a file that waits: of a type and number the board takes
+    s.board("b", &[("type_image", "1"), ("image_limit", "2")]).await;
+    s.sql("INSERT INTO comment_files (id, user_id, dest, mime, size, checksum) VALUES (901, 11, 'v.mp4', 'video/mp4', 5, 'v'), (902, 11, 'i.png', 'image/png', 5, 'i'), (903, 11, 'j.png', 'image/png', 5, 'j')").await;
+    let attach = async |f: &str| s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", "file"), ("file_ids", f)], &bob, true).await;
+    for (f, status) in [("901", 400), ("902,903", 400), ("902", 200), ("903", 400)] {
+        let p = attach(f).await;
+        assert_eq!(p.status, status, "{f}: {}", p.body);
+    }
+    // archived: closed for everyone
+    s.board("b", &[]).await;
+    s.staff("/api/v2/boards/mod", &[("no", &no.to_string()), ("action", "archive")]).await;
+    assert_eq!(send("late").await, 403);
+    let root = s.root.replace("chan", "f0ckm");
+    let p = s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", "late")], &root, true).await;
+    assert_eq!(p.status, 403, "{}", p.body);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn quoted_authors_are_told() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.root, "b", "op").await;
+    let hers = s.reply(&s.alice, no, "quote me").await;
+    let notes = async |user: i32| {
+        sqlx::query_as::<_, (String, i32)>(
+            "SELECT type::text, reference_id FROM notifications WHERE user_id = $1 AND type IN ('comment_reply', 'subscription') ORDER BY id",
+        )
+        .bind(user)
+        .fetch_all(s.t.db())
+        .await
+        .unwrap()
+    };
+    assert_eq!(notes(12).await, [("subscription".to_string(), hers as i32)], "who made the thread follows it");
+    assert_eq!(notes(10).await, []);
+    let re = s.reply(&s.bob, no, &format!(">>{hers}\n>>{hers} >>{no} yes")).await;
+    assert_eq!(notes(10).await, [("comment_reply".to_string(), re as i32)]);
+    assert_eq!(notes(12).await.last(), Some(&("comment_reply".to_string(), re as i32)), "quoted, not told twice");
+    assert_eq!(notes(12).await.len(), 2);
+    // oneself: no note; an answer in another frontend's tree: one
+    s.reply(&s.alice, no, &format!(">>{hers} me again")).await;
+    assert_eq!(notes(10).await.len(), 1);
+    let item = s.item(no).await.to_string();
+    let f = [CSRF, ("item_id", item.as_str()), ("content", "tree"), ("parent_id", &hers.to_string())];
+    assert_eq!(s.t.post("/api/comments", &f, &s.bob, true).await.status, 200);
+    assert_eq!(notes(10).await.len(), 2);
+    // the notifications don't say who
+    for path in ["/notifications", "/api/notifications"] {
+        let p = s.t.get(path, Some(&s.alice)).await;
+        assert!(!p.body.contains("\"from_user\":\"bob\"") && !p.body.contains("/user/bob"), "{path}: {}", p.body);
+    }
+    // opening the thread reads them
+    s.t.get(&format!("/b/thread/{no}"), Some(&s.alice)).await;
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = 10 AND NOT is_read AND type = 'comment_reply'")
+        .fetch_one(s.t.db())
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn threads_wait_for_approval() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    s.sql("INSERT INTO site_settings (key, value) VALUES ('manual_approval', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'").await;
+    crate::settings::load_from_db(&s.t.st).await;
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "wait for me")], true).await;
+    let v = json_of(&p);
+    assert_eq!((p.status, v["pending"].as_bool(), v["url"].as_str()), (200, Some(true), Some("/b")), "{}", p.body);
+    let no = v["no"].as_i64().unwrap();
+    assert!(!s.t.get("/b", Some(&s.alice)).await.body.contains("wait for me"));
+    assert_eq!(s.t.get(&format!("/b/thread/{no}"), Some(&s.alice)).await.status, 404);
+    let item = s.item(no).await;
+    let p = s.staff("/api/v2/mod/approve", &[("id", &item.to_string()), ("postid", &item.to_string())]).await;
+    let p = if p.status == 404 { s.staff("/mod/approve", &[("id", &item.to_string()), ("postid", &item.to_string())]).await } else { p };
+    assert!(s.t.get(&format!("/b/thread/{no}"), Some(&s.alice)).await.status == 200, "{} {}", p.status, p.body);
+    let paths = s.t.st.cfg().paths.clone();
+    assert!(paths.t.join(crate::thumbs::board_file(item)).exists(), "its whole thumbnail came along");
+    s.finish().await;
+}
+
+/// The same picture again shares its data with the first one, and outlives it.
+#[tokio::test]
+async fn a_repost_outlives_the_first_file() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.alice, "b", "first").await;
+    let t = no.to_string();
+    let one = s.ok(&s.alice, &[("thread", &t), ("com", "one")], true).await;
+    let two = s.ok(&s.bob, &[("thread", &t), ("com", "two")], true).await;
+    let dest: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(two as i32).fetch_one(s.t.db()).await.unwrap();
+    // an older repost: a symlink
+    let c = s.t.st.cfg().paths.c.clone();
+    let first: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(one as i32).fetch_one(s.t.db()).await.unwrap();
+    std::fs::remove_file(c.join(&dest)).unwrap();
+    std::os::unix::fs::symlink(&first, c.join(&dest)).unwrap();
+
+    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("no", &one.to_string())], &s.alice, true).await;
+    assert_eq!(json_of(&p)["success"], true, "{}", p.body);
+    assert!(!c.join(&first).exists(), "the deleted post's file is gone");
+    assert_eq!(std::fs::read(c.join(&dest)).unwrap(), PNG, "the repost's is not");
+
+    // no whole thumbnail (made before, or it failed): the square one
+    let item = s.item(no).await;
+    let whole = crate::thumbs::board_file(item);
+    std::fs::remove_file(s.t.st.cfg().paths.t.join(&whole)).unwrap();
+    assert_eq!(s.t.get(&format!("/t/{whole}"), None).await.status, 200);
+
+    // the item's row in the API: never the uploader's address
+    s.sql("UPDATE items SET uploader_ip = '203.0.113.7'").await;
+    let p = s.t.get(&format!("/api/v2/item/{item}"), Some(&s.bob)).await;
+    assert!(p.status == 200 && json_of(&p)["success"] == true && !p.body.contains("uploader_ip") && !p.body.contains("203.0.113.7"), "{}", p.body);
+    s.finish().await;
+}

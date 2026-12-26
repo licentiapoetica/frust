@@ -1,0 +1,14 @@
+{#- The preferences chan uses: the settings page (views/settings.html) shows only these here.
+    chan has its own look (no themes, backgrounds, layouts, ...); what the boards can do is set in
+    their own settings (chanx.js, the wrench in the bar). Keys: the
+    `"…" in fe_prefs` tests in views/settings.html. -#}
+{%- set prefs = [
+    "language",
+    "font",
+    "show_motd",
+    "disable_autoplay",
+    "favorites_private",
+    "hide_fav_badge",
+    "default_upload_visibility",
+    "notifications",
+] -%}

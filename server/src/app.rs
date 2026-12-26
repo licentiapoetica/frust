@@ -115,6 +115,19 @@ async fn pipeline(st: &AppState, mut req: Req) -> Res {
 }
 
 pub async fn dispatch(st: &AppState, mut req: Req) -> Res {
+    // Board pages first: a board may be called like a folder of files (/a, /c, /s, /t)
+    if matches!(req.method, Method::GET | Method::HEAD) {
+        if let Some((board, page)) = crate::boards::page_of(st, &req.path) {
+            let mut params = std::collections::HashMap::from([("board".to_string(), board.slug.clone())]);
+            if let crate::boards::Page::Thread(no) = page {
+                params.insert("itemid".into(), format!("post-{no}"));
+            }
+            if let Some(r) = crate::scraper_guard::check(st, &req, &params).await {
+                return Ok(r);
+            }
+            return crate::routes::boards::pages::page(st.clone(), req, board, page).await;
+        }
+    }
     let router = st.router.get().expect("router initialised").clone();
     let Some(m) = router.find(&req.path, &req.method) else {
         return Ok(not_found_route(&req.method, &req.path));
@@ -297,6 +310,10 @@ fn asset_cache(path: &str, query: &str) -> &'static str {
 
 fn static_cache_headers(st: &AppState, req: &Req) {
     let p = req.path.as_str();
+    // a board called like a folder of files (/a/2, /c/catalog) is a page
+    if crate::boards::is_page_path(st, p) {
+        return;
+    }
     let starts = |prefixes: &[&str]| prefixes.iter().any(|x| p.starts_with(x));
     if starts(&["/t/", "/ca/", "/media/", "/s/", "/a/", "/c/"]) {
         req.set_header("access-control-allow-origin", "*");
@@ -385,7 +402,8 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
     req.session = None;
     let path = req.path.clone();
 
-    if path.starts_with("/s/") && !path.starts_with("/s/emojis/") {
+    let board_page = crate::boards::is_page_path(st, &path);
+    if path.starts_with("/s/") && !path.starts_with("/s/emojis/") && !board_page {
         return Ok(None);
     }
     if path == "/manifest.json" || path == "/sw.js" {
@@ -398,7 +416,7 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
 
     // Media URLs: private/unavailable items and protect_files
     static MEDIA: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(media|c|t|ca|a|memes)/").unwrap());
-    if MEDIA.is_match(&path) || path.starts_with("/s/emojis/") {
+    if !board_page && (MEDIA.is_match(&path) || path.starts_with("/s/emojis/")) {
         // Maintenance mode: item media only for admins (emojis stay, the login page uses them)
         if MEDIA.is_match(&path) && st.settings.maintenance_on() && !cfg.truthy("websrv.private_society") {
             let admin = match req.cookie("session") {
@@ -1020,6 +1038,8 @@ const CSRF_EXEMPT: &[&str] = &[
     "/admin/favicon/upload",
     "/admin/fonts/upload",
     "/admin/maintenance/save",
+    // checks the form's token itself (multipart, also without JavaScript)
+    "/api/v2/boards/post",
     // No session state involved: captcha puzzles and browser CSP reports
     "/api/cap/challenge",
     "/api/cap/redeem",

@@ -1,0 +1,28 @@
+{#- chan error page: a box with the message, with the filter hints of the other
+    frontends' error pages. -#}
+{%- set ch_page = "error" -%}
+{%- set ch_title = "Error" -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-error">
+  <section class="ch-box">
+  <h1 class="ch-box-head">Error</h1>
+  <div class="ch-box-body">
+  <p><b>{{ message }}</b></p>
+  {% if (error_filter_hint is defined and error_filter_hint) %}
+  {#- the filter hint only for visitors who can change their filter (guests can't) -#}
+  {%- set can_filter = session and (not session.is_anon or (enable_anonymous_access and anon_permissions.filter)) %}
+  {% if can_filter %}
+  <p>{{ error_filter_hint|safe }}</p>
+  <p>Switch the mode:{% for m in modes %}{% if m != "nsfl" or enable_nsfl %} <a href="/mode/{{ loop.index0 }}">{{ m }}</a>{% endif %}{% endfor %}</p>
+  {% elif not session %}
+  <p><a href="/?login=1">Log in</a> to see more.</p>
+  {% endif %}
+  {% if (error_see_anyways and (item_id or item_slug)) %}
+  <p><a href="/{{ (item_slug or item_id) }}?see_anyways=1">{{ error_see_anyways }}</a></p>
+  {% endif %}
+  {% endif %}
+  <p>[<a href="/">Home</a>]</p>
+  </div></section>
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

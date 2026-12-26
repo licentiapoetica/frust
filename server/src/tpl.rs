@@ -1293,6 +1293,11 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
         ctx.insert("mime_filter".into(), json!(mime));
     }
 
+    // the boards for the navigation of a frontend that has them (crate::boards)
+    if frontend_has_view(st, req, "board") {
+        ctx.insert("boards_nav".into(), crate::boards::grouped(st, &cfg, session));
+    }
+
     if let Some(page) = &share_page {
         crate::share::bare_context(&mut ctx, page);
     }
@@ -2173,6 +2178,322 @@ mod tests {
         dump("settings", &shell);
         assert!(shell.contains("class=\"no-js f0ck-shell scheme-"));
         assert!(shell.contains("<div class=\"f0ck-shell-page\">"));
+    }
+
+    /// chan (the imageboard frontend): its own pages render for guests and members, with the forms
+    /// that make them work without JavaScript, and the boards' pages (board, board-thread:
+    /// routes/boards/pages.rs) with sample data. F0CKM_DUMP_CHAN_FRONTEND=<dir> writes them out.
+    #[test]
+    fn chan_frontend_pages_render() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let url = |path: &str, qs: serde_json::Value| serde_json::json!({ "pathname": path, "search": "", "qs": qs });
+        let session = serde_json::json!({ "user": "bob", "id": 1, "admin": true, "avatar": 5, "show_motd": true });
+        let item = |id: i64| serde_json::json!({ "id": id, "username": "al", "mime": "video/mp4", "tag_id": 1, "thumb": null, "title": null });
+        let board = |slug: &str, name: &str, nsfw: bool| {
+            serde_json::json!({ "id": 1, "slug": slug, "name": name, "description": "About it", "nsfw": nsfw, "names": true, "poster_ids": true, "file_types": ["image", "video"],
+                "mimes": ["image/png", "video/mp4"], "max_file_mb": 0, "max_threads": 100, "threads_per_page": 10, "bump_limit": 300, "image_limit": 150,
+                "archive_hours": 48, "purge_days": 3, "reply_cooldown": 15, "thread_cooldown": 60 })
+        };
+        let nav = serde_json::json!([{ "name": "Leisure", "boards": [board("a", "Anime", false), board("t", "Tech", false)] }, { "name": "Other", "boards": [board("b", "Random", true)] }]);
+        let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
+            "frontend": "chan", "frontends": ["f0ckm", "chan"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "halls_enabled": true,
+            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });
+        let render = |view: &str, data: serde_json::Value| {
+            let mut ctx = base.clone();
+            ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
+            let html = env.get_template(view).unwrap_or_else(|e| panic!("{view}: {e}")).render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+            // the only inline style: a user's name colour (CLAUDE.md)
+            for style in html.split(" style=\"").skip(1).filter(|_| view.starts_with("frontends/chan/")) {
+                assert!(
+                    style.starts_with("--user-color:") || style.starts_with("display:none") || style.starts_with("display: none"),
+                    "{view}: style=\"{}",
+                    &style[..60.min(style.len())]
+                );
+            }
+            html
+        };
+        let dump = |name: &str, html: &str| {
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_CHAN_FRONTEND") {
+                std::fs::write(PathBuf::from(dir).join(format!("{name}.html")), html).unwrap();
+            }
+        };
+        let fe = |v: &str| format!("frontends/chan/{v}.html");
+        let pag = serde_json::json!({ "start": 1, "end": 9, "page": 2, "prev": 1, "next": 3, "cheat": [1, 2, 3, 4] });
+
+        // ── the boards ──
+        let file = |spoiler: bool, kind: &str| {
+            serde_json::json!({ "id": 9, "url": "/media/x.png", "thumb": "/t/x.webp", "name": "cat <1>.png", "ext": "png", "size": "1 MB", "bytes": 1048576,
+                "mime": format!("{kind}/x"), "kind": kind, "w": 800, "h": 600, "tw": 250, "th": 188, "hash": "abc", "spoiler": spoiler })
+        };
+        let post = |no: i64, op: bool, files: serde_json::Value, quotes: serde_json::Value, you: bool| {
+            serde_json::json!({ "no": no, "thread": 100, "item_id": 7, "board": "a", "op": op, "subject": if op { "Cats <3" } else { "" }, "name": "Anonymous", "trip": if op { "!abc" } else { "" },
+                "capcode": if you { "Admin" } else { "" }, "poster_id": "AbCd1234", "time": 1_790_000_000, "iso": "2026-09-21T00:00:00Z", "date": "09/21/26(Mon)00:00:00", "html": "<span class=\"greentext\">&gt;hi</span>",
+                "files": files, "quotes": quotes, "you": you, "url": format!("/a/thread/100#c{no}"), "backlinks": if op { serde_json::json!([101]) } else { serde_json::json!([]) } })
+        };
+        let op = post(100, true, serde_json::json!([file(false, "image")]), serde_json::json!([]), false);
+        let reply = post(101, false, serde_json::json!([file(true, "video"), file(false, "audio")]), serde_json::json!([100]), true);
+        let thread = serde_json::json!({ "no": 100, "item_id": 7, "board": "a", "board_name": "Anime", "nsfw": false, "url": "/a/thread/100", "title": "Cats <3", "teaser": "look at them",
+            "sticky": true, "locked": false, "archived": false, "archived_at": null, "expires_at": null, "replies": 6, "files": 3, "posters": 2, "last_no": 101, "bumped": 1_790_000_000,
+            "bump_limit": false, "image_limit": true, "page": 1, "omitted": 5, "omitted_files": 1, "op": op, "last": [reply] });
+        let home = render(
+            &fe("index"),
+            serde_json::json!({ "url": url("/", serde_json::json!({})), "tmp": { "mime": "video" }, "session": session,
+                "boards_home": { "boards": nav, "popular": [thread], "stats": { "posts": 1234, "threads": 5, "users": 2 } } }),
+        );
+        dump("home", &home);
+        assert!(home.contains("<a href=\"/b\" title=\"About it\">Random</a> <sup class=\"ch-home-nsfw\">(NSFW)</sup>"), "{home}");
+        assert!(home.contains("<a class=\"ch-home-thread\" href=\"/a/thread/100\">") && home.contains("<b>Posts:</b>"));
+        assert!(home.contains("<a href=\"/admin/boards\">"));
+        let none = render(&fe("index"), serde_json::json!({ "url": url("/", serde_json::json!({})), "tmp": {}, "boards_nav": [] }));
+        dump("home-empty", &none);
+        assert!(none.contains("There are no boards yet.") && !none.contains("/admin/boards"));
+
+        let on_board = |extra: serde_json::Value| {
+            let mut c = serde_json::json!({ "board": board("a", "Anime", false), "boards": nav, "ch_staff": false, "post_problem": null, "board_captcha": false,
+                "page_meta": { "title": "/a/ - Anime", "description": "About it" }, "tmp": null, "order": "bump", "url": url("/a", serde_json::json!({})) });
+            c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            c
+        };
+        let index = render(&fe("board"), on_board(serde_json::json!({ "ch_view": "index", "threads": [thread], "page": 1, "pages": 3 })));
+        dump("board", &index);
+        assert!(index.contains("<h1 class=\"ch-board-title\">/a/ - Anime</h1>") && !index.contains(" ch-red"));
+        assert!(
+            index.contains("action=\"/api/v2/boards/post\" enctype=\"multipart/form-data\">")
+                && index.contains("<input type=\"hidden\" name=\"board\" value=\"a\">")
+        );
+        assert!(index.contains("accept=\"image/png,video/mp4\" aria-label=\"File\" required>"), "a thread needs a file");
+        assert!(index.contains("5 replies and 1 file omitted.") && index.contains("[<a href=\"/a/thread/100\">Reply</a>]"));
+        assert!(index.contains("<a class=\"ch-pg-end\" rel=\"next\" href=\"/a/2\">Next</a>"));
+        assert!(index.contains("<a href=\"/a\" title=\"Anime\" class=\"current\" aria-current=\"page\">a</a>"));
+        assert!(index.contains("/s/fe/chan/css/board.css?v=") && index.contains("/s/fe/chan/js/chanx.js?v="));
+        let red = render(
+            &fe("board"),
+            on_board(serde_json::json!({ "board": board("b", "Random", true), "ch_view": "index", "threads": [], "page": 1, "pages": 1,
+            "post_problem": "Only members can post here.", "color_scheme": "dark" })),
+        );
+        dump("board-red", &red);
+        assert!(red.contains(" scheme-dark ch-red\"") && red.contains("Only members can post here.") && !red.contains("id=\"ch-postform\""));
+        let catalog = render(&fe("board"), on_board(serde_json::json!({ "ch_view": "catalog", "threads": [thread], "order": "replies", "search": "cat" })));
+        dump("catalog", &catalog);
+        assert!(catalog.contains("<div class=\"ch-ct\" id=\"ct100\"") && catalog.contains("<option value=\"replies\" selected>"));
+        let mut old = thread.clone();
+        old.as_object_mut().unwrap().extend(
+            serde_json::json!({ "archived": true, "archived_at": "2026-09-21T00:00:00Z", "expires_at": 1_890_000_000, "page": 0 }).as_object().unwrap().clone(),
+        );
+        let archive = render(&fe("board"), on_board(serde_json::json!({ "ch_view": "archive", "threads": [old], "page": 1, "pages": 2 })));
+        dump("archive", &archive);
+        assert!(
+            archive.contains("Archived threads are deleted after 3 days.")
+                && archive.contains("<a href=\"/a/archive/2\">2</a>")
+                && !archive.contains("id=\"ch-postform\"")
+        );
+        let in_thread = |extra: serde_json::Value| {
+            let mut c = on_board(
+                serde_json::json!({ "ch_view": "thread", "thread": thread, "posts": [op, reply], "can_reply": true, "order": null, "url": url("/a/thread/100", serde_json::json!({ "quote": "101", "report": "101" })) }),
+            );
+            c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            c
+        };
+        let page = render(
+            &fe("board-thread"),
+            in_thread(serde_json::json!({ "session": session, "ch_staff": true, "captcha_enabled": true, "nojs_captcha_id": "cid" })),
+        );
+        dump("thread", &page);
+        assert!(page.contains("<input type=\"hidden\" name=\"thread\" value=\"100\">") && page.contains("&gt;&gt;101\n</textarea>"));
+        assert!(
+            page.contains("<article id=\"c100\" class=\"ch-post op\"") && page.contains("<article id=\"c101\" class=\"ch-post reply ch-you ch-cap-admin\"")
+        );
+        assert!(page.contains("<span class=\"ch-subject\">Cats &lt;3</span>") && page.contains("data-name=\"cat &lt;1&gt;.png\""), "escaped");
+        assert!(page.contains("<div class=\"ch-modal\" id=\"r101\" data-ch-report") && page.contains("name=\"comment_id\" value=\"101\""));
+        assert!(
+            page.contains("action=\"/api/v2/boards/mod\"") && page.contains("<option value=\"b\">/b/ - Random</option>") && page.contains("name=\"capcode\"")
+        );
+        assert!(!page.contains("data-cm"), "a thread isn't the shared comment part");
+        let closed = render(&fe("board-thread"), in_thread(serde_json::json!({ "thread": old, "can_reply": false })));
+        dump("thread-archived", &closed);
+        assert!(
+            closed.contains("Thread archived.")
+                && closed.contains("This thread is archived and will be deleted")
+                && !closed.contains("id=\"ch-postform\"")
+                && !closed.contains("ch-staff")
+        );
+        let guest = render(&fe("board-thread"), in_thread(serde_json::json!({ "board_captcha": true, "nojs_captcha_id": "cid" })));
+        dump("thread-guest", &guest);
+        assert!(guest.contains("name=\"cap-image-id\" value=\"cid\"") && guest.contains("<cap-widget class=\"js-only\""));
+
+        // ── the uploads ──
+        let grid = render(
+            &fe("index"),
+            serde_json::json!({ "url": url("/tag/cat/p/2", serde_json::json!({})), "tmp": { "tag": "cat" }, "session": session,
+            "items": [item(7), item(8)], "total": 1234, "pagination": pag, "link": { "main": "/tag/cat/", "path": "p/", "suffix": "" } }),
+        );
+        dump("grid", &grid);
+        assert!(grid.contains("<h1 class=\"ch-board-title\">#cat</h1>") && grid.contains("<a class=\"ch-card\" href=\"/tag/cat/7\""));
+        assert!(grid.contains("<a href=\"/mime?video=1&amp;back=%2Ftag%2Fcat%2F\">Videos</a>"));
+        assert!(
+            grid.contains("<a class=\"ch-pg-end\" href=\"/tag/cat/p/1\" rel=\"prev\">Previous</a>")
+                && grid.contains("<strong aria-current=\"page\">2</strong>")
+        );
+        let empty =
+            render(&fe("index"), serde_json::json!({ "url": url("/tag/zzz", serde_json::json!({})), "tmp": { "tag": "zzz" }, "items": [], "total": 0 }));
+        assert!(empty.contains("Nothing here."));
+        let search = render(
+            &fe("search"),
+            serde_json::json!({ "url": url("/search", serde_json::json!({ "tag": "cat" })), "searchstring": "cat", "count": 2, "search_mode": "strict",
+            "result": [{ "id": 7, "username": "al", "mime": "image/png", "tag": "cat", "score": 0.93, "title": "A cat", "href": "/search/7?q=cat&match=all" }], "pagination": pag, "link": { "main": "/search/?tag=cat", "path": "&page=" },
+            "search_explain": ["tagged \u{201c}cat\u{201d}"], "search_notes": ["unknown sort \u{201c}x\u{201d}"] }),
+        );
+        dump("search", &search);
+        assert!(
+            search.contains("<a href=\"/search/7?q=cat&amp;match=all\">No.7</a>")
+                && search.contains("<h3 class=\"ch-result-title\">A cat</h3>")
+                && search.contains("Match: 93%")
+        );
+        assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
+        let nothing =
+            render(&fe("search"), serde_json::json!({ "url": url("/search", serde_json::json!({})), "searchstring": "zzz", "result": [], "count": 0 }));
+        dump("search-none", &nothing);
+        assert!(nothing.contains("No uploads match <b>zzz</b>."));
+        assert!(render(&fe("search"), serde_json::json!({ "url": url("/search", serde_json::json!({})), "searchstring": [] })).contains("ch-home-logo"));
+
+        let tags = serde_json::json!([{ "id": 1, "tag": "sfw", "normalized": "sfw", "can_exclude": false }, { "id": 9, "tag": "Cat", "normalized": "cat", "can_exclude": true, "is_excluded": true }]);
+        let it = serde_json::json!({ "id": 7, "username": "al", "mime": "video/mp4", "dest": "/media/7.mp4", "size": "1 MB", "tags": tags, "timestamp": { "timeago": "1 day ago", "timefull": "x" },
+            "favorites": [{ "user": "bob", "avatar": 5 }], "src": { "short": "f0ck.test", "long": "f0ck.test" } });
+        let answer = serde_json::json!({ "id": 4, "username": "bob", "name": "bob", "avatar_src": "/t/5.webp", "content": "yes >>3", "content_html": "yes", "attachments_html": "", "timeago": "now", "iso": "x",
+            "own": true, "can_delete": true, "can_report": false, "backlinks": [], "replied_by": [], "replies": [] });
+        let comment = serde_json::json!({ "id": 3, "username": "al", "name": "al", "avatar_src": "/t/5.webp", "content": "hi", "content_html": "hi", "attachments_html": "", "timeago": "now", "iso": "x",
+            "poll": sample_poll(true, false), "is_pinned": true, "can_delete": true, "can_report": true, "backlinks": [4], "replied_by": [4], "replies": [answer.clone()] });
+        let section = serde_json::json!({ "item_id": 7, "comments": [comment], "flat": [comment, answer], "count": 2, "sort": "new", "linear": false, "locked": false,
+            "can_post": true, "can_mod": true, "can_attach": true, "signed_in": true, "back": "/tag/cat/7" });
+        let page = render(
+            &fe("item"),
+            serde_json::json!({ "url": url("/tag/cat/7", serde_json::json!({})), "tmp": { "tag": "cat" }, "session": session, "item": it,
+            "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/tag/cat/", "suffix": "" }, "is_mod_or_admin": true, "can_manage_item": true, "can_extract_meta": true,
+            "can_rate_item": true, "user_has_favorited": true, "isSubscribed": false, "comment_section": section, "enable_comment_polls": true, "enable_item_title": true,
+            "my_hall_choices": [{ "slug": "cats", "name": "Cats", "is_private": true, "has_item": true, "total_items": "3" }],
+            "hall_choices": [{ "slug": "best", "name": "Best", "has_item": false }] }),
+        );
+        dump("item", &page);
+        assert!(page.contains(r#"<section class="cm cm-chan" id="comments" data-cm data-item-id="7" data-sort="new" data-back="/tag/cat/7">"#), "{page}");
+        assert!(page.contains(r#"<form method="post" action="/api/comments" class="cm-form" id="comment-form" data-cm-form data-max-files="5">"#));
+        assert!(page.find("/s/css/comments.css?v=").unwrap() < page.find("/s/fe/chan/css/chan.css?v=").unwrap());
+        assert!(page.find("/s/fe/chan/js/chan.js?v=").unwrap() < page.find("/s/js/comments-shared.js?v=").unwrap());
+        assert!(page.contains("<a class=\"ch-chip\" id=\"ch-prev\" href=\"/tag/cat/8\"") && page.contains("\"itemId\": 7"));
+        assert!(page.contains("<form method=\"post\" action=\"/api/v2/item/7/rating\" class=\"ch-inline ch-ajax\" data-ch-refresh=\"panel\">"));
+        assert!(page.contains("href=\"#halls\" title=\"Add to one of your lists\">&#10003; In 1 list</a>") && page.contains("Remove from Cats"));
+        for id in ["report", "delete", "edit", "meta", "halls"] {
+            assert!(page.contains(&format!("<div id=\"{id}\" class=\"ch-modal\"")), "{id}");
+        }
+        // every region a form refreshes is on the page, once
+        for live in ["title", "actions", "panel", "edit", "edit-vis", "edit-exp", "meta", "halls-pick"] {
+            assert_eq!(page.matches(&format!("data-ch-live=\"{live}\"")).count(), 1, "{live}");
+        }
+        let names: std::collections::HashSet<&str> = page.split("data-ch-refresh=\"").skip(1).flat_map(|r| r.split('"').next().unwrap().split(' ')).collect();
+        for n in names {
+            assert!(page.contains(&format!("data-ch-live=\"{n}\"")), "nothing to refresh: {n}");
+        }
+        let guest_item = render(
+            &fe("item"),
+            serde_json::json!({ "url": url("/7", serde_json::json!({})), "tmp": {}, "item": it, "pagination": {}, "link": { "main": "/", "suffix": "" } }),
+        );
+        dump("item-guest", &guest_item);
+        assert!(!guest_item.contains("/api/v2/togglefav") && !guest_item.contains("id=\"edit\"") && guest_item.contains("<div id=\"report\""));
+        let frag = render(&fe("comments-fragment"), serde_json::json!({ "comment_section": section }));
+        assert!(frag.contains(r#"<section class="cm cm-chan""#) && frag.contains(r#"data-cm-region="list""#), "{frag}");
+
+        let user = render(
+            &fe("user"),
+            serde_json::json!({ "url": url("/user/al", serde_json::json!({})), "session": session,
+            "user": { "user": "al", "id": 2, "username_color": "#f00", "timestamp": { "timeago": "1 year ago", "timefull": "x" } }, "count": { "f0cks": 2, "favs": 0 }, "uploads": true,
+            "f0cks": { "items": [item(7)], "link": { "main": "/user/al/uploads/" } } }),
+        );
+        dump("user", &user);
+        assert!(user.contains("<a class=\"ch-card\" href=\"/user/al/uploads/7\""));
+        let error = render(&fe("error"), serde_json::json!({ "message": "gone", "url": url("/x", serde_json::json!({})) }));
+        dump("error", &error);
+        assert!(error.contains("<p><b>gone</b></p>"));
+        let login = render(
+            &fe("index"),
+            serde_json::json!({ "url": url("/", serde_json::json!({ "login": "1" })), "error": "wrong password", "enable_anonymous_access": true }),
+        );
+        dump("login", &login);
+        assert!(login.contains("<form class=\"ch-login-card ch-box\" method=\"post\" action=\"/login\">") && login.contains("wrong password"));
+        let register =
+            render(&fe("index"), serde_json::json!({ "url": url("/", serde_json::json!({ "register": "1", "token": "abc" })), "registration_apply": true }));
+        dump("register", &register);
+        assert!(register.contains("action=\"/register\"") && register.contains("value=\"abc\""));
+
+        let tag = serde_json::json!({ "tag": "Cat", "safe_tag": "cat", "encoded_tag": "Cat", "total_items": 3 });
+        let al = serde_json::json!({ "user": "al", "id": 2 });
+        let pages = [
+            ("about", serde_json::json!({ "about_text": "" })),
+            ("rules", serde_json::json!({ "rules_text": "# Be nice", "rules_text_b64": "IyBCZSBuaWNl" })),
+            ("terms", serde_json::json!({})),
+            ("tags", serde_json::json!({ "toptags": [tag], "session": session })),
+            (
+                "tags_user",
+                serde_json::json!({ "toptags": [tag], "tagger": "al", "user": al, "pagination": pag, "link": { "main": "/user/al/tags", "path": "?page=" } }),
+            ),
+            ("halls", serde_json::json!({ "hallsList": [{ "slug": "best", "name": "Best", "rating": "nsfw", "total_items": 4, "description": "the best" }] })),
+            (
+                "user-halls",
+                serde_json::json!({ "session": session, "user": al, "ownerUser": al, "isOwner": true, "can_manage": true, "manage_qs": "",
+                "enable_userhall_image_upload": true, "userhalls_enabled": true,
+                "hallsList": [{ "id": 1, "slug": "mine", "image_v": "5", "name": "Mine", "description": "my list", "is_private": true, "custom_image": true, "total_items": 3 }] }),
+            ),
+            (
+                "subscriptions",
+                serde_json::json!({ "session": session, "items": [{ "id": 7, "user": "al", "thumb": "/t/7.webp" }], "totalCount": 1,
+                "pagination": { "start": 1, "end": 1, "page": 1 }, "link": { "main": "/subscriptions", "path": "?page=" } }),
+            ),
+            (
+                "notifications",
+                serde_json::json!({ "session": session, "activeTab": "user", "tabUnread": { "user": 1 },
+                "notifications": [{ "type": "comment_reply", "from_user": "al", "item_id": 7, "reference_id": 3, "is_read": false, "created_at": "2026-11-15T10:00:00Z" }] }),
+            ),
+            (
+                "ranking",
+                serde_json::json!({ "list": [{ "user": "al", "count": 9 }], "hoster": [{ "part": "youtube.com", "c": 4 }], "favotop": [{ "item_id": 7, "favs": 2 }],
+                "stats": { "total": 10 }, "totalComments": 1, "totalFavs": 2, "totalUsers": 3, "totalAnonUsers": 0, "diskSize": "1 GB" }),
+            ),
+            (
+                "comments_user",
+                serde_json::json!({ "user": al, "comments_page": 2, "has_more": true,
+                "static_comments": [{ "id": 3, "item_id": 7, "item_key": "7", "content_html": "<b>hi</b>", "attachments_html": "", "timeago": "now", "iso": "x", "poll": sample_poll(true, false) }] }),
+            ),
+            ("upload", serde_json::json!({ "session": session, "mimes_json": "{}", "uploads_remaining": null, "upload_types": [], "min_tags": 1 })),
+        ];
+        for (view, data) in pages {
+            let mut data = data;
+            data["url"] = url(&format!("/{view}"), serde_json::json!({}));
+            let html = render(&fe(view), data);
+            dump(view, &html);
+            assert!(
+                html.contains("/s/fe/chan/css/chan.css") && html.contains("<header class=\"ch-top f0ck-shell-chrome\" id=\"ch-top\">"),
+                "{view}: not in chan's layout"
+            );
+            assert!(!html.contains("/s/css/f0ckm.css"), "{view}");
+            if view == "comments_user" {
+                assert!(
+                    html.contains(r#"<input type="hidden" name="back" value="/user/al/comments?page=2#c3">"#) && html.contains("/s/css/comment-poll.css?v="),
+                    "{html}"
+                );
+            }
+        }
+        for page in FRONTEND_OWN_PAGES {
+            assert!(root.join("views/frontends/chan").join(format!("{page}.html")).is_file(), "{page}");
+        }
+
+        // a shared page in the shell
+        let shell = render(
+            "settings.html",
+            serde_json::json!({ "url": url("/settings", serde_json::json!({})), "session": session,
+            "shell_header": "frontends/chan/shell/header.html", "shell_footer": "frontends/chan/shell/footer.html", "frontend_settings_prefs": "frontends/chan/settings-prefs.html" }),
+        );
+        dump("settings", &shell);
+        assert!(shell.contains("class=\"no-js f0ck-shell scheme-light\"") && shell.contains("<div class=\"f0ck-shell-page\">"));
+        assert!(!shell.contains("chanx.js"), "the board script stays out of the shared pages");
     }
 
     /// f0ckv2's media filter goes through /mime (the `mime` cookie wins over a /video path, so plain
@@ -3071,6 +3392,7 @@ mod tests {
             "frontends/f0ckv2/notifications.html",
             "frontends/f0ckyou/notifications.html",
             "frontends/f0ckgle/notifications.html",
+            "frontends/chan/notifications.html",
         ] {
             let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
             assert!(html.contains("href=\"/admin/errors\""), "{view}: no link to the errors page");
@@ -3123,6 +3445,7 @@ mod tests {
                 "frontends/f0ckv2/notifications.html",
                 "frontends/f0ckyou/notifications.html",
                 "frontends/f0ckgle/notifications.html",
+                "frontends/chan/notifications.html",
             ] {
                 let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
                 assert!(html.contains(&format!("href=\"{href}\"")), "{view}, {ty}: no link to {href}");
@@ -3379,6 +3702,7 @@ mod tests {
         for (view, link) in [
             ("frontends/f0ckgle/item.html", "<a href=\"#report\" class=\"fg-propose-rating\">"),
             ("frontends/f0ckyou/item.html", "<a href=\"#report\" class=\"fy-propose-rating\">"),
+            ("frontends/chan/item.html", "<a href=\"#report\" class=\"ch-propose-rating\">"),
             ("frontends/f0ckv2/item.html", "<a href=\"#report\" class=\"v2-propose-rating\">"),
             ("frontends/w0bm/partials/tags.html", "<a href=\"#webmreportmodal\" data-toggle=\"modal\" data-target=\"#webmreportmodal\">"),
         ] {
@@ -3386,7 +3710,13 @@ mod tests {
             assert!(html.contains(link), "{view}");
             assert!(!render(view, false).contains(link), "{view}");
         }
-        for view in ["frontends/f0ckgle/item.html", "frontends/f0ckyou/item.html", "frontends/f0ckv2/item.html", "frontends/w0bm/partials/report.html"] {
+        for view in [
+            "frontends/f0ckgle/item.html",
+            "frontends/f0ckyou/item.html",
+            "frontends/chan/item.html",
+            "frontends/f0ckv2/item.html",
+            "frontends/w0bm/partials/report.html",
+        ] {
             let html = render(view, true);
             assert!(html.contains("name=\"proposed_rating\""), "{view}");
             assert!(html.contains("<option value=\"sfw\">") && !html.contains("<option value=\"nsfw\">"), "{view}");
@@ -3420,6 +3750,7 @@ mod tests {
             ("frontends/f0ckv2/search.html", "v2-search"),
             ("frontends/f0ckyou/search.html", "fy-search"),
             ("frontends/f0ckgle/search.html", "fg-search"),
+            ("frontends/chan/search.html", "ch-search"),
         ] {
             let render = |explain: bool, guest: bool| {
                 env.get_template(view)
@@ -3549,8 +3880,8 @@ mod tests {
                 assert_eq!(pager(&html).0, ["/p/1", "/p/1", "/p/3", "/p/5"], "onara {onara}");
             }
 
-            // f0ckgle, f0ckyou: links only where there is an item, the same for their keys and autonext
-            for (fe, short) in [("f0ckgle", "fg"), ("f0ckyou", "fy")] {
+            // f0ckgle, f0ckyou, chan: links only where there is an item, the same for their keys and autonext
+            for (fe, short) in [("f0ckgle", "fg"), ("f0ckyou", "fy"), ("chan", "ch")] {
                 let html = page(fe);
                 let data = html.split(&format!("id=\"{short}-data\">")).nth(1).and_then(|d| d.split("</script>").next()).unwrap();
                 let data: Value = serde_json::from_str(data).unwrap_or_else(|e| panic!("{fe}: {e}: {data}"));
@@ -3563,7 +3894,7 @@ mod tests {
 
             // deleting goes on to the next (older) item, from the oldest to the newer one
             let back = format!("name=\"back\" value=\"{}\"", path(older.or(newer).unwrap()));
-            for fe in ["w0bm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+            for fe in ["w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
                 let html = page(fe);
                 let form = &html[html.find("action=\"/api/v2/admin/deletepost\"").unwrap_or_else(|| panic!("{fe}: no delete form"))..];
                 assert!(form[..form.find("</form>").unwrap()].contains(&back), "{fe}, item {id}: {back}");
@@ -3786,6 +4117,7 @@ mod tests {
             ("frontends/f0ckv2/register.html", true),
             ("frontends/f0ckgle/register.html", true),
             ("frontends/f0ckyou/register.html", true),
+            ("frontends/chan/register.html", true),
             ("frontends/w0bm/partials/registerform.html", true),
         ];
         for (view, auto) in forms {
@@ -3826,6 +4158,7 @@ mod tests {
             "public/s/css/gate.css",
             "public/s/fe/f0ckgle/css/f0ckgle.css",
             "public/s/fe/f0ckyou/css/f0ckyou.css",
+            "public/s/fe/chan/css/chan.css",
             "public/s/fe/f0ckv2/css/f0ckv2.css",
             "public/s/fe/w0bm/css/w0bm-fe.css",
         ] {
@@ -3851,6 +4184,7 @@ mod tests {
             "frontends/f0ckv2/register.html",
             "frontends/f0ckgle/register.html",
             "frontends/f0ckyou/register.html",
+            "frontends/chan/register.html",
             "frontends/w0bm/partials/registerform.html",
             "gate/login_injection.html",
         ];
@@ -3890,14 +4224,20 @@ mod tests {
             assert!(html.contains("value=\"abc123\""), "{view}");
         }
         ctx["url"]["qs"] = serde_json::json!({});
-        for view in ["register.html", "frontends/f0ckv2/register.html", "frontends/f0ckgle/register.html", "frontends/f0ckyou/register.html"] {
+        for view in [
+            "register.html",
+            "frontends/f0ckv2/register.html",
+            "frontends/f0ckgle/register.html",
+            "frontends/f0ckyou/register.html",
+            "frontends/chan/register.html",
+        ] {
             ctx["token"] = serde_json::json!("abc123");
             assert!(render(view, &ctx).contains("value=\"yes\" required checked"), "{view}");
         }
         ctx.as_object_mut().unwrap().remove("token");
         // the frontends' early.js turns invite links into /?register=1&token=…
         ctx["url"]["qs"] = serde_json::json!({ "register": "1", "token": "abc123" });
-        for view in ["frontends/f0ckv2/register.html", "frontends/f0ckgle/register.html", "frontends/f0ckyou/register.html"] {
+        for view in ["frontends/f0ckv2/register.html", "frontends/f0ckgle/register.html", "frontends/f0ckyou/register.html", "frontends/chan/register.html"] {
             let html = render(view, &ctx);
             assert!(html.contains("value=\"yes\" required checked") && html.contains("value=\"abc123\""), "{view}");
         }
@@ -3908,6 +4248,7 @@ mod tests {
             "public/s/css/gate.css",
             "public/s/fe/f0ckgle/css/f0ckgle.css",
             "public/s/fe/f0ckyou/css/f0ckyou.css",
+            "public/s/fe/chan/css/chan.css",
             "public/s/fe/f0ckv2/css/f0ckv2.css",
             "public/s/fe/w0bm/css/w0bm-fe.css",
         ] {
@@ -3928,6 +4269,7 @@ mod tests {
             "frontends/f0ckv2/register.html",
             "frontends/f0ckgle/register.html",
             "frontends/f0ckyou/register.html",
+            "frontends/chan/register.html",
             "frontends/w0bm/partials/navigation.html",
         ] {
             assert_eq!(render(view, &ctx).matches("<div id=\"tos-consent-modal\" hidden>").count(), 1, "{view}");
@@ -4053,7 +4395,7 @@ mod tests {
     fn api_key_settings_work_without_js_in_every_shell() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "w0bm", "f0ckv2"] {
+        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "chan", "w0bm", "f0ckv2"] {
             let part = |p: &str| (fe != "f0ckm").then(|| format!("frontends/{fe}/shell/{p}.html"));
             let render = |name: &str, api_key: Value, new_key: Option<&str>, password_disabled: bool| {
                 let ctx = serde_json::json!({
@@ -4105,7 +4447,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let mut shells = vec![(None, None)];
-        for fe in ["f0ckgle", "f0ckyou", "w0bm", "f0ckv2"] {
+        for fe in ["f0ckgle", "f0ckyou", "chan", "w0bm", "f0ckv2"] {
             shells.push((Some(format!("frontends/{fe}/shell/header.html")), Some(format!("frontends/{fe}/shell/footer.html"))));
         }
         for (header, footer) in shells {
@@ -4355,7 +4697,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
         let session = serde_json::json!({ "user": "bob", "id": 1, "admin": true, "avatar": 5, "csrf_token": "tok", "ruffle_volume": 0.5 });
-        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "f0ckv2", "w0bm"] {
+        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "chan", "f0ckv2", "w0bm"] {
             let view = if fe == "f0ckm" { "about.html".to_string() } else { format!("frontends/{fe}/about.html") };
             let ctx = |session: serde_json::Value| {
                 to_jvalue(serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": fe, "frontends": ["f0ckm", fe],
@@ -4400,7 +4742,7 @@ mod tests {
         }
     }
 
-    /// Every text size has its rule in f0ckm.css, w0bm-fe.css, f0ckv2.css, f0ckgle.css and f0ckyou.css.
+    /// Every text size has its rule in f0ckm.css, w0bm-fe.css, f0ckv2.css, f0ckgle.css, f0ckyou.css and chan.css.
     #[test]
     fn text_sizes_have_css() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -4409,9 +4751,11 @@ mod tests {
         let v2 = std::fs::read_to_string(root.join("public/s/fe/f0ckv2/css/f0ckv2.css")).unwrap();
         let gle = std::fs::read_to_string(root.join("public/s/fe/f0ckgle/css/f0ckgle.css")).unwrap();
         let tube = std::fs::read_to_string(root.join("public/s/fe/f0ckyou/css/f0ckyou.css")).unwrap();
+        let chan = std::fs::read_to_string(root.join("public/s/fe/chan/css/chan.css")).unwrap();
         for n in crate::fonts::SIZES {
             assert!(gle.contains(&format!("html.user-fs-{n} {{\n  font-size: {n}%;")), "f0ckgle.css {n}");
             assert!(tube.contains(&format!("html.user-fs-{n} {{\n  font-size: {n}%;")), "f0ckyou.css {n}");
+            assert!(chan.contains(&format!("html.user-fs-{n} {{\n  font-size: {n}%;")), "chan.css {n}");
             assert!(v2.contains(&format!("html.user-fs-{n} {{\n  --fs-zoom: ")), "f0ckv2.css {n}");
             assert!(f0ckm.contains(&format!("html.user-fs-{n} {{")), "f0ckm.css {n}");
             assert!(w0bm.contains(&format!("html.user-fs-{n} {{\n    --fs-zoom: ")), "w0bm-fe.css {n}");

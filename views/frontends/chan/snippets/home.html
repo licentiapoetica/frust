@@ -1,0 +1,51 @@
+{#- The homepage: the boards by category, the threads answered last, the numbers. boards_home comes
+    from routes/boards/pages.rs home() (not on /search without a search). -#}
+{%- set bh = (boards_home if (boards_home is defined and boards_home) else none) -%}
+{%- set cats = ((bh.boards if bh else boards_nav) or []) -%}
+{%- set ch_page = "home" -%}
+{%- set ch_nohead = true -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-home">
+  <h1 class="ch-home-logo">{% include "frontends/chan/snippets/logo.html" %}</h1>
+  {% if not (session and session.show_motd == false) %}<p class="ch-motd"{% if not ((motd or "")|trim) %} hidden{% endif %}><span class="ch-motd-text">{{ (motd or "") }}</span></p>{% endif %}
+  <section class="ch-box">
+    <h2 class="ch-box-head">Boards</h2>
+    <div class="ch-box-body ch-home-boards">
+      {% for c in cats %}
+      <div class="ch-home-cat">
+        {% if c.name %}<h3>{{ c.name }}</h3>{% endif %}
+        <ul>{% for b in c.boards %}<li><a href="/{{ b.slug }}" title="{{ b.description }}">{{ b.name }}</a>{% if b.nsfw %} <sup class="ch-home-nsfw">(NSFW)</sup>{% endif %}{% if b.locked %} <span class="ch-dim">(log in)</span>{% endif %}</li>{% endfor %}</ul>
+      </div>
+      {% else %}
+      <p>There are no boards yet.{% if session and session.admin %} <a href="/admin/boards">Make the first one.</a>{% endif %}</p>
+      {% endfor %}
+    </div>
+  </section>
+  {% if bh and bh.popular %}
+  <section class="ch-box">
+    <h2 class="ch-box-head">Active threads</h2>
+    <div class="ch-box-body ch-home-threads">
+      {% for th in bh.popular %}
+      {%- set f = (th.op.files[0] if (th.op and th.op.files) else none) %}
+      <a class="ch-home-thread" href="{{ th.url }}">
+        <b>{{ th.board_name }}</b>
+        {% if f %}{% if f.spoiler %}<span class="ch-spoiler-thumb">Spoiler</span>{% elif f.kind == "audio" %}<span class="ch-file-icon">&#9835; {{ f.ext }}</span>{% else %}<img src="{{ f.thumb }}" alt="" loading="lazy">{% endif %}{% endif %}
+        <span class="ch-home-teaser">{% if th.title %}<b>{{ th.title }}</b>{% if th.teaser %}: {% endif %}{% endif %}{{ th.teaser }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  <section class="ch-box">
+    <h2 class="ch-box-head">Everything else</h2>
+    <div class="ch-box-body"><p class="ch-home-links"><a href="/mime?back=%2Fp%2F1">All uploads</a> <a href="/tags">Tags</a> {% if halls_enabled %}<a href="/lists">Lists</a> {% endif %}<a href="/ranking">Ranking</a> <a href="/random">Random</a></p>{% include "frontends/chan/snippets/searchbox.html" %}</div>
+  </section>
+  {% if bh and bh.stats %}
+  <section class="ch-box">
+    <h2 class="ch-box-head">Stats</h2>
+    <div class="ch-box-body ch-home-stats"><span><b>Posts:</b> {{ (bh.stats.posts or 0)|locale_number }}</span><span><b>Live threads:</b> {{ (bh.stats.threads or 0)|locale_number }}</span><span><b>Posters today:</b> {{ (bh.stats.users or 0)|locale_number }}</span></div>
+  </section>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

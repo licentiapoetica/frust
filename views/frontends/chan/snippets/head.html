@@ -1,0 +1,77 @@
+{#- chan frontend (an anonymous imageboard): <!doctype>, <html> and <head>, then <body>.
+    Set before including: ch_page (body class ch-page-<ch_page>: home, board, results, item, user, text, error, login),
+    ch_title (the page title, optional), ch_shell (a shared page: shell/header.html, which also
+    sets ch_shell_head, the shared pages' head snippet). -#}
+{%- set ch_is_shell = (ch_shell is defined and ch_shell) -%}
+{%- set ch_item_ref = ((item.slug if (enable_item_slugs and item.slug) else item.id) if (item is defined and item and item.id) else "") -%}
+{#- a video item plays in f0ckm's player (v0ck.css here, v0ck.js in snippets/footer.html, started by
+    chan.js; the native controls stay for visitors without JavaScript) -#}
+{%- set ch_v0ck = (ch_item_ref and item.mime is string and item.mime.startswith("video") and item.mime != "video/youtube") -%}
+{%- if (ch_title is defined and ch_title) -%}
+  {%- set ch_doc_title = ch_title ~ " - " ~ domain -%}
+{%- elif (page_meta is defined and page_meta and page_meta.title) -%}
+  {%- set ch_doc_title = page_meta.title ~ " - " ~ domain -%}
+{%- elif ch_item_ref -%}
+  {%- set ch_doc_title = ((item.title if (enable_item_title and item.title) else ch_item_ref) ~ " - " ~ domain) -%}
+{%- else -%}
+  {%- set ch_doc_title = domain -%}
+{%- endif -%}
+{#- light or dark (README "Light and dark"): the visitor's pick (the scheme cookie, /scheme/<x>),
+    else chan's own light (blue, or red on a NSFW board: html.ch-red). scheme-early.js resolves "auto" to scheme-light / scheme-dark and
+    switches in place; the shared pages in the shell take f0ckm's light theme along when light
+    ("auto" renders it, scheme-early.js drops it on a dark device) -#}
+{%- set ch_scheme = (color_scheme if (color_scheme is defined and color_scheme in ["light", "dark", "auto"]) else "light") -%}
+<!doctype html>
+<html lang="{{ (lang or "en") }}" class="no-js{% if ch_is_shell %} f0ck-shell{% endif %} scheme-{{ ch_scheme }}{% if (board is defined and board and board.nsfw) %} ch-red{% endif %}{% if user_font_css %} ch-user-font{% endif %}{% if user_font_size %} user-fs-{{ user_font_size }}{% endif %}" data-user-font-class="ch-user-font" data-scheme="{{ ch_scheme }}" data-scheme-default="light"{% if (ch_is_shell and ch_scheme != "dark") %} theme="light"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ ch_doc_title }}</title>
+  {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
+  {% if not (no_preview is defined and no_preview) %}
+  <meta name="description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
+  {% endif %}
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="theme-color" content="{{ ("#1d1f21" if ch_scheme == "dark" else "#eef2ff") }}" data-light="#eef2ff" data-dark="#1d1f21">
+  <script src="/s/js/scheme-early.js?v={{ mtime("/public/s/js/scheme-early.js") }}"></script>
+  <link rel="manifest" href="/manifest.json">
+  {% if not (no_preview is defined and no_preview) %}
+  {% if ch_item_ref %}
+  <link rel="canonical" href="https://{{ domain }}/{{ ch_item_ref }}">
+  <meta property="og:site_name" content="{{ domain }}">
+  <meta property="og:title" content="{{ ch_item_ref }}">
+  <meta property="og:url" content="https://{{ domain }}/{{ ch_item_ref }}">
+  <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
+  <meta property="og:type" content="website">
+  {% elif (board is defined and board) %}
+  <meta property="og:site_name" content="{{ domain }}">
+  <meta property="og:title" content="{{ ch_doc_title }}">
+  {% if (og_image is defined and og_image) %}<meta property="og:image" content="https://{{ domain }}{{ og_image }}">{% endif %}
+  {% endif %}
+  {% endif %}
+  <link rel="icon" {% if custom_favicon %}href="{{ custom_favicon }}"{% else %}type="image/svg+xml" href="/s/fe/chan/img/favicon.svg?v={{ mtime("/public/s/fe/chan/img/favicon.svg") }}"{% endif %}>
+  {#- the site chat (structure; skinned by this frontend's CSS) -#}
+  {% include "snippets/globalchat-head.html" %}
+  {#- comment polls (shared markup, coloured by chan.css' --poll-* variables, which load after it
+      and win): the pages that show comments -#}
+  {% if (ch_item_ref or (static_comments is defined and static_comments)) %}<link rel="stylesheet" href="/s/css/comment-poll.css?v={{ mtime("/public/s/css/comment-poll.css") }}">{% endif %}
+  {#- the shared comment part (snippets/comments.html): how it works; chan.css, after it, the look -#}
+  {% if (comment_section is defined and comment_section) %}<link rel="stylesheet" href="/s/css/comments.css?v={{ mtime("/public/s/css/comments.css") }}">{% endif %}
+  <link rel="stylesheet" href="/s/fe/chan/css/chan.css?v={{ mtime("/public/s/fe/chan/css/chan.css") }}">
+  <link rel="stylesheet" href="/s/fe/chan/css/board.css?v={{ mtime("/public/s/fe/chan/css/board.css") }}">
+  {#- comment effects [rb] [reich] [krebs] [glitch] [badapple], shared with the other frontends -#}
+  <link rel="stylesheet" href="/s/css/comment-fx.css?v={{ mtime("/public/s/css/comment-fx.css") }}">
+  <link rel="stylesheet" href="/s/css/glitchfx.css?v={{ mtime("/public/s/css/glitchfx.css") }}">
+  <link rel="stylesheet" href="/s/fa/all.min.css">
+  {% if ch_v0ck %}<link rel="stylesheet" href="/s/css/v0ck.css?v={{ mtime("/public/s/css/v0ck.css") }}">{% endif %}
+  {% if user_font_css %}<link rel="stylesheet" id="user-font-css" href="{{ user_font_css }}">{% endif %}
+  <script src="/s/fe/chan/js/early.js?v={{ mtime("/public/s/fe/chan/js/early.js") }}"></script>
+  {% if ch_is_shell %}
+  <link rel="stylesheet" href="/s/fe/chan/css/chan-shell.css?v={{ mtime("/public/s/fe/chan/css/chan-shell.css") }}">
+  {% include ch_shell_head %}
+  {% else %}
+  <script src="/s/js/csp-actions.js?v={{ mtime("/public/s/js/csp-actions.js") }}"></script>
+  {% endif %}
+</head>
+<body class="ch-page-{{ (ch_page if (ch_page is defined and ch_page) else "results") }}">
+{% include "frontends/chan/snippets/flash.html" %}

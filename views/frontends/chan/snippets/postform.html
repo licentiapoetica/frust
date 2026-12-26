@@ -1,0 +1,44 @@
+{#- The posting form: a new thread, or a reply (thread). A plain multipart form to
+    /api/v2/boards/post (routes/boards/post.rs), so it works without JavaScript; chanx.js sends it with
+    fetch and moves its fields into the quick reply. -#}
+{%- set ch_reply = (thread is defined and thread) -%}
+{%- set ch_quote = (url.qs.quote if (url and url.qs and url.qs.quote) else "") -%}
+{% if post_problem %}
+<p class="ch-closed">{{ post_problem }}{% if not session %} <a href="/?login=1">Log in</a> or <a href="/?register=1">register</a>.{% endif %}</p>
+{% elif ch_reply and thread.archived %}
+<p class="ch-closed">Thread archived.<br>You cannot reply anymore.</p>
+{% elif ch_reply and not can_reply %}
+<p class="ch-closed">Thread closed.<br>You may not reply at this time.</p>
+{% else %}
+<details class="ch-formbox" id="ch-formbox"{% if ch_quote or (nojs_flash and nojs_flash.kind != "success") %} open{% endif %}>
+  <summary>[<span class="ch-fakelink">{{ ("Post a Reply" if ch_reply else "Start a New Thread") }}</span>]</summary>
+  <form class="ch-postform" id="ch-postform" method="post" action="/api/v2/boards/post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ (url.pathname if url else "/") }}">
+    {% if ch_reply %}<input type="hidden" name="thread" value="{{ thread.no }}">{% else %}<input type="hidden" name="board" value="{{ board.slug }}">{% endif %}
+    {% if board.names %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" placeholder="Anonymous" autocomplete="off" title="Name#password makes a tripcode"></label>{% endif %}
+    <label class="ch-row"><span>Options</span><input type="text" name="options" maxlength="40" autocomplete="off" title="sage: reply without bumping the thread"></label>
+    {% if not ch_reply %}<label class="ch-row"><span>Subject</span><input type="text" name="sub" maxlength="100" autocomplete="off"></label>{% endif %}
+    <label class="ch-row ch-row-com" id="q{{ ch_quote }}"><span>Comment</span><textarea name="com" rows="5" cols="48">{% if ch_quote %}&gt;&gt;{{ ch_quote }}
+{% endif %}</textarea></label>
+    {% if board_captcha %}
+    <div class="ch-row"><span>Verification</span><div class="ch-row-cap">
+      <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
+      {% include "frontends/chan/snippets/cap-image.html" %}
+    </div></div>
+    {% endif %}
+    <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label></div></div>
+    {% if ch_staff %}<div class="ch-row"><span>Staff</span><label class="ch-inline-check"><input type="checkbox" name="capcode" value="1"> Show capcode</label></div>{% endif %}
+    <div class="ch-row"><span></span><button type="submit" class="ch-btn">Post</button></div>
+    <ul class="ch-formrules">
+      <li>Files: {% if board.file_types %}{{ board.file_types|join(", ") }}{% else %}what the site takes{% endif %}, up to {{ (board.max_file_mb ~ " MB" if (board.max_file_mb and board.max_file_mb * 1048576 < max_file_size_bytes) else max_file_size) }}.</li>
+      <li>{{ board.max_threads }} threads live at a time, {{ board.bump_limit }} replies bump a thread{% if board.archive_hours %}, {{ board.archive_hours }} hours without a bump archive it{% endif %}{% if board.purge_days %}, the archive keeps it for {{ board.purge_days }} days{% endif %}.</li>
+      <li>Please read the <a href="/rules">rules</a> before posting. Nobody sees who you are; moderators can look it up when a rule is broken.</li>
+    </ul>
+  </form>
+</details>
+{% if board_captcha %}
+<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
+<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>
+{% endif %}
+{% endif %}

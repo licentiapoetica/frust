@@ -1,0 +1,34 @@
+{#- chan: a user's comments (with the upload's thumbnail; the text rendered on the server, effects
+    included: static_comments, routes/comments.rs), newer / older page links. -#}
+{%- from "snippets/comment-poll.html" import poll -%}
+{%- set ch_title = "Comments by " ~ (user.display_name or user.user or "") -%}
+{%- set ch_page = "results" -%}
+{%- set ch_q = "user:" ~ ((user.user or "")|lower) ~ " comments" -%}
+{%- set ch_tab = "" -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  {%- set ch_user_what = "Comments" -%}
+  {% include "frontends/chan/snippets/user-head.html" %}
+  <ol class="ch-results">
+    {% for c in (static_comments or []) %}
+    <li class="ch-result" id="c{{ c.id }}">
+      <a class="ch-result-thumb" href="/{{ c.item_key }}#c{{ c.id }}"><img src="{{ thumb_url(c.item_id) }}" alt="" loading="lazy"></a>
+      <div class="ch-result-text">
+        <div class="ch-result-head"><a href="/{{ c.item_key }}#c{{ c.id }}">No.{{ c.id }}</a> on <a href="/{{ c.item_key }}">upload {{ c.item_key }}</a> <time class="ch-dim" title="{{ c.iso }}">{{ c.timeago }}</time></div>
+        <div class="ch-result-snippet ch-comment-body">{{ c.content_html|safe }}{{ c.attachments_html|safe }}</div>
+        {% if c.poll %}<div class="ch-comment-poll">{{ poll(c.poll, "/user/" ~ ((user.user or "")|lower|encode_uri_component) ~ "/comments" ~ (("?page=" ~ comments_page) if comments_page > 1 else "") ~ "#c" ~ c.id, csrf_token) }}</div>{% endif %}
+      </div>
+    </li>
+    {% else %}
+    <li class="ch-none"><p>No comments yet.</p></li>
+    {% endfor %}
+  </ol>
+  {% if (comments_page > 1 or has_more) %}
+  <nav class="ch-chips ch-pager">
+    {% if comments_page > 1 %}<a class="ch-chip" href="?page={{ comments_page - 1 }}">&lsaquo; Newer</a>{% endif %}
+    {% if has_more %}<a class="ch-chip" href="?page={{ comments_page + 1 }}">Older &rsaquo;</a>{% endif %}
+  </nav>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

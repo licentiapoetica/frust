@@ -71,6 +71,7 @@ pub async fn open(config: impl FnOnce(&mut Value)) -> Option<TestDb> {
     // as at a real start: the admin panel's settings imported and laid over the config
     crate::site_config::init(&st).await;
     let _ = st.router.set(Arc::new(crate::routes::build()));
+    crate::boards::load(&st).await;
     Some(TestDb { st, admin, name })
 }
 
@@ -244,6 +245,44 @@ impl TestDb {
         }
         let req = b.body(axum::body::Body::from(body)).unwrap();
         let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        let status = resp.status().as_u16();
+        let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
+        let body = http_body_util::BodyExt::collect(resp.into_body()).await.unwrap().to_bytes();
+        Page { status, location, body: String::from_utf8_lossy(&body).into_owned(), cookies }
+    }
+
+    /// POST a form with a file (`multipart/form-data`) through the whole pipeline: `file` is its field,
+    /// name and contents. `json` as for [`TestDb::post`].
+    pub async fn multipart(&self, path: &str, fields: &[(&str, &str)], file: Option<(&str, &str, &[u8])>, cookies: &str, json: bool) -> Page {
+        const B: &str = "----testdb";
+        let mut body: Vec<u8> = Vec::new();
+        for (k, v) in fields {
+            body.extend(format!("--{B}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
+        }
+        if let Some((field, name, data)) = file {
+            let head =
+                format!("--{B}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+            body.extend(head.bytes());
+            body.extend(data);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{B}--\r\n").bytes());
+        let mut b = axum::http::Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("cookie", cookies)
+            .header("content-type", format!("multipart/form-data; boundary={B}"))
+            .header("content-length", body.len())
+            .header("host", "localhost")
+            .header("origin", "http://localhost")
+            .header("user-agent", BROWSER_UA)
+            .header("accept", if json { "application/json" } else { "text/html" });
+        if json {
+            b = b.header("x-requested-with", "XMLHttpRequest");
+        }
+        let resp =
+            crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), b.body(axum::body::Body::from(body)).unwrap()).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
         let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();

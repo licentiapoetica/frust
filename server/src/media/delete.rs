@@ -159,7 +159,11 @@ struct ItemFiles {
 }
 
 async fn item_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<ItemFiles> {
-    let mut f = ItemFiles { media: vec![], thumbs: vec![crate::thumbs::file(id), crate::thumbs::blur_file(id)], covers: vec![crate::thumbs::file(id)] };
+    let mut f = ItemFiles {
+        media: vec![],
+        thumbs: vec![crate::thumbs::file(id), crate::thumbs::blur_file(id), crate::thumbs::board_file(id)],
+        covers: vec![crate::thumbs::file(id)],
+    };
     if is_plain_name(dest) && !dest.starts_with("yt:") {
         f.media.push(dest.to_string());
     }
@@ -286,9 +290,9 @@ pub async fn purge_expired_uploads(st: &AppState) {
     let cfg = st.cfg();
     let now = crate::util::now_secs();
     let mut q = sql!("SELECT id, dest FROM items WHERE expires_at IS NOT NULL AND expires_at <= ", now, " AND is_purged = false");
-    // Opened burn-after-read items go even with the feature switched off since
+    // Opened burn-after-read items and archived threads (crate::boards::lifetime) go even with the feature switched off since
     if !crate::settings::enable_expiring_uploads(&cfg) {
-        q.push(" AND burn_after_read");
+        q.push(" AND (burn_after_read OR EXISTS (SELECT 1 FROM board_threads b WHERE b.item_id = items.id AND b.archived_at IS NOT NULL))");
     }
     let items = match q.fetch_all(&st.db).await {
         Ok(r) => r,
@@ -331,7 +335,7 @@ pub fn expiry_changed() {
 async fn next_expiry(st: &AppState) -> Option<i64> {
     let mut q = sql!("SELECT min(expires_at) AS next FROM items WHERE expires_at IS NOT NULL AND is_purged = false");
     if !crate::settings::enable_expiring_uploads(&st.cfg()) {
-        q.push(" AND burn_after_read");
+        q.push(" AND (burn_after_read OR EXISTS (SELECT 1 FROM board_threads b WHERE b.item_id = items.id AND b.archived_at IS NOT NULL))");
     }
     q.fetch_optional(&st.db).await.ok().flatten().and_then(|r| r.i64("next"))
 }

@@ -101,7 +101,7 @@ fn not_found_plain() -> Response {
 /// The thumbnail or cover art ([`crate::thumbs`]) of an item that isn't live is never public.
 async fn is_hidden_media(st: &AppState, file: &str) -> bool {
     let stem = file.strip_suffix(".webp").unwrap_or(file);
-    match crate::thumbs::id_of(stem.strip_suffix("_blur").unwrap_or(stem)) {
+    match crate::thumbs::id_of(crate::thumbs::base_of(stem)) {
         Some(id) => crate::hidden_items::is_hidden(st, id).await,
         None => false,
     }
@@ -206,6 +206,11 @@ async fn thumb(st: AppState, req: Req) -> Res {
     let path = cfg.paths.t.join(&file);
     if path.is_file() {
         return Ok(image(&req, &path, &file).await);
+    }
+    // The whole picture of a board's thread is missing: the square one
+    if let Some(stem) = file.strip_suffix("_board.webp") {
+        let square = cfg.paths.t.join(format!("{stem}.webp"));
+        return Ok(if square.is_file() { image(&req, &square, "x.webp").await } else { not_found_plain() });
     }
 
     // Album entries: generate the thumbnail on demand, or fall back to the album's own.

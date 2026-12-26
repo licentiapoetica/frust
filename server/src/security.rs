@@ -263,6 +263,38 @@ pub async fn begin_attempt(st: &AppState, ip: &str, username: Option<&str>, kind
     }
 }
 
+/// At most one `kind` per `seconds` for an author (`who`) and, with `per_ip`, their address: records
+/// this one and returns its id for [`settle_attempt`] (withdraw it when it came to nothing), or the
+/// seconds left to wait. Recorded first, then compared with the earlier ones, so requests sent
+/// together can't all pass.
+pub async fn cooldown(st: &AppState, ip: &str, who: &str, kind: &str, seconds: i64, per_ip: bool) -> anyhow::Result<Result<i64, i64>> {
+    let hash = attempt_hash(&st.cfg(), ip);
+    let id: i32 = sql!("insert into login_attempts (ip_hash, username, type, success) values (", hash.clone(), ", ", who, ", ", kind, ", true) returning id")
+        .fetch_scalar(&st.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("insert returned nothing"))?;
+    let mut q = sql!(
+        "select ceil(",
+        seconds as f64,
+        " - extract(epoch from now() - max(attempted_at)))::bigint from login_attempts where type = ",
+        kind,
+        " and id < ",
+        id
+    );
+    q.push(" and attempted_at > now() - ").bind(seconds as f64).push(" * interval '1 second' and (username = ").bind(who);
+    if per_ip {
+        q.push(" or ip_hash = ").bind(hash);
+    }
+    q.push(")");
+    // (max() of nothing is one row with NULL)
+    let wait: Option<Option<i64>> = q.fetch_scalar(&st.db).await?;
+    if let Some(left) = wait.flatten() {
+        settle_attempt(st, Some(id.into()), Settle::Withdraw).await;
+        return Ok(Err(left.max(1)));
+    }
+    Ok(Ok(id.into()))
+}
+
 pub enum Settle {
     /// The attempt succeeded.
     Success,

@@ -1,0 +1,73 @@
+{#- The bar at the top of every page: the boards, the site's other pages, the visitor's menu. The
+    buttons of the board script (public/s/fe/chan/js/chanx.js) go into #ch-shortcuts. On a page that
+    isn't a board's: also the line with the logo and the search.
+    Set before including: ch_q (search text), ch_tab (active link), ch_nohead (no second line). -#}
+{%- set ch_active = (ch_tab if (ch_tab is defined and ch_tab) else "") -%}
+{%- set ch_on_board = (board is defined and board and board.slug) -%}
+{%- set me = (((session.login if (session.is_anon and session.login) else session.user))|lower if session else "") -%}
+{%- set cur_mode = (mode if mode is number else 0) -%}
+{%- set can_upload = (session and (session.can.upload if session.can else (not session.is_anon or (enable_anonymous_access and anon_permissions and anon_permissions.upload)))) -%}
+<header class="ch-top f0ck-shell-chrome" id="ch-top">
+  {% if share_view %}
+  <a class="ch-top-home" href="/">{% include "frontends/chan/snippets/logo.html" %}</a>
+  {% else %}
+  <nav class="ch-boards" aria-label="Boards">
+    <a class="ch-top-home" href="/" title="Home"><span class="ch-clover" aria-hidden="true"></span><span class="ch-sr">Home</span></a>
+    <span class="ch-boards-list" id="ch-boards-list">{% include "frontends/chan/snippets/boardlinks.html" %}</span>
+  </nav>
+  <div class="ch-top-right">
+    <span class="ch-shortcuts js-only" id="ch-shortcuts"></span>
+    {% if (session and private_messages and not session.is_anon) %}<a class="ch-top-link" href="/messages">Mail<span id="dm-badge" class="ch-dm-badge">0</span></a>{% endif %}
+    {% if session %}<a class="ch-top-link ch-top-notif" href="/notifications">Notifications</a>{% endif %}
+    <details class="ch-menu ch-site-menu">
+      <summary>{{ ((session.display_name or session.user) if session else "Menu") }}</summary>
+      <div class="ch-menu-box">
+        <form class="ch-menu-search" action="/search" method="get" role="search"><input type="search" name="tag" aria-label="Search all uploads" placeholder="Search all uploads"><button type="submit" class="ch-btn">Go</button></form>
+        <ul class="ch-menu-list">
+          <li><a href="/mime?back=%2Fp%2F1">All uploads</a></li>
+          {% if can_upload %}<li><a href="/upload">Upload</a></li>{% endif %}
+          <li><a href="/tags">Tags</a></li>
+          {% if halls_enabled %}<li><a href="/lists">Lists</a></li>{% endif %}
+          <li><a href="/ranking">Ranking</a></li>
+          <li><a href="/random">Random</a></li>
+        </ul>
+        {% if session %}
+        <ul class="ch-menu-list">
+          <li><a href="/user/{{ me|encode_uri_component }}">Your profile</a></li>
+          <li><a href="/user/{{ me|encode_uri_component }}/favs">Your favs</a></li>
+          {% if enable_comments %}<li><a href="/subscriptions">Subscriptions</a></li>{% endif %}
+          {% if (manual_approval and not session.is_anon) %}<li><a href="/pending">Pending{% if session.own_pending_count %} ({{ session.own_pending_count }}){% endif %}</a></li>{% endif %}
+          {% if session.admin %}<li><a href="/admin">Admin</a></li><li><a href="/admin/boards">Boards (admin)</a></li>{% endif %}
+          {% if (session.admin or session.is_moderator) %}<li><a href="/mod">Mod</a></li><li><a href="/mod/reports">Reports</a></li>{% if manual_approval %}<li><a href="/mod/approve">Approve{% if session.pending_count %} ({{ session.pending_count }}){% endif %}</a></li>{% endif %}{% endif %}
+        </ul>
+        {% endif %}
+        {% if (session and modes) %}
+        <div class="ch-menu-head">Mode</div>
+        <ul class="ch-menu-chips">{% for m in modes %}{% if m != "nsfl" or enable_nsfl %}<li><a href="/mode/{{ loop.index0 }}"{% if loop.index0 == cur_mode %} class="active"{% endif %}>{{ m }}</a></li>{% endif %}{% endfor %}</ul>
+        {% endif %}
+        {% if (frontend_switch and frontends and frontends|length > 1) %}
+        <div class="ch-menu-head">Frontend</div>
+        <ul class="ch-menu-chips">{% for f in frontends %}<li><a href="/frontend/{{ f }}"{% if f == frontend %} class="active"{% endif %}>{{ f }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        <ul class="ch-menu-list ch-menu-last">
+          {% if session %}<li><a href="/settings">Settings</a></li>{% endif %}
+          {% if session %}<li><a href="{{ (logout_url or "/logout") }}">Log out</a></li>{% else %}<li><a href="/?login=1">Log in</a></li><li><a href="/?register=1">Register</a></li>{% endif %}
+        </ul>
+      </div>
+    </details>
+  </div>
+  {% endif %}
+</header>
+{% if not ch_on_board and not share_view and not (ch_nohead is defined and ch_nohead) %}
+<div class="ch-subhead f0ck-shell-chrome">
+  <a class="ch-top-logo" href="/">{% include "frontends/chan/snippets/logo.html" %}</a>
+  {% include "frontends/chan/snippets/searchbox.html" %}
+  <nav class="ch-tabs" aria-label="Pages">
+    [ <a href="/mime?back=%2Fp%2F1"{% if ch_active == "all" %} class="active" aria-current="page"{% endif %}>All uploads</a>
+    / <a href="/tags"{% if ch_active == "tags" %} class="active" aria-current="page"{% endif %}>Tags</a>
+    {% if halls_enabled %}/ <a href="/lists"{% if ch_active == "lists" %} class="active" aria-current="page"{% endif %}>Lists</a>{% endif %}
+    / <a href="/ranking"{% if ch_active == "ranking" %} class="active" aria-current="page"{% endif %}>Ranking</a>
+    / <a href="/random">Random</a> ]
+  </nav>
+</div>
+{% endif %}

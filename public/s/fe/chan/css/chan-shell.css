@@ -1,0 +1,110 @@
+/* chan frontend: the shared pages (settings, messages, admin, mod, pending, banned, ...) in chan's shell
+   (shell/header.html). /s/css/f0ck-shell.css maps the --fe-* palette below onto f0ckm's theme
+   variables. Light (chan's own blue): the shell renders with theme="light", so f0ckm.css styles the
+   pages with its light theme; f0ck-shell.css sets --black / --white for dark themes, so the light
+   theme's values are set again here (more specific). Dark (html.scheme-dark): no theme attribute,
+   f0ckm's dark look in chan's dark palette. "Device": views/frontends/README.md "Light and dark". */
+
+html.f0ck-shell {
+  --fe-accent: #7b68d9;
+  --fe-accent-rgb: 123, 104, 217;
+  --fe-bg: #eef2ff;
+  --fe-surface: #d6daf0;
+  --fe-surface-2: #e2e6f7;
+  --fe-border: #b7c5d9;
+  --fe-text: #000;
+  --fe-muted: #4a4e60;
+  --fe-link: #34345c;
+  --fe-font: arial, sans-serif;
+  --fe-heading-font: arial, sans-serif;
+  --fe-input-bg: #fff;
+  --fe-radius: 0;
+  /* the bar stays at the top */
+  --fe-navbar-h: 1.75rem;
+}
+
+html.f0ck-shell.scheme-dark {
+  --fe-accent: #81a2be;
+  --fe-accent-rgb: 129, 162, 190;
+  --fe-bg: #1d1f21;
+  --fe-surface: #282a2e;
+  --fe-surface-2: #232528;
+  --fe-border: #3f4247;
+  --fe-text: #c5c8c6;
+  --fe-muted: #969896;
+  --fe-link: #81a2be;
+  --fe-input-bg: #282a2e;
+  /* f0ck-shell.css' dark --black / --white, in chan's */
+  --black: #1d1f21;
+  --white: #c5c8c6;
+}
+
+html.f0ck-shell[theme="light"] {
+  --black: #eef2ff;
+  --white: #000;
+  --gray: #d6daf0;
+  --text: #000;
+  --text-color: #000;
+  --fg: #000;
+  --text-muted: #4a4e60;
+  --nav-bg: #d6daf0;
+  --dropdown-bg: #d6daf0;
+  --dropdown-item-hover: #cdd3ec;
+  --nav-link-hover-bg: #cdd3ec;
+  --metadata-bg: #d6daf0;
+  --badge-bg: #cdd3ec;
+  --badge-tag: #cdd3ec;
+  --tooltip-bg: #d6daf0;
+  --scrollbar-color: #b7c5d9;
+}
+
+/* ── the page column under the bar (html.f0ck-shell: more specific than the
+   `all: revert-layer` on .f0ck-shell-page in f0ck-shell.css, which loads after this file) ── */
+html.f0ck-shell .f0ck-shell-page {
+  flex: 1;
+  width: 100%;
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 0;
+}
+
+/* f0ckm.css draws these with white in the light theme too: not to be seen on a light page */
+html.f0ck-shell[theme="light"] .f0ck-shell-page :is(input, select, textarea, button, fieldset, details, .btn),
+html.f0ck-shell[theme="light"] .f0ck-shell-page :is(.adm-card, .adm-stat, .adm-tool, .adm-back) {
+  border-color: var(--fe-border);
+}
+
+html.f0ck-shell[theme="light"] .f0ck-shell-page .adm-page-intro {
+  color: var(--fe-text);
+}
+
+@media (max-width: 700px) {
+  html.f0ck-shell .f0ck-shell-page {
+    padding: 1rem 1rem 0;
+  }
+}
+
+/* f0ckm.css sets the page background, its colours and hidden scrollbars with !important (in its
+   layer); the f0ck-shell-important layer is declared before it, so these win. */
+@layer f0ck-shell-important {
+  html.f0ck-shell[theme="light"] .f0ck-shell-page :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="button"]), select, textarea) {
+    border: 1px solid var(--fe-border) !important;
+    background-color: var(--fe-input-bg) !important;
+    color: var(--fe-text) !important;
+  }
+
+  html.f0ck-shell {
+    background: var(--ch-bg) !important;
+    scrollbar-width: auto !important;
+  }
+
+  html.f0ck-shell body {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100vh !important;
+    background: var(--ch-bg) !important;
+    color: var(--ch-text) !important;
+    scrollbar-width: auto !important;
+    overflow-x: clip;
+  }
+}

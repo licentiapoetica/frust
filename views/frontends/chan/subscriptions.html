@@ -1,0 +1,35 @@
+{#- chan subscriptions: the uploads whose comments you follow, as a catalog, each with an
+    "Unfollow" form that chan.js sends in place. -#}
+{%- set ch_title = "Subscriptions" -%}
+{%- set ch_page = "results" -%}
+{%- set ch_tab = "" -%}
+{%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else "/subscriptions") -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main" data-ch-live="subs">
+  <h1 class="ch-board-title">Subscriptions</h1>
+  <hr>
+  <p class="ch-stats">Following the comments of {{ (totalCount or (items or [])|length) }} uploads &middot; <a href="/notifications">Notifications</a></p>
+  {% if items %}
+  <div class="ch-grid">
+    {% for it in items %}
+    {%- set ref = (it.slug if (enable_item_slugs and it.slug) else it.id) -%}
+    <div class="ch-card">
+      <a class="ch-card-img" href="/{{ ref }}"><img src="{{ (it.thumb or thumb_url(it.id)) }}" alt="" loading="lazy"></a>
+      <span class="ch-card-src">{{ it.user }}</span>
+      <a class="ch-card-title" href="/{{ ref }}">No.{{ ref }}</a>
+      <form method="post" action="/api/subscribe/{{ it.id }}" class="ch-ajax" data-ch-refresh="subs">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="subscribed" value="0">
+        <input type="hidden" name="back" value="{{ here }}">
+        <button type="submit" class="ch-chip ch-chip-small">Unfollow</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% include "frontends/chan/snippets/pagination.html" %}
+  {% else %}
+  <div class="ch-none"><p>You don't follow any uploads yet. "Follow" on an upload gets you its new comments.</p></div>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

@@ -163,7 +163,7 @@ pub fn item_for_path(path: &str) -> Option<i64> {
     };
     let name = clean(rest);
     let base = stem(&name);
-    let base = base.strip_suffix("_blur").unwrap_or(base);
+    let base = crate::thumbs::base_of(base);
     match crate::thumbs::id_of(base) {
         Some(id) if ix.items.contains_key(&id) => Some(id),
         _ if thumb => ix.thumbs.get(base).copied(),

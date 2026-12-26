@@ -76,6 +76,7 @@ pub struct Caches {
     pub pending_count: TtlCache<i64>,
     /// `SELECT id, name, slug, rating FROM halls`
     pub halls: RwLock<Value>,
+    pub boards: RwLock<crate::boards::Cache>,
     pub private_items: RwLock<PrivateItems>,
     /// Feed count cache (f0cklib): key → total (90 s)
     pub feed_count: TtlCache<i64>,
@@ -150,6 +151,7 @@ impl Caches {
             upload_count: TtlCache::new(Duration::from_secs(30), 5000),
             pending_count: TtlCache::new(Duration::from_secs(30), 5000),
             halls: RwLock::new(Value::Array(vec![])),
+            boards: RwLock::default(),
             private_items: RwLock::new(PrivateItems::default()),
             feed_count: TtlCache::new(Duration::from_secs(90), 500),
             item_context: TtlCache::new(Duration::from_secs(60), 300),
