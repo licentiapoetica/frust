@@ -1090,6 +1090,11 @@
     if (t.page) put('pg', t.page, last);
     if (on('stats')) $$('.ch-stats').forEach(n => { n.title = `${t.replies} replies, ${t.files} files, ${t.posters} posters${t.page ? `, page ${t.page} of ${t.pages}` : ''}${t.bump_limit ? '; bump limit reached' : ''}${last ? '; about to be archived' : ''}`; });
   };
+  const drawUpdater = () => {
+    if (!on('updater') || dead) return;
+    $$('.ch-updater').forEach(box => box.replaceChildren('[', btn('Update', update), '] [',
+      el('label', {}, el('input', { type: 'checkbox', checked: on('autoUpdate'), onchange: e => { conf.autoUpdate = e.target.checked; save(); $$('.ch-updater input').forEach(i => { i.checked = e.target.checked; }); tick(); } }), 'Auto'), '] ', el('span', { class: 'chx-upd' })));
+  };
   const updaterSays = text => $$('.chx-upd').forEach(n => { n.textContent = text; });
   let nextAt = 0;
   let quiet = 0;
@@ -1136,7 +1141,7 @@
         const wasDead = dead;
         dead = d.thread.archived;
         drawStats(d.thread);
-        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); }
+        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); $('.ch-filereply')?.remove(); }
         markRead();
         drawUnread();
       } catch (err) {
@@ -1363,6 +1368,7 @@
   const swap = async selectors => {
     const doc = await readPage(location.pathname);
     selectors.forEach(s => { const [a, b] = [$(s), $(s, doc)]; if (a && b) { const open = a.open; const n = document.importNode(b, true); if (open) n.open = true; a.replaceWith(n); } });
+    if (inThread) { drawUpdater(); tick(); }
   };
   const report = no => {
     const dlg = $('[data-ch-report]');
@@ -1534,6 +1540,7 @@
       if (on('quoteInline') && !q.closest('.chx-preview')) { e.preventDefault(); inline(q); }
       return;
     }
+    if (canPost && t.closest?.('.ch-filereply a')) { e.preventDefault(); openQR(); return; }
     const no = t.closest?.('.ch-quote-no');
     if (no && canPost) {
       const post = no.closest('.ch-post');
@@ -1808,8 +1815,7 @@
     drawUnread();
     markRead();
     if (on('updater')) {
-      if (!dead) $$('.ch-updater').forEach(box => box.replaceChildren('[', btn('Update', update), '] [',
-        el('label', {}, el('input', { type: 'checkbox', checked: on('autoUpdate'), onchange: e => { conf.autoUpdate = e.target.checked; save(); $$('.ch-updater input').forEach(i => { i.checked = e.target.checked; }); tick(); } }), 'Auto'), '] ', el('span', { class: 'chx-upd' })));
+      drawUpdater();
       nextAt = Date.now() + interval() * 1000;
       setInterval(tick, 1000);
       tick();

@@ -689,7 +689,8 @@
 .chx-inline .chx-hidebtn,
 .chx-preview .ch-arrows,
 .chx-preview .chx-hidebtn,
-.chx-preview .ch-check-post {
+.chx-preview .ch-check-post,
+.chx-preview .ch-filereply {
   display: none;
 }
 
