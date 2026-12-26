@@ -1,5 +1,5 @@
 // chan frontend: what an imageboard reader expects on top of pages that work without JavaScript, built in
-// instead of a user script: quick reply with a dump list, live threads with unread marks, thread
+// instead of a user script: quick reply, live threads with unread marks, thread
 // watcher, quote previews / inlining / threading, filters, hiding, image expansion / hover / gallery,
 // index modes, keybinds and their settings. Loaded by snippets/footer.html after chan.js.
 //
@@ -96,7 +96,7 @@
       ['rememberName', true, 'Remember name', ''],
       ['rememberOptions', false, 'Remember options', ''],
       ['randomName', false, 'Randomise file names', 'The time instead of the real name.'],
-      ['cooldown', true, 'Cooldown', 'Count down until the next post is allowed; the dump list posts by itself.', 'qr'],
+      ['cooldown', true, 'Cooldown', 'Count down until the next post is allowed.', 'qr'],
       ['leaveWarning', true, 'Warn before leaving with an unsent post', ''],
     ],
     'Images and videos': [
@@ -155,7 +155,6 @@
     ['sage', 'Alt+s', 'Sage on / off'],
     ['spoilerTag', 'Ctrl+s', 'Spoiler tags in the text'],
     ['fromUrl', 'Alt+l', 'File from an address'],
-    ['dump', 'Alt+n', 'Add a post to the dump list'],
     ['watch', 'w', 'Watch the thread'],
     ['watcherToggle', 't', 'Thread watcher'],
     ['update', 'r', 'Update'],
@@ -771,57 +770,38 @@
     const sub = isReply ? null : el('input', { type: 'text', name: 'sub', placeholder: 'Subject', maxlength: '100', 'aria-label': 'Subject' });
     const com = el('textarea', { name: 'com', placeholder: 'Comment', 'aria-label': 'Comment' });
     const count = el('span', { class: 'chx-qr-count' });
-    const file = el('input', { type: 'file', class: 'chx-hide', multiple: true, accept: form.elements.file.getAttribute('accept') || '' });
+    const file = el('input', { type: 'file', class: 'chx-hide', accept: form.elements.file.getAttribute('accept') || '' });
     const fname = el('span', { class: 'chx-fname' }, 'No file');
     const spoiler = el('input', { type: 'checkbox' });
     const cap = form.elements.capcode ? el('input', { type: 'checkbox' }) : null;
-    const clear = btn('✕', () => { cur().file = null; draw(); }, { title: 'Remove the file', 'aria-label': 'Remove the file' });
-    const dump = el('div', { class: 'chx-dump', hidden: true });
-    const auto = el('label', { class: 'ch-inline-check', hidden: true, title: 'Send the whole list, one after the other' }, el('input', { type: 'checkbox', checked: true }), 'auto');
+    const clear = btn('✕', () => { picked = null; draw(); }, { title: 'Remove the file', 'aria-label': 'Remove the file' });
     const captcha = el('div', { class: 'chx-captcha' });
     const send = el('button', { type: 'submit', class: 'ch-btn' }, 'Post');
     const warn = el('div', { class: 'chx-warn', role: 'status' });
     const f = el('form', {},
       el('div', { class: 'chx-qr-line' }, name, options), sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
-      el('div', { class: 'chx-qr-text' }, com, count), dump, captcha,
-      el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click()), fname, clear, el('label', { class: 'ch-inline-check', title: 'Spoiler' }, spoiler, 'S'), cap ? el('label', { class: 'ch-inline-check', title: 'Show capcode' }, cap, '##') : null, btn('+', () => { addPost(); com.focus(); }, { title: 'Dump list: another post', 'aria-label': 'Another post' })),
-      el('div', { class: 'chx-qr-line' }, send, auto), warn, file);
+      el('div', { class: 'chx-qr-text' }, com, count), captcha,
+      el('div', { class: 'chx-qr-file' }, btn('File', () => file.click()), fname, clear, el('label', { class: 'ch-inline-check', title: 'Spoiler' }, spoiler, 'S'), cap ? el('label', { class: 'ch-inline-check', title: 'Show capcode' }, cap, '##') : null),
+      el('div', { class: 'chx-qr-line' }, send), warn, file);
     w.body.append(f);
 
-    // the posts to send: one, or the dump list
-    let list = [{ com: '', file: null, spoiler: false, sub: '' }];
-    let at = 0;
+    let picked = null; // the file
     let sending = null;
     let until = store.get(`cool.${isReply ? 'r' : 't'}`, 0);
-    const cur = () => list[at];
-    const pull = () => { Object.assign(cur(), { com: com.value, spoiler: spoiler.checked, sub: sub?.value || '' }); };
     const draw = () => {
-      const p = cur();
-      com.value = p.com;
-      spoiler.checked = p.spoiler;
-      if (sub) sub.value = p.sub;
-      fname.textContent = p.file ? `${p.file.name} (${Math.ceil(p.file.size / 1024)} KB)` : 'No file';
-      clear.hidden = !p.file;
+      fname.textContent = picked ? `${picked.name} (${Math.ceil(picked.size / 1024)} KB)` : 'No file';
+      clear.hidden = !picked;
       count.textContent = com.value.length ? String(com.value.length) : '';
-      dump.hidden = auto.hidden = list.length < 2;
-      dump.replaceChildren(...list.map((q, i) => {
-        if (q.file && !q.thumb && q.file.type.startsWith('image/')) q.thumb = URL.createObjectURL(q.file);
-        const item = el('div', { class: `chx-dump-item${i === at ? ' on' : ''}`, role: 'button', tabindex: '0', title: q.com, onclick: () => { pull(); at = i; draw(); } }, q.thumb && q.file ? el('img', { src: q.thumb, alt: '' }) : (q.file?.name || q.com || `Post ${i + 1}`));
-        item.append(btn('✕', e => { e.stopPropagation(); pull(); list.splice(i, 1); at = Math.min(at, list.length - 1); draw(); }, { 'aria-label': 'Remove from the list' }));
-        return item;
-      }));
       label();
     };
-    const addPost = (theFile = null) => { pull(); list.push({ com: '', file: theFile, spoiler: false, sub: '' }); at = list.length - 1; draw(); };
-    const takeFiles = files => {
-      pull();
+    // one post, one file: another one takes its place
+    const takeFile = x => {
+      if (!x) return;
       const max = D.board.max_file_mb ? Math.min(D.maxFile, D.board.max_file_mb * 1048576) : D.maxFile;
-      const ok = [...files].filter(x => {
-        if (max && x.size > max && !D.staff) { say(`${x.name} is too large.`); return false; }
-        if (x.type && D.board.mimes?.length && !D.board.mimes.includes(x.type)) { say(`${x.name}: this board doesn't take ${x.type}.`); return false; }
-        return true;
-      });
-      ok.forEach((x, i) => { if (i === 0 && !cur().file) { cur().file = x; cur().thumb = null; } else { list.push({ com: '', file: x, spoiler: false, sub: '' }); } });
+      if (max && x.size > max && !D.staff) { say(`${x.name} is too large.`); return; }
+      if (x.type && D.board.mimes?.length && !D.board.mimes.includes(x.type)) { say(`${x.name}: this board doesn't take ${x.type}.`); return; }
+      picked = x;
+      say('');
       draw();
     };
     const say = t => { warn.textContent = t || ''; if (t) w.win.classList.add('chx-busy'); setTimeout(() => w.win.classList.remove('chx-busy'), 4000); };
@@ -844,14 +824,12 @@
       window.f0ckCapWatch?.(widget);
     };
     const submit = async () => {
-      pull();
       if (sending) { sending.xhr?.abort(); return; }
       if (on('cooldown') && left() > 0) { QR.queued = !QR.queued; say(QR.queued ? 'Will be posted when the wait is over. Click again to stop.' : ''); label(); return; }
       QR.queued = false;
-      const p = list[0];
-      at = 0;
-      if (!isReply && !p.file) { draw(); say('A new thread needs a file.'); return; }
-      if (!p.com.trim() && !p.file) { draw(); say('Write something or pick a file.'); return; }
+      const p = { com: com.value, sub: sub?.value || '', file: picked };
+      if (!isReply && !p.file) { say('A new thread needs a file.'); return; }
+      if (!p.com.trim() && !p.file) { say('Write something or pick a file.'); return; }
       const data = new FormData();
       data.set('csrf_token', csrf());
       if (isReply) data.set('thread', form.elements.thread.value); else data.set('board', form.elements.board.value);
@@ -859,7 +837,7 @@
       data.set('options', options.value);
       if (sub) data.set('sub', p.sub);
       data.set('com', p.com);
-      if (p.spoiler) data.set('spoiler', '1');
+      if (spoiler.checked) data.set('spoiler', '1');
       if (cap?.checked) data.set('capcode', '1');
       if (p.file) data.set('file', p.file, on('randomName') ? `${Date.now()}${Math.floor(Math.random() * 900 + 100)}${(p.file.name.match(/\.\w+$/) || [''])[0]}` : p.file.name);
       const token = $('input[name="cap-token"]', captcha)?.value;
@@ -880,8 +858,7 @@
       });
       sending = null;
       if (!res.success) {
-        draw();
-        if (res.wait) { cool(res.wait); if (list.length > 1 && $('input', auto).checked) QR.queued = true; }
+        if (res.wait) cool(res.wait);
         if (res.captcha_required) {
           if (window.f0ckCaptchaGate && window.f0ckSession?.logged_in !== false && $('#cap-gate-template')) {
             try { await window.f0ckCaptchaGate(res.captcha_required); submit(); return; } catch { /* closed */ }
@@ -896,9 +873,10 @@
       captcha.replaceChildren();
       if (!D.staff) cool(isReply ? D.board.reply_cooldown : D.board.thread_cooldown);
       if (!res.pending) learnYou([res.no]);
-      if (p.thumb) URL.revokeObjectURL(p.thumb);
-      list.shift();
-      if (!list.length) list = [{ com: '', file: null, spoiler: false, sub: '' }];
+      com.value = '';
+      if (sub) sub.value = '';
+      spoiler.checked = false;
+      picked = null;
       draw();
       if (res.pending) { flash(res.msg, 'success'); closeQR(true); return; }
       if (isReply ? on('autoWatchReply') : on('autoWatch')) watch(isReply ? { ...D.thread, last_no: res.no } : { no: res.no, board: res.board, title: p.sub, teaser: p.com, url: res.url.split('#')[0], last_no: res.no });
@@ -907,28 +885,28 @@
         flash('Thread posted.', 'success');
       }
       if (inThread) update();
-      if (list[0].com || list[0].file) { if ($('input', auto).checked) { if (left() > 0) QR.queued = true; else submit(); } } else if (!on('qrPersistent')) closeQR(true);
+      if (!on('qrPersistent')) closeQR(true);
     };
     f.addEventListener('submit', e => { e.preventDefault(); submit(); });
     com.addEventListener('input', () => { count.textContent = com.value.length ? String(com.value.length) : ''; });
-    file.addEventListener('change', () => { takeFiles(file.files); file.value = ''; });
+    file.addEventListener('change', () => { takeFile(file.files[0]); file.value = ''; });
     com.addEventListener('paste', e => {
-      const files = [...(e.clipboardData?.files || [])];
-      if (files.length) { e.preventDefault(); takeFiles(files); }
+      const pasted = e.clipboardData?.files[0];
+      if (pasted) { e.preventDefault(); takeFile(pasted); }
     });
     fold.addEventListener('change', () => { conf.qrAutoHide = fold.checked; save(); w.win.classList.toggle('chx-autohide', fold.checked); });
     w.win.classList.toggle('chx-autohide', on('qrAutoHide'));
     if (name && on('rememberName')) name.value = store.get('name', '');
     if (on('rememberOptions')) options.value = store.get('options', '');
     if ($('.ch-row-cap cap-widget', form)) needCaptcha();
-    addEventListener('beforeunload', e => { if (on('leaveWarning') && QR.open && (com.value.trim() || cur().file)) e.preventDefault(); });
+    addEventListener('beforeunload', e => { if (on('leaveWarning') && QR.open && (com.value.trim() || picked)) e.preventDefault(); });
     const insert = text => {
       const [s, end] = [com.selectionStart, com.selectionEnd];
       com.setRangeText(text, s, end, 'end');
       com.dispatchEvent(new Event('input'));
     };
     QR = {
-      ...w, com, options, renewCaptcha: () => { if (captcha.firstChild) needCaptcha(); }, submit, insert, takeFiles, addPost, say, draw, open: false, queued: false,
+      ...w, com, options, renewCaptcha: () => { if (captcha.firstChild) needCaptcha(); }, submit, insert, takeFile, say, draw, open: false, queued: false,
       wrap(a, b) { const [s, e] = [com.selectionStart, com.selectionEnd]; com.setRangeText(a + com.value.slice(s, e) + b, s, e, 'end'); com.focus(); com.setSelectionRange(s + a.length, e + a.length); },
       sage() { options.value = /\bsage\b/.test(options.value) ? options.value.replace(/\s*\bsage\b/, '') : `${options.value} sage`.trim(); },
     };
@@ -1672,7 +1650,7 @@
   if (canPost && on('qr')) {
     const files = e => [...(e.dataTransfer?.types || [])].includes('Files') && !e.target.closest?.('input[type="file"], #upload-drag-modal');
     ['dragenter', 'dragover'].forEach(n => addEventListener(n, e => { if (files(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
-    addEventListener('drop', e => { if (files(e)) { e.preventDefault(); e.stopImmediatePropagation(); openQR()?.takeFiles(e.dataTransfer.files); } }, true);
+    addEventListener('drop', e => { if (files(e)) { e.preventDefault(); e.stopImmediatePropagation(); openQR()?.takeFile(e.dataTransfer.files[0]); } }, true);
   }
 
   // ── keys ──
@@ -1706,7 +1684,6 @@
     settings: () => (dialog ? dialog.chxFinish() : openSettings()),
     qr: () => openQR(),
     qrQuote: () => { if (inThread) quote(focused ? Number(focused.id.slice(2)) : threadNo, threadNo); else openQR(); },
-    dump: () => { openQR()?.addPost(); },
     fromUrl: async () => {
       const q = openQR(false);
       const u = q && prompt('Address of the file');
@@ -1715,7 +1692,7 @@
         const r = await fetch(u);
         if (!r.ok) throw new Error();
         const b = await r.blob();
-        q.takeFiles([new File([b], decodeURIComponent(new URL(u, location.href).pathname.split('/').pop() || 'file'), { type: b.type })]);
+        q.takeFile(new File([b], decodeURIComponent(new URL(u, location.href).pathname.split('/').pop() || 'file'), { type: b.type }));
       } catch { q.say('That site doesn\'t let other pages load its files. Save it and pick it instead.'); }
     },
     watch: () => { const t = inCatalog ? focused : currentThread(); if (t && on('watcher')) toggleWatch(threadInfo(t)); },
@@ -1773,7 +1750,7 @@
     const field = e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const inQR = QR?.open && QR.win.contains(e.target);
     if (inQR) {
-      const k = { [conf.keys.submit]: () => QR.submit(), [conf.keys.sage]: () => QR.sage(), [conf.keys.spoilerTag]: () => QR.wrap('[spoiler]', '[/spoiler]'), [conf.keys.dump]: () => QR.addPost(), [conf.keys.fromUrl]: actions.fromUrl }[c];
+      const k = { [conf.keys.submit]: () => QR.submit(), [conf.keys.sage]: () => QR.sage(), [conf.keys.spoilerTag]: () => QR.wrap('[spoiler]', '[/spoiler]'), [conf.keys.fromUrl]: actions.fromUrl }[c];
       if (k) { e.preventDefault(); e.stopPropagation(); k(); return; }
     }
     if (!on('keybinds') || (field && e.target.type !== 'checkbox') || dialog) return;

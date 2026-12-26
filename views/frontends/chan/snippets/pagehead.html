@@ -8,7 +8,7 @@
   <p class="ch-banner"><a href="/" aria-label="{{ domain }}"><span class="ch-clover" aria-hidden="true"></span></a></p>
   {% if (ch_h1 is defined and ch_h1) %}<h1 class="ch-board-title">{{ ch_h1 }}</h1>{% endif %}
   {% if (ch_sub is defined and ch_sub) %}<div class="ch-board-sub">{{ ch_sub }}</div>{% endif %}
-  <hr class="ch-narrow">
+  <hr>
   {% endif %}
   <div class="ch-ctrl ch-navline">
     <nav aria-label="Pages">{% for l in [["all", "/mime?back=%2Fp%2F1", "All uploads"], ["tags", "/tags", "Tags"]] + ([["lists", "/lists", "Lists"]] if halls_enabled else []) + [["ranking", "/ranking", "Ranking"], ["random", "/random", "Random"]] %}[<a href="{{ l[1] }}"{% if ch_active == l[0] %} class="active" aria-current="page"{% endif %}>{{ l[2] }}</a>] {% endfor %}</nav>

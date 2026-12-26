@@ -5,7 +5,7 @@
   <h1 class="ch-board-title">/{{ board.slug }}/ - {{ board.name }}</h1>
   {% if board.description %}<p class="ch-board-sub">{{ board.description }}</p>{% endif %}
 </div>
-<hr class="ch-narrow">
+<hr>
 {% if ch_view != "archive" %}{% include "frontends/chan/snippets/postform.html" %}{% endif %}
 <hr>
 {% if not (session and session.show_motd == false) %}<div class="ch-motd ch-blotter"{% if not ((motd or "")|trim) %} hidden{% endif %}><span class="ch-motd-text">{{ (motd or "") }}</span><hr></div>{% endif %}
