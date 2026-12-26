@@ -5,6 +5,7 @@
     below) and includes this file; its CSS gives the cm-* classes its look.
     Layout choices: avatars, icons, banners, form_first, collapsible, flat, replied_by, text_class (an
     extra class on each comment's text, for a frontend whose CSS already styles rendered text),
+    id_prefix (before a comment's number, "#"),
     lock_in_tools (moderators' lock / unlock as an icon in the form's tool row instead of the head),
     emoji_icon (the emoji button's own character), poll_in_tools (with JavaScript the poll fields open
     from an icon in the tool row instead of their "Create poll" line).
@@ -67,7 +68,7 @@
       {% if c.is_pinned %}<span class="cm-pin-badge" title="{{ w.pinned }}">{% if x.icons %}<i class="fa-solid fa-thumbtack"></i>{% else %}{{ w.pinned }}{% endif %}</span>{% endif %}
       {% if c.username %}<a class="cm-author{% if c.username_color %} cm-colored{% endif %}" href="/user/{{ c.username|lower|encode_uri_component }}"{% if c.username_color %} style="--user-color: {{ c.username_color }}"{% endif %}>{{ c.name }}</a>{% else %}<span class="cm-author cm-anon">{{ c.name or w.anonymous }}</span>{% endif %}
       <a class="cm-time" href="#c{{ c.id }}" title="{{ c.iso }}" data-iso="{{ c.iso }}">{{ c.timeago }}</a>
-      <a class="cm-id" href="#c{{ c.id }}">#{{ c.id }}</a>
+      <a class="cm-id" href="#c{{ c.id }}">{{ x.id_prefix }}{{ c.id }}</a>
       {% if c.backlinks %}<span class="cm-backlinks">{% for b in c.backlinks %}<a href="#c{{ b }}" class="comment-context-link cm-backlink" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</span>{% endif %}
     </header>
     {% if (x.replied_by and c.replied_by) %}<div class="cm-replied-by">&#8627; {% for b in c.replied_by %}<a href="#c{{ b }}" class="comment-context-link" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</div>{% endif %}
@@ -136,7 +137,7 @@
   "can_post": s.can_post, "can_mod": s.can_mod, "max_length": (comment_max_length if comment_max_length is defined else none),
   "avatars": (cm.avatars if cm.avatars is defined else true), "icons": (cm.icons or false),
   "replied_by": (cm.replied_by or false), "banners": (cm.banners or false),
-  "text_class": (cm.text_class or ""), "emoji_icon": (cm.emoji_icon or ""), "poll_in_tools": (cm.poll_in_tools or false),
+  "text_class": (cm.text_class or ""), "id_prefix": (cm.id_prefix or "#"), "emoji_icon": (cm.emoji_icon or ""), "poll_in_tools": (cm.poll_in_tools or false),
   "lock_in_tools": ((cm.lock_in_tools or false) and s.can_mod and s.can_post),
   "captcha": (captcha_enabled if captcha_enabled is defined else false),
   "polls": (enable_comment_polls if enable_comment_polls is defined else false),

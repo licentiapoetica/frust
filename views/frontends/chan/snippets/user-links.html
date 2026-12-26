@@ -1,0 +1,3 @@
+{#- The line under the title of a user's pages: links between them (user). -#}
+{%- set ul = "/user/" ~ ((user.user or "")|lower|encode_uri_component) -%}
+[<a href="{{ ul }}">Profile</a>] [<a href="{{ ul }}/uploads">Uploads</a>]{% if not user.is_ghost %} [<a href="{{ ul }}/favs">Favs</a>] [<a href="{{ ul }}/tags">Tags</a>]{% if enable_comments %} [<a href="{{ ul }}/comments">Comments</a>]{% endif %}{% if userhalls_enabled %} [<a href="{{ ul }}/lists">Lists</a>]{% endif %}{% endif %}

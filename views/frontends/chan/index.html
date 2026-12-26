@@ -43,15 +43,16 @@
     + ([["flash", "Flash"]] if (enable_swf and "flash" in ch_ok) else []) -%}
 {%- set ch_type = (("" if "," in tmp.mime else tmp.mime) if (tmp and tmp.mime) else "all") -%}
 {%- set ch_back = ch_base|encode_uri_component -%}
+{%- set ch_h1 = ch_head -%}
+{%- set ch_sub -%}
+  {%- if tmp and tmp.hall and tmp.hall.description %}{{ tmp.hall.description }}{% endif -%}
+  {%- if tmp and tmp.userHallOwner %}{% set o = (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner) %}A list by <a href="/user/{{ o|lower|encode_uri_component }}/lists">{{ o }}</a>{% endif -%}
+  {%- if tmp and tmp.user %}{% set o = "/user/" ~ (tmp.user|lower|encode_uri_component) %}[<a href="{{ o }}">Profile</a>] {% if tmp.view_mode == "favs" %}[<a href="{{ o }}/uploads">Uploads</a>]{% else %}[<a href="{{ o }}/favs">Favs</a>]{% endif %}{% endif -%}
+{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  <h1 class="ch-board-title">{{ ch_head }}</h1>
-  {% if tmp and tmp.hall and tmp.hall.description %}<p class="ch-board-sub">{{ tmp.hall.description }}</p>{% endif %}
-  {% if tmp and tmp.userHallOwner %}<p class="ch-board-sub">A list by <a href="/user/{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner)|lower|encode_uri_component }}/lists">{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner) }}</a></p>{% endif %}
-  {% if tmp and tmp.user %}<p class="ch-board-sub"><a href="/user/{{ tmp.user|lower|encode_uri_component }}">Profile</a> &middot; {% if tmp.view_mode == "favs" %}<a href="/user/{{ tmp.user|lower|encode_uri_component }}/uploads">uploads</a>{% else %}<a href="/user/{{ tmp.user|lower|encode_uri_component }}/favs">favs</a>{% endif %}</p>{% endif %}
-  <hr>
-  <p class="ch-ctrl">{% if ch_types|length > 1 %}[<a href="/mime?back={{ ch_back }}"{% if ch_type == "all" %} class="active" aria-current="page"{% endif %}>All</a>] {% for ty in ch_types %}[<a href="/mime?{{ ty[0] }}=1&amp;back={{ ch_back }}"{% if ch_type == ty[0] %} class="active" aria-current="page"{% endif %}>{{ ty[1] }}</a>] {% endfor %}{% endif %}<span class="ch-dim">{{ (total or 0)|locale_number }} uploads</span></p>
+  <p class="ch-ctrl">{% if ch_types|length > 1 %}[<a href="/mime?back={{ ch_back }}"{% if ch_type == "all" %} class="active" aria-current="page"{% endif %}>All</a>] {% for ty in ch_types %}[<a href="/mime?{{ ty[0] }}=1&amp;back={{ ch_back }}"{% if ch_type == ty[0] %} class="active" aria-current="page"{% endif %}>{{ ty[1] }}</a>] {% endfor %}{% endif %}<span class="ch-stats">{{ (total or 0)|locale_number }} uploads</span></p>
   <hr>
   {% set posts = (items or []) %}{% set posts_link = link.main %}
   {% if posts %}

@@ -10,8 +10,8 @@
       {% if (p.is_album and p.album_count > 1) %}<span class="ch-card-badge ch-card-badge-r">&#10697; {{ p.album_count }}</span>{% endif %}
       {% if p.is_pinned %}<span class="ch-card-badge ch-card-badge-r" title="pinned">&#128204;</span>{% endif %}
     </span>
+    <span class="ch-card-src">{{ who }}{% if p.mime %} / {{ p.mime.split("/")|last }}{% endif %}{% if p.has_notification %} <span class="ch-card-new">new comments</span>{% endif %}</span>
     <span class="ch-card-title">{% if (enable_oc and p.is_oc) %}[OC] {% endif %}{{ (p.title if (enable_item_title and p.title) else ("No." ~ ref)) }}</span>
-    <span class="ch-card-src">{{ who }}{% if p.has_notification %} <span class="ch-card-new">new comments</span>{% endif %}</span>
   </a>
   {% endfor %}
 </div>

@@ -321,7 +321,7 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
     rendered to HTML on the server (server/src/comment_render.rs: Markdown-ish text, greentext,
     `>>id`, mentions, play times, embeds, spoilers, effects).
   - Template: the frontend's own snippet sets `cm` (wording, `class`, and layout options: `avatars`,
-    `icons`, `banners`, `form_first`, `collapsible`, `flat`, `replied_by`, `text_class`) and includes
+    `icons`, `banners`, `form_first`, `collapsible`, `flat`, `replied_by`, `text_class`, `id_prefix`) and includes
     `views/snippets/comments/section.html`. Its CSS styles the `cm-*` classes; `/s/css/comments.css`
     has only how they work. Examples: `views/frontends/*/snippets/comments.html`.
   - `comments-fragment.html` in the frontend's folder includes that snippet: the script swaps parts

@@ -1,5 +1,6 @@
 /*
- * chan frontend: boards, threads and posts (views/frontends/chan/board*.html), then what the board
+ * chan frontend: boards, threads and posts (views/frontends/chan/board*.html), whose head, links
+ * and tables the other pages share, then what the board
  * script (js/chanx.js) adds: quick reply, watcher, gallery, previews, settings. Colours: chan.css.
  */
 
@@ -10,16 +11,19 @@
 }
 
 /* only file names and quotes are underlined (:where: every rule with a class wins) */
-:where(.ch-page-board) a {
+:where(.ch-page-board, .ch-page-results, .ch-page-item, .ch-page-user, .ch-page-error, .ch-top, .ch-pagehead, .ch-foot) a {
   text-decoration: none;
 }
 
-.ch-board .ch-filetext > a,
-.ch-board .ch-quote {
+.ch-filetext > a,
+:is(.cm-text, .ch-comment-body, .ch-profile-desc) a,
+.comment-context-link,
+.ch-quote {
   text-decoration: underline;
 }
 
-.ch-page-board {
+/* (not the shared pages and the log-in page) */
+body:not(.ch-page-shell, .ch-page-login) {
   background: linear-gradient(var(--ch-top-1), var(--ch-bg) 12.5rem) no-repeat var(--ch-bg);
 }
 
@@ -31,6 +35,7 @@
   margin: .5rem 0 0;
   font-size: 3.5rem;
   line-height: 1;
+  text-align: center;
 }
 
 .ch-board-title {

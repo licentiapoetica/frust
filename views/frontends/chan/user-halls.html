@@ -15,11 +15,11 @@
 {%- set ch_page = "results" -%}
 {%- set ch_q = "user:" ~ (uname|lower) ~ " lists" -%}
 {%- set ch_tab = "" -%}
+{%- set ch_h1 = ch_title -%}
+{%- set ch_sub -%}{% include "frontends/chan/snippets/user-links.html" %}{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  {%- set ch_user_what = "Lists" -%}
-  {% include "frontends/chan/snippets/user-head.html" %}
 
   <div data-ch-live="halls">
     <div class="ch-halls-bar">

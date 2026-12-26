@@ -5,11 +5,11 @@
 {%- set ch_page = "results" -%}
 {%- set ch_q = "user:" ~ ((user.user or "")|lower) ~ " comments" -%}
 {%- set ch_tab = "" -%}
+{%- set ch_h1 = ch_title -%}
+{%- set ch_sub -%}{% include "frontends/chan/snippets/user-links.html" %}{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  {%- set ch_user_what = "Comments" -%}
-  {% include "frontends/chan/snippets/user-head.html" %}
   <ol class="ch-results">
     {% for c in (static_comments or []) %}
     <li class="ch-result" id="c{{ c.id }}">
@@ -25,9 +25,9 @@
     {% endfor %}
   </ol>
   {% if (comments_page > 1 or has_more) %}
-  <nav class="ch-chips ch-pager">
-    {% if comments_page > 1 %}<a class="ch-chip" href="?page={{ comments_page - 1 }}">&lsaquo; Newer</a>{% endif %}
-    {% if has_more %}<a class="ch-chip" href="?page={{ comments_page + 1 }}">Older &rsaquo;</a>{% endif %}
+  <hr>
+  <nav class="ch-pages" aria-label="Pages">
+    {% if comments_page > 1 %}<a class="ch-pg-end" href="?page={{ comments_page - 1 }}" rel="prev">Previous</a> {% endif %}[<strong aria-current="page">{{ (comments_page or 1) }}</strong>]{% if has_more %} <a class="ch-pg-end" href="?page={{ comments_page + 1 }}" rel="next">Next</a>{% endif %}
   </nav>
   {% endif %}
 </main>

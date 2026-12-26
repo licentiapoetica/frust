@@ -360,11 +360,6 @@ html:not(.no-js) .nojs-only {
   vertical-align: middle;
 }
 
-.ch-label-danger {
-  border-color: var(--ch-danger);
-  color: var(--ch-danger);
-}
-
 .ch-namecolor {
   color: var(--user-color);
 }
@@ -441,13 +436,6 @@ html:not(.no-js) .nojs-only {
 .ch-btn-text:hover {
   background: var(--ch-accent-tint);
   text-decoration: none;
-}
-
-.ch-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  margin: .75rem 0;
 }
 
 .ch-chip {
@@ -657,19 +645,21 @@ body {
   text-decoration: none;
 }
 
-/* ── the line under it on pages that aren't a board's ── */
-.ch-subhead {
+/* ── the head of a page that isn't a board's (pagehead.html; the rest is a board's: board.css) ── */
+.ch-pagehead {
+  padding: .4rem .35rem 0;
+}
+
+.ch-pagehead > hr:last-child {
+  margin-bottom: 0;
+}
+
+.ch-navline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .4rem 1rem;
-  padding: .6rem 1rem;
-  border-bottom: 1px solid var(--ch-post-line);
-}
-
-.ch-top-logo {
-  font-size: 1.375rem;
-  text-decoration: none;
+  justify-content: space-between;
+  gap: .25rem 1rem;
 }
 
 .ch-search {
@@ -679,13 +669,7 @@ body {
 }
 
 .ch-search input[type="search"] {
-  width: min(20rem, 50vw);
-}
-
-.ch-tabs a.active {
-  color: var(--ch-text);
-  font-weight: 700;
-  text-decoration: none;
+  width: min(16rem, 50vw);
 }
 
 .ch-ava {
@@ -874,12 +858,24 @@ body {
 /* ── results ── */
 .ch-main {
   width: 100%;
-  padding: .5rem 1rem 1rem;
+  padding: 0 .35rem;
 }
 
-.ch-stats {
-  margin: .75rem 0 .5rem;
+.ch-ctrl .ch-stats {
   color: var(--ch-dim);
+}
+
+.ch-ctrl .ch-linkbtn:hover {
+  color: var(--ch-link-hover);
+  text-decoration: none;
+}
+
+.ch-ctrl .ch-new:not(:hover) {
+  color: var(--ch-danger);
+}
+
+.ch-sec {
+  font-size: inherit;
 }
 
 /* what the search understood / left out (snippets/search-understood.html) */
@@ -899,38 +895,35 @@ body {
   color: var(--ch-danger);
 }
 
-.ch-tools {
-  display: flex;
-  gap: 1rem;
-  margin-top: .75rem;
-}
-
-.ch-tools a {
-  color: var(--ch-muted);
-}
-
-.ch-tools a.active {
-  color: var(--ch-text);
-  font-weight: 700;
-}
-
 .ch-results {
-  margin: 0;
+  margin: .5rem 0;
   padding: 0;
   list-style: none;
 }
 
-/* one match, comment or notification, looking like a post: the picture, then who and what */
+/* one match, comment or notification, looking like a reply: who and when, then the picture with the
+   text beside it */
 .ch-result {
-  display: flex;
-  gap: .6rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   width: fit-content;
-  max-width: 100%;
-  margin: 0 0 .25rem;
-  padding: .3rem .5rem;
+  max-width: calc(100% - 1.25rem);
+  margin: .25rem 0 .25rem 1.25rem;
+  padding: .125rem .35rem;
   border: 1px solid var(--ch-post-line);
   border-width: 0 1px 1px 0;
   background: var(--ch-post);
+}
+
+.ch-result::before,
+.cm-chan .cm-comment::before {
+  position: absolute;
+  top: 0;
+  left: -1.15rem;
+  color: var(--ch-post-line);
+  content: ">>";
 }
 
 .ch-result:target {
@@ -939,11 +932,17 @@ body {
 }
 
 .ch-result-text {
-  flex: 1;
+  display: contents;
+}
+
+.ch-result-text > * {
+  grid-column: 2;
   min-width: 0;
 }
 
-.ch-result-head {
+.ch-result-text > .ch-result-head {
+  grid-row: 1;
+  grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
 
@@ -952,26 +951,20 @@ body {
   font-weight: 700;
 }
 
-.ch-result-title {
-  margin: .1rem 0;
-  color: var(--ch-subject);
-  font-size: .875rem;
-  overflow-wrap: anywhere;
-}
-
 .ch-result-snippet {
-  margin: .3rem 0;
+  margin: .4rem 1.5rem .4rem .25rem;
 }
 
 .ch-result-thumb {
-  flex: none;
-  width: 5rem;
+  grid-row: 2 / span 3;
+  grid-column: 1;
+  margin: .1875rem 1rem .3125rem .75rem;
 }
 
 .ch-result-thumb img {
   display: block;
-  max-width: 5rem;
-  max-height: 5rem;
+  max-width: 7.8125rem;
+  max-height: 7.8125rem;
 }
 
 .ch-none {
@@ -984,12 +977,12 @@ body {
   padding-left: 2.5rem;
 }
 
-/* ── a catalog of uploads ── */
+/* ── a catalog of uploads, like a board's (.ch-ct in board.css) ── */
 .ch-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 1rem .6rem;
+  gap: 1rem .4rem;
   padding: .5rem 0;
 }
 
@@ -998,24 +991,25 @@ body {
   flex-direction: column;
   align-items: center;
   width: 11.25rem;
+  max-height: 20rem;
+  padding: 0 .2rem;
+  overflow: hidden;
   color: var(--ch-text);
-  font-size: .8125rem;
   text-align: center;
   text-decoration: none;
 }
 
 .ch-card-img {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 9.5rem;
-  height: 9.5rem;
+  display: block;
+  min-width: 2rem;
+  min-height: 1rem;
 }
 
 .ch-card-img img {
+  display: block;
   max-width: 100%;
-  max-height: 100%;
+  max-height: 9.5rem;
 }
 
 .ch-card-audio {
@@ -1040,15 +1034,14 @@ body {
 
 .ch-card-title {
   max-width: 100%;
-  margin-top: .25rem;
-  overflow: hidden;
+  color: var(--ch-text);
+  font-size: .75rem;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .ch-card-src {
-  color: var(--ch-dim);
-  font-size: .75rem;
+  font-size: .6875rem;
 }
 
 .ch-card-desc {
@@ -1085,30 +1078,25 @@ body {
   text-decoration: none;
 }
 
-/* ── item page ── */
-.ch-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 1.5rem;
-  padding-top: .75rem;
+/* ── item page: a thread, the upload its first post ── */
+.ch-item-ctrl {
+  line-height: 1.5;
 }
 
-.ch-item-col {
-  flex: 0 1 var(--ch-col);
-  min-width: 0;
+.ch-item-op .ch-info {
+  margin: .3rem 0;
 }
 
-.ch-item-title {
-  margin: .1rem 0 .5rem;
-  color: var(--ch-subject);
-  font-size: 1rem;
-  overflow-wrap: anywhere;
+.ch-item-op .ch-subject:empty {
+  display: none;
 }
 
 .ch-media {
-  display: flex;
-  justify-content: center;
-  border: 1px solid var(--ch-border);
+  max-width: var(--ch-col);
+  margin: .1875rem 0 .3125rem;
+}
+
+.ch-media.ch-player {
   background: #000;
 }
 
@@ -1119,7 +1107,7 @@ body {
 .ch-media-el {
   display: block;
   max-width: 100%;
-  max-height: 70vh;
+  max-height: 60vh;
   width: auto;
   height: auto;
 }
@@ -1162,10 +1150,11 @@ video.ch-media-el {
   display: none;
 }
 
-/* full screen: the whole screen, not the 70vh of the page, without the frame */
+/* full screen: the whole screen, not the 60vh of the page */
 .ch-player.v0ck:fullscreen,
 .ch-player.v0ck.v0ck_fullscreen {
-  border: 0;
+  max-width: none;
+  margin: 0;
 }
 
 .ch-player.v0ck:fullscreen video.ch-media-el,
@@ -1194,7 +1183,6 @@ video.ch-media-el {
 .ch-media-audio img {
   display: block;
   max-height: 50vh;
-  margin: 0 auto;
 }
 
 .ch-media-audio audio {
@@ -1239,44 +1227,46 @@ video.ch-media-el {
   object-fit: cover;
 }
 
-.ch-motd-item {
-  margin: .5rem 0;
-  text-align: left;
-}
-
-/* a panel: the facts of an upload, a user, the numbers of the ranking */
-.ch-panel {
-  flex: 0 0 20rem;
-  max-width: 100%;
-  padding: .5rem .75rem;
-  border: 1px solid var(--ch-post-line);
-  background: var(--ch-surface-2);
-}
-
-.ch-panel-title {
+/* rows of a label and what it says, like the posting form's: an upload, a user, the numbers of
+   the site */
+.ch-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 0;
-  color: var(--ch-title);
-  font-size: 1.25rem;
+}
+
+.ch-facts > div {
+  display: flex;
+  gap: 1px;
+}
+
+.ch-facts dt {
+  flex: none;
+  width: 7rem;
+  padding: .15rem .35rem;
+  border: 1px solid var(--ch-post-line);
+  background: var(--ch-label);
+  color: var(--ch-head-text);
+  font-weight: 700;
+}
+
+.ch-facts dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: .2rem .35rem;
   overflow-wrap: anywhere;
 }
 
-.ch-panel-sub {
-  color: var(--ch-dim);
+.ch-item-op .ch-facts {
+  width: 40rem;
+  max-width: 100%;
 }
 
-.ch-panel-desc {
-  margin: .75rem 0;
-  padding-bottom: .75rem;
-  border-bottom: 1px solid var(--ch-border);
-}
-
+/* the facts in the item's Edit dialog */
 .ch-panel-facts {
   margin: .75rem 0;
-}
-
-/* the item's panel starts with the facts */
-.ch-panel > .ch-panel-facts:first-child {
-  margin-top: 0;
 }
 
 .ch-panel-facts > div {
@@ -1306,38 +1296,16 @@ video.ch-media-el {
 .ch-rating-nsfl { color: var(--ch-nsfl); }
 .ch-rating-untagged { color: var(--ch-dim); }
 
-.ch-panel-rate {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .375rem;
-  margin-bottom: .75rem;
-}
-
-.ch-panel-head {
-  margin: .75rem -.75rem .5rem;
-  padding: .2rem .75rem;
-  background: var(--ch-head);
-  color: var(--ch-head-text);
-  font-size: .8125rem;
-}
-
 .ch-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: .3rem;
+  gap: 0 .6rem;
 }
 
 .ch-tag {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
-  padding: .05rem .4rem;
-  border: 1px solid var(--ch-border);
-  background: var(--ch-bg);
-}
-
-.ch-tag > a {
-  color: var(--ch-text);
 }
 
 .ch-tag-rating > a {
@@ -1392,7 +1360,8 @@ video.ch-media-el {
 .ch-addtag {
   display: flex;
   gap: .25rem;
-  margin-top: .75rem;
+  max-width: 20rem;
+  margin: .25rem 0 0;
 }
 
 .ch-addtag input {
@@ -1406,54 +1375,10 @@ video.ch-media-el {
   outline: 0;
 }
 
-.ch-favs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-}
-
-.ch-favs a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 3.5rem;
-  color: var(--ch-text);
-  font-size: .75rem;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.ch-favs img,
-.ch-favs .ch-ava-letter {
-  width: 3rem;
-  height: 3rem;
-  object-fit: cover;
-  margin-bottom: .25rem;
-}
-
 /* ── the comments of an upload: the shared comment part (views/snippets/comments/section.html,
    wording in snippets/comments.html) looking like the replies of a thread. /s/css/comments.css
    (loaded before this file) does how it works: what shows with and without JavaScript, the edit
    form, menus, previews. ── */
-.ch-section-head {
-  display: flex;
-  align-items: baseline;
-  gap: .5rem;
-  margin: 0 0 .3rem;
-  color: var(--ch-title);
-  font-size: 1.125rem;
-}
-
-.ch-section-head > a {
-  margin-left: auto;
-  font-size: .8125rem;
-  font-weight: 400;
-}
-
-.cm-chan {
-  margin-top: 1rem;
-}
-
 /* the head: "Comments (3)", closed, the sort links, the moderators' lock */
 .cm-chan .cm-head {
   display: flex;
@@ -1501,36 +1426,42 @@ video.ch-media-el {
   color: var(--ch-text);
 }
 
+/* [Reply] [Quote] ... */
+.cm-chan .cm-act::before {
+  color: var(--ch-text);
+  content: "[";
+}
+
+.cm-chan .cm-act::after {
+  color: var(--ch-text);
+  content: "]";
+}
+
 /* buttons that read as links: the comment actions, the lock, the reply bar's cancel */
 .cm-chan .cm-act,
 .cm-chan .cm-reply-cancel {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ch-dim);
+  color: var(--ch-link);
   font-size: .8125rem;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .cm-chan .cm-act:hover,
 .cm-chan .cm-act:focus-visible,
 .cm-chan .cm-reply-cancel:hover {
-  color: var(--ch-link);
-  text-decoration: underline;
+  color: var(--ch-link-hover);
 }
 
-.cm-chan .cm-lock .cm-act {
-  color: var(--ch-link);
-}
-
-/* one comment: the avatar, then the name line and the text in line with the name */
+/* one comment, like a reply on a board: >>, the name line with the actions behind it, the text */
 .cm-chan .cm-comment {
-  display: flex;
-  gap: .375rem;
+  position: relative;
   width: fit-content;
-  max-width: 100%;
-  margin: .25rem 0;
-  padding: .25rem .5rem;
+  max-width: calc(100% - 1.25rem);
+  margin: .25rem 0 .25rem 1.25rem;
+  padding: .125rem .35rem;
   border: 1px solid var(--ch-post-line);
   border-width: 0 1px 1px 0;
   background: var(--ch-post);
@@ -1560,22 +1491,26 @@ video.ch-media-el {
   margin-left: 1.25rem;
 }
 
-.cm-chan .cm-ava {
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-}
-
-.cm-chan .cm-ava img {
-  display: block;
-  width: 2rem;
-  height: 2rem;
-  object-fit: cover;
-}
-
 .cm-chan .cm-main {
-  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: .5rem;
   min-width: 0;
+}
+
+.cm-chan .cm-main > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.cm-chan .cm-main > .cm-meta {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.cm-chan .cm-main > .cm-actions {
+  grid-row: 1;
+  grid-column: 2;
 }
 
 .cm-chan .cm-meta {
@@ -1594,8 +1529,12 @@ video.ch-media-el {
   color: var(--user-color);
 }
 
-.cm-chan .cm-id {
-  font-size: .75rem;
+.cm-chan :is(.cm-id, .cm-time) {
+  color: inherit;
+}
+
+.cm-chan :is(.cm-id, .cm-time):hover {
+  color: var(--ch-link-hover);
 }
 
 /* the "Pinned" label after the time, then the >>id of the comments that quote it */
@@ -1615,7 +1554,7 @@ video.ch-media-el {
 
 /* the text (rendered on the server: comment_render.rs) */
 .cm-chan .cm-text {
-  margin: .4rem 0;
+  margin: 1em 2.5rem;
 }
 
 .cm-chan .cm-text img,
@@ -1740,12 +1679,12 @@ video.ch-media-el {
   max-width: 32rem;
 }
 
-/* the actions: Reply, Quote, Edit, Pin, Delete, Report as small grey links */
+/* the actions: [Reply] [Quote] [Edit] [Pin] [Delete] [Report] */
 .cm-chan .cm-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem 1rem;
+  gap: 0 .25rem;
   font-size: .8125rem;
 }
 
@@ -1787,6 +1726,8 @@ video.ch-media-el {
 /* the moderators' edit form: the field in the text's place, Cancel and Save under it */
 .cm-chan .cm-edit {
   margin: .25rem 0 .5rem;
+  width: 30rem;
+  max-width: 100%;
 }
 
 .cm-chan .cm-edit-buttons {
@@ -1827,8 +1768,14 @@ video.ch-media-el {
 .cm-chan .cm-form {
   display: flex;
   flex-direction: column;
-  gap: .5rem;
-  margin-top: 1rem;
+  gap: .25rem;
+  width: 30rem;
+  max-width: 100%;
+  margin-top: .75rem;
+}
+
+.cm-chan .cm-form > textarea {
+  min-height: 6rem;
 }
 
 /* a reply: the form moves right under the comment (comments-shared.js), in line with its text */
@@ -2885,46 +2832,54 @@ form.pk-signup-done .reg-fields {
   opacity: 0;
 }
 
-/* ── profile ── */
-.ch-panel-wide {
-  max-width: var(--ch-col);
-  margin: .5rem 0 1rem;
+/* ── profile: a post ── */
+.ch-profile {
+  display: flow-root;
+  min-width: 0;
+  padding: .125rem .35rem .35rem;
+  border: 1px solid var(--ch-post-line);
+  border-width: 0 1px 1px 0;
+  background: var(--ch-post);
 }
 
-.ch-panel-person {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.ch-panel-ava {
-  flex: none;
-  width: 6rem;
-  height: 6rem;
+.ch-profile-ava {
+  float: left;
+  width: 7.8125rem;
+  height: 7.8125rem;
+  margin: .1875rem 1.25rem .3125rem;
   object-fit: cover;
 }
 
-.ch-panel-wide .ch-chips {
-  margin-bottom: 0;
+.ch-profile .ch-facts {
+  margin-top: .1875rem;
 }
 
-.ch-user-sec {
-  margin-bottom: 1rem;
+.ch-profile .ch-info {
+  margin-bottom: .2rem;
+}
+
+.ch-profile-desc {
+  clear: both;
+  max-width: var(--ch-col);
+  margin: 1em 2.5rem;
+  overflow-wrap: anywhere;
+}
+
+.ch-cap-admin {
+  color: var(--ch-cap-admin);
+}
+
+.ch-cap-mod {
+  color: var(--ch-cap-mod);
 }
 
 /* ── text pages (about / rules / terms) ── */
 .ch-article {
-  max-width: var(--ch-col);
-  margin: 0 auto;
+  max-width: 47rem;
+  margin: .75rem auto 0;
   font-size: .875rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.ch-article h1 {
-  margin: .5rem 0;
-  color: var(--ch-title);
-  font-size: 1.5rem;
 }
 
 .ch-article h2,
@@ -2945,7 +2900,7 @@ form.pk-signup-done .reg-fields {
   max-width: 100%;
 }
 
-/* ── more cards (tags), slim user panel, notifications ── */
+/* ── more cards (tags), notifications ── */
 .ch-more-wrap {
   display: flex;
   justify-content: center;
@@ -2957,84 +2912,28 @@ form.pk-signup-done .reg-fields {
 }
 
 div.ch-card > form {
-  margin-top: .375rem;
-}
-
-.ch-panel-slim {
-  margin-bottom: 1rem;
-}
-
-.ch-panel-ava-small {
-  width: 3.5rem;
-  height: 3.5rem;
-}
-
-.ch-tools-end {
-  margin-left: auto;
-}
-
-.ch-tools .ch-linkbtn {
-  color: var(--ch-accent);
+  margin: 0;
 }
 
 .ch-notifs .ch-unread {
   border-left: 3px solid var(--ch-danger);
 }
 
-.ch-pager {
-  justify-content: center;
-}
-
-/* ── ranking: panels side by side ── */
+/* ── ranking: tables side by side ── */
 .ch-ranking {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: .75rem;
   align-items: start;
+  margin: .75rem 0;
 }
 
-.ch-ranking .ch-panel {
-  max-width: none;
-}
-
-.ch-panel-head-first {
-  margin-top: -.5rem;
-}
-
-.ch-rank {
+.ch-ranking .ch-box {
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.ch-rank li {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  padding: .15rem 0;
-  border-bottom: 1px solid var(--ch-border);
-}
-
-.ch-rank li:last-child {
-  border-bottom: 0;
-}
-
-.ch-rank img,
-.ch-rank .ch-ava-letter {
-  width: 1.5rem;
-  height: 1.5rem;
-  object-fit: cover;
-}
-
-.ch-rank-n {
-  min-width: 1.5rem;
-  color: var(--ch-dim);
-  font-size: 1.25rem;
-}
-
-.ch-rank-c {
-  margin-left: auto;
-  color: var(--ch-muted);
+.ch-ranking .ch-archive {
+  margin: 0;
 }
 
 /* ── upload page: f0ckm's upload form (upload.css) in chan's colours ── */
@@ -3057,6 +2956,10 @@ div.ch-card > form {
   --badge-nsfw: #c5221f;
   --badge-nsfl: #7c0a02;
   font-family: var(--ch-font);
+}
+
+.ch-upload-page .upload-container {
+  margin: .5rem auto;
 }
 
 /* upload.css is made for dark themes: white text and white-alpha borders and backgrounds are
@@ -3323,12 +3226,6 @@ div.ch-card > form {
   border-top-color: var(--ch-border);
 }
 
-.ch-upload-title {
-  margin: .5rem 0 .25rem;
-  color: var(--ch-title);
-  font-size: 1.5rem;
-}
-
 /* ── "login as anonymous" and the rules/terms consent (shared dialogs, shown by passkey.js /
    tos-consent.js; their Font Awesome icons aren't loaded here) ── */
 #anon-setup-modal,
@@ -3536,7 +3433,6 @@ html.user-fs-150 {
   width: 100%;
   height: auto;
   aspect-ratio: 2 / 1;
-  border: 1px solid var(--ch-border);
 }
 
 /* Edit on the picture's corner */
@@ -3724,28 +3620,18 @@ html.no-js .ch-filepick input {
   flex: 1 1 auto;
 }
 
-@media (max-width: 1100px) {
-  .ch-item {
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-
-  .ch-item-col {
-    flex: none;
-    width: 100%;
-    max-width: var(--ch-col);
-  }
-
-  .ch-panel {
-    flex: none;
-    width: 100%;
-    max-width: var(--ch-col);
-  }
-}
-
 @media (max-width: 700px) {
-  .ch-main {
-    padding: .5rem .5rem 1rem;
+  /* the actions of a comment go under it */
+  .cm-chan .cm-main {
+    display: block;
+  }
+
+  .cm-chan .cm-text {
+    margin: .6rem .5rem;
+  }
+
+  .ch-facts dt {
+    width: 5rem;
   }
 
   .ch-grid {

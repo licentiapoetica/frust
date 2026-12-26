@@ -2359,7 +2359,7 @@ mod tests {
         dump("search", &search);
         assert!(
             search.contains("<a href=\"/search/7?q=cat&amp;match=all\">No.7</a>")
-                && search.contains("<h3 class=\"ch-result-title\">A cat</h3>")
+                && search.contains("<span class=\"ch-subject\">A cat</span>")
                 && search.contains("Match: 93%")
         );
         assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
@@ -2391,9 +2391,12 @@ mod tests {
         assert!(page.contains(r#"<form method="post" action="/api/comments" class="cm-form" id="comment-form" data-cm-form data-max-files="5">"#));
         assert!(page.find("/s/css/comments.css?v=").unwrap() < page.find("/s/fe/chan/css/chan.css?v=").unwrap());
         assert!(page.find("/s/fe/chan/js/chan.js?v=").unwrap() < page.find("/s/js/comments-shared.js?v=").unwrap());
-        assert!(page.contains("<a class=\"ch-chip\" id=\"ch-prev\" href=\"/tag/cat/8\"") && page.contains("\"itemId\": 7"));
+        assert!(page.contains("[<a id=\"ch-prev\" href=\"/tag/cat/8\"") && page.contains("\"itemId\": 7"));
+        // looks like a thread: the board's head, the file's line, the comments numbered like posts
+        assert!(page.contains("<p class=\"ch-banner\">") && page.contains("<h1 class=\"ch-board-title\">#cat</h1>"));
+        assert!(page.contains("File: <a href=\"/media/7.mp4\" target=\"_blank\">7.mp4</a> (1 MB)") && page.contains(">No.3</a>"));
         assert!(page.contains("<form method=\"post\" action=\"/api/v2/item/7/rating\" class=\"ch-inline ch-ajax\" data-ch-refresh=\"panel\">"));
-        assert!(page.contains("href=\"#halls\" title=\"Add to one of your lists\">&#10003; In 1 list</a>") && page.contains("Remove from Cats"));
+        assert!(page.contains("href=\"#halls\" title=\"Add to one of your lists\">In 1 list</a>") && page.contains("Remove from Cats"));
         for id in ["report", "delete", "edit", "meta", "halls"] {
             assert!(page.contains(&format!("<div id=\"{id}\" class=\"ch-modal\"")), "{id}");
         }

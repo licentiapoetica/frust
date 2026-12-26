@@ -1,45 +1,41 @@
 {#- chan ranking: the top taggers, hosters, stats and top uploads as
-    panels side by side. -#}
+    tables side by side. -#}
 {%- set ch_title = "Ranking" -%}
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "ranking" -%}
+{%- set ch_h1 = "Ranking" -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  <h1 class="ch-board-title">Ranking</h1>
-  <hr>
   <div class="ch-ranking">
-    <section class="ch-panel">
-      <h2 class="ch-panel-head ch-panel-head-first">Biggest taggers</h2>
-      <ol class="ch-rank">
+    <section class="ch-box">
+      <h2 class="ch-box-head">Biggest taggers</h2>
+      <table class="ch-archive"><thead><tr><th>#</th><th>Name</th><th>Tags</th></tr></thead><tbody>
         {% for u in (list or []) %}
-        <li>
-          <span class="ch-rank-n">{{ loop.index }}</span>
-          {% if u.avatar_file and u.avatar_file != "default.png" %}<img src="/a/{{ u.avatar_file }}" alt="">{% elif u.avatar %}<img src="{{ thumb_url(u.avatar) }}" alt="">{% else %}<span class="ch-ava-letter">{{ ((u.display_name or u.user or "?")[:1])|upper }}</span>{% endif %}
-          <a href="/user/{{ u.user|lower|encode_uri_component }}">{{ (u.display_name or u.user) }}</a>
-          <span class="ch-rank-c">{{ u.count }}</span>
-        </li>
+        <tr><td>{{ loop.index }}</td><td class="ch-archive-text"><a class="ch-name" href="/user/{{ u.user|lower|encode_uri_component }}">{{ (u.display_name or u.user) }}</a></td><td>{{ u.count }}</td></tr>
         {% endfor %}
-      </ol>
+      </tbody></table>
     </section>
-    <section class="ch-panel">
-      <h2 class="ch-panel-head ch-panel-head-first">Top {{ (hoster or [])|length }} hosters</h2>
-      <ol class="ch-rank">
-        {% for host in (hoster or []) %}
-        <li><span class="ch-rank-n">{{ loop.index }}</span><span>{{ (host.part if host.part else "upload") }}</span><span class="ch-rank-c">{{ host.c }}</span></li>
-        {% endfor %}
-      </ol>
-      <h2 class="ch-panel-head">Top uploads</h2>
-      <ol class="ch-rank">
+    <section class="ch-box">
+      <h2 class="ch-box-head">Top uploads</h2>
+      <table class="ch-archive"><thead><tr><th>#</th><th>Upload</th><th>Favs</th></tr></thead><tbody>
         {% for favo in (favotop or []) %}
-        {% set ref = (favo.slug if (enable_item_slugs and favo.slug) else (favo.item_id or favo.id)) %}
-        <li><span class="ch-rank-n">{{ loop.index }}</span><a href="/{{ ref }}">No.{{ ref }}</a><span class="ch-rank-c">{{ favo.favs }} favs</span></li>
+        {%- set ref = (favo.slug if (enable_item_slugs and favo.slug) else (favo.item_id or favo.id)) %}
+        <tr><td>{{ loop.index }}</td><td class="ch-archive-text"><a href="/{{ ref }}">No.{{ ref }}</a></td><td>{{ favo.favs }}</td></tr>
         {% endfor %}
-      </ol>
+      </tbody></table>
     </section>
-    <section class="ch-panel">
-      <h2 class="ch-panel-head ch-panel-head-first">Stats</h2>
-      <dl class="ch-panel-facts">
+    <section class="ch-box">
+      <h2 class="ch-box-head">Top {{ (hoster or [])|length }} hosters</h2>
+      <table class="ch-archive"><thead><tr><th>#</th><th>Host</th><th>Uploads</th></tr></thead><tbody>
+        {% for host in (hoster or []) %}
+        <tr><td>{{ loop.index }}</td><td class="ch-archive-text">{{ (host.part if host.part else "upload") }}</td><td>{{ host.c }}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    </section>
+    <section class="ch-box">
+      <h2 class="ch-box-head">Stats</h2>
+      <dl class="ch-facts">
         <div><dt>Total</dt><dd>{{ stats.total }}</dd></div>
         <div><dt>Tagged</dt><dd>{{ stats.tagged }}</dd></div>
         <div><dt>Untagged</dt><dd>{{ stats.untagged }}</dd></div>

@@ -1,7 +1,7 @@
 {#- The bar at the top of every page: the boards, the site's other pages, the visitor's menu. The
     buttons of the board script (public/s/fe/chan/js/chanx.js) go into #ch-shortcuts. On a page that
-    isn't a board's: also the line with the logo and the search.
-    Set before including: ch_q (search text), ch_tab (active link), ch_nohead (no second line). -#}
+    isn't a board's: also the head of the page (pagehead.html).
+    Set before including: ch_q (search text), ch_tab (active link), ch_h1 and ch_sub (pagehead.html), ch_nohead (no head). -#}
 {%- set ch_active = (ch_tab if (ch_tab is defined and ch_tab) else "") -%}
 {%- set ch_on_board = (board is defined and board and board.slug) -%}
 {%- set me = (((session.login if (session.is_anon and session.login) else session.user))|lower if session else "") -%}
@@ -59,15 +59,5 @@
   {% endif %}
 </header>
 {% if not ch_on_board and not share_view and not (ch_nohead is defined and ch_nohead) %}
-<div class="ch-subhead f0ck-shell-chrome">
-  <a class="ch-top-logo" href="/">{% include "frontends/chan/snippets/logo.html" %}</a>
-  {% include "frontends/chan/snippets/searchbox.html" %}
-  <nav class="ch-tabs" aria-label="Pages">
-    [ <a href="/mime?back=%2Fp%2F1"{% if ch_active == "all" %} class="active" aria-current="page"{% endif %}>All uploads</a>
-    / <a href="/tags"{% if ch_active == "tags" %} class="active" aria-current="page"{% endif %}>Tags</a>
-    {% if halls_enabled %}/ <a href="/lists"{% if ch_active == "lists" %} class="active" aria-current="page"{% endif %}>Lists</a>{% endif %}
-    / <a href="/ranking"{% if ch_active == "ranking" %} class="active" aria-current="page"{% endif %}>Ranking</a>
-    / <a href="/random">Random</a> ]
-  </nav>
-</div>
+{% include "frontends/chan/snippets/pagehead.html" %}
 {% endif %}
