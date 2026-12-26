@@ -267,6 +267,64 @@ async fn a_guest_solves_the_captcha() {
     s.finish().await;
 }
 
+/// A board's own captcha: moving letters, with the site's captcha off, and nothing easier counts.
+#[tokio::test]
+async fn a_board_with_moving_letters() {
+    let Some(s) = site_with(|c| c["enable_anonymous_access"] = true.into()).await else { return };
+    let anon = format!("frontend=chan; session={}", s.t.login(13).await);
+    let guest_ck = "frontend=chan".to_string();
+    let asked = |p: &Page| p.status == 403 && json_of(p)["captcha_required"] == "board";
+    s.board("a", &[]).await;
+    s.board("b", &[("captcha", "anon")]).await;
+    let no = s.thread(&s.alice, "b", "members don't solve one").await.to_string();
+    let post = [("thread", no.as_str()), ("com", "x")];
+    for who in [&guest_ck, &anon] {
+        assert!(asked(&s.send(who, &post, false).await), "{who}");
+        let page = s.t.get(&format!("/b/thread/{no}"), Some(who)).await.body;
+        assert!(page.contains("<cap-widget") && page.contains("/s/cap/human.js") && !page.contains("cap.min.js"));
+        assert!(page.contains("/frame?letters=1") && page.contains("name=\"cap-image-id\""));
+    }
+    assert!(!s.t.get("/a", Some(&guest_ck)).await.body.contains("<cap-widget"), "only that board");
+    s.reply(&guest_ck, s.thread(&s.alice, "a", "x").await, "no captcha here").await;
+
+    // the widget's way
+    let letters = async || {
+        let id = json_of(&s.t.get("/api/cap/human", None).await)["id"].as_str().unwrap().to_string();
+        assert!(s.t.get(&format!("/api/cap/image/{id}"), None).await.body.starts_with("GIF89a"));
+        let answer = crate::cap_image::answer_of(&id);
+        json_of(&s.t.post("/api/cap/human", &[("id", &id), ("answer", &answer)], "", true).await)["token"].as_str().unwrap().to_string()
+    };
+    let easy = crate::cap::test_token(false);
+    assert!(asked(&s.send(&guest_ck, &[post[0], post[1], ("cap-token", &easy)], false).await), "a puzzle's token");
+    s.ok(&guest_ck, &[post[0], post[1], ("cap-token", &letters().await)], false).await;
+    s.ok(&anon, &[post[0], post[1], ("cap-token", &letters().await)], false).await;
+
+    // without JavaScript: the frame's picture; a still one doesn't count
+    s.t.st.cfg.store({
+        let mut c = (*s.t.st.cfg()).clone();
+        c.raw["cap"]["enabled"] = true.into();
+        std::sync::Arc::new(c)
+    });
+    for (id, query, ok) in [("00000000000000a1", "?letters=1", true), ("00000000000000a2", "", false)] {
+        assert_eq!(s.t.get(&format!("/api/cap/image/{id}{query}"), None).await.body.starts_with("GIF89a"), ok);
+        let answer = crate::cap_image::answer_of(id);
+        let p = s.send(&guest_ck, &[post[0], post[1], ("cap-image-id", id), ("cap-image-answer", &answer)], false).await;
+        assert_eq!((p.status == 200, asked(&p)), (ok, !ok), "{id}: {}", p.body);
+    }
+
+    // everyone: members too, staff not; one answer covers a while
+    s.board("b", &[("captcha", "all")]).await;
+    assert!(asked(&s.send(&s.bob, &post, false).await));
+    s.reply(&s.root, no.parse().unwrap(), "staff").await;
+    let p = s.send(&s.bob, &[post[0], post[1], ("cap-token", &letters().await)], false).await;
+    let pass = p.cookies.iter().find(|c| c.starts_with(PASS_COOKIE)).expect("a pass").split(';').next().unwrap().to_string();
+    assert_eq!(s.send(&format!("{}; {pass}", s.bob), &post, false).await.status, 200);
+    assert!(asked(&s.send(&format!("{}; {pass}", s.alice), &post, false).await), "somebody else's pass");
+    let p = s.save("c", &[("captcha", "nonsense")]).await;
+    assert_eq!(p.status, 400, "{}", p.body);
+    s.finish().await;
+}
+
 #[tokio::test]
 async fn who_may_post() {
     let Some(s) = site_with(|c| c["enable_anonymous_access"] = true.into()).await else { return };

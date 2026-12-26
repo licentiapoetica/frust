@@ -860,7 +860,7 @@
       if (!res.success) {
         if (res.wait) cool(res.wait);
         if (res.captcha_required) {
-          if (window.f0ckCaptchaGate && window.f0ckSession?.logged_in !== false && $('#cap-gate-template')) {
+          if (res.captcha_required !== 'board' && window.f0ckCaptchaGate && window.f0ckSession?.logged_in !== false && $('#cap-gate-template')) {
             try { await window.f0ckCaptchaGate(res.captcha_required); submit(); return; } catch { /* closed */ }
           } else await needCaptcha();
         }
@@ -1588,7 +1588,7 @@
       try {
         const res = await (await fetch(f.getAttribute('action'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': csrf() }, body: new FormData(f) })).json();
         if (!res.success) {
-          if (res.captcha_required && window.f0ckCaptchaGate && $('#cap-gate-template')) { try { await window.f0ckCaptchaGate(res.captcha_required); b.disabled = false; f.requestSubmit(); return; } catch { /* closed */ } }
+          if (res.captcha_required && res.captcha_required !== 'board' && window.f0ckCaptchaGate && $('#cap-gate-template')) { try { await window.f0ckCaptchaGate(res.captcha_required); b.disabled = false; f.requestSubmit(); return; } catch { /* closed */ } }
           window.f0ckCapReset?.(f);
           throw new Error(res.msg);
         }

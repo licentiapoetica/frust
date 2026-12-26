@@ -172,6 +172,16 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     let image = (form.text("cap-image-id"), form.text("cap-image-answer"));
     let verify = || cap::verify_form(form.text("cap-token"), image.0, image.1, false);
     let solved = match session {
+        // the board's own: only moving letters count
+        _ if board.wants_letters() => {
+            !board.letters_needed(session) || boards::has_pass(st, req, &who, true) || {
+                let ok = matches!(cap::verify_letters(form.text("cap-token"), image.0, image.1), Captcha::Ok);
+                if ok {
+                    boards::give_pass(st, cfg, req, &who, true);
+                }
+                ok
+            }
+        }
         Some(s) => {
             if !cap::allowed(cfg, s, scope) && matches!(verify(), Captcha::Ok) {
                 cap::grant(cfg, s, scope);
@@ -179,17 +189,19 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
             cap::take(cfg, s, scope)
         }
         None => {
-            !cap::enabled(cfg) || boards::has_pass(st, req, &who) || {
+            !cap::enabled(cfg) || boards::has_pass(st, req, &who, false) || {
                 let ok = matches!(verify(), Captcha::Ok);
                 if ok {
-                    boards::give_pass(st, cfg, req, &who);
+                    boards::give_pass(st, cfg, req, &who, false);
                 }
                 ok
             }
         }
     };
     if !solved {
-        return Ok(json_resp(&json!({ "success": false, "msg": "Please solve the captcha.", "captcha_required": scope.name() }), 403));
+        // ("board": in the form itself, not in the popup for accounts)
+        let kind = if board.wants_letters() { "board" } else { scope.name() };
+        return Ok(json_resp(&json!({ "success": false, "msg": "Please solve the captcha.", "captcha_required": kind }), 403));
     }
 
     let (kind, seconds) = if thread.is_some() { ("board_reply", board.reply_cooldown) } else { ("board_thread", board.thread_cooldown) };
@@ -579,6 +591,10 @@ pub(crate) async fn from_comment_form(
         }
     }
     let who = Author::User(session.id);
+    // (the other frontends' comment form has no moving letters)
+    if t.board.letters_needed(Some(session)) && !boards::has_pass(st, req, &who, true) {
+        return refuse(403, &format!("This board asks for a captcha. Please reply on the thread's own page: {}", t.path()));
+    }
     if !session.is_admin_or_mod() && t.board.reply_cooldown > 0 {
         if let Err(left) = crate::security::cooldown(st, &req.real_ip(), &who.key(), "board_reply", t.board.reply_cooldown, false).await? {
             return refuse(429, &format!("You must wait {left} seconds before posting again."));
