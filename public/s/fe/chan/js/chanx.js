@@ -833,12 +833,14 @@
     };
     const cool = seconds => { until = Date.now() + seconds * 1000; store.set(`cool.${isReply ? 'r' : 't'}`, until); };
     const needCaptcha = async () => {
-      if ($('cap-widget', captcha)) { window.f0ckCapReset?.(captcha); return; }
+      // Always a new one: the widget draws itself again each time it is put into the page, so one
+      // that is moved (or closed and opened with this window) shows everything twice
       const own = $('.ch-row-cap cap-widget', form);
-      if (own) { captcha.append(own); return; }
       const load = src => new Promise((ok, no) => { document.head.append(el('script', { src, onload: ok, onerror: no })); });
-      if (!customElements.get('cap-widget')) { await load('/s/cap/cap-config.js'); await load('/s/cap/cap.min.js?v=0.1.58'); }
-      captcha.append(el('cap-widget', { 'data-cap-api-endpoint': '/api/cap/' }));
+      if (!own && !customElements.get('cap-widget')) { await load('/s/cap/cap-config.js'); await load('/s/cap/cap.min.js?v=0.1.58'); }
+      const widget = own ? own.cloneNode(false) : el('cap-widget', { 'data-cap-api-endpoint': '/api/cap/' });
+      captcha.replaceChildren(widget);
+      window.f0ckCapWatch?.(widget);
     };
     const submit = async () => {
       pull();
@@ -925,7 +927,7 @@
       com.dispatchEvent(new Event('input'));
     };
     QR = {
-      ...w, com, options, submit, insert, takeFiles, addPost, say, draw, open: false, queued: false,
+      ...w, com, options, renewCaptcha: () => { if (captcha.firstChild) needCaptcha(); }, submit, insert, takeFiles, addPost, say, draw, open: false, queued: false,
       wrap(a, b) { const [s, e] = [com.selectionStart, com.selectionEnd]; com.setRangeText(a + com.value.slice(s, e) + b, s, e, 'end'); com.focus(); com.setSelectionRange(s + a.length, e + a.length); },
       sage() { options.value = /\bsage\b/.test(options.value) ? options.value.replace(/\s*\bsage\b/, '') : `${options.value} sage`.trim(); },
     };
@@ -936,7 +938,7 @@
     if (!canPost) { if (D.board) flash($('.ch-closed')?.textContent.trim() || 'You can\'t post here.', 'error'); return null; }
     if (!on('qr')) { formBox.open = true; form.elements.com.focus(); return null; }
     buildQR();
-    if (!QR.open) { document.body.append(QR.win); QR.open = true; QR.restore(); }
+    if (!QR.open) { QR.renewCaptcha(); document.body.append(QR.win); QR.open = true; QR.restore(); }
     if (focus !== false) QR.com.focus();
     return QR;
   };
