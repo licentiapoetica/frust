@@ -734,6 +734,9 @@ async fn rehost_details_inner(st: &AppState, req: &Req, session: &crate::session
     if rating.as_deref() == Some("nsfl") && !cfg.enable_nsfl() {
         return Ok(fail(400, "NSFL is turned off on this site"));
     }
+    if rating.is_some() && !crate::boards::threads_among(st, &[id32]).await?.is_empty() {
+        return Ok(fail(400, crate::boards::RATED_BY_BOARD));
+    }
     if let Some(r) = rating {
         let tag = match r.as_str() {
             "sfw" => Some(1),

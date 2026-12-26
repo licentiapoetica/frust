@@ -111,6 +111,32 @@ pub async fn reschedule(st: &AppState, b: &Board) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A thread's rating is its board's: put it right on every thread that has another one (the board's
+/// rating was changed, the thread moved, a rating tag was removed). Returns how many had.
+pub async fn sync_ratings(st: &AppState) -> anyhow::Result<u64> {
+    if super::list(st).is_empty() {
+        return Ok(0);
+    }
+    let anon = super::anon_user(st).await?;
+    let nsfl = st.cfg().nsfl_tag_id() as i32;
+    let mut tx = st.db.begin().await?;
+    let n = sql!(
+        "WITH r AS (SELECT 1 AS id, 'sfw' AS name UNION ALL SELECT 2, 'nsfw' UNION ALL SELECT COALESCE((SELECT id FROM tags WHERE normalized = 'nsfl' LIMIT 1), ",
+        nsfl,
+        "), 'nsfl'),
+              want AS (SELECT t.item_id, r.id AS tag_id FROM board_threads t JOIN boards b ON b.id = t.board_id JOIN r ON r.name = b.rating JOIN items i ON i.id = t.item_id AND NOT i.is_purged),
+              gone AS (DELETE FROM tags_assign a USING want w WHERE a.item_id = w.item_id AND a.tag_id <> w.tag_id AND a.tag_id IN (SELECT id FROM r))
+         INSERT INTO tags_assign (item_id, tag_id, user_id)
+         SELECT w.item_id, w.tag_id, ",
+        anon as i32,
+        " FROM want w JOIN tags g ON g.id = w.tag_id WHERE NOT EXISTS (SELECT 1 FROM tags_assign a WHERE a.item_id = w.item_id AND a.tag_id = w.tag_id) ON CONFLICT DO NOTHING"
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(n)
+}
+
 /// The replies of purged threads: their files, then the comments (the item itself is gone already).
 pub async fn purge_replies(st: &AppState) -> anyhow::Result<u64> {
     let rows = sql!(
@@ -134,6 +160,7 @@ pub async fn run_once(st: &AppState) -> anyhow::Result<()> {
         enforce(st, b).await?;
     }
     purge_replies(st).await?;
+    sync_ratings(st).await?;
     Ok(())
 }
 

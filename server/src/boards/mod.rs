@@ -388,6 +388,17 @@ pub fn poster_id(st: &AppState, item_id: i64, who: &Author) -> String {
     base64::engine::general_purpose::STANDARD.encode(raw).chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect()
 }
 
+/// Which of these items are threads: their rating is their board's and isn't changed on its own.
+pub async fn threads_among(st: &AppState, items: &[i32]) -> anyhow::Result<Vec<i32>> {
+    if list(st).is_empty() {
+        return Ok(Vec::new());
+    }
+    sql!("SELECT item_id FROM board_threads WHERE item_id = ANY(", items.to_vec(), "::int[])").fetch_scalar_list(&st.db).await
+}
+
+/// Said when somebody tries.
+pub const RATED_BY_BOARD: &str = "This is a thread on a board: it has the board's rating.";
+
 /// The board thread an item is, if it is one.
 pub async fn thread_of(st: &AppState, item_id: i64) -> anyhow::Result<Option<Thread>> {
     if list(st).is_empty() {

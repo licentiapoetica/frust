@@ -800,6 +800,9 @@ pub(super) async fn rating(st: AppState, mut req: Req) -> Res {
     if !perms::may_rate_item(&st, Some(&session), is_owner) {
         return j(json!({ "success": false, "msg": "Unauthorized" }), 403);
     }
+    if !crate::boards::threads_among(&st, &[itemid]).await?.is_empty() {
+        return j(json!({ "success": false, "msg": crate::boards::RATED_BY_BOARD }), 400);
+    }
 
     let subf0ck: Value =
         [post.get("subf0ck_id").cloned(), req.query("subf0ck_id").map(|q| json!(q))].into_iter().flatten().find(crate::config::truthy).unwrap_or(Value::Null);
