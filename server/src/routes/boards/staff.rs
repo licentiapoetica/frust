@@ -1,0 +1,230 @@
+//! For moderators: a thread's state, and who wrote a post. Nobody sees an author but on
+//! `/mod/boards/post/<no>`, and opening it is written to the audit log.
+
+use super::{fail, post::thread_by_no};
+use crate::boards::{self, lifetime};
+use crate::db::RowExt;
+use crate::http::{Guard, Req, Res, Router, html, json_resp};
+use crate::perms::P;
+use crate::routes::admin::bans;
+use crate::routes::halls::error_page;
+use crate::sql;
+use crate::state::AppState;
+use serde_json::{Value, json};
+
+pub fn register(r: &mut Router) {
+    r.get_g(r"^\/mod\/boards\/post\/(?<no>\d{1,10})$", Guard::Perm(P::ModBan), author);
+    r.post_g(r"^\/api\/v2\/boards\/mod$", Guard::Perm(P::ModComments), thread_state);
+    r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_guest);
+    r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_guest);
+    r.post_g(r"^\/api\/v2\/boards\/delete-by$", Guard::Perm(P::ModDeleteItems), delete_by);
+}
+
+fn str_of(body: &Value, key: &str) -> String {
+    match &body[key] {
+        Value::String(s) => s.trim().to_string(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// `no` (the thread's), `action`: sticky, unsticky, lock, unlock, archive, unarchive, spoiler,
+/// unspoiler, move (`board`).
+async fn thread_state(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let Some(t) = thread_by_no(&st, str_of(&body, "no").parse().unwrap_or(0)).await? else { return fail(404, "This thread doesn't exist any more.") };
+    let item = t.item_id as i32;
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    let action = str_of(&body, "action");
+    let mut url = t.path();
+    let msg = match action.as_str() {
+        "sticky" | "unsticky" => {
+            if t.archived {
+                return fail(400, "An archived thread can't be pinned.");
+            }
+            sql!("UPDATE board_threads SET sticky = ", action == "sticky", " WHERE item_id = ", item).execute(&st.db).await?;
+            if action == "sticky" { "Thread pinned." } else { "Thread unpinned." }
+        }
+        "lock" | "unlock" => {
+            if t.archived {
+                return fail(400, "An archived thread is closed anyway.");
+            }
+            sql!("UPDATE items SET is_comments_locked = ", action == "lock", " WHERE id = ", item).execute(&st.db).await?;
+            if action == "lock" { "Thread closed." } else { "Thread open." }
+        }
+        "archive" => {
+            lifetime::set_archived(&st, &t.board, t.item_id, true).await?;
+            "Thread archived."
+        }
+        "unarchive" => {
+            lifetime::set_archived(&st, &t.board, t.item_id, false).await?;
+            lifetime::enforce(&st, &t.board).await?;
+            "Thread is back on its board."
+        }
+        "spoiler" | "unspoiler" => {
+            sql!("UPDATE board_threads SET spoiler = ", action == "spoiler", " WHERE item_id = ", item).execute(&st.db).await?;
+            if action == "spoiler" { "File marked as spoiler." } else { "File shown." }
+        }
+        "move" => {
+            let Some(to) = boards::find(&st, str_of(&body, "board").trim_matches('/')) else { return fail(404, "There is no such board.") };
+            if to.id == t.board.id {
+                return fail(400, "The thread is on this board already.");
+            }
+            sql!("UPDATE board_threads SET board_id = ", to.id as i32, " WHERE item_id = ", item).execute(&st.db).await?;
+            lifetime::enforce(&st, &to).await?;
+            url = to.thread_path(t.no);
+            crate::audit::log(&st, by, "board_thread_move", "board_post", t.no.to_string(), json!({ "from": t.board.slug, "to": to.slug })).await;
+            "Thread moved."
+        }
+        _ => return fail(400, "Unknown action."),
+    };
+    if action != "move" {
+        crate::audit::log(&st, by, "board_thread_state", "board_post", t.no.to_string(), json!({ "board": t.board.slug, "state": action })).await;
+    }
+    Ok(json_resp(&json!({ "success": true, "msg": msg, "url": url }), 200))
+}
+
+async fn author(st: AppState, req: Req) -> Res {
+    let no = req.param("no").and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
+    let Some(post) = sql!(
+        r#"SELECT p.*, c.content, c.is_deleted, u."user" AS username, u.banned, u.ban_reason, (u.login LIKE 'anon\_%') AS anon_account
+             FROM board_posts p JOIN comments c ON c.id = p.comment_id LEFT JOIN "user" u ON u.id = p.author_id WHERE p.comment_id = "#,
+        no
+    )
+    .fetch_optional(&st.db)
+    .await?
+    else {
+        return Ok(error_page(&st, &req, "Not found", 404));
+    };
+    let (user, key) = (post.i64("author_id").map(|i| i as i32), post.str("guest_key").map(str::to_string));
+    let others = sql!(
+        "SELECT p.comment_id AS no, p.is_op, p.created_at, left(c.content, 200) AS content, c.is_deleted, b.slug,
+                (SELECT o.comment_id FROM board_posts o WHERE o.item_id = p.item_id AND o.is_op) AS thread_no
+           FROM board_posts p JOIN comments c ON c.id = p.comment_id JOIN board_threads t ON t.item_id = p.item_id JOIN boards b ON b.id = t.board_id
+          WHERE p.author_id = ",
+        user,
+        " OR p.guest_key = ",
+        key.clone(),
+        " ORDER BY p.comment_id DESC LIMIT 100"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let ban =
+        sql!("SELECT b.reason, b.created_at, b.expires_at FROM board_bans b WHERE b.guest_key = ", key, " AND (b.expires_at IS NULL OR b.expires_at > now())")
+            .fetch_optional(&st.db)
+            .await?;
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, by, "board_post_author", "board_post", no.to_string(), json!({})).await;
+    let thread = thread_by_no(&st, no.into()).await?;
+    let data = json!({
+        "session": req.session_value(),
+        "post": post,
+        "ban": ban,
+        "others": others,
+        "post_url": thread.map(|t| format!("{}#c{no}", t.path())),
+        "is_admin_viewer": req.session().is_some_and(|s| s.admin),
+        "page_meta": { "title": format!("Post No.{no}") },
+        "tmp": null,
+    });
+    Ok(html(crate::tpl::render(&st, Some(&req), "mod/board-post", data)))
+}
+
+/// Ban the guest who wrote post `no` from the boards (their cookie, and with `ip` their address from
+/// the site). Accounts are banned like everywhere else.
+async fn ban_guest(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
+    let Some(p) = sql!("SELECT guest_key, ip FROM board_posts WHERE comment_id = ", no).fetch_optional(&st.db).await? else {
+        return fail(404, "This post doesn't exist any more.");
+    };
+    let Some(key) = p.str("guest_key") else { return fail(400, "This post was written with an account. Ban the account instead.") };
+    let (by, admin) = req.session().map(|s| (s.id, s.admin)).unwrap_or_default();
+    let duration = bans::requested_duration(&body);
+    if let Some(why) = bans::mod_duration_error(admin, duration.as_deref()) {
+        return fail(403, why);
+    }
+    let expires = match bans::ban_expiry(duration.as_deref()) {
+        Ok(e) => e,
+        Err(e) => return fail(400, &e.to_string()),
+    };
+    let reason: String = str_of(&body, "reason").chars().take(300).collect();
+    let until: crate::db::Bind = expires.into();
+    sql!(
+        "INSERT INTO board_bans (guest_key, reason, banned_by, expires_at) VALUES (",
+        key,
+        ", ",
+        reason.as_str(),
+        ", ",
+        by as i32,
+        ", ",
+        until.clone(),
+        ") ON CONFLICT (guest_key) DO UPDATE SET reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, expires_at = EXCLUDED.expires_at, created_at = now()"
+    )
+    .execute(&st.db)
+    .await?;
+    let with_ip = !matches!(str_of(&body, "ip").as_str(), "" | "0") && p.str("ip").is_some();
+    if let (true, Some(ip)) = (with_ip, p.str("ip")) {
+        // as it was stored: an address, or its hash (bans.rs ip_ban)
+        let hashed = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
+        let hash = if hashed { ip.to_string() } else { crate::security::hash_ip(&st.cfg(), ip) };
+        sql!(
+            "INSERT INTO banned_ips (ip, ip_hash, banned_by, reason, expires_at) VALUES (",
+            ip,
+            ", ",
+            hash,
+            ", ",
+            by as i32,
+            ", ",
+            if reason.is_empty() { "Banned by moderator" } else { reason.as_str() },
+            ", ",
+            until,
+            ") ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by"
+        )
+        .execute(&st.db)
+        .await?;
+    }
+    crate::audit::log(&st, by, "board_ban_guest", "board_post", no.to_string(), json!({ "reason": reason, "duration": duration, "ip": with_ip })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": "Guest banned." }), 200))
+}
+
+async fn unban_guest(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
+    let n = sql!("DELETE FROM board_bans WHERE guest_key = (SELECT guest_key FROM board_posts WHERE comment_id = ", no, ")").execute(&st.db).await?;
+    if n == 0 {
+        return fail(404, "This guest isn't banned.");
+    }
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, by, "board_unban_guest", "board_post", no.to_string(), json!({})).await;
+    Ok(json_resp(&json!({ "success": true, "msg": "Guest unbanned." }), 200))
+}
+
+/// Delete the posts of post `no`'s author on every board: a spammer's. `hours`: only the last ones.
+async fn delete_by(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
+    let hours = str_of(&body, "hours").parse::<i32>().unwrap_or(24).clamp(1, 24 * 365);
+    let rows = sql!(
+        "SELECT p.comment_id, p.item_id, p.is_op FROM board_posts p JOIN comments c ON c.id = p.comment_id, board_posts me
+          WHERE me.comment_id = ",
+        no,
+        " AND (p.author_id = me.author_id OR p.guest_key = me.guest_key) AND NOT COALESCE(c.is_deleted, false) AND p.created_at > now() - ",
+        hours,
+        " * interval '1 hour' ORDER BY p.comment_id LIMIT 500"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    for r in &rows {
+        let (id, item) = (r.i64("comment_id").unwrap_or(0), r.i64("item_id").unwrap_or(0));
+        if r.bool("is_op") {
+            super::api::delete_thread(&st, item, Some(by as i32)).await?;
+        } else {
+            crate::routes::comments::delete_files(&st, id as i32).await?;
+            sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", id as i32).execute(&st.db).await?;
+            crate::social::helpers::notify(&st, "comments", &json!({ "type": "delete", "item_id": item, "comment_id": id.to_string() })).await;
+        }
+    }
+    crate::audit::log(&st, by, "board_post_delete", "board_post", no.to_string(), json!({ "by_author_of": no, "posts": rows.len(), "hours": hours })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": format!("{} post(s) deleted.", rows.len()) }), 200))
+}

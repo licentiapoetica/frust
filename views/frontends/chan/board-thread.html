@@ -1,0 +1,40 @@
+{#- One thread of a board (routes/boards/pages.rs): plain links and forms; chanx.js keeps it live and adds
+    the quick reply, previews, the gallery and so on. -#}
+{%- set ch_page = "board" -%}
+{%- set ch_title = page_meta.title -%}
+{%- set ch_base = "/" ~ board.slug -%}
+{%- macro ch_links() -%}
+[<a href="{{ ch_base }}">Return</a>] [<a href="{{ ch_base }}/catalog">Catalog</a>]
+{%- endmacro -%}
+{%- macro ch_stats() -%}
+<span class="ch-stats" title="Replies / Files / Posters / Page">{% if thread.sticky %}Sticky / {% endif %}{% if thread.archived %}Archived / {% elif thread.locked %}Closed / {% endif %}<span class="ch-st-r{% if thread.bump_limit %} ch-limit{% endif %}">{{ thread.replies }}</span> / <span class="ch-st-f{% if thread.image_limit %} ch-limit{% endif %}">{{ thread.files }}</span> / <span class="ch-st-p">{{ thread.posters }}</span>{% if thread.page %} / <span class="ch-st-pg{% if thread.page >= board.max_threads / board.threads_per_page %} ch-limit{% endif %}">{{ thread.page }}</span>{% endif %}</span>
+{%- endmacro -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-board ch-view-thread" id="ch-main">
+{% include "frontends/chan/snippets/boardhead.html" %}
+<div class="ch-ctrl" id="ch-ctrl">{{ ch_links() }} [<a href="#bottom">Bottom</a>] {{ ch_stats() }}</div>
+<hr>
+<section class="ch-thread" id="t{{ thread.no }}" data-no="{{ thread.no }}" data-last="{{ thread.last_no }}">
+{% set ch_thread = thread %}
+{% include "frontends/chan/snippets/posts.html" %}
+</section>
+<hr>
+{% if thread.archived %}<p class="ch-closed">This thread is archived{% if thread.expires_at %} and will be deleted <time data-countdown="{{ thread.expires_at }}">{{ ((thread.expires_at * 1000)|locale_date) }}</time>{% endif %}.</p>{% endif %}
+<div class="ch-ctrl ch-ctrl-bottom">{{ ch_links() }} [<a href="#ch-top">Top</a>] {% if not thread.archived %}<span class="nojs-only">[<a href="{{ thread.url }}">Update</a>]</span>{% endif %}<span id="ch-updater" class="js-only"></span> {{ ch_stats() }}</div>
+<hr class="ch-mobile-hr">
+{% if ch_staff %}
+<details class="ch-staff" id="ch-staff">
+  <summary>[<span class="ch-fakelink">Staff</span>]</summary>
+  {%- set acts = ([["unsticky", "Unpin"]] if thread.sticky else ([["sticky", "Pin"]] if not thread.archived else [])) + ([] if thread.archived else ([["unlock", "Open"]] if thread.locked else [["lock", "Close"]])) + ([["unarchive", "Bring back"]] if thread.archived else [["archive", "Archive"]]) + ([["unspoiler", "Not a spoiler"]] if (posts and posts[0].files and posts[0].files[0].spoiler) else [["spoiler", "Mark file as spoiler"]]) %}
+  {% for a in acts %}
+  <form method="post" action="/api/v2/boards/mod" class="ch-inline ch-modform"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ thread.url }}"><input type="hidden" name="no" value="{{ thread.no }}"><button type="submit" name="action" value="{{ a[0] }}" class="ch-btn">{{ a[1] }}</button></form>
+  {% endfor %}
+  <form method="post" action="/api/v2/boards/mod" class="ch-inline ch-modform"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ thread.url }}"><input type="hidden" name="no" value="{{ thread.no }}"><input type="hidden" name="action" value="move"><select name="board" aria-label="Board">{% for c in (boards or []) %}{% for b in c.boards %}{% if b.slug != board.slug %}<option value="{{ b.slug }}">/{{ b.slug }}/ - {{ b.name }}</option>{% endif %}{% endfor %}{% endfor %}</select> <button type="submit" class="ch-btn">Move</button></form>
+  {% if ch_lookup %}<a class="ch-btn" href="/mod/boards/post/{{ thread.no }}">Who wrote it</a>{% endif %}
+</details>
+{% endif %}
+{% include "frontends/chan/snippets/boardbottom.html" %}
+<span id="bottom"></span>
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

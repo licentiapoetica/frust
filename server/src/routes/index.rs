@@ -551,6 +551,13 @@ async fn generic(st: AppState, req: Req) -> Res {
         data["total"] = json!(0);
     }
 
+    // An item that is a board's thread is read there, in the frontend that has boards
+    if is_item && !req.is_xhr() && crate::routes::boards::pages::has_boards(&st, &req) {
+        if let Some(t) = crate::boards::thread_of(&st, data["item"]["id"].as_i64().unwrap_or(0)).await? {
+            return Ok(no_store(location_302(&t.path())));
+        }
+    }
+
     // Only regular sessions get the member UI
     let page_session = sref.filter(|s| !s.user.is_empty());
     data["session"] = session_value(page_session);
@@ -593,6 +600,9 @@ async fn generic(st: AppState, req: Req) -> Res {
 
     if !is_item && !req.is_xhr() {
         add_list_user(&st, &mut data).await;
+        if req.path == "/" && crate::routes::boards::pages::has_boards(&st, &req) {
+            data["boards_home"] = crate::routes::boards::pages::home(&st, &req).await?;
+        }
     }
 
     let tpl_req = req_with_session(&req, session.clone());

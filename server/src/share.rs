@@ -1406,8 +1406,9 @@ mod tests {
             for fact in ["JPG", "image/jpeg"] {
                 assert!(p.body.contains(fact), "{fe} lacks {fact}");
             }
-            // (f0ckgle: rows of its own)
-            let (expiry, views) = if fe == "f0ckgle" { ("<dd>never</dd>", "<dt>Views left</dt><dd>0</dd>") } else { ("t expire", "no views left") };
+            // (f0ckgle and chan: rows of their own)
+            let (expiry, views) =
+                if matches!(fe.as_str(), "f0ckgle" | "chan") { ("<dd>never</dd>", "<dt>Views left</dt><dd>0</dd>") } else { ("t expire", "no views left") };
             assert!(p.body.contains(expiry) && p.body.contains(views), "{fe} lacks how long it stays");
             // a picture keeps its layout's expanded view
             let expand = match fe.as_str() {

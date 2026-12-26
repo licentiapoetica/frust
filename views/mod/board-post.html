@@ -1,0 +1,107 @@
+{#- Who wrote a board's post (server/src/routes/boards/staff.rs). Opening it is recorded in the audit log.
+    Plain forms; /s/js/views/mod/board-post.js sends them with fetch. -#}
+{%- set here = "/mod/boards/post/" ~ post.comment_id -%}
+{%- macro duration() %}
+<label class="adm-board-field"><span>For</span>
+    <select name="duration" class="adm-text adm-select">
+        {%- for d in [["1h", "1 hour"], ["12h", "12 hours"], ["24h", "1 day"], ["48h", "2 days"]] + ([["1w", "1 week"], ["1mo", "1 month"], ["1y", "1 year"], ["permanent", "Forever"]] if is_admin_viewer else []) %}
+        <option value="{{ d[0] }}"{% if d[0] == "24h" %} selected{% endif %}>{{ d[1] }}</option>
+        {%- endfor %}
+    </select>
+</label>
+{%- endmacro %}
+{%- macro hidden() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="back" value="{{ here }}">
+<input type="hidden" name="no" value="{{ post.comment_id }}">
+{%- endmacro %}
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-boards" id="adm-board-post">
+        <h2>Post No.{{ post.comment_id }}</h2>
+        <p class="adm-page-intro">Who wrote this post. That you looked is in the audit log.</p>
+        <div data-post-live="all">
+        <section class="adm-section">
+            <h2 class="adm-section-title">Author</h2>
+            <div class="adm-panel">
+                <dl class="adm-board-facts">
+                    {% if post.author_id %}
+                    <div><dt>Account</dt><dd>{% if post.username %}<a href="/user/{{ post.username|lower|encode_uri_component }}">{{ post.username }}</a>{% endif %} (#{{ post.author_id }}{% if post.anon_account %}, anonymous account{% endif %}){% if post.banned %} <strong>banned{% if post.ban_reason %}: {{ post.ban_reason }}{% endif %}</strong>{% endif %}</dd></div>
+                    {% elif post.guest_key %}
+                    <div><dt>Guest</dt><dd><code>{{ post.guest_key[:12] }}</code> (no account)</dd></div>
+                    {% else %}
+                    <div><dt>Account</dt><dd>deleted</dd></div>
+                    {% endif %}
+                    <div><dt>IP address</dt><dd>{% if post.ip %}<code>{{ post.ip }}</code>{% else %}not stored{% endif %}</dd></div>
+                    <div><dt>Name typed</dt><dd>{{ (post.name or "none") }}{% if post.tripcode %} {{ post.tripcode }}{% endif %}</dd></div>
+                    <div><dt>Written</dt><dd><time title="{{ post.created_at|locale_string }}">{{ post.created_at|time_ago }}</time>{% if post.is_deleted %}, deleted{% endif %}</dd></div>
+                    {% if ban %}<div><dt>Banned</dt><dd>{{ (ban.reason or "no reason given") }}, {% if ban.expires_at %}until {{ ban.expires_at|locale_string }}{% else %}forever{% endif %}</dd></div>{% endif %}
+                </dl>
+                {% if post.content %}<blockquote class="adm-board-quote">{{ post.content|text_html }}</blockquote>{% endif %}
+                {% if post_url %}<p><a href="{{ post_url }}">Go to the post</a></p>{% endif %}
+            </div>
+        </section>
+
+        {% if post.guest_key or (post.author_id and not post.banned) %}
+        <section class="adm-section">
+            <h2 class="adm-section-title">{{ ("Unban" if (ban and post.guest_key) else "Ban") }}</h2>
+            <div class="adm-panel">
+                {% if post.guest_key and ban %}
+                <form method="post" action="/api/v2/boards/unban" data-post-form>{{ hidden() }}<button type="submit" class="adm-btn">Unban this guest from the boards</button></form>
+                <p class="adm-muted">A banned IP address stays banned: <a href="/admin/bans">ban list</a>.</p>
+                {% elif post.guest_key %}
+                <form method="post" action="/api/v2/boards/ban" class="adm-board-form" data-post-form>
+                    {{ hidden() }}
+                    <div class="adm-board-grid">
+                        <label class="adm-board-field"><span>Reason (they see it)</span><input type="text" name="reason" class="adm-text" maxlength="300"></label>
+                        {{ duration() }}
+                    </div>
+                    {% if post.ip %}<div class="adm-board-checks"><label><input type="checkbox" name="ip" value="1" checked> Also ban the IP address from the whole site</label></div>{% else %}<p class="adm-muted">No IP address is stored: a guest who clears their cookies can post again.</p>{% endif %}
+                    <button type="submit" class="adm-btn adm-btn-danger">Ban this guest</button>
+                </form>
+                {% else %}
+                <form method="post" action="/api/v2/admin/ban" class="adm-board-form" data-post-form>
+                    {{ hidden() }}
+                    <input type="hidden" name="user_id" value="{{ post.author_id }}">
+                    <div class="adm-board-grid">
+                        <label class="adm-board-field"><span>Reason (they see it)</span><input type="text" name="reason" class="adm-text" maxlength="300"></label>
+                        {{ duration() }}
+                    </div>
+                    <p class="adm-muted">Without their account they can still post as a guest on boards open to everyone. To stop that too, ban the IP address in the <a href="/admin/bans">ban list</a>.</p>
+                    <button type="submit" class="adm-btn adm-btn-danger">Ban the account from the site</button>
+                </form>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="adm-section">
+            <h2 class="adm-section-title">Their posts on the boards <span class="adm-count">{{ others|length }}{% if others|length == 100 %}+{% endif %}</span></h2>
+            <div class="adm-panel">
+                {% if session.can.mod_delete_items %}
+                <form method="post" action="/api/v2/boards/delete-by" class="adm-board-deleteby" data-post-form data-confirm="Delete all of their posts of that time, on every board?">
+                    {{ hidden() }}
+                    <label>Delete everything they posted in the last
+                        <select name="hours" class="adm-text adm-select">{% for h in [[1, "hour"], [24, "day"], [168, "week"], [720, "30 days"]] %}<option value="{{ h[0] }}"{% if h[0] == 24 %} selected{% endif %}>{{ h[1] }}</option>{% endfor %}</select></label>
+                    <button type="submit" class="adm-btn adm-btn-danger">Delete</button>
+                </form>
+                {% endif %}
+                <ul class="adm-board-posts">
+                    {% for o in others %}
+                    <li{% if o.is_deleted %} class="adm-muted"{% endif %}>
+                        {% if o.is_deleted %}<span>/{{ o.slug }}/ No.{{ o.no }}</span>{% else %}<a href="/{{ o.slug }}/thread/{{ o.thread_no }}#c{{ o.no }}">/{{ o.slug }}/ No.{{ o.no }}</a>{% endif %}
+                        <span class="adm-muted">{{ o.created_at|time_ago }}{% if o.is_op %}, thread{% endif %}{% if o.is_deleted %}, deleted{% endif %}</span>
+                        <span class="adm-board-excerpt">{{ (o.content or "") }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        </div>
+    </div>
+    <script src="/s/js/views/mod/board-post.js?v={{ mtime("/public/s/js/views/mod/board-post.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

@@ -70,7 +70,8 @@ async fn load(st: &AppState, session: &Session, req: &Req) -> anyhow::Result<Lis
     let subs = sql!(
         r#"SELECT
                     s.created_at as sub_date,
-                    i.id, i.slug, i.dest, i.mime, i.username as uploader_name
+                    i.id, i.slug, i.dest, i.mime,
+                    CASE WHEN EXISTS (SELECT 1 FROM board_threads bt WHERE bt.item_id = i.id) THEN 'Anonymous' ELSE i.username END as uploader_name
                 FROM comment_subscriptions s
                 JOIN items i ON s.item_id = i.id
                 WHERE s.user_id = "#,

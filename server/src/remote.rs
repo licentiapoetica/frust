@@ -794,7 +794,7 @@ pub async fn purge_accounts(st: &AppState, base: &str) -> Result<Vec<(i64, Strin
     let mirrored = || sql!("SELECT item_id FROM remote_items WHERE source = ", base.to_string());
     let mut q = sql!(r#"SELECT u.id, u."user" FROM "user" u WHERE (u.id IN (SELECT user_id FROM remote_users WHERE source = "#, base.to_string());
     q.push(
-        r#") OR (u.id NOT IN (SELECT user_id FROM remote_users) AND u.password = '!' AND u.login <> 'deleted_user'
+        r#") OR (u.id NOT IN (SELECT user_id FROM remote_users) AND u.password = '!' AND u.login NOT IN ('deleted_user', 'board_anonymous')
             AND NOT EXISTS (SELECT 1 FROM anon_identities a WHERE a.user_id = u.id)
             AND NOT EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id)))
           AND NOT EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id)

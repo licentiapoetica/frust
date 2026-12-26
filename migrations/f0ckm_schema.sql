@@ -80,6 +80,12 @@ ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS c
 ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS comment_poll_votes_poll_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS comment_poll_votes_option_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.comment_poll_options DROP CONSTRAINT IF EXISTS comment_poll_options_poll_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_board_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_author_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_comment_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_bans DROP CONSTRAINT IF EXISTS board_bans_banned_by_fkey;
 ALTER TABLE IF EXISTS ONLY public.comment_files DROP CONSTRAINT IF EXISTS comment_files_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.comment_files DROP CONSTRAINT IF EXISTS comment_files_comment_id_fkey;
 DROP TRIGGER IF EXISTS trigger_notify_private_message ON public.private_messages;
@@ -144,6 +150,11 @@ DROP INDEX IF EXISTS public.idx_comments_is_pinned;
 DROP INDEX IF EXISTS public.idx_comment_poll_votes_user;
 DROP INDEX IF EXISTS public.idx_comment_poll_votes_poll;
 DROP INDEX IF EXISTS public.idx_comment_poll_options_poll;
+DROP INDEX IF EXISTS public.idx_board_threads_board;
+DROP INDEX IF EXISTS public.idx_board_posts_author;
+DROP INDEX IF EXISTS public.idx_board_posts_guest;
+DROP INDEX IF EXISTS public.idx_board_posts_item;
+DROP INDEX IF EXISTS public.idx_board_posts_op;
 DROP INDEX IF EXISTS public.idx_comment_files_comment_id;
 DROP INDEX IF EXISTS public.idx_comment_files_checksum;
 DROP INDEX IF EXISTS public.idx_audit_log_user_id;
@@ -224,6 +235,11 @@ ALTER TABLE IF EXISTS ONLY public.comment_polls DROP CONSTRAINT IF EXISTS commen
 ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS comment_poll_votes_poll_id_user_id_key;
 ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS comment_poll_votes_pkey;
 ALTER TABLE IF EXISTS ONLY public.comment_poll_options DROP CONSTRAINT IF EXISTS comment_poll_options_pkey;
+ALTER TABLE IF EXISTS ONLY public.boards DROP CONSTRAINT IF EXISTS boards_pkey;
+ALTER TABLE IF EXISTS ONLY public.boards DROP CONSTRAINT IF EXISTS boards_slug_key;
+ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_pkey;
+ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_pkey;
+ALTER TABLE IF EXISTS ONLY public.board_bans DROP CONSTRAINT IF EXISTS board_bans_pkey;
 ALTER TABLE IF EXISTS ONLY public.comment_files DROP CONSTRAINT IF EXISTS comment_files_pkey;
 ALTER TABLE IF EXISTS ONLY public.audit_log DROP CONSTRAINT IF EXISTS audit_log_pkey;
 ALTER TABLE IF EXISTS public.wordfilter ALTER COLUMN id DROP DEFAULT;
@@ -249,6 +265,7 @@ ALTER TABLE IF EXISTS public.comments ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.comment_polls ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.comment_poll_votes ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.comment_poll_options ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.boards ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.comment_files ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.audit_log ALTER COLUMN id DROP DEFAULT;
 DROP SEQUENCE IF EXISTS public.wordfilter_id_seq;
@@ -330,6 +347,11 @@ DROP SEQUENCE IF EXISTS public.comment_poll_votes_id_seq;
 DROP TABLE IF EXISTS public.comment_poll_votes;
 DROP SEQUENCE IF EXISTS public.comment_poll_options_id_seq;
 DROP TABLE IF EXISTS public.comment_poll_options;
+DROP SEQUENCE IF EXISTS public.boards_id_seq;
+DROP TABLE IF EXISTS public.board_bans;
+DROP TABLE IF EXISTS public.board_posts;
+DROP TABLE IF EXISTS public.board_threads;
+DROP TABLE IF EXISTS public.boards;
 DROP SEQUENCE IF EXISTS public.comment_files_id_seq;
 DROP TABLE IF EXISTS public.comment_files;
 DROP SEQUENCE IF EXISTS public.audit_log_id_seq;
@@ -562,6 +584,103 @@ ALTER SEQUENCE public.audit_log_id_seq OWNED BY public.audit_log.id;
 
 
 --
+-- Name: boards; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.boards (
+    id integer NOT NULL,
+    slug character varying(16) NOT NULL,
+    name character varying(80) NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    category character varying(60) DEFAULT ''::character varying NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL,
+    rating character varying(8) DEFAULT 'sfw'::character varying NOT NULL,
+    post_access character varying(10) DEFAULT 'accounts'::character varying NOT NULL,
+    names boolean DEFAULT true NOT NULL,
+    poster_ids boolean DEFAULT false NOT NULL,
+    closed boolean DEFAULT false NOT NULL,
+    file_types text[] DEFAULT '{}'::text[] NOT NULL,
+    max_file_mb integer DEFAULT 0 NOT NULL,
+    threads_per_page integer DEFAULT 15 NOT NULL,
+    max_threads integer DEFAULT 150 NOT NULL,
+    bump_limit integer DEFAULT 300 NOT NULL,
+    image_limit integer DEFAULT 150 NOT NULL,
+    thread_cooldown integer DEFAULT 120 NOT NULL,
+    reply_cooldown integer DEFAULT 15 NOT NULL,
+    archive_hours integer DEFAULT 0 NOT NULL,
+    purge_days integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: board_threads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_threads (
+    item_id integer NOT NULL,
+    board_id integer NOT NULL,
+    bumped_at timestamp with time zone DEFAULT now() NOT NULL,
+    sticky boolean DEFAULT false NOT NULL,
+    spoiler boolean DEFAULT false NOT NULL,
+    archived_at timestamp with time zone
+);
+
+
+--
+-- Name: board_posts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_posts (
+    comment_id integer NOT NULL,
+    item_id integer NOT NULL,
+    is_op boolean DEFAULT false NOT NULL,
+    author_id integer,
+    guest_key character varying(64),
+    poster_id character varying(8),
+    name character varying(60),
+    tripcode character varying(20),
+    capcode character varying(16),
+    sage boolean DEFAULT false NOT NULL,
+    ip character varying(128),
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: board_bans; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_bans (
+    guest_key character varying(64) NOT NULL,
+    reason text DEFAULT ''::text NOT NULL,
+    banned_by integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone
+);
+
+
+--
+-- Name: boards_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.boards_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: boards_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.boards_id_seq OWNED BY public.boards.id;
+
+
+--
 -- Name: comment_files; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -575,7 +694,10 @@ CREATE TABLE public.comment_files (
     checksum character varying(255) NOT NULL,
     phash text,
     original_filename text,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    width integer,
+    height integer,
+    spoiler boolean DEFAULT false NOT NULL
 );
 
 
@@ -1975,6 +2097,13 @@ ALTER TABLE ONLY public.audit_log ALTER COLUMN id SET DEFAULT nextval('public.au
 
 
 --
+-- Name: boards id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.boards ALTER COLUMN id SET DEFAULT nextval('public.boards_id_seq'::regclass);
+
+
+--
 -- Name: comment_files id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2148,6 +2277,46 @@ ALTER TABLE ONLY public.wordfilter ALTER COLUMN id SET DEFAULT nextval('public.w
 
 ALTER TABLE ONLY public.audit_log
     ADD CONSTRAINT audit_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: boards boards_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.boards
+    ADD CONSTRAINT boards_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: boards boards_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.boards
+    ADD CONSTRAINT boards_slug_key UNIQUE (slug);
+
+
+--
+-- Name: board_threads board_threads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_threads
+    ADD CONSTRAINT board_threads_pkey PRIMARY KEY (item_id);
+
+
+--
+-- Name: board_posts board_posts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_posts
+    ADD CONSTRAINT board_posts_pkey PRIMARY KEY (comment_id);
+
+
+--
+-- Name: board_bans board_bans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_bans
+    ADD CONSTRAINT board_bans_pkey PRIMARY KEY (guest_key);
 
 
 --
@@ -2778,6 +2947,41 @@ CREATE INDEX idx_audit_log_user_id ON public.audit_log USING btree (user_id);
 
 
 --
+-- Name: idx_board_threads_board; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_board_threads_board ON public.board_threads USING btree (board_id, archived_at, bumped_at);
+
+
+--
+-- Name: idx_board_posts_author; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_board_posts_author ON public.board_posts USING btree (author_id, created_at);
+
+
+--
+-- Name: idx_board_posts_guest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_board_posts_guest ON public.board_posts USING btree (guest_key, created_at);
+
+
+--
+-- Name: idx_board_posts_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_board_posts_item ON public.board_posts USING btree (item_id);
+
+
+--
+-- Name: idx_board_posts_op; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_board_posts_op ON public.board_posts USING btree (item_id) WHERE is_op;
+
+
+--
 -- Name: idx_comment_files_checksum; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3211,6 +3415,54 @@ CREATE TRIGGER trigger_notify_notification AFTER INSERT OR UPDATE ON public.noti
 --
 
 CREATE TRIGGER trigger_notify_private_message AFTER INSERT ON public.private_messages FOR EACH ROW EXECUTE FUNCTION public.notify_private_message();
+
+
+--
+-- Name: board_threads board_threads_board_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_threads
+    ADD CONSTRAINT board_threads_board_id_fkey FOREIGN KEY (board_id) REFERENCES public.boards(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_threads board_threads_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_threads
+    ADD CONSTRAINT board_threads_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_posts board_posts_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_posts
+    ADD CONSTRAINT board_posts_author_id_fkey FOREIGN KEY (author_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: board_posts board_posts_comment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_posts
+    ADD CONSTRAINT board_posts_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.comments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_posts board_posts_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_posts
+    ADD CONSTRAINT board_posts_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_bans board_bans_banned_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_bans
+    ADD CONSTRAINT board_bans_banned_by_fkey FOREIGN KEY (banned_by) REFERENCES public."user"(id) ON DELETE SET NULL;
 
 
 --

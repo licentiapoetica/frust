@@ -1,0 +1,3914 @@
+/*
+ * chan frontend: an anonymous imageboard. Templates: views/frontends/chan/. This file: colours, the
+ * chrome and every page but the boards' (board.css).
+ * Blue by default, red on a NSFW board (html.ch-red), dark on request (views/frontends/README.md
+ * "Light and dark": html.scheme-dark, or html.scheme-auto on a dark device). Square corners, no
+ * shadows (CLAUDE.md), sizes in rem so the text size setting (user-fs-<n> on <html>) scales everything.
+ */
+
+:root {
+  color-scheme: light;
+  --ch-bg: #eef2ff;
+  --ch-top-1: #d1d5ee;
+  --ch-text: #000;
+  --ch-muted: #33363f;
+  --ch-dim: #707070;
+  --ch-link: #34345c;
+  --ch-link-hover: #d00;
+  --ch-post: #d6daf0;
+  --ch-post-line: #b7c5d9;
+  --ch-post-hl: #d6bad0;
+  --ch-post-hl-line: #ba9dbf;
+  --ch-label: #98e;
+  --ch-title: #af0a0f;
+  --ch-subject: #0f0c5d;
+  --ch-name: #117743;
+  --ch-green: #789922;
+  --ch-quote: #d00;
+  --ch-head: #98e;
+  --ch-head-text: #000;
+  --ch-bar: #d6daf0;
+  --ch-cap-admin: #c00;
+  --ch-cap-mod: #800080;
+  --ch-accent: #34345c;
+  --ch-accent-hover: #d00;
+  --ch-accent-rgb: 52, 52, 92;
+  --ch-on-accent: #fff;
+  --ch-accent-tint: rgba(52, 52, 92, .06);
+  --ch-accent-soft: #d6daf0;
+  --ch-accent-soft-line: #b7c5d9;
+  --ch-accent-soft-text: #34345c;
+  --ch-border: #b7c5d9;
+  --ch-surface: #d6daf0;
+  --ch-surface-2: #e2e6f7;
+  --ch-hover: #cdd3ec;
+  --ch-field: #fff;
+  --ch-field-line: #aaa;
+  --ch-btn-text: #000;
+  --ch-btn-bg: #f3f4fa;
+  --ch-hover-tint: rgba(52, 52, 92, .08);
+  --ch-menu-bg: #d6daf0;
+  --ch-toast-bg: #34345c;
+  --ch-toast-text: #fff;
+  --ch-danger: #c00;
+  --ch-danger-hover: #a00;
+  --ch-danger-soft: #f4d9de;
+  --ch-danger-text: #a00;
+  --ch-ok-soft: #d7ecd9;
+  --ch-ok-text: #117743;
+  --ch-warn-soft: #f6edcf;
+  --ch-warn-text: #855700;
+  --ch-sfw: #117743;
+  --ch-nsfw: #c00;
+  --ch-nsfl: #7c0a02;
+  --ch-scrim: rgba(0, 0, 0, .5);
+  --chu-line: #b7c5d9;
+  --chu-line-strong: #98a6c0;
+  --chu-field: #fff;
+  --chu-soft: #e2e6f7;
+  --chu-hover: #cdd3ec;
+  --chu-text: #000;
+  --chu-muted: #44485a;
+  --chu-faint: #707070;
+  --ch-font: arial, helvetica, sans-serif;
+  --ch-col: 60rem;
+  --ch-top-h: 1.75rem;
+}
+
+/* a NSFW board */
+html.ch-red {
+  --ch-bg: #ffe;
+  --ch-top-1: #fed6af;
+  --ch-text: #800000;
+  --ch-muted: #6b1a10;
+  --ch-dim: #8a5a44;
+  --ch-link: #00e;
+  --ch-post: #f0e0d6;
+  --ch-post-line: #d9bfb7;
+  --ch-post-hl: #f0c0b0;
+  --ch-post-hl-line: #d99f91;
+  --ch-label: #ea8;
+  --ch-title: #800000;
+  --ch-subject: #cc1105;
+  --ch-quote: navy;
+  --ch-head: #fca;
+  --ch-head-text: #800000;
+  --ch-bar: #f0e0d6;
+  --ch-accent: #800000;
+  --ch-accent-rgb: 128, 0, 0;
+  --ch-accent-tint: rgba(128, 0, 0, .06);
+  --ch-accent-soft: #f0e0d6;
+  --ch-accent-soft-line: #d9bfb7;
+  --ch-accent-soft-text: #800000;
+  --ch-border: #d9bfb7;
+  --ch-surface: #f0e0d6;
+  --ch-surface-2: #f8eee2;
+  --ch-hover: #ecd3c5;
+  --ch-btn-text: #800000;
+  --ch-btn-bg: #fff8f0;
+  --ch-hover-tint: rgba(128, 0, 0, .08);
+  --ch-menu-bg: #f0e0d6;
+  --ch-toast-bg: #800000;
+}
+
+/* ── dark: picked (html.scheme-dark, also what scheme-early.js makes of "auto" on a dark device), or
+   "Device" without JavaScript (html.scheme-auto, by the media query). The shared pages in the shell
+   render f0ckm's light theme for "auto" (theme="light", README), so without JavaScript they stay light
+   as a whole there. Keep both blocks the same. ── */
+html.scheme-dark {
+  color-scheme: dark;
+  --ch-bg: #1d1f21;
+  --ch-top-1: #1d1f21;
+  --ch-text: #c5c8c6;
+  --ch-muted: #b0b3b1;
+  --ch-dim: #969896;
+  --ch-link: #81a2be;
+  --ch-link-hover: #5f89ac;
+  --ch-post: #282a2e;
+  --ch-post-line: #3a3d42;
+  --ch-post-hl: #1d1d21;
+  --ch-post-hl-line: #5f89ac;
+  --ch-label: #34373c;
+  --ch-title: #c5c8c6;
+  --ch-subject: #b294bb;
+  --ch-name: #c5c8c6;
+  --ch-green: #b5bd68;
+  --ch-quote: #81a2be;
+  --ch-head: #34373c;
+  --ch-head-text: #c5c8c6;
+  --ch-bar: #282a2e;
+  --ch-cap-admin: #e06c6c;
+  --ch-cap-mod: #b294bb;
+  --ch-accent: #81a2be;
+  --ch-accent-hover: #9dbbd3;
+  --ch-accent-rgb: 129, 162, 190;
+  --ch-on-accent: #1d1f21;
+  --ch-accent-tint: rgba(129, 162, 190, .08);
+  --ch-accent-soft: #34373c;
+  --ch-accent-soft-line: #4b5057;
+  --ch-accent-soft-text: #c5d5e3;
+  --ch-border: #3f4247;
+  --ch-surface: #282a2e;
+  --ch-surface-2: #232528;
+  --ch-hover: #34373c;
+  --ch-field: #282a2e;
+  --ch-field-line: #4b5057;
+  --ch-btn-text: #c5c8c6;
+  --ch-btn-bg: #34373c;
+  --ch-hover-tint: rgba(197, 200, 198, .08);
+  --ch-menu-bg: #282a2e;
+  --ch-toast-bg: #c5c8c6;
+  --ch-toast-text: #1d1f21;
+  --ch-danger: #cc6666;
+  --ch-danger-hover: #df8888;
+  --ch-danger-soft: #46302f;
+  --ch-danger-text: #e39a9a;
+  --ch-ok-soft: #353d2c;
+  --ch-ok-text: #b5bd68;
+  --ch-warn-soft: #443c28;
+  --ch-warn-text: #f0c674;
+  --ch-sfw: #b5bd68;
+  --ch-nsfw: #cc6666;
+  --ch-nsfl: #d07050;
+  --ch-scrim: rgba(0, 0, 0, .6);
+  --chu-line: #3f4247;
+  --chu-line-strong: #5a5f66;
+  --chu-field: #282a2e;
+  --chu-soft: #232528;
+  --chu-hover: #34373c;
+  --chu-text: #c5c8c6;
+  --chu-muted: #969896;
+  --chu-faint: #808380;
+}
+
+@media (prefers-color-scheme: dark) {
+  html.scheme-auto:not(.f0ck-shell) {
+    color-scheme: dark;
+    --ch-bg: #1d1f21;
+    --ch-top-1: #1d1f21;
+    --ch-text: #c5c8c6;
+    --ch-muted: #b0b3b1;
+    --ch-dim: #969896;
+    --ch-link: #81a2be;
+    --ch-link-hover: #5f89ac;
+    --ch-post: #282a2e;
+    --ch-post-line: #3a3d42;
+    --ch-post-hl: #1d1d21;
+    --ch-post-hl-line: #5f89ac;
+    --ch-label: #34373c;
+    --ch-title: #c5c8c6;
+    --ch-subject: #b294bb;
+    --ch-name: #c5c8c6;
+    --ch-green: #b5bd68;
+    --ch-quote: #81a2be;
+    --ch-head: #34373c;
+    --ch-head-text: #c5c8c6;
+    --ch-bar: #282a2e;
+    --ch-cap-admin: #e06c6c;
+    --ch-cap-mod: #b294bb;
+    --ch-accent: #81a2be;
+    --ch-accent-hover: #9dbbd3;
+    --ch-accent-rgb: 129, 162, 190;
+    --ch-on-accent: #1d1f21;
+    --ch-accent-tint: rgba(129, 162, 190, .08);
+    --ch-accent-soft: #34373c;
+    --ch-accent-soft-line: #4b5057;
+    --ch-accent-soft-text: #c5d5e3;
+    --ch-border: #3f4247;
+    --ch-surface: #282a2e;
+    --ch-surface-2: #232528;
+    --ch-hover: #34373c;
+    --ch-field: #282a2e;
+    --ch-field-line: #4b5057;
+    --ch-btn-text: #c5c8c6;
+    --ch-btn-bg: #34373c;
+    --ch-hover-tint: rgba(197, 200, 198, .08);
+    --ch-menu-bg: #282a2e;
+    --ch-toast-bg: #c5c8c6;
+    --ch-toast-text: #1d1f21;
+    --ch-danger: #cc6666;
+    --ch-danger-hover: #df8888;
+    --ch-danger-soft: #46302f;
+    --ch-danger-text: #e39a9a;
+    --ch-ok-soft: #353d2c;
+    --ch-ok-text: #b5bd68;
+    --ch-warn-soft: #443c28;
+    --ch-warn-text: #f0c674;
+    --ch-sfw: #b5bd68;
+    --ch-nsfw: #cc6666;
+    --ch-nsfl: #d07050;
+    --ch-scrim: rgba(0, 0, 0, .6);
+      --chu-line: #3f4247;
+    --chu-line-strong: #5a5f66;
+    --chu-field: #282a2e;
+    --chu-soft: #232528;
+    --chu-hover: #34373c;
+    --chu-text: #c5c8c6;
+    --chu-muted: #969896;
+    --chu-faint: #808380;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ch-bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ch-bg);
+  color: var(--ch-text);
+  font-family: var(--ch-font);
+  font-size: .8125rem;
+  line-height: 1.35;
+}
+
+a {
+  color: var(--ch-link);
+}
+
+a:hover {
+  color: var(--ch-link-hover);
+}
+
+hr {
+  clear: both;
+  margin: .5rem 0;
+  border: 0;
+  border-top: 1px solid var(--ch-post-line);
+}
+
+img {
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], select, textarea) {
+  padding: .1rem .25rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+  color: var(--ch-text);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ── No JavaScript (html.no-js until early.js drops it) ── */
+html.no-js .js-only {
+  display: none !important;
+}
+
+html:not(.no-js) .nojs-only {
+  display: none !important;
+}
+
+.ch-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ch-dim {
+  color: var(--ch-dim);
+}
+
+.ch-logo {
+  color: var(--ch-title);
+  font-family: tahoma, arial, sans-serif;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* the clover: img/clover.svg as a mask, so it takes the page's colour */
+.ch-clover {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: .2em;
+  background: var(--ch-name);
+  -webkit-mask: url("/s/fe/chan/img/clover.svg") center / contain no-repeat;
+  mask: url("/s/fe/chan/img/clover.svg") center / contain no-repeat;
+  vertical-align: -.12em;
+}
+
+.ch-label {
+  display: inline-block;
+  padding: 0 .375rem;
+  border: 1px solid var(--ch-border);
+  color: var(--ch-muted);
+  font-size: .75rem;
+  line-height: 1.25rem;
+  vertical-align: middle;
+}
+
+.ch-label-danger {
+  border-color: var(--ch-danger);
+  color: var(--ch-danger);
+}
+
+.ch-namecolor {
+  color: var(--user-color);
+}
+
+/* ── buttons ── */
+.ch-inline {
+  display: inline;
+  margin: 0;
+}
+
+.ch-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ch-link);
+  cursor: pointer;
+}
+
+.ch-linkbtn:hover {
+  text-decoration: underline;
+}
+
+.ch-btn {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-text);
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ch-btn:hover {
+  border-color: var(--ch-border);
+  color: var(--ch-text);
+  text-decoration: none;
+}
+
+.ch-btn-main,
+.ch-btn-text {
+  display: inline-block;
+  padding: .3rem .9rem;
+  border: 0;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ch-btn-main {
+  background: var(--ch-accent);
+  color: var(--ch-on-accent);
+}
+
+.ch-btn-main:hover {
+  background: var(--ch-accent-hover);
+}
+
+.ch-btn-danger {
+  background: var(--ch-danger);
+}
+
+.ch-btn-danger:hover {
+  background: var(--ch-danger-hover);
+}
+
+.ch-btn-text {
+  background: none;
+  color: var(--ch-accent);
+}
+
+.ch-btn-text:hover {
+  background: var(--ch-accent-tint);
+  text-decoration: none;
+}
+
+.ch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: .75rem 0;
+}
+
+.ch-chip {
+  display: inline-block;
+  padding: .15rem .5rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-surface-2);
+  color: var(--ch-text);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ch-chip:hover {
+  background: var(--ch-hover);
+  text-decoration: none;
+}
+
+.ch-chip.active {
+  border-color: var(--ch-accent-soft-line);
+  background: var(--ch-accent-soft);
+  color: var(--ch-accent-soft-text);
+}
+
+.ch-chip:disabled {
+  cursor: default;
+}
+
+.ch-chip-small {
+  padding: 0 .4rem;
+  font-size: .75rem;
+}
+
+.ch-chip-danger {
+  color: var(--ch-danger);
+}
+
+/* ── the bar at the top ── */
+.ch-top {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  height: var(--ch-top-h);
+  padding: 0 .4rem;
+  border-bottom: 1px solid var(--ch-post-line);
+  background: var(--ch-bar);
+  font-size: .8125rem;
+}
+
+body {
+  padding-top: var(--ch-top-h);
+}
+
+.ch-boards {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.ch-boards a,
+.ch-foot-boards a {
+  text-decoration: none;
+}
+
+.ch-boards a.current,
+.ch-foot-boards a.current {
+  font-weight: 700;
+}
+
+.ch-top-home {
+  flex: none;
+}
+
+.ch-top-right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .6rem;
+}
+
+.ch-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.ch-dm-badge {
+  display: none;
+  margin-left: .2rem;
+  padding: 0 .3rem;
+  background: var(--ch-danger);
+  color: #fff;
+  font-size: .75rem;
+}
+
+/* messages.js shows it with a display of its own */
+.ch-dm-badge.ch-on {
+  display: inline-block;
+}
+
+.ch-menu {
+  position: relative;
+}
+
+.ch-menu > summary {
+  max-width: 10rem;
+  overflow: hidden;
+  color: var(--ch-link);
+  cursor: pointer;
+  list-style: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ch-menu > summary::before {
+  content: "[";
+}
+
+.ch-menu > summary::after {
+  content: "]";
+}
+
+.ch-menu-box {
+  position: absolute;
+  z-index: 70;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  min-width: 12rem;
+  max-width: min(20rem, 95vw);
+  max-height: calc(100vh - 3rem);
+  margin-top: .3rem;
+  overflow-y: auto;
+  border: 1px solid var(--ch-post-line);
+  background: var(--ch-menu-bg);
+  color: var(--ch-text);
+}
+
+.ch-menu-list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--ch-post-line);
+  list-style: none;
+}
+
+.ch-menu-list:last-child {
+  border-bottom: 0;
+}
+
+.ch-menu-list a {
+  display: block;
+  padding: .25rem .6rem;
+  text-decoration: none;
+}
+
+.ch-menu-list a:hover {
+  background: var(--ch-hover);
+}
+
+.ch-menu-search {
+  display: flex;
+  gap: .25rem;
+  margin: 0;
+  padding: .4rem .6rem;
+  border-bottom: 1px solid var(--ch-post-line);
+}
+
+.ch-menu-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-menu-head {
+  padding: .3rem .6rem 0;
+  color: var(--ch-dim);
+  font-size: .75rem;
+}
+
+.ch-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .1rem .5rem;
+  margin: 0;
+  padding: .1rem .6rem .4rem;
+  border-bottom: 1px solid var(--ch-post-line);
+  list-style: none;
+}
+
+.ch-menu-chips a.active,
+.ch-menu-chips a[aria-current] {
+  color: var(--ch-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* ── the line under it on pages that aren't a board's ── */
+.ch-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  padding: .6rem 1rem;
+  border-bottom: 1px solid var(--ch-post-line);
+}
+
+.ch-top-logo {
+  font-size: 1.375rem;
+  text-decoration: none;
+}
+
+.ch-search {
+  display: flex;
+  gap: .25rem;
+  margin: 0;
+}
+
+.ch-search input[type="search"] {
+  width: min(20rem, 50vw);
+}
+
+.ch-tabs a.active {
+  color: var(--ch-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ch-ava {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: cover;
+}
+
+.ch-ava-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--ch-label);
+  color: var(--ch-head-text);
+  font-weight: 700;
+}
+
+/* ── boxes with a coloured head: homepage, errors, log in ── */
+.ch-box {
+  margin: 0 0 .75rem;
+  border: 1px solid var(--ch-post-line);
+  background: var(--ch-surface-2);
+}
+
+.ch-box-head {
+  margin: 0;
+  padding: .3rem .5rem;
+  background: var(--ch-head);
+  color: var(--ch-head-text);
+  font-size: .9375rem;
+  font-weight: 700;
+}
+
+.ch-box-body {
+  padding: .6rem .75rem;
+}
+
+.ch-home,
+.ch-error {
+  width: 100%;
+  max-width: 47rem;
+  margin: 0 auto;
+  padding: 1rem .75rem 0;
+}
+
+.ch-home-logo {
+  margin: .5rem 0 1rem;
+  font-size: clamp(2rem, 9vw, 3.25rem);
+  text-align: center;
+}
+
+.ch-home-boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: .75rem 1rem;
+}
+
+.ch-home-cat h3 {
+  margin: 0 0 .2rem;
+  color: var(--ch-title);
+  font-size: .875rem;
+  text-decoration: underline;
+}
+
+.ch-home-cat ul {
+  margin: 0;
+  padding: 0;
+  line-height: 1.6;
+  list-style: none;
+}
+
+.ch-home-nsfw {
+  color: var(--ch-danger);
+  font-size: .6875rem;
+}
+
+.ch-home-threads {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 1rem;
+  text-align: center;
+}
+
+.ch-home-thread {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .3rem;
+  min-width: 0;
+  color: var(--ch-text);
+  font-size: .8125rem;
+  text-decoration: none;
+}
+
+.ch-home-thread img {
+  max-width: 100%;
+  max-height: 9.5rem;
+}
+
+.ch-home-teaser {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow-wrap: anywhere;
+}
+
+.ch-home-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+  margin: 0 0 .5rem;
+}
+
+.ch-home-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: .5rem;
+}
+
+.ch-motd {
+  margin: 0 0 .75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* ── the line at the bottom ── */
+.ch-foot {
+  margin-top: auto;
+  padding: 1.5rem .5rem 1rem;
+  font-size: .8125rem;
+  text-align: center;
+}
+
+.ch-foot p {
+  margin: .4rem 0 0;
+}
+
+.ch-foot-boards {
+  margin-bottom: .5rem;
+}
+
+.ch-foot-note {
+  color: var(--ch-dim);
+  font-size: .6875rem;
+}
+
+.ch-scheme a[aria-current] {
+  color: var(--ch-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* ── snackbar ── */
+.ch-flash {
+  position: fixed;
+  left: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-width: calc(100vw - 3rem);
+  pointer-events: none;
+}
+
+.ch-toast {
+  min-width: 18rem;
+  max-width: 35rem;
+  padding: .875rem 1rem;
+  background: var(--ch-toast-bg);
+  color: var(--ch-toast-text);
+  pointer-events: auto;
+}
+
+.ch-toast-error {
+  border-left: 4px solid #f28b82;
+}
+
+.ch-toast-success {
+  border-left: 4px solid #81c995;
+}
+
+/* ── results ── */
+.ch-main {
+  width: 100%;
+  padding: .5rem 1rem 1rem;
+}
+
+.ch-stats {
+  margin: .75rem 0 .5rem;
+  color: var(--ch-dim);
+}
+
+/* what the search understood / left out (snippets/search-understood.html) */
+.ch-search-understood,
+.ch-search-notes {
+  margin: 0 0 .5rem;
+  color: var(--ch-muted);
+}
+
+.ch-search-notes {
+  margin: 0 0 1rem;
+  font-size: .875rem;
+  color: var(--ch-muted);
+}
+
+.ch-search-notes {
+  color: var(--ch-danger);
+}
+
+.ch-tools {
+  display: flex;
+  gap: 1rem;
+  margin-top: .75rem;
+}
+
+.ch-tools a {
+  color: var(--ch-muted);
+}
+
+.ch-tools a.active {
+  color: var(--ch-text);
+  font-weight: 700;
+}
+
+.ch-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* one match, comment or notification, looking like a post: the picture, then who and what */
+.ch-result {
+  display: flex;
+  gap: .6rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 .25rem;
+  padding: .3rem .5rem;
+  border: 1px solid var(--ch-post-line);
+  border-width: 0 1px 1px 0;
+  background: var(--ch-post);
+}
+
+.ch-result:target {
+  border-color: var(--ch-post-hl-line);
+  background: var(--ch-post-hl);
+}
+
+.ch-result-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-result-head {
+  overflow-wrap: anywhere;
+}
+
+.ch-result-name {
+  color: var(--ch-name);
+  font-weight: 700;
+}
+
+.ch-result-title {
+  margin: .1rem 0;
+  color: var(--ch-subject);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.ch-result-snippet {
+  margin: .3rem 0;
+}
+
+.ch-result-thumb {
+  flex: none;
+  width: 5rem;
+}
+
+.ch-result-thumb img {
+  display: block;
+  max-width: 5rem;
+  max-height: 5rem;
+}
+
+.ch-none {
+  max-width: var(--ch-col);
+  margin: 1rem 0;
+}
+
+.ch-none ul {
+  margin: 0;
+  padding-left: 2.5rem;
+}
+
+/* ── a catalog of uploads ── */
+.ch-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem .6rem;
+  padding: .5rem 0;
+}
+
+.ch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 11.25rem;
+  color: var(--ch-text);
+  font-size: .8125rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.ch-card-img {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+.ch-card-img img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.ch-card-audio {
+  color: var(--ch-dim);
+  font-size: 3rem;
+}
+
+.ch-card-badge {
+  position: absolute;
+  bottom: .2rem;
+  left: .2rem;
+  padding: 0 .25rem;
+  background: rgba(0, 0, 0, .7);
+  color: #fff;
+  font-size: .6875rem;
+}
+
+.ch-card-badge-r {
+  right: .2rem;
+  left: auto;
+}
+
+.ch-card-title {
+  max-width: 100%;
+  margin-top: .25rem;
+  overflow: hidden;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ch-card-src {
+  color: var(--ch-dim);
+  font-size: .75rem;
+}
+
+.ch-card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ch-muted);
+  font-size: .75rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.ch-new,
+.ch-card-new {
+  color: var(--ch-danger);
+}
+
+/* ── page links ── */
+.ch-pages {
+  margin: .5rem 0;
+}
+
+.ch-pages strong {
+  color: var(--ch-text);
+}
+
+.ch-pg-end {
+  display: inline-block;
+  margin: 0 .3rem;
+  padding: .1rem .5rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-text);
+  text-decoration: none;
+}
+
+/* ── item page ── */
+.ch-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding-top: .75rem;
+}
+
+.ch-item-col {
+  flex: 0 1 var(--ch-col);
+  min-width: 0;
+}
+
+.ch-item-title {
+  margin: .1rem 0 .5rem;
+  color: var(--ch-subject);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.ch-media {
+  display: flex;
+  justify-content: center;
+  border: 1px solid var(--ch-border);
+  background: #000;
+}
+
+.ch-media > a {
+  display: block;
+}
+
+.ch-media-el {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+}
+
+video.ch-media-el {
+  width: 100%;
+}
+
+/* ── f0ckm's video player (v0ck.js / v0ck.css, chan.js starts it) in chan's colours: the
+   progress bar, the knobs and the settings menu ── */
+.ch-player.v0ck {
+  --accent: var(--ch-accent);
+  --accent-rgb: var(--ch-accent-rgb);
+  --bg: var(--ch-bg);
+  --text-color: var(--ch-text);
+  --font: var(--ch-font);
+}
+
+/* v0ck.css rounds its menu, buttons and knobs for f0ckm: square here, but for the spinner */
+.ch-player.v0ck,
+.ch-player.v0ck *:not(.v0ck_loader, .v0ck_loader *) {
+  border-radius: 0 !important;
+}
+
+/* v0ck.css sets font-size 0 on the player and leaves the buttons at the browser's size */
+.ch-player .v0ck_player_button.v0ck_playtime {
+  font-family: var(--ch-font);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-player .v0ck_menu_item {
+  font-family: var(--ch-font);
+  font-size: .875rem;
+}
+
+/* chan has neither f0ckm's blurred background nor flying comments: those switches would do nothing */
+.ch-player .v0ck_bg_row:has(#togglebg),
+.ch-player .v0ck_bg_row:has(#toggledanmaku) {
+  display: none;
+}
+
+/* full screen: the whole screen, not the 70vh of the page, without the frame */
+.ch-player.v0ck:fullscreen,
+.ch-player.v0ck.v0ck_fullscreen {
+  border: 0;
+}
+
+.ch-player.v0ck:fullscreen video.ch-media-el,
+.ch-player.v0ck.v0ck_fullscreen video.ch-media-el {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+}
+
+.ch-media-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border: 0;
+}
+
+.ch-media-audio {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.ch-media-audio img {
+  display: block;
+  max-height: 50vh;
+  margin: 0 auto;
+}
+
+.ch-media-audio audio {
+  width: 100%;
+}
+
+.ch-media-file {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  width: 100%;
+  min-height: 15rem;
+  padding: 1rem;
+  background: var(--ch-surface);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.ch-album {
+  display: flex;
+  gap: .375rem;
+  margin-top: .5rem;
+  overflow-x: auto;
+}
+
+.ch-album a {
+  flex: none;
+  width: 4rem;
+  height: 4rem;
+  border: 2px solid transparent;
+}
+
+.ch-album a.active {
+  border-color: var(--ch-accent);
+}
+
+.ch-album img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ch-motd-item {
+  margin: .5rem 0;
+  text-align: left;
+}
+
+/* a panel: the facts of an upload, a user, the numbers of the ranking */
+.ch-panel {
+  flex: 0 0 20rem;
+  max-width: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--ch-post-line);
+  background: var(--ch-surface-2);
+}
+
+.ch-panel-title {
+  margin: 0;
+  color: var(--ch-title);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.ch-panel-sub {
+  color: var(--ch-dim);
+}
+
+.ch-panel-desc {
+  margin: .75rem 0;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--ch-border);
+}
+
+.ch-panel-facts {
+  margin: .75rem 0;
+}
+
+/* the item's panel starts with the facts */
+.ch-panel > .ch-panel-facts:first-child {
+  margin-top: 0;
+}
+
+.ch-panel-facts > div {
+  margin-bottom: .375rem;
+}
+
+.ch-panel-facts dt {
+  display: inline;
+  font-weight: 700;
+}
+
+.ch-panel-facts dt::after {
+  content: ": ";
+}
+
+.ch-panel-facts dd {
+  display: inline;
+  margin: 0;
+}
+
+.ch-rating {
+  font-weight: 700;
+}
+
+.ch-rating-sfw { color: var(--ch-sfw); }
+.ch-rating-nsfw { color: var(--ch-nsfw); }
+.ch-rating-nsfl { color: var(--ch-nsfl); }
+.ch-rating-untagged { color: var(--ch-dim); }
+
+.ch-panel-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  margin-bottom: .75rem;
+}
+
+.ch-panel-head {
+  margin: .75rem -.75rem .5rem;
+  padding: .2rem .75rem;
+  background: var(--ch-head);
+  color: var(--ch-head-text);
+  font-size: .8125rem;
+}
+
+.ch-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.ch-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .05rem .4rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+}
+
+.ch-tag > a {
+  color: var(--ch-text);
+}
+
+.ch-tag-rating > a {
+  color: inherit;
+  font-weight: 700;
+}
+
+.ch-tag-del,
+.ch-tag .f0ck-exclude-btn {
+  padding: 0 .125rem;
+  border: 0;
+  background: none;
+  color: var(--ch-dim);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ch-tag-del:hover,
+.ch-tag .f0ck-exclude-btn:hover,
+.ch-tag .f0ck-exclude-btn:focus-visible {
+  color: var(--ch-danger);
+}
+
+/* exclude-tag button (form .f0ck-exclude-form, f0ck-core.js) */
+.ch-tag .f0ck-exclude-form {
+  display: inline;
+  margin: 0;
+}
+
+.ch-tag .f0ck-excl-on,
+.ch-tag .is-excluded .f0ck-excl-off {
+  display: none;
+}
+
+.ch-tag .is-excluded .f0ck-excl-on {
+  display: inline;
+}
+
+.ch-tag .is-excluded .f0ck-exclude-btn {
+  color: var(--ch-danger);
+}
+
+.ch-tag.f0ck-tag-excluded {
+  background: var(--ch-danger-soft);
+}
+
+.ch-tag.f0ck-tag-excluded > a:first-child {
+  text-decoration: line-through;
+  text-decoration-color: var(--ch-danger);
+}
+
+.ch-addtag {
+  display: flex;
+  gap: .25rem;
+  margin-top: .75rem;
+}
+
+.ch-addtag input {
+  flex: 1;
+  min-width: 0;
+  padding: .15rem .35rem;
+}
+
+.ch-addtag input:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.ch-favs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.ch-favs a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 3.5rem;
+  color: var(--ch-text);
+  font-size: .75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ch-favs img,
+.ch-favs .ch-ava-letter {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  margin-bottom: .25rem;
+}
+
+/* ── the comments of an upload: the shared comment part (views/snippets/comments/section.html,
+   wording in snippets/comments.html) looking like the replies of a thread. /s/css/comments.css
+   (loaded before this file) does how it works: what shows with and without JavaScript, the edit
+   form, menus, previews. ── */
+.ch-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  margin: 0 0 .3rem;
+  color: var(--ch-title);
+  font-size: 1.125rem;
+}
+
+.ch-section-head > a {
+  margin-left: auto;
+  font-size: .8125rem;
+  font-weight: 400;
+}
+
+.cm-chan {
+  margin-top: 1rem;
+}
+
+/* the head: "Comments (3)", closed, the sort links, the moderators' lock */
+.cm-chan .cm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .5rem;
+  margin: 0 0 .5rem;
+}
+
+.cm-chan .cm-title {
+  font-weight: 700;
+}
+
+.cm-chan .cm-count {
+  color: var(--ch-dim);
+}
+
+.cm-chan .cm-locked-badge,
+.cm-chan .cm-pin-badge {
+  display: inline-block;
+  padding: 0 .375rem;
+  border: 1px solid var(--ch-border);
+  color: var(--ch-muted);
+  font-size: .75rem;
+  line-height: 1.25rem;
+  vertical-align: middle;
+}
+
+.cm-chan .cm-locked-badge {
+  border-color: var(--ch-warn-text);
+  color: var(--ch-warn-text);
+}
+
+.cm-chan .cm-sort {
+  margin-left: auto;
+  color: var(--ch-dim);
+  font-size: .875rem;
+}
+
+.cm-chan .cm-sort a {
+  color: var(--ch-link);
+}
+
+.cm-chan .cm-sort a[aria-current] {
+  color: var(--ch-text);
+}
+
+/* buttons that read as links: the comment actions, the lock, the reply bar's cancel */
+.cm-chan .cm-act,
+.cm-chan .cm-reply-cancel {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ch-dim);
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.cm-chan .cm-act:hover,
+.cm-chan .cm-act:focus-visible,
+.cm-chan .cm-reply-cancel:hover {
+  color: var(--ch-link);
+  text-decoration: underline;
+}
+
+.cm-chan .cm-lock .cm-act {
+  color: var(--ch-link);
+}
+
+/* one comment: the avatar, then the name line and the text in line with the name */
+.cm-chan .cm-comment {
+  display: flex;
+  gap: .375rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: .25rem 0;
+  padding: .25rem .5rem;
+  border: 1px solid var(--ch-post-line);
+  border-width: 0 1px 1px 0;
+  background: var(--ch-post);
+}
+
+.cm-chan .cm-comment.cm-pinned {
+  background: var(--ch-warn-soft);
+}
+
+.cm-chan .cm-comment:target,
+.cm-chan .cm-comment.cm-target {
+  border-color: var(--ch-post-hl-line);
+  background: var(--ch-post-hl);
+}
+
+/* a comment jumped to or just posted (comments-shared.js .cm-flash): a tint that fades */
+.cm-chan .cm-comment.cm-flash {
+  animation: ch-cm-flash 2s ease-out;
+}
+
+@keyframes ch-cm-flash {
+  from { background-color: var(--ch-post-hl); }
+  to { background-color: var(--ch-post); }
+}
+
+.cm-chan .cm-replies {
+  margin-left: 1.25rem;
+}
+
+.cm-chan .cm-ava {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.cm-chan .cm-ava img {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  object-fit: cover;
+}
+
+.cm-chan .cm-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm-chan .cm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+}
+
+.cm-chan .cm-author {
+  color: var(--ch-name);
+  font-weight: 700;
+}
+
+.cm-chan .cm-author.cm-colored {
+  color: var(--user-color);
+}
+
+.cm-chan .cm-id {
+  font-size: .75rem;
+}
+
+/* the "Pinned" label after the time, then the >>id of the comments that quote it */
+.cm-chan .cm-pin-badge {
+  order: 1;
+}
+
+.cm-chan .cm-backlinks {
+  order: 2;
+  font-size: .8125rem;
+}
+
+.cm-chan .cm-replied-by {
+  color: var(--ch-dim);
+  font-size: .8125rem;
+}
+
+/* the text (rendered on the server: comment_render.rs) */
+.cm-chan .cm-text {
+  margin: .4rem 0;
+}
+
+.cm-chan .cm-text img,
+.cm-chan .cm-text video,
+.cm-chan .comment-attachments img,
+.cm-chan .comment-attachments video {
+  max-width: 100%;
+  max-height: 20rem;
+}
+
+/* custom emojis stay emoji-sized (the rule above is for pictures; comment-fx.css' size again) */
+.cm-chan .cm-text img.f0ck-emoji,
+.cm-chan .cm-text video.f0ck-emoji {
+  max-width: 4em;
+  max-height: 2em;
+  vertical-align: middle;
+}
+
+.cm-chan .cm-text .greentext {
+  color: var(--ch-green);
+}
+
+.cm-chan .cm-text .mention,
+.cm-chan .comment-context-link,
+.cm-chan .comment-timestamp {
+  color: var(--ch-quote);
+}
+
+.cm-chan .comment-timestamp {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-chan .cm-text code,
+.cm-chan .cm-text pre {
+  padding: 0 .25rem;
+  background: var(--ch-surface-2);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: .875em;
+}
+
+.cm-chan .cm-text pre {
+  padding: .5rem .75rem;
+}
+
+/* no Font Awesome here: the icons the text links carry stay out */
+.cm-chan .cm-text i.fa-solid {
+  display: none;
+}
+
+/* [spoiler]: blacked out until hovered */
+.cm-chan .spoiler {
+  background: var(--ch-text);
+  color: var(--ch-text);
+  cursor: pointer;
+}
+
+.cm-chan .spoiler :is(img, video, iframe, audio, a) {
+  filter: brightness(0);
+}
+
+.cm-chan .spoiler:is(:hover, :focus-within, .revealed) {
+  background: none;
+  color: inherit;
+}
+
+.cm-chan .spoiler:is(:hover, :focus-within, .revealed) :is(img, video, iframe, audio, a) {
+  filter: none;
+}
+
+/* [blur]: blurred until hovered */
+.cm-chan .blur-text {
+  display: inline-block;
+  max-width: 100%;
+  filter: blur(.5rem);
+  cursor: pointer;
+  transition: filter .2s ease;
+}
+
+.cm-chan .blur-text:is(:hover, .revealed) {
+  filter: none;
+}
+
+/* the files under a comment, and the moderators' [x] on one */
+.cm-chan .comment-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: .25rem 0 .375rem;
+}
+
+.cm-chan .cf-attachment {
+  display: block;
+  max-width: 100%;
+}
+
+.cm-chan .image-embed-wrap {
+  display: inline-block;
+  position: relative;
+}
+
+.cm-chan .cm-att-delete button {
+  padding: 0 .25rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+  color: var(--ch-danger);
+  font-size: .75rem;
+  cursor: pointer;
+}
+
+/* long comments: "Show more" under the cut text */
+.cm-chan .cm-more {
+  margin-bottom: .375rem;
+  color: var(--ch-link);
+  font-size: .8125rem;
+}
+
+.cm-chan .cm-more:hover {
+  text-decoration: underline;
+}
+
+.cm-chan .cm-poll .comment-poll {
+  max-width: 32rem;
+}
+
+/* the actions: Reply, Quote, Edit, Pin, Delete, Report as small grey links */
+.cm-chan .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+  font-size: .8125rem;
+}
+
+/* the small menus (delete with a reason, report): a box under the link */
+.cm-chan .cm-pop[open] > summary {
+  color: var(--ch-link);
+}
+
+.cm-chan .cm-pop-body {
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+  font-size: .875rem;
+}
+
+.cm-chan .cm-pop-body :is(input[type="text"], select) {
+  padding: .375rem .5rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-field);
+}
+
+.cm-chan .cm-pop-body :is(input[type="text"], select):focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.cm-chan .cm-pop-body button {
+  align-self: flex-end;
+  padding: 0 1rem;
+  border: 0;
+  background: var(--ch-accent);
+  color: var(--ch-on-accent);
+  cursor: pointer;
+}
+
+.cm-chan .cm-delete .cm-pop-body button {
+  background: var(--ch-danger);
+}
+
+/* the moderators' edit form: the field in the text's place, Cancel and Save under it */
+.cm-chan .cm-edit {
+  margin: .25rem 0 .5rem;
+}
+
+.cm-chan .cm-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+
+.cm-chan .cm-edit-buttons .cm-edit-cancel {
+  display: inline-block;
+  padding: .1rem .5rem;
+  color: var(--ch-link);
+}
+
+.cm-chan .cm-edit-buttons .cm-edit-cancel:hover {
+  background: var(--ch-accent-tint);
+  text-decoration: none;
+}
+
+/* while editing, the actions go too */
+.cm-chan .cm-editing > .cm-main > .cm-actions,
+.cm-chan .cm-main:has(> .cm-edit:target) > :is(.cm-text, .cm-more, .cm-actions) {
+  display: none;
+}
+
+.cm-chan .cm-empty,
+.cm-chan .cm-login,
+.cm-chan .cm-notice {
+  color: var(--ch-dim);
+}
+
+.cm-chan .cm-notice {
+  margin-top: 1rem;
+}
+
+/* the comment form: the field, then the tools in one line with Post on the right */
+.cm-chan .cm-form {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+/* a reply: the form moves right under the comment (comments-shared.js), in line with its text */
+.cm-chan .cm-form.cm-form-inline {
+  margin: .25rem 0 .5rem 1.25rem;
+}
+
+.cm-chan .cm-replying {
+  margin: 0;
+  color: var(--ch-dim);
+  font-size: .875rem;
+}
+
+.cm-chan .cm-replying-to {
+  color: var(--ch-link);
+}
+
+.cm-chan .cm-reply-cancel {
+  margin-left: .5rem;
+  color: var(--ch-link);
+}
+
+.cm-chan .cm-form textarea,
+.cm-chan .cm-edit textarea {
+  display: block;
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-field);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.cm-chan .cm-form textarea:focus,
+.cm-chan .cm-edit textarea:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.cm-chan .cm-form-tools {
+  gap: .5rem;
+}
+
+/* Files, Emojis */
+.cm-chan .cm-tool {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cm-chan .cm-tool:hover,
+.cm-chan .cm-tool.is-active {
+  background: var(--ch-hover);
+}
+
+.cm-chan .cm-tool.is-active {
+  border-color: var(--ch-accent-soft-line);
+  background: var(--ch-accent-soft);
+  color: var(--ch-accent-soft-text);
+}
+
+.cm-chan .cm-counter {
+  color: var(--ch-dim);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-chan .cm-counter.cm-over {
+  color: var(--ch-danger);
+}
+
+.cm-chan .cm-submit,
+.cm-chan .cm-edit-buttons button[type="submit"] {
+  padding: .1rem .75rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-text);
+  cursor: pointer;
+}
+
+.cm-chan .cm-submit:hover,
+.cm-chan .cm-edit-buttons button[type="submit"]:hover {
+  background: var(--ch-hover);
+}
+
+.cm-chan .cm-submit:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+/* the picked files before posting: small cards with spoiler and remove */
+.cm-chan .cm-file {
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-surface);
+  font-size: .75rem;
+}
+
+.cm-chan .cm-file > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-chan .cm-file-spoil {
+  padding: 0 .25rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+  color: var(--ch-muted);
+  font-size: .6875rem;
+  cursor: pointer;
+}
+
+.cm-chan .cm-file-remove {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: var(--ch-toast-bg);
+  color: var(--ch-toast-text);
+  line-height: 1.25rem;
+  cursor: pointer;
+}
+
+/* the image captcha without JavaScript (snippets/comments/cap-image.html) */
+.cm-chan .cm-imgcap {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+}
+
+.cm-chan .cm-imgcap-frame {
+  width: 100%;
+  max-width: 20rem;
+  height: 5.5rem;
+  border: 1px solid var(--ch-border);
+}
+
+.cm-chan .cm-imgcap-answer {
+  max-width: 20rem;
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+}
+
+/* the hover preview of a >>id: the quoted comment in a box next to the link */
+.cm-chan .cm-preview {
+  border: 1px solid var(--ch-post-hl-line);
+  background: var(--ch-post);
+  color: var(--ch-text);
+}
+
+.cm-chan .cm-preview .cm-comment {
+  margin: 0;
+  border: 0;
+}
+
+/* the poll fields of the comment form (snippets/comment-poll-builder.html): a link-like "Create
+   poll" that unfolds into fields like the comment field */
+.cm-chan .poll-builder-nojs {
+  margin: 0;
+}
+
+.cm-chan .poll-builder-nojs > summary {
+  width: max-content;
+  color: var(--ch-link);
+  font-size: .8125rem;
+}
+
+.cm-chan .poll-builder-nojs > summary:hover {
+  text-decoration: underline;
+}
+
+.cm-chan .poll-builder-nojs input[type="text"],
+.cm-chan .poll-builder-nojs textarea {
+  max-width: none;
+  margin: 0 0 .5rem;
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-field);
+  color: inherit;
+}
+
+.cm-chan .poll-builder-nojs input[type="text"]:focus,
+.cm-chan .poll-builder-nojs textarea:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.cm-chan .poll-builder-nojs .poll-anon-toggle {
+  color: var(--ch-muted);
+  font-size: .8125rem;
+}
+
+.cm-chan .poll-builder-nojs .poll-anon-toggle input {
+  accent-color: var(--ch-accent);
+}
+
+/* ── the custom emoji picker under the comment field (/s/js/emoji-picker.js, attached by
+   comments-shared.js); in the text the emojis are .f0ck-emoji (comment-fx.css) ── */
+.cm-chan .f0ck-ep-field {
+  position: relative;
+}
+
+.cm-chan .f0ck-ep {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 15rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+  transform-origin: top center;
+}
+
+.cm-chan .f0ck-ep.is-opening {
+  animation: ch-ep-in .2s ease forwards;
+}
+
+.cm-chan .f0ck-ep.is-closing {
+  overflow: hidden;
+  pointer-events: none;
+  animation: ch-ep-out .18s ease forwards;
+}
+
+@keyframes ch-ep-in {
+  from { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ch-ep-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-.5rem) scaleY(.96); }
+}
+
+.cm-chan .f0ck-ep.is-empty {
+  height: auto;
+}
+
+.cm-chan .f0ck-ep-notice {
+  padding: .75rem 1rem;
+  color: var(--ch-dim);
+}
+
+.cm-chan .f0ck-ep-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--ch-border);
+  scrollbar-width: none;
+}
+
+.cm-chan .f0ck-ep-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: .3rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ch-text);
+  cursor: pointer;
+  opacity: .6;
+  user-select: none;
+}
+
+.cm-chan .f0ck-ep-tab:hover,
+.cm-chan .f0ck-ep-tab:focus-visible,
+.cm-chan .f0ck-ep-tab.is-active {
+  background: var(--ch-hover);
+  opacity: 1;
+}
+
+.cm-chan .f0ck-ep-tab.is-active {
+  border-bottom-color: var(--ch-accent);
+}
+
+.cm-chan .f0ck-ep-tab-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cm-chan .f0ck-ep-tab-star,
+.cm-chan .f0ck-ep-badge,
+.cm-chan .f0ck-ep-menu-star {
+  color: var(--ch-dim);
+}
+
+.cm-chan .f0ck-ep-tab-star {
+  font-size: 1.25rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* Favorites opens by default: a small square under the star */
+.cm-chan .f0ck-ep-tab.is-default::after {
+  content: "";
+  position: absolute;
+  bottom: .2rem;
+  left: 50%;
+  width: .3rem;
+  height: .3rem;
+  background: var(--ch-dim);
+  transform: translateX(-50%);
+}
+
+.cm-chan .f0ck-ep-tab.is-default.is-active::after {
+  display: none;
+}
+
+.cm-chan .f0ck-ep-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem;
+  scrollbar-width: thin;
+}
+
+.cm-chan .f0ck-ep-grid-empty {
+  grid-column: 1 / -1;
+  padding: 1.75rem .75rem;
+  color: var(--ch-dim);
+  text-align: center;
+}
+
+.cm-chan .f0ck-ep-sticker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: .25rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-chan .f0ck-ep-sticker:hover,
+.cm-chan .f0ck-ep-sticker:focus-visible {
+  background: var(--ch-hover);
+}
+
+.cm-chan .f0ck-ep-sticker .f0ck-ep-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cm-chan .f0ck-ep-badge {
+  position: absolute;
+  top: .1rem;
+  right: .2rem;
+  font-size: .7rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.cm-chan .f0ck-ep-grid.is-favs .f0ck-ep-badge {
+  display: none;
+}
+
+/* right-click on a sticker: add to / remove from Favorites */
+.cm-chan .f0ck-ep-menu {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  z-index: 2;
+  padding: .25rem 0;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+}
+
+.cm-chan .f0ck-ep-menu-item {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  padding: .5rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--ch-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cm-chan .f0ck-ep-menu-item:hover,
+.cm-chan .f0ck-ep-menu-item:focus-visible {
+  background: var(--ch-hover);
+}
+
+.cm-chan .f0ck-ep-menu-item .f0ck-ep-media {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+}
+
+/* typing :na… in the field: the matching emojis, right under it */
+.cm-chan .f0ck-ep-ac {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem 0;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+}
+
+.cm-chan .f0ck-ep-ac-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .75rem;
+  padding: .35rem 1rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cm-chan .f0ck-ep-ac-item:hover,
+.cm-chan .f0ck-ep-ac-item.is-active {
+  background: var(--ch-hover);
+}
+
+.cm-chan .f0ck-ep-ac-item .f0ck-ep-media {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+
+.cm-chan .f0ck-ep-ac-item span {
+  color: var(--ch-dim);
+  font-family: ui-monospace, monospace;
+}
+
+/* hold a sticker: the big preview (on <body>, so not under .cm-chan) */
+.f0ck-ep-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ch-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+.f0ck-ep-preview.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.f0ck-ep-preview .f0ck-ep-media {
+  max-width: min(85vw, 26rem);
+  max-height: min(85vh, 26rem);
+  object-fit: contain;
+}
+
+.f0ck-ep-preview-fav {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+  color: var(--ch-dim);
+  cursor: pointer;
+}
+
+.f0ck-ep-preview-fav:hover,
+.f0ck-ep-preview-fav.is-fav {
+  border-color: var(--ch-dim);
+  color: var(--ch-dim);
+}
+
+/* a user's comments (comments_user.html) */
+.ch-comment-body {
+  margin: .3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.ch-comment-body p {
+  margin: 0 0 .375rem;
+}
+
+.ch-comment-body img,
+.ch-comment-body video {
+  max-width: 100%;
+  max-height: 20rem;
+}
+
+/* custom emojis stay emoji-sized (the rule above is for pictures; comment-fx.css' size again) */
+.ch-comment-body img.f0ck-emoji {
+  max-width: 4em;
+  max-height: 2em;
+  vertical-align: middle;
+}
+
+.ch-modal-box textarea,
+.ch-modal-box input[type="text"] {
+  width: 100%;
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-field);
+  resize: vertical;
+}
+
+.ch-modal-box textarea:focus,
+.ch-modal-box input[type="text"]:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+/* ── comment polls: the shared markup and layout (/s/css/comment-poll.css, loaded before this file
+   by snippets/head.html) in chan's colours, light and dark through the --ch-* palette ── */
+body {
+  --poll-accent: var(--ch-accent);
+  --poll-border: var(--ch-border);
+  --poll-bg: var(--ch-bg);
+  --poll-option-bg: var(--ch-bg);
+  --poll-muted: var(--ch-dim);
+  --poll-danger: var(--ch-danger);
+  --poll-font: var(--ch-font);
+  --poll-dialog-bg: var(--ch-bg);
+  --poll-dialog-fg: var(--ch-text);
+}
+
+html.ch-user-font body {
+  --poll-font: inherit;
+}
+
+/* on comments_user (.ch-comment-poll) and in the item's comments (.cm-poll) */
+:is(.ch-comment-poll, .cm-poll) .comment-poll {
+  padding: .75rem 1rem;
+  border-color: var(--ch-border);
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-question {
+  color: var(--ch-text);
+  font-weight: 700;
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-option-btn {
+  padding: .25rem .5rem;
+  color: var(--ch-text);
+}
+
+:is(.ch-comment-poll, .cm-poll) button.poll-option-btn:hover {
+  background: var(--ch-hover);
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-option-voted .poll-option-btn {
+  color: var(--ch-accent-soft-text);
+  font-weight: 700;
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-option-pct {
+  color: var(--ch-muted);
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-footer {
+  font-size: .75rem;
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-public-badge,
+:is(.ch-comment-poll, .cm-poll) .poll-anon-badge {
+  color: var(--ch-dim);
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-expired-badge {
+  border-color: var(--ch-border);
+  background: var(--ch-surface-2);
+  color: var(--ch-muted);
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-delete-btn {
+  color: var(--ch-link);
+  text-decoration: none;
+}
+
+:is(.ch-comment-poll, .cm-poll) .poll-delete-btn:hover,
+:is(.ch-comment-poll, .cm-poll) .poll-delete-btn:focus-visible {
+  text-decoration: underline;
+}
+
+:is(.ch-comment-poll, .cm-poll) .is-closed .poll-option-btn {
+  color: var(--ch-muted);
+}
+
+/* ── image captcha (no JavaScript) ── */
+.ch-imgcap {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  width: 100%;
+}
+
+.ch-imgcap-frame {
+  width: 100%;
+  max-width: 20rem;
+  height: 5.5rem;
+  border: 1px solid var(--ch-border);
+}
+
+.ch-imgcap input {
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+}
+
+/* ── dialogs (:target, no JavaScript needed) ── */
+.ch-modal {
+  display: none;
+}
+
+.ch-modal:target {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.ch-modal-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--ch-scrim);
+}
+
+.ch-modal-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  width: min(28rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: .75rem;
+  border: 1px solid var(--ch-post-hl-line);
+  background: var(--ch-bg);
+}
+
+.ch-modal-head,
+.ch-modal-box > h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -.75rem -.75rem 0;
+  padding: .25rem .5rem;
+  background: var(--ch-head);
+  color: var(--ch-head-text);
+  font-size: .8125rem;
+}
+
+.ch-modal-head h2 {
+  margin: 0;
+  font-size: .8125rem;
+}
+
+.ch-modal-head a {
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.ch-modal-box > p {
+  margin: 0;
+}
+
+.ch-checks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: .25rem 1rem;
+}
+
+/* Report: proposed rating (item.html #report) */
+.ch-rate-pick {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: .5rem 0;
+}
+
+.ch-rate-pick select {
+  padding: .15rem .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+  color: var(--ch-text);
+}
+
+.ch-rate-pick select:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.ch-propose-rating {
+  margin-left: .375rem;
+  font-size: .875em;
+}
+
+.ch-modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
+/* the Edit dialog on the item page (item.html #edit): title, visibility, expiration, the file, tools */
+.ch-edit-box {
+  width: min(36rem, 100%);
+}
+
+.ch-edit-sec {
+  display: flex;
+  flex-direction: column;
+  gap: .625rem;
+  margin: 0;
+  padding-top: .75rem;
+  border-top: 1px solid var(--ch-border);
+}
+
+.ch-modal-head + .ch-edit-sec {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ch-edit-sec h3 {
+  margin: 0;
+  font-size: .8125rem;
+}
+
+.ch-edit-sec h4 {
+  margin: 0;
+  color: var(--ch-muted);
+  font-size: .8125rem;
+  font-weight: 400;
+}
+
+.ch-edit-sec p,
+.ch-edit-sec .ch-panel-facts {
+  margin: 0;
+}
+
+.ch-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin: 0;
+}
+
+.ch-edit-row .ch-dim {
+  flex: 1 1 12rem;
+  font-size: .8125rem;
+}
+
+/* visibility: one choice per row, the picked one framed */
+.ch-edit-vis {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+}
+
+.ch-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  padding: .25rem .4rem;
+  border: 1px solid var(--ch-border);
+  cursor: pointer;
+}
+
+.ch-radio:hover {
+  background: var(--ch-hover);
+}
+
+.ch-radio:has(input:checked) {
+  border-color: var(--ch-accent);
+  background: var(--ch-accent-soft);
+}
+
+.ch-radio input {
+  margin: .1875rem 0 0;
+  accent-color: var(--ch-accent);
+}
+
+.ch-radio > span {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+}
+
+.ch-radio .ch-dim {
+  font-size: .8125rem;
+}
+
+.ch-radio-danger b {
+  color: var(--ch-danger);
+}
+
+/* expiration: the presets, "Custom…" adds an amount and a unit (shown only while it's picked) */
+.ch-edit-exp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.ch-edit-exp select,
+.ch-edit-exp input[type="number"] {
+  padding: .15rem .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+  color: var(--ch-text);
+  font: inherit;
+}
+
+.ch-edit-exp select:focus,
+.ch-edit-exp input[type="number"]:focus {
+  border-color: var(--ch-accent);
+  outline: 0;
+}
+
+.ch-edit-custom {
+  display: flex;
+  gap: .5rem;
+}
+
+.ch-edit-custom input[type="number"] {
+  width: 5rem;
+}
+
+.ch-edit-exp:not(:has(option[value="custom"]:checked)) .ch-edit-custom {
+  display: none;
+}
+
+/* the live countdown (f0ck-core.js [data-countdown]), red in the last minute */
+.ch-countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-countdown.countdown-soon {
+  color: var(--ch-danger);
+}
+
+/* tag suggestions (#meta): metadata texts can be long, the chips wrap */
+.ch-meta-tag {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ch-inline:not(.is-added) .ch-meta-on {
+  display: none;
+}
+
+.ch-meta-tag.is-added,
+.is-added > .ch-meta-tag {
+  border-color: var(--ch-accent-soft-line);
+  background: var(--ch-accent-soft);
+  color: var(--ch-accent-soft-text);
+  cursor: default;
+}
+
+/* while chan.js reads the suggestions again */
+.ch-meta-busy .ch-modal-box {
+  opacity: .6;
+}
+
+/* ── log in / register: a .ch-box in the middle ── */
+body.ch-page-login {
+  padding-top: 0;
+}
+
+.ch-login-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  padding: 2.5rem .75rem 1rem;
+}
+
+.ch-login-logo {
+  margin-bottom: 1rem;
+  font-size: 2.25rem;
+  text-decoration: none;
+}
+
+.ch-login-card {
+  position: relative;
+  width: min(24rem, 100%);
+}
+
+.ch-login-card .ch-box-body {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+}
+
+.ch-form-error,
+.ch-form-ok {
+  margin: 0;
+  padding: .3rem .5rem;
+  background: var(--ch-danger-soft);
+  color: var(--ch-danger-text);
+}
+
+.ch-form-ok {
+  background: var(--ch-ok-soft);
+  color: var(--ch-ok-text);
+}
+
+/* a text field under its label (the label's text comes after the field in the markup) */
+.ch-field {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: .1rem;
+}
+
+.ch-field input,
+.ch-field textarea {
+  width: 100%;
+  padding: .25rem .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+}
+
+.ch-field textarea {
+  resize: vertical;
+}
+
+.ch-field span {
+  color: var(--ch-muted);
+  font-weight: 700;
+}
+
+.ch-check {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+/* Registration by application: "Do you have an invite token?" shows either the token field or the
+   application (message + email), never both; no JavaScript needed */
+form:not(:has(input[name="has_invite"][value="yes"]:checked)) .reg-if-token,
+form:not(:has(input[name="has_invite"][value="no"]:checked)) .reg-if-apply {
+  display: none !important;
+}
+
+/* A passkey besides the password at registration (public/s/js/passkey-signup.js): the checkbox only
+   shows once the script found passkey support (no JavaScript: password only); the note goes with it. */
+form:not(.pk-signup-ready) :is(.reg-passkey-opt, .reg-if-passkey),
+form:not(:has(input[name="add_passkey"]:checked)) .reg-if-passkey,
+[data-passkey-signup-msg][hidden] {
+  display: none !important;
+}
+
+/* The fields of a register form wrap in div.reg-fields without changing the layout (the submit
+   button carries the class itself); after a registration sent by passkey-signup.js only the
+   message stays (pk-signup-done). */
+div.reg-fields {
+  display: contents;
+}
+
+form.pk-signup-done .reg-fields {
+  display: none !important;
+}
+
+.ch-hint {
+  margin: 0;
+  font-size: .75rem;
+  color: var(--ch-dim);
+}
+
+.ch-invite-choice {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+
+.ch-invite-q {
+  font-weight: 700;
+}
+
+.ch-invite-choice .ch-check {
+  cursor: pointer;
+}
+
+.ch-invite-choice input {
+  margin: 0;
+  accent-color: var(--ch-accent);
+}
+
+.ch-login-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+  margin: 0;
+}
+
+.ch-login-btns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.ch-login-foot {
+  width: min(24rem, 100%);
+  margin-top: 1rem;
+  font-size: .75rem;
+  text-align: center;
+}
+
+.ch-login-links {
+  display: block;
+  margin-top: .3rem;
+}
+
+.ch-login-card .register-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+/* ── profile ── */
+.ch-panel-wide {
+  max-width: var(--ch-col);
+  margin: .5rem 0 1rem;
+}
+
+.ch-panel-person {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.ch-panel-ava {
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+}
+
+.ch-panel-wide .ch-chips {
+  margin-bottom: 0;
+}
+
+.ch-user-sec {
+  margin-bottom: 1rem;
+}
+
+/* ── text pages (about / rules / terms) ── */
+.ch-article {
+  max-width: var(--ch-col);
+  margin: 0 auto;
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ch-article h1 {
+  margin: .5rem 0;
+  color: var(--ch-title);
+  font-size: 1.5rem;
+}
+
+.ch-article h2,
+.ch-md h1,
+.ch-md h2,
+.ch-md h3 {
+  margin: 1rem 0 .3rem;
+  color: var(--ch-title);
+  font-size: 1.0625rem;
+}
+
+.ch-article code {
+  padding: 0 .25rem;
+  background: var(--ch-surface-2);
+}
+
+.ch-md img {
+  max-width: 100%;
+}
+
+/* ── more cards (tags), slim user panel, notifications ── */
+.ch-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0 2rem;
+}
+
+.ch-more {
+  min-width: 18rem;
+}
+
+div.ch-card > form {
+  margin-top: .375rem;
+}
+
+.ch-panel-slim {
+  margin-bottom: 1rem;
+}
+
+.ch-panel-ava-small {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.ch-tools-end {
+  margin-left: auto;
+}
+
+.ch-tools .ch-linkbtn {
+  color: var(--ch-accent);
+}
+
+.ch-notifs .ch-unread {
+  border-left: 3px solid var(--ch-danger);
+}
+
+.ch-pager {
+  justify-content: center;
+}
+
+/* ── ranking: panels side by side ── */
+.ch-ranking {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: .75rem;
+  align-items: start;
+}
+
+.ch-ranking .ch-panel {
+  max-width: none;
+}
+
+.ch-panel-head-first {
+  margin-top: -.5rem;
+}
+
+.ch-rank {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-rank li {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .15rem 0;
+  border-bottom: 1px solid var(--ch-border);
+}
+
+.ch-rank li:last-child {
+  border-bottom: 0;
+}
+
+.ch-rank img,
+.ch-rank .ch-ava-letter {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: cover;
+}
+
+.ch-rank-n {
+  min-width: 1.5rem;
+  color: var(--ch-dim);
+  font-size: 1.25rem;
+}
+
+.ch-rank-c {
+  margin-left: auto;
+  color: var(--ch-muted);
+}
+
+/* ── upload page: f0ckm's upload form (upload.css) in chan's colours ── */
+.ch-upload-page {
+  --accent: var(--ch-accent);
+  --accent-rgb: var(--ch-accent-rgb);
+  --bg: var(--ch-bg);
+  --bg-form: var(--ch-surface);
+  --black: var(--ch-bg);
+  --white: var(--ch-text);
+  --text: var(--ch-text);
+  --text-color: var(--ch-text);
+  --nav-bg: var(--ch-bg);
+  --nav-border-color: var(--ch-border);
+  --dropdown-bg: var(--ch-bg);
+  --navbar-h: var(--ch-top-h);
+  --upload-opt-color: var(--ch-accent);
+  /* badge backgrounds under white text: the same in both schemes */
+  --badge-sfw: #188038;
+  --badge-nsfw: #c5221f;
+  --badge-nsfl: #7c0a02;
+  font-family: var(--ch-font);
+}
+
+/* upload.css is made for dark themes: white text and white-alpha borders and backgrounds are
+   hard-coded in it (f0ckm's light theme fixes them in f0ckm.css, which chan doesn't load). The
+   versions in chan's colours here (--chu-* in the palette at the top, light or dark), for the
+   upload page and the quick upload dropdown; :is() with the id beats upload.css' selectors.
+   Overlays on top of media (badges, album card actions) stay dark. */
+
+:is(.ch-upload-page, #upload-drag-modal) .limit-remaining,
+:is(.ch-upload-page, #upload-drag-modal) .drop-zone-prompt,
+:is(.ch-upload-page, #upload-drag-modal) .gps-privacy-warning span,
+:is(.ch-upload-page, #upload-drag-modal) .album-stage-audio-name,
+:is(.ch-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-meta {
+  color: var(--chu-muted) !important;
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form {
+  background: var(--chu-field);
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .drop-zone {
+  border-color: var(--chu-line-strong);
+  background: var(--chu-soft);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .drop-zone:hover,
+:is(.ch-upload-page, #upload-drag-modal) .drop-zone.dragover {
+  border-color: var(--ch-accent);
+  background: var(--ch-accent-soft);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form-drop-types > span {
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-mode-tabs {
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-mode-tab {
+  color: var(--chu-muted);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-mode-tab:first-child {
+  border-right-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-mode-tab:hover {
+  color: var(--chu-text);
+  background: var(--chu-hover);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-mode-tab.active {
+  background: var(--ch-accent-soft);
+  color: var(--ch-accent-soft-text);
+}
+
+/* text fields */
+:is(.ch-upload-page, #upload-drag-modal) :is(.url-input-container input[type="url"], .tag-input-container, .upload-title-input, .upload-comment,
+  .item-tag-input, .item-comment-input, .item-title-input, .album-stage-tags-input, select.upload-form-expiry, input.upload-form-expiry-amount,
+  .item-expiry-select, .item-expiry-amount, .item-expiry-unit) {
+  background: var(--chu-field);
+  border-color: var(--chu-line-strong);
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.url-input-container input[type="url"], .tag-input-container input, .upload-title-input, .upload-comment,
+  .item-tag-input, .item-comment-input, .item-title-input, .album-stage-tags-input)::placeholder {
+  color: var(--chu-faint);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .tag-input-container input {
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .album-stage-tags-input:focus {
+  background: var(--chu-field);
+}
+
+/* tag autocomplete (important in upload.css) */
+:is(.ch-upload-page, #upload-drag-modal) .upload-form .tag-suggestions {
+  background: var(--chu-field) !important;
+  border-color: var(--chu-line) !important;
+  color: var(--chu-text) !important;
+}
+
+:is(.ch-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-item:not(:last-child) {
+  border-bottom-color: var(--chu-hover) !important;
+}
+
+:is(.ch-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-item:hover,
+:is(.ch-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-item.active {
+  background: var(--chu-hover) !important;
+}
+
+/* ratings, visibility, buttons */
+:is(.ch-upload-page, #upload-drag-modal) .upload-form :is(.global-rating-section, .global-visibility-section, .global-burn-section) .rating-options {
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form :is(.global-rating-section, .global-visibility-section, .global-burn-section) .rating-option + .rating-option {
+  border-left-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form :is(.global-rating-section, .global-visibility-section, .global-burn-section) .rating-option .rating-label {
+  color: var(--chu-muted);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form :is(.global-rating-section, .global-visibility-section, .global-burn-section) .rating-option .rating-label:hover {
+  color: var(--chu-text);
+  background: var(--chu-hover);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form :is(.global-rating-section, .global-visibility-section, .global-burn-section) .rating-option input:checked + .rating-label {
+  color: var(--ch-accent-soft-text);
+  background: var(--ch-accent-soft);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .item-rating-label {
+  background: var(--chu-soft);
+  border-color: var(--chu-line);
+  color: var(--chu-muted);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .item-rating-label:hover {
+  background: var(--chu-hover);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .item-burn-container .item-rating-option input:checked + .item-rating-label {
+  background: var(--ch-accent-soft);
+  border-color: var(--ch-accent-soft-text);
+  color: var(--ch-accent-soft-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .item-burn-container .item-rating-option input[value="1"]:checked + .item-rating-label {
+  background: var(--ch-warn-soft);
+  border-color: var(--ch-warn-text);
+  color: var(--ch-warn-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label {
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label:hover {
+  color: var(--ch-accent);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .btn-upload:disabled {
+  background: var(--chu-hover);
+  color: var(--chu-faint);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
+  background: var(--chu-soft);
+  border-color: var(--chu-line);
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
+  background: var(--chu-hover);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-comment-input .upload-emoji-picker {
+  background: var(--chu-field);
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-comment-input .upload-emoji-picker img:hover {
+  background: var(--chu-hover);
+}
+
+/* picked files, suggestions, progress */
+:is(.ch-upload-page, #upload-drag-modal) .file-preview-item,
+:is(.ch-upload-page, #upload-drag-modal) .add-more-item,
+:is(.ch-upload-page, #upload-drag-modal) .meta-suggestions-container,
+:is(.ch-upload-page, #upload-drag-modal) .album-choice-container,
+:is(.ch-upload-page, #upload-drag-modal) .album-staging-container {
+  background: var(--chu-soft);
+  border-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .file-preview-item:hover {
+  background: var(--chu-hover);
+  border-color: var(--chu-line-strong);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .add-more-item,
+:is(.ch-upload-page, #upload-drag-modal) .album-stage-card.album-stage-add-more {
+  border-color: var(--chu-line-strong);
+  color: var(--chu-muted);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .album-staging-header {
+  border-bottom-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title, .album-staging-title) {
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.meta-suggestion, .item-meta-suggestion, .album-choice-btn) {
+  background: var(--chu-field);
+  border-color: var(--chu-line);
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) :is(.meta-suggestion, .item-meta-suggestion, .album-choice-btn):hover,
+:is(.ch-upload-page, #upload-drag-modal) :is(.meta-suggestion, .item-meta-suggestion).selected {
+  background: var(--ch-accent-soft);
+  color: var(--chu-text);
+  border-color: var(--ch-accent);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .item-tag-chip {
+  background: var(--chu-hover);
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-form.shitpost-mode-active .file-preview-item {
+  border-bottom-color: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .upload-progress {
+  background: var(--chu-hover);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .progress-bar,
+:is(.ch-upload-page, #upload-drag-modal) .video-thumbnail-loading {
+  background: var(--chu-line);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .loading-spinner,
+:is(.ch-upload-page, #upload-drag-modal) .sync-spinner .spinner-icon {
+  border-color: var(--chu-line-strong);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .sync-spinner {
+  background: var(--chu-field);
+  border-color: var(--chu-line);
+  color: var(--chu-text);
+}
+
+:is(.ch-upload-page, #upload-drag-modal) .login-required {
+  border-color: var(--chu-line-strong);
+}
+
+/* upload-modal.css (the quick upload dropdown and the drop overlay): its dark-only bits */
+#drop-overlay {
+  --shade1: var(--ch-bg);
+}
+
+#drop-overlay .overlay-content,
+#upload-drag-modal .modal-close {
+  border-color: var(--ch-border);
+}
+
+#upload-drag-modal .upload-title {
+  border-bottom-color: var(--ch-border);
+}
+
+#upload-drag-modal .upload-footer {
+  border-top-color: var(--ch-border);
+}
+
+.ch-upload-title {
+  margin: .5rem 0 .25rem;
+  color: var(--ch-title);
+  font-size: 1.5rem;
+}
+
+/* ── "login as anonymous" and the rules/terms consent (shared dialogs, shown by passkey.js /
+   tos-consent.js; their Font Awesome icons aren't loaded here) ── */
+#anon-setup-modal,
+:is(#privacy-consent-modal, #tos-consent-modal) {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--ch-scrim);
+}
+
+:is(#privacy-consent-modal, #tos-consent-modal) {
+  z-index: 1070;
+}
+
+#anon-setup-modal i[class*="fa-"],
+:is(#privacy-consent-modal, #tos-consent-modal) i[class*="fa-"] {
+  display: none;
+}
+
+#anon-setup-modal .navbar-anon-modal-box,
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, 100%);
+  max-height: 90vh;
+  padding: .75rem;
+  border: 1px solid var(--ch-post-hl-line);
+  background: var(--ch-bg);
+  color: var(--ch-text);
+}
+
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-content {
+  width: min(40rem, 100%);
+}
+
+#anon-setup-modal .navbar-anon-modal-close,
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-close {
+  position: absolute;
+  top: .5rem;
+  right: .75rem;
+  border: 0;
+  background: none;
+  color: var(--ch-dim);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+#anon-setup-modal .lm-title,
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-header h3 {
+  margin: 0 0 .5rem;
+  color: var(--ch-title);
+  font-size: 1.0625rem;
+}
+
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: .5rem 0;
+  border-top: 1px solid var(--ch-border);
+  border-bottom: 1px solid var(--ch-border);
+}
+
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: .75rem;
+}
+
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-hint {
+  color: var(--ch-dim);
+}
+
+#anon-setup-modal .lm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin-bottom: .75rem;
+  cursor: pointer;
+}
+
+#anon-setup-modal .lm-check-box {
+  display: none;
+}
+
+#anon-setup-modal .lm-btn,
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-accept {
+  padding: .3rem .9rem;
+  border: 0;
+  background: var(--ch-accent);
+  color: var(--ch-on-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#anon-setup-modal .lm-btn:disabled,
+:is(#privacy-consent-modal, #tos-consent-modal) .pc-accept:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+#anon-setup-modal .lm-error {
+  margin-top: .75rem;
+  padding: .5rem .75rem;
+  background: var(--ch-danger-soft);
+  color: var(--ch-danger-text);
+}
+
+#anon-setup-modal .lm-footer {
+  margin: .75rem 0 0;
+  color: var(--ch-dim);
+}
+
+/* ── quick upload ("u", a file dropped anywhere): f0ckm's upload dropdown in chan's colours ── */
+#upload-drag-modal,
+#drop-overlay {
+  --accent: var(--ch-accent);
+  --accent-rgb: var(--ch-accent-rgb);
+  --bg: var(--ch-bg);
+  --bg-form: var(--ch-surface);
+  --black: var(--ch-bg);
+  --white: var(--ch-text);
+  --text: var(--ch-text);
+  --text-color: var(--ch-text);
+  --nav-bg: var(--ch-bg);
+  --nav-border-color: var(--ch-border);
+  --dropdown-bg: var(--ch-bg);
+  --navbar-h: var(--ch-top-h);
+  --upload-opt-color: var(--ch-accent);
+  /* badge backgrounds under white text: the same in both schemes */
+  --badge-sfw: #188038;
+  --badge-nsfw: #c5221f;
+  --badge-nsfl: #7c0a02;
+  font-family: var(--ch-font);
+}
+
+/* ── the visitor's website font (settings; user_font_css declares 'CustomUserFont') ── */
+html.ch-user-font body,
+html.ch-user-font button,
+html.ch-user-font input,
+html.ch-user-font textarea,
+html.ch-user-font select {
+  font-family: 'CustomUserFont', arial, sans-serif;
+}
+
+/* ── text size (settings → text size): user-fs-<percent> on <html>, everything is in rem ── */
+html.user-fs-80 {
+  font-size: 80%;
+}
+
+html.user-fs-90 {
+  font-size: 90%;
+}
+
+html.user-fs-110 {
+  font-size: 110%;
+}
+
+html.user-fs-120 {
+  font-size: 120%;
+}
+
+html.user-fs-130 {
+  font-size: 130%;
+}
+
+html.user-fs-140 {
+  font-size: 140%;
+}
+
+html.user-fs-150 {
+  font-size: 150%;
+}
+
+/* ── lists (user-halls.html, halls.html) ── */
+.ch-halls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+
+.ch-halls-bar .ch-stats {
+  margin: 0;
+}
+
+.ch-hall {
+  position: relative;
+  width: 11.25rem;
+}
+
+.ch-hall .ch-card {
+  width: 100%;
+}
+
+/* the picture is 2:1 (600 × 300, routes/user_halls.rs) */
+.ch-hall-img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  border: 1px solid var(--ch-border);
+}
+
+/* Edit on the picture's corner */
+.ch-hall-edit {
+  position: absolute;
+  top: .2rem;
+  right: .2rem;
+  border-color: transparent;
+  background: var(--ch-bg);
+}
+
+.ch-hall-edit:hover {
+  background: var(--ch-hover);
+}
+
+.ch-hall-form {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+}
+
+.ch-hall-pic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+}
+
+.ch-hall-pic img {
+  flex: none;
+  align-self: flex-start;
+  width: 10rem;
+  aspect-ratio: 2 / 1;
+  border: 1px solid var(--ch-border);
+  background: var(--ch-surface-2);
+  object-fit: cover;
+}
+
+.ch-hall-pic-tools {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .5rem;
+}
+
+.ch-hall-pic-tools .ch-btn-text {
+  padding: 0 .75rem;
+}
+
+/* a file field as a button: the real input stays focusable but invisible over it */
+.ch-filepick {
+  position: relative;
+  overflow: hidden;
+}
+
+.ch-filepick:focus-within {
+  outline: 2px solid var(--ch-accent);
+  outline-offset: 1px;
+}
+
+.ch-filepick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* without JavaScript the chosen file shows its name (the input as it is) and Upload sends it */
+html.no-js .ch-filepick {
+  white-space: normal;
+}
+
+html.no-js .ch-filepick input {
+  position: static;
+  display: block;
+  max-width: 100%;
+  opacity: 1;
+}
+
+/* ── the item's "Add to a list" dialog (item.html #halls): one row per list ── */
+.ch-halls-sub {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: .25rem 0 0;
+  font-size: .8125rem;
+}
+
+/* the site's halls (staff) under the visitor's */
+.ch-hall-new + .ch-halls-sub,
+.ch-modal-box > .ch-dim + .ch-halls-sub {
+  padding-top: .75rem;
+  border-top: 1px solid var(--ch-border);
+}
+
+.ch-hall-picks {
+  display: flex;
+  flex-direction: column;
+  max-height: 18rem;
+  margin: 0 -.75rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ch-hall-picks form {
+  margin: 0;
+}
+
+.ch-hall-pick {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .3rem .75rem;
+  border: 0;
+  background: none;
+  color: var(--ch-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ch-hall-pick:hover,
+.ch-hall-pick:focus-visible {
+  background: var(--ch-hover);
+  outline: 0;
+}
+
+.ch-hall-pick:disabled {
+  cursor: progress;
+  opacity: .6;
+}
+
+/* the checkbox: an empty square, ticked when the upload is in the list */
+.ch-hall-box {
+  position: relative;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+}
+
+.ch-hall-pick[aria-pressed="true"] .ch-hall-box {
+  border-color: var(--ch-accent);
+  background: var(--ch-accent);
+}
+
+.ch-hall-pick[aria-pressed="true"] .ch-hall-box::after {
+  content: "";
+  position: absolute;
+  left: .3125rem;
+  top: .0625rem;
+  width: .3125rem;
+  height: .625rem;
+  border: solid var(--ch-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.ch-hall-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ch-hall-pick .ch-hall-private,
+.ch-hall-count {
+  flex: none;
+  color: var(--ch-dim);
+  font-size: .8125rem;
+}
+
+.ch-hall-new {
+  display: flex;
+  align-items: flex-end;
+  gap: .5rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--ch-border);
+}
+
+.ch-hall-new .ch-field {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1100px) {
+  .ch-item {
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .ch-item-col {
+    flex: none;
+    width: 100%;
+    max-width: var(--ch-col);
+  }
+
+  .ch-panel {
+    flex: none;
+    width: 100%;
+    max-width: var(--ch-col);
+  }
+}
+
+@media (max-width: 700px) {
+  .ch-main {
+    padding: .5rem .5rem 1rem;
+  }
+
+  .ch-grid {
+    gap: .75rem .3rem;
+  }
+
+  .ch-card,
+  .ch-hall {
+    width: 47%;
+  }
+
+  .ch-login-card .ch-imgcap-frame {
+    max-width: 100%;
+  }
+}
+
+/* ── the site chat (structure: /s/css/globalchat.css, texts: snippets/chat.html): a window like the
+   quick reply, its messages like replies ── */
+html.gchat-skin-chan {
+  --gc-font: var(--ch-font);
+  --gc-size: 13px;
+  --gc-bg: var(--ch-bg);
+  --gc-fg: var(--ch-text);
+  --gc-muted: var(--ch-dim);
+  --gc-line: var(--ch-post-line);
+  --gc-hover: var(--ch-hover-tint);
+  --gc-head-bg: var(--ch-head);
+  --gc-head-fg: var(--ch-head-text);
+  --gc-accent: var(--ch-accent);
+  --gc-on-accent: var(--ch-on-accent);
+  --gc-bubble-bg: transparent;
+  --gc-self-bg: transparent;
+  --gc-self-fg: var(--ch-text);
+  --gc-field-bg: var(--ch-field);
+  --gc-field-fg: var(--ch-text);
+  --gc-field-line: var(--ch-field-line);
+  --gc-pop-bg: var(--ch-menu-bg);
+  --gc-row-hover: var(--ch-hover);
+  --gc-badge-bg: var(--ch-danger);
+  --gc-greentext: var(--ch-green);
+  --gc-online: var(--ch-ok-text);
+  --gc-danger: var(--ch-danger);
+  --gc-right: 8px;
+  /* below the bar at the top, above the footer while it shows (--gc-avoid-h, globalchat.js) */
+  --gc-bottom: var(--gc-avoid-h, 0px);
+  --gc-top-gap: calc(var(--ch-top-h) + var(--gc-avoid-h, 0px));
+  --gc-default-w: 320px;
+  --gc-default-h: min(420px, 60dvh);
+}
+
+html.gchat-skin-chan #gchat-panel {
+  border-color: var(--ch-post-hl-line);
+}
+
+html.gchat-skin-chan #gchat-title {
+  font-size: 1em;
+}
+
+html.gchat-skin-chan .gchat-title-ico {
+  display: none;
+}
+
+/* the tab at a side of the window shows only the icon */
+html.gchat-skin-chan .gchat-side.gchat-minimized .gchat-title-ico {
+  display: inline-block;
+}
+
+html.gchat-skin-chan .gchat-icon-btn {
+  opacity: 1;
+}
+
+html.gchat-skin-chan .gchat-greeting {
+  color: var(--ch-title);
+}
+
+html.gchat-skin-chan .gchat-msg {
+  padding: 3px 5px;
+  border: 1px solid var(--ch-post-line);
+  border-width: 0 1px 1px 0;
+  background: var(--ch-post);
+}
+
+html.gchat-skin-chan .gchat-msg-self {
+  flex-direction: row;
+  border-left: 3px dashed var(--ch-danger);
+}
+
+html.gchat-skin-chan .gchat-msg-self .gchat-bubble-wrap {
+  align-items: flex-start;
+}
+
+/* the name and time over every message, yours too */
+html.gchat-skin-chan .gchat-msg-self .gchat-avatar-link,
+html.gchat-skin-chan .gchat-msg-self .gchat-meta {
+  display: flex;
+}
+
+html.gchat-skin-chan .gchat-meta {
+  font-size: .92em;
+}
+
+html.gchat-skin-chan .gchat-username:not(.gchat-user-colored) {
+  color: var(--ch-name);
+}
+
+html.gchat-skin-chan .gchat-time {
+  display: inline;
+}
+
+html.gchat-skin-chan .gchat-stamp {
+  display: none;
+}
+
+html.gchat-skin-chan .gchat-bubble {
+  padding: 0;
+  font-size: 1em;
+}
+
+html.gchat-skin-chan .gchat-bubble a {
+  color: var(--ch-link);
+}
+
+html.gchat-skin-chan :is(.gchat-yt-card, .gchat-post-card) {
+  border-color: var(--ch-border);
+  background: var(--ch-surface-2);
+}
+
+html.gchat-skin-chan .gchat-note {
+  padding: 2px 0 0;
+  color: var(--ch-dim);
+  font-size: .8em;
+}
+
+html.gchat-skin-chan #gchat-panel .f0ck-ep {
+  border: 1px solid var(--ch-border);
+  background: var(--ch-bg);
+}
+
+/* the button after closing it */
+html.gchat-skin-chan #gchat-reopen-bubble {
+  background: var(--ch-head);
+  color: var(--ch-head-text);
+  border-color: var(--ch-post-hl-line);
+  opacity: 1;
+}
+
+html.gchat-skin-chan .gchat-reopen-label {
+  display: inline;
+}
+
+/* "[" suggestions above the comment fields (comment-fx.css, f0ckTagSuggest), light and dark */
+:root {
+  --f0ck-ac-bg: var(--ch-bg);
+  --f0ck-ac-fg: var(--ch-text);
+  --f0ck-ac-line: var(--ch-border);
+  --f0ck-ac-hover: var(--ch-hover);
+  --f0ck-ac-accent: var(--ch-accent);
+  --f0ck-ac-muted: var(--ch-dim);
+}
+
+/* the board's name over a listing, the message of the day (blotter) */
+.ch-main > .ch-board-title {
+  margin-top: .5rem;
+}

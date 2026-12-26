@@ -516,6 +516,11 @@ async fn post_comment_inner(
         }
     }
 
+    // A thread on a board: the comment is a post there, nameless and by the board's rules
+    if let Some(r) = crate::routes::boards::post::from_comment_form(st, req, session, item_id, parent_id, &content, &file_ids, poll.is_some()).await? {
+        return Ok(r);
+    }
+
     let audit_ip = resolve_audit_ip(&cfg, req);
     let mut q = Sql::new("INSERT INTO comments (item_id, user_id, parent_id, content, ip");
     if video_time.is_some() {
@@ -845,6 +850,52 @@ async fn subscribe_toggle(st: AppState, mut req: Req) -> Res {
 
 // ── POST /api/comments/:id/delete ───────────────────────────────────────────
 
+/// Before `file` is deleted: a repost that is a symlink to it (`link`) becomes a file of its own.
+async fn take_over(file: &std::path::Path, link: &std::path::Path) {
+    if !tokio::fs::symlink_metadata(link).await.is_ok_and(|m| m.file_type().is_symlink()) {
+        return;
+    }
+    let (Ok(real), Ok(target)) = (tokio::fs::canonicalize(file).await, tokio::fs::canonicalize(link).await) else { return };
+    // `file` is itself only a link: its target stays
+    if real != target || tokio::fs::symlink_metadata(file).await.is_ok_and(|m| m.file_type().is_symlink()) {
+        return;
+    }
+    let _ = tokio::fs::remove_file(link).await;
+    if tokio::fs::hard_link(&real, link).await.is_err() {
+        if let Err(e) = tokio::fs::copy(&real, link).await {
+            tracing::error!("[DELETE_COMMENT] Copying {} to its repost failed: {e}", real.display());
+        }
+    }
+}
+
+/// Delete a comment's uploads: rows, files and thumbnails; a file another comment uses stays.
+pub(crate) async fn delete_files(st: &AppState, comment_id: i32) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    let files = sql!("SELECT id, dest, checksum FROM comment_files WHERE comment_id = ", comment_id).fetch_all(&st.db).await?;
+    for f in files {
+        let fid = f.i64("id").unwrap_or(0) as i32;
+        let dest = f.string("dest");
+        let other = sql!("SELECT dest FROM comment_files WHERE checksum = ", f.string("checksum"), " AND id != ", fid).fetch_all(&st.db).await?;
+        let text_refs = sql!("SELECT id FROM comments WHERE content LIKE ", format!("%{dest}%"), " AND id != ", comment_id).fetch_all(&st.db).await?;
+        // (a comment elsewhere names the file itself: it stays)
+        if text_refs.is_empty() {
+            if let Some(fp) = crate::http::files::safe_join(&cfg.paths.c, &dest) {
+                for o in &other {
+                    if let Some(op) = crate::http::files::safe_join(&cfg.paths.c, &o.string("dest")) {
+                        take_over(&fp, &op).await;
+                    }
+                }
+                let _ = tokio::fs::remove_file(fp).await;
+            }
+            if let Some(tp) = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", dest.split('.').next().unwrap_or(""))) {
+                let _ = tokio::fs::remove_file(tp).await;
+            }
+        }
+        sql!("DELETE FROM comment_files WHERE id = ", fid).execute(&st.db).await?;
+    }
+    Ok(())
+}
+
 async fn delete_comment(st: AppState, mut req: Req) -> Res {
     let Some(session) = req.session().cloned() else { return unauthorized() };
     let Some(comment_id) = param_i32(&req, "id") else { return j(json!({ "success": false }), 500) };
@@ -853,7 +904,6 @@ async fn delete_comment(st: AppState, mut req: Req) -> Res {
         let Some(comment) = sql!("SELECT content, item_id, user_id FROM comments WHERE id = ", comment_id).fetch_optional(&st.db).await? else {
             return Ok(json_resp(&json!({ "success": false, "message": "Not found" }), 404));
         };
-        let cfg = st.cfg();
         let is_owner = comment.i64("user_id") == Some(session.id);
         if !mod_comments(&st, &session) && (!is_owner || !perms::can(&st, Some(&session), P::CommentDelete)) {
             return Ok(json_resp(&json!({ "success": false, "message": "Forbidden" }), 403));
@@ -876,39 +926,7 @@ async fn delete_comment(st: AppState, mut req: Req) -> Res {
             log_anon_activity(&st, &req, "comment_delete", Some(comment_id as i64), Some(json!({ "item_id": comment.val("item_id") }))).await;
         }
 
-        let files = sql!("SELECT id, dest, checksum FROM comment_files WHERE comment_id = ", comment_id).fetch_all(&st.db).await?;
-        for f in files {
-            let fid = f.i64("id").unwrap_or(0) as i32;
-            let dest = f.string("dest");
-            let other = sql!("SELECT id FROM comment_files WHERE checksum = ", f.string("checksum"), " AND id != ", fid).fetch_all(&st.db).await?;
-            let text_refs = sql!("SELECT id FROM comments WHERE content LIKE ", format!("%{dest}%"), " AND id != ", comment_id).fetch_all(&st.db).await?;
-            let file_path = crate::http::files::safe_join(&cfg.paths.c, &dest);
-            let thumb_path = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", dest.split('.').next().unwrap_or("")));
-            let remove = |p: &Option<std::path::PathBuf>| {
-                let p = p.clone();
-                async move {
-                    if let Some(p) = p {
-                        let _ = tokio::fs::remove_file(p).await;
-                    }
-                }
-            };
-            if other.is_empty() && text_refs.is_empty() {
-                remove(&file_path).await;
-                remove(&thumb_path).await;
-            } else if let Some(fp) = &file_path {
-                match tokio::fs::symlink_metadata(fp).await {
-                    Ok(m) => {
-                        if m.file_type().is_symlink() && text_refs.is_empty() {
-                            remove(&file_path).await;
-                            remove(&thumb_path).await;
-                        }
-                    }
-                    Err(e) => tracing::error!("[DELETE_COMMENT] Failed to check stats for {dest}: {e}"),
-                }
-            }
-            sql!("DELETE FROM comment_files WHERE id = ", fid).execute(&st.db).await?;
-        }
-
+        delete_files(&st, comment_id).await?;
         sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", comment_id).execute(&st.db).await?;
         // The old payload carried the id as the route string.
         notify(&st, "comments", &json!({ "type": "delete", "item_id": comment.val("item_id"), "comment_id": comment_id.to_string() })).await;
@@ -1374,6 +1392,18 @@ fn site_hosts(cfg: &crate::config::Config, req_host: &str) -> Vec<String> {
     hosts
 }
 
+/// [`crate::comment_render::Opts`]' `site_hosts` and `media_hosts`.
+pub(crate) fn render_hosts(cfg: &crate::config::Config, req_host: &str) -> (Vec<String>, Vec<String>) {
+    let media = cfg
+        .str_list("websrv.allowed_comment_images")
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| norm_host(h.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/')))
+        .filter(|h| !h.is_empty())
+        .collect();
+    (site_hosts(cfg, req_host), media)
+}
+
 fn norm_host(h: &str) -> String {
     let h = h.trim().to_ascii_lowercase();
     let h = h.split(':').next().unwrap_or("");
@@ -1471,14 +1501,7 @@ pub(crate) struct SectionReq<'a> {
 /// JavaScript; the shared script swaps in the same part from /api/comments/<id>/html.
 pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: i64) -> Value {
     let cfg = st.cfg();
-    let site = site_hosts(&cfg, r.host);
-    let media_hosts: Vec<String> = cfg
-        .str_list("websrv.allowed_comment_images")
-        .unwrap_or_default()
-        .into_iter()
-        .map(|h| norm_host(h.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/')))
-        .filter(|h| !h.is_empty())
-        .collect();
+    let (site, media_hosts) = render_hosts(&cfg, r.host);
     let legacy = match r.page_session {
         Some(s) => !s.use_new_layout.unwrap_or(false),
         None => st.settings.default_layout() == "legacy",

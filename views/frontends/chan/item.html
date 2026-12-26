@@ -1,0 +1,454 @@
+{#- chan item page: an upload that isn't on a board: the player, the actions, the
+    comments, and a panel beside it (facts, rating, tags, favs). Every action is a plain form or link, so all of it
+    works without JavaScript. With JavaScript, chan.js sends the forms (.ch-ajax) with fetch and
+    swaps in the parts that changed (data-ch-live) from a fresh render of the page: no reload. It
+    also adds keys and tag removal for mods. The comments are the shared part (snippets/comments.html,
+    live through /s/js/comments-shared.js).
+    4chan proxy items have their own layout: f0ckm's. -#}
+{% if (item.is_chan or not item) %}
+{% include "item.html" %}
+{% else %}
+{%- set item_ref = (item.slug if (enable_item_slugs and item.slug) else item.id) -%}
+{%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else ("/" ~ item_ref)) -%}
+{%- set uploader = ("anonymous" if is_anonymized else (item.username or "")) -%}
+{%- set uploader_name = (uploader if is_anonymized else (item.author_display_name or uploader)) -%}
+{%- set ch_item_title = (item.title if (enable_item_title and item.title) else ("No." ~ item_ref)) -%}
+{%- set ch_rating = ((item.tags or [])|selectattr("normalized", "in", ["sfw", "nsfw", "nsfl"])|map(attribute="normalized")|list) -%}
+{%- set ch_rating = (ch_rating[0] if ch_rating else "untagged") -%}
+{%- set ch_page = "item" -%}
+{#- the lists dialog (#halls): the visitor's lists (my_hall_choices) and, for staff, the site's
+    (hall_choices), each with has_item (routes/index.rs add_hall_choices) -#}
+{%- set ch_my_halls = (my_hall_choices if (my_hall_choices is defined and my_hall_choices is sequence) else none) -%}
+{%- set ch_site_halls = (hall_choices if (hall_choices is defined and hall_choices is sequence) else none) -%}
+{%- set ch_in_halls = ((ch_my_halls|selectattr("has_item")|list|length) if ch_my_halls is not none else 0) -%}
+{#- in a search (/search/<id>?q=…, routes/search.rs nav): that search in the box, prev/next walk its results -#}
+{%- set ch_insearch = (search_ctx is defined and search_ctx) -%}
+{%- set ch_q = (search_ctx.q if ch_insearch else ((tmp.tag|lower) if (tmp and tmp.tag) else (("user:" ~ (tmp.user|lower)) if (tmp and tmp.user) else ""))) -%}
+{%- set ch_strict = (ch_insearch and search_ctx.strict) -%}
+{%- set ch_tab = "" -%}
+{#- a public link's page (crate::share): only the item -#}
+{%- set ch_share = (share_view is defined and share_view) -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main ch-item" data-item-id="{{ item.id }}">
+  <div class="ch-item-col">
+    {% if not ch_share %}
+    <div class="ch-result-head">{% if (uploader and not is_anonymized) %}<a class="ch-result-name" href="/user/{{ uploader|lower|encode_uri_component }}">{{ uploader_name }}</a>{% else %}<span class="ch-result-name">Anonymous</span>{% endif %} <time title="{{ item.timestamp.timefull }}">{{ item.timestamp.timeago }}</time> <a href="{{ here }}">No.{{ item_ref }}</a>{% if ch_insearch %} <span class="ch-dim">in a search for {{ search_ctx.q }}</span>{% elif (tmp and tmp.tag) %} <span class="ch-dim">in</span> <a href="/tag/{{ tmp.tag|lower|encode_uri_component }}">#{{ tmp.tag|lower }}</a>{% endif %}</div>
+    <h1 class="ch-item-title" data-ch-live="title">{% if (enable_oc and item.is_oc) %}<span class="ch-label">OC</span> {% endif %}{{ ch_item_title }}</h1>
+    {% endif %}
+
+    {#- ch-player: a video, which chan.js hands to f0ckm's player (v0ck) -#}
+    <div class="ch-media{% if (item.mime != "video/youtube" and item.mime.startswith("video")) %} ch-player{% endif %}">
+      {% if item.mime == "video/youtube" %}
+      <iframe class="ch-media-frame" width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ item.dest.replace("yt:", "", 1) }}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      {% elif item.mime.startswith("video") %}
+      <video id="my-video" class="ch-media-el" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
+      {% elif item.mime.startswith("audio") %}
+      <div class="ch-media-audio">
+        <img src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
+        <audio id="my-video" class="ch-media-el" data-size="{{ item.size }}"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop src="{{ item.dest }}"></audio>
+      </div>
+      {% elif item.mime.startswith("image") %}
+      <a href="{{ item.dest }}" target="_blank"><img id="f0ck-image" class="ch-media-el" src="{{ item.dest }}" alt="{{ ch_item_title }}" decoding="async"{% if item.width %} width="{{ item.width }}"{% endif %}{% if item.height %} height="{{ item.height }}"{% endif %}></a>
+      {% elif (item.mime == "application/pdf" and enable_pdf) %}
+      <iframe class="ch-media-frame" src="{{ item.dest }}#toolbar=0" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
+      {% elif ("flash" in item.mime and enable_swf) %}
+      <div id="ruffle-container" class="ch-media-frame" data-swf="{{ item.dest }}">
+        <div class="ch-media-file nojs-only"><span>Flash needs JavaScript.</span><a class="ch-btn" href="{{ item.dest }}" download>Download the swf</a></div>
+      </div>
+      <script src="/s/js/flash-embed.js?v={{ mtime("/public/s/js/flash-embed.js") }}"></script>
+      {% elif item.dest %}
+      <div class="ch-media-file">
+        <span>{{ (item.original_filename or item.dest.split("/")|last) }}</span>
+        <span class="ch-dim">{{ item.mime }} / {{ item.size }}</span>
+        <a class="ch-btn" href="{{ item.dest }}" download>Download</a>
+      </div>
+      {% else %}
+      <div class="ch-media-file"><span>The file is gone.</span></div>
+      {% endif %}
+    </div>
+    {% if (item.is_album and item.album and item.album|length > 1) %}
+    <div class="ch-album">
+      {% for a in item.album %}
+      <a href="{{ a.src }}" target="_blank"{% if a.is_first %} class="active"{% endif %} title="{{ a.mime }}"><img src="{{ (a.thumb or a.src) }}" alt="{{ loop.index }}" loading="lazy"></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not ch_share %}
+    <div class="ch-chips" data-ch-live="actions">
+      {#- newest first, like f0ckm: previous is newer (pagination.next), next is older (pagination.prev) #}
+      {% if pagination.next %}<a class="ch-chip" id="ch-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">&lsaquo; Previous</a>{% endif %}
+      {% if pagination.prev %}<a class="ch-chip" id="ch-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)">Next &rsaquo;</a>{% endif %}
+      {% if ch_insearch %}<a class="ch-chip" href="{{ search_ctx.results }}" title="back to the results">Result {{ search_ctx.position }} of {{ search_ctx.total }}</a>{% endif %}
+      <a class="ch-chip" href="/random" title="random (r)">Random</a>
+      {% if session %}
+      <form method="post" action="/api/v2/togglefav" class="ch-inline ch-ajax" data-ch-refresh="actions panel">
+        <input type="hidden" name="postid" value="{{ item.id }}">
+        <input type="hidden" name="action" value="{{ ("remove" if user_has_favorited else "add") }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}">
+        <button type="submit" class="ch-chip{% if user_has_favorited %} active{% endif %}">{{ ("&#9733; Faved" if user_has_favorited else "&#9734; Fav")|safe }}</button>
+      </form>
+      {% if enable_comments %}
+      <form method="post" action="/api/subscribe/{{ item.id }}" class="ch-inline ch-ajax" data-ch-refresh="actions">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="subscribed" value="{{ ("0" if isSubscribed else "1") }}">
+        <input type="hidden" name="back" value="{{ here }}">
+        <button type="submit" class="ch-chip{% if isSubscribed %} active{% endif %}">{{ ("Following" if isSubscribed else "Follow") }}</button>
+      </form>
+      {% endif %}
+      {% endif %}
+      {% if (ch_my_halls is not none or ch_site_halls is not none) %}<a class="ch-chip{% if ch_in_halls %} active{% endif %}" href="#halls" title="Add to one of your lists">{{ (("&#10003; In " ~ ch_in_halls ~ " list" ~ ("" if ch_in_halls == 1 else "s")) if ch_in_halls else "+ Add to list")|safe }}</a>{% endif %}
+      <a class="ch-chip" href="{{ item.dest }}" target="_blank">Open file</a>
+      <a class="ch-chip" href="#report">Report</a>
+      {% if (can_manage_item or is_mod_or_admin) %}<a class="ch-chip" href="#edit">Edit</a>{% endif %}
+      {% if is_mod_or_admin %}<a class="ch-chip ch-chip-danger" href="#delete">Delete</a>{% endif %}
+    </div>
+
+    {% if not (session and session.show_motd == false) %}<p class="ch-motd ch-motd-item"{% if not ((motd or "")|trim) %} hidden{% endif %}><span class="ch-motd-text">{{ (motd or "") }}</span></p>{% endif %}
+
+    {% if enable_comments and (session or not hide_comments_from_public) %}
+    {% include "frontends/chan/snippets/comments.html" %}
+    {% endif %}
+    {% endif %}
+  </div>
+
+  {% if not ch_share %}
+  <aside class="ch-panel" data-ch-live="panel">
+    <dl class="ch-panel-facts">
+      {% if uploader %}<div><dt>Uploaded by</dt><dd>{% if is_anonymized %}{{ uploader }}{% else %}<a href="/user/{{ uploader|lower|encode_uri_component }}/uploads{% if tmp and tmp.mime %}/{{ tmp.mime }}{% endif %}">{{ uploader_name }}</a>{% endif %}</dd></div>{% endif %}
+      <div><dt>Uploaded</dt><dd><time title="{{ item.timestamp.timefull }}">{{ item.timestamp.timeago }}</time></dd></div>
+      <div><dt>File</dt><dd><a href="{{ item.dest }}" target="_blank">{{ item.mime }}</a>, {{ item.size }}</dd></div>
+      <div><dt>Source</dt><dd>{% if (item.src and item.src.short and (item.src.short|lower) != (domain|lower)) %}<a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a>{% elif (item.src and item.src.long) %}{{ (item.src.short or item.src.long) }}{% else %}hidden{% endif %}</dd></div>
+      {% if (user and (user.network or user.channel)) %}<div><dt>Channel</dt><dd>{{ user.network }} / {{ user.channel }}</dd></div>{% endif %}
+      {% if (halls_enabled and item.primaryHall) %}<div><dt>Lists</dt><dd><a href="/list/{{ item.primaryHall.slug }}">{{ item.primaryHall.name }}</a>{% for h in (item.otherHalls or []) %}, <a href="/list/{{ h.slug }}">{{ h.name }}</a>{% endfor %}</dd></div>{% endif %}
+      {% if item.expires_in %}<div><dt>Expires</dt><dd title="{{ item.expires_at }}">{{ item.expires_in }}</dd></div>{% endif %}
+      {% if item.burn_after_read %}<div><dt>Burn after read</dt><dd title="Only the first person to open it sees it, then it's deleted">{{ ("opened, being deleted" if item.burn_claimed else "not opened yet") }}</dd></div>{% endif %}
+      {% if (item.visibility and item.visibility > 0) %}<div><dt>Visibility</dt><dd>{{ (["public", "unlisted", "private", "unavailable (451)"][(item.visibility|int)] if (item.visibility|int) <= 3 else "private") }}</dd></div>{% endif %}
+      <div><dt>Rating</dt><dd><span class="ch-rating ch-rating-{{ ch_rating }}">{{ ("unrated" if ch_rating == "untagged" else ch_rating|upper) }}</span>{% if can_propose_rating %} <a href="#report" class="ch-propose-rating">{{ t("report.propose_rating_title") }}</a>{% endif %}</dd></div>
+    </dl>
+    {% if can_rate_item %}
+    <div class="ch-panel-rate">
+      {% for r in ["sfw", "nsfw", "nsfl"] %}{% if r != "nsfl" or enable_nsfl %}
+      <form method="post" action="/api/v2/item/{{ item.id }}/rating" class="ch-inline ch-ajax" data-ch-refresh="panel">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="rating" value="{{ r }}">
+        <input type="hidden" name="back" value="{{ here }}#tags">
+        <button type="submit" class="ch-chip ch-chip-small{% if r == ch_rating %} active{% endif %}"{% if r == ch_rating %} disabled{% endif %}>{{ r|upper }}</button>
+      </form>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+
+    <h3 class="ch-panel-head">Tags</h3>
+    <div class="ch-tags" id="tags" data-item-id="{{ item.id }}">
+      {% for tag in (item.tags or []) %}
+      {%- set rating_tag = tag.normalized in ["sfw", "nsfw", "nsfl"] -%}
+      <span class="ch-tag{% if rating_tag %} ch-tag-rating ch-rating-{{ tag.normalized }}{% endif %}{% if tag.is_excluded %} f0ck-tag-excluded{% endif %}" data-tag="{{ tag.tag }}"{% if (session and tag.user and not is_anonymized) %} title="added by {{ tag.user }}"{% endif %}><a href="/tag/{{ tag.normalized|encode_uri_component }}">{{ tag.tag }}</a>{% if (session and tag.can_exclude and not rating_tag) %}<form method="post" action="/api/v2/settings/excluded_tags" class="f0ck-exclude-form{% if tag.is_excluded %} is-excluded{% endif %}" data-tag-id="{{ tag.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}#tags"><input type="hidden" name="tag_id" value="{{ tag.id }}">{% if tag.is_excluded %}<input type="hidden" name="remove" value="1">{% endif %}<button type="submit" class="f0ck-exclude-btn" title="{% if tag.is_excluded %}{{ (t("filter.unexclude_tag") or "Excluded (click to unexclude)") }}{% else %}{{ (t("filter.exclude_tag") or "Exclude tag") }}{% endif %}" aria-pressed="{{ ("true" if tag.is_excluded else "false") }}"><span class="f0ck-excl-off">&#8856;</span><span class="f0ck-excl-on">&#10003;</span></button></form>{% endif %}{% if (is_mod_or_admin and not rating_tag) %}<button type="button" class="ch-tag-del js-only" title="remove tag">&#215;</button>{% endif %}</span>
+      {% else %}
+      <span class="ch-dim">No tags yet.</span>
+      {% endfor %}
+    </div>
+    {% if (session and (not session.is_anon or not anon_permissions or anon_permissions.tag != false)) %}
+    <form method="post" action="/api/v2/tags/{{ item.id }}" class="ch-addtag ch-ajax" data-ch-refresh="panel">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}#tags">
+      <input type="text" name="tagname" placeholder="Add a tag" required maxlength="85" aria-label="tag">
+      <button type="submit" class="ch-btn">Add</button>
+    </form>
+    {% endif %}
+
+    {%- set ch_favs = (item.favorites or [])|rejectattr("hide_fav_badge")|list -%}
+    {% if ch_favs %}
+    <h3 class="ch-panel-head">Favs</h3>
+    <div class="ch-favs">
+      {% for fav in ch_favs %}
+      <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" title="{{ (fav.display_name or fav.user) }}">{% if (fav.avatar_file and fav.avatar_file != "default.png") %}<img src="/a/{{ fav.avatar_file }}" alt="">{% elif fav.avatar %}<img src="{{ thumb_url(fav.avatar) }}" alt="">{% else %}<span class="ch-ava-letter">{{ ((fav.display_name or fav.user or "?")[:1])|upper }}</span>{% endif %}<span>{{ (fav.display_name or fav.user) }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </aside>
+  {% else %}
+  {#- a public link's page: the file's facts (crate::share::file_facts) in the panel -#}
+  <aside class="ch-panel">
+    <dl class="ch-panel-facts">
+      <div><dt>File</dt><dd>{{ share_file.type }} ({{ share_file.mime }})</dd></div>
+      {% if share_file.size %}<div><dt>Size</dt><dd>{{ share_file.size }}</dd></div>{% endif %}
+      {% if share_file.dimensions %}<div><dt>Dimensions</dt><dd>{{ share_file.dimensions }}</dd></div>{% endif %}
+      {% if share_file.files %}<div><dt>Files</dt><dd>{{ share_file.files }}</dd></div>{% endif %}
+      <div><dt>Expires</dt><dd>{{ (share_file.expires_in or "never") }}</dd></div>
+      {% if share_file.views_left is number %}<div><dt>Views left</dt><dd>{{ share_file.views_left }}</dd></div>{% endif %}
+    </dl>
+  </aside>
+  {% endif %}
+</main>
+{% if not ch_share %}
+
+<div id="report" class="ch-modal">
+  <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+  <form method="post" action="/api/v2/report" class="ch-modal-box ch-ajax" data-ch-close data-ch-ok="Reported.">
+    <div class="ch-modal-head"><h2>Report</h2><a href="#_" aria-label="close">&#215;</a></div>
+    <p class="ch-dim">What's wrong with No.{{ item_ref }}?</p>
+    <input type="hidden" name="item_id" value="{{ item.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ here }}">
+    <div class="ch-checks">
+      <label><input type="checkbox" name="categories[]" value="wrong_rating"> {{ t("report.reasons_item.wrong_rating.label") }}</label>
+      <label><input type="checkbox" name="categories[]" value="spam"> {{ t("report.reasons_item.spam.label") }}</label>
+      <label><input type="checkbox" name="categories[]" value="duplicate"> {{ t("report.reasons_item.duplicate.label") }}</label>
+      <label><input type="checkbox" name="categories[]" value="copyright"> {{ t("report.reasons_item.copyright.label") }}</label>
+      <label><input type="checkbox" name="categories[]" value="illegal"> {{ t("report.reasons_item.illegal.label") }}</label>
+      <label><input type="checkbox" name="categories[]" value="other"> {{ t("report.reasons_item.other.label") }}</label>
+    </div>
+    {#- A proposed rating makes it a "wrong rating" report a moderator can apply (routes/reports.rs);
+        only for accounts that may not rate the post (guests just tick "wrong rating") #}
+    {% if can_propose_rating %}
+    <label class="ch-rate-pick">{{ t("report.proposed_rating") }}
+      <select name="proposed_rating"><option value="">{{ t("report.proposed_rating_none") }}</option>{% for r in ["sfw", "nsfw", "nsfl"] %}{% if (r != ch_rating and (r != "nsfl" or enable_nsfl)) %}<option value="{{ r }}">{{ r|upper }}</option>{% endif %}{% endfor %}</select>
+    </label>
+    {% endif %}
+    <textarea name="reason" rows="3" maxlength="1000" placeholder="Describe the problem"></textarea>
+    {% if captcha_enabled %}<cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>{% include "frontends/chan/snippets/cap-image.html" %}{% endif %}
+    <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main">Send</button></div>
+  </form>
+</div>
+{% if (ch_my_halls is not none or ch_site_halls is not none) %}
+{#- Add to a list: one row per list, a checkbox-looking button that adds or removes the upload (a plain
+    form each: the action is the opposite of has_item), a new list with the upload in it, and for staff
+    the site's lists. With JavaScript the rows are swapped in place (the box, not the dialog, so it
+    stays open) -#}
+<div id="halls" class="ch-modal">
+  <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+  <div class="ch-modal-box" data-ch-live="halls-pick">
+    <div class="ch-modal-head"><h2>Add to a list</h2><a href="#_" aria-label="close">&#215;</a></div>
+    {% if ch_my_halls is not none %}
+    {% if ch_site_halls is not none %}<h3 class="ch-halls-sub">Your lists</h3>{% endif %}
+    {% if ch_my_halls %}
+    <ul class="ch-hall-picks">
+      {% for h in ch_my_halls %}
+      <li>
+        <form method="post" action="/api/v2/me/list-items" class="ch-ajax" data-ch-refresh="halls-pick actions" data-ch-ok="{{ ("Removed from " if h.has_item else "Added to ") ~ h.name }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="{{ here }}#halls">
+          <input type="hidden" name="item_id" value="{{ item.id }}">
+          <input type="hidden" name="hall" value="{{ h.slug }}">
+          <input type="hidden" name="action" value="{{ ("remove" if h.has_item else "add") }}">
+          <button type="submit" class="ch-hall-pick" aria-pressed="{{ ("true" if h.has_item else "false") }}" title="{{ ("Remove from " if h.has_item else "Add to ") ~ h.name }}"><span class="ch-hall-box" aria-hidden="true"></span><span class="ch-hall-name">{{ h.name }}</span>{% if h.is_private %}<span class="ch-hall-private">Private</span>{% endif %}<span class="ch-hall-count">{{ ((h.total_items or 0)|int)|locale_number }}</span></button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ch-dim">You have no lists yet. Name one and the upload goes in.</p>
+    {% endif %}
+    <form method="post" action="/api/v2/me/list-items" class="ch-hall-new ch-ajax" data-ch-refresh="halls-pick actions" data-ch-clear data-ch-ok="List created">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}#halls">
+      <input type="hidden" name="item_id" value="{{ item.id }}">
+      <input type="hidden" name="action" value="add">
+      <label class="ch-field"><input type="text" name="new_name" maxlength="100" required autocomplete="off"><span>New list</span></label>
+      <button type="submit" class="ch-btn-main">Create</button>
+    </form>
+    {% endif %}
+    {% if ch_site_halls is not none %}
+    <h3 class="ch-halls-sub">Site lists <span class="ch-label">staff</span></h3>
+    {% if ch_site_halls %}
+    <ul class="ch-hall-picks">
+      {% for h in ch_site_halls %}
+      <li>
+        <form method="post" action="/mod/lists/{{ ("remove" if h.has_item else "add") }}" class="ch-ajax" data-ch-refresh="halls-pick panel" data-ch-ok="{{ ("Removed from " if h.has_item else "Added to ") ~ h.name }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="{{ here }}#halls">
+          <input type="hidden" name="id" value="{{ item.id }}">
+          <input type="hidden" name="hall" value="{{ h.slug }}">
+          <button type="submit" class="ch-hall-pick" aria-pressed="{{ ("true" if h.has_item else "false") }}" title="{{ ("Remove from " if h.has_item else "Add to ") ~ h.name }}"><span class="ch-hall-box" aria-hidden="true"></span><span class="ch-hall-name">{{ h.name }}</span></button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ch-dim">The site has no lists yet.</p>
+    {% endif %}
+    {% endif %}
+    <div class="ch-modal-btns">
+      {% if ch_my_halls is not none %}<a href="/user/{{ (session.user or "")|lower|encode_uri_component }}/lists" class="ch-btn-text">Manage lists</a>{% endif %}
+      <a href="#_" class="ch-btn-main">Done</a>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% if (can_manage_item or is_mod_or_admin) %}
+{#- Edit (the uploader and staff): everything of f0ckm's info box (snippets/info-modal.html) and item
+    tools: the title, visibility, expiration, the file's details, similar uploads, a new thumbnail and
+    tag suggestions from the file's metadata. Plain forms; with JavaScript they save in place: the
+    title, the dialog's sections and the panel come again from the page (data-ch-live). -#}
+{%- set ch_vis = ((item.visibility or 0)|int) -%}
+{%- set ch_vis_opts = [
+  ["Public", "Everyone sees it: on the front page, in search and in the rankings."],
+  ["Unlisted", "Left out of lists, search and rankings. Anyone with the link can open it."],
+  ["Private", "Only you and the staff see it."],
+  ["Unavailable (451)", "Only the staff see it; everyone else gets 451 Unavailable For Legal Reasons."]] -%}
+{%- set ch_meta_href = (url.pathname ~ (url.search ~ "&" if url.search else "?") ~ "meta=1") if (url and url.pathname and "meta=1" not in (url.search or "")) else here -%}
+<div id="edit" class="ch-modal" data-ch-live="edit">
+  <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+  <div class="ch-modal-box ch-edit-box">
+    <div class="ch-modal-head"><h2>Edit upload {{ item_ref }}</h2><a href="#_" aria-label="close">&#215;</a></div>
+    {% if enable_item_title %}
+    <form method="post" action="/api/v2/items/{{ item.id }}/title" class="ch-edit-sec ch-ajax" data-ch-refresh="title edit" data-ch-close data-ch-ok="Title saved">
+      <h3><label for="ch-edit-title">Title</label></h3>
+      <input type="text" id="ch-edit-title" name="title" maxlength="500" value="{{ (item.title or "") }}" placeholder="Add a title">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}">
+      <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main">Save</button></div>
+    </form>
+    {% endif %}
+    {% if can_manage_item %}
+    <section class="ch-edit-sec" data-ch-live="edit-vis">
+      <h3>Visibility</h3>
+      {% if (ch_vis == 3 and not is_mod_or_admin) %}
+      <p class="ch-dim">{{ ch_vis_opts[3][0] }}: the staff took it down, only they can change that.</p>
+      {% else %}
+      <form method="post" action="/api/v2/item/visibility" class="ch-edit-vis ch-ajax" data-ch-refresh="edit-vis panel" data-ch-ok="Visibility saved">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="postid" value="{{ item.id }}">
+        <input type="hidden" name="id" value="{{ item.id }}">
+        <input type="hidden" name="back" value="{{ here }}#edit">
+        {% for v in ([0, 1, 2] + ([3] if is_mod_or_admin else [])) %}
+        <label class="ch-radio{% if v == 3 %} ch-radio-danger{% endif %}"><input type="radio" name="visibility" value="{{ v }}"{% if v == ch_vis %} checked{% endif %}><span><b>{{ ch_vis_opts[v][0] }}</b><span class="ch-dim">{{ ch_vis_opts[v][1] }}</span></span></label>
+        {% endfor %}
+        <div class="ch-modal-btns"><button type="submit" class="ch-btn-main">Save</button></div>
+      </form>
+      {% endif %}
+    </section>
+    {% if enable_expiring_uploads != false %}
+    <section class="ch-edit-sec" data-ch-live="edit-exp">
+      <h3>Expiration</h3>
+      {% if item.expires_at %}
+      <p>Deletes itself in <b class="ch-countdown" data-countdown="{{ item.expires_at }}">{{ item.expires_countdown }}</b> <span class="ch-dim" title="{{ ((item.expires_at|int) * 1000)|locale_string }} {{ ((item.expires_at|int) * 1000)|tz_label }}" data-local-time="{{ item.expires_at }}" data-local-time-attr="title">({{ ((item.expires_at|int) * 1000)|locale_string }} {{ ((item.expires_at|int) * 1000)|tz_label }})</span></p>
+      {% else %}
+      <p>Never: it stays.</p>
+      {% endif %}
+      {% if item.burn_after_read %}<p class="ch-dim">Burn after read: {{ ("opened by its first viewer, it's being deleted." if item.burn_claimed else "only the first person to open it sees it, then it's deleted.") }}</p>{% endif %}
+      <form method="post" action="/api/v2/items/{{ item.id }}/expiry" class="ch-edit-exp ch-ajax" data-ch-refresh="edit-exp panel" data-ch-ok="Expiration saved">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}#edit">
+        <select name="expiry" aria-label="Expiration">
+          <option value="permanent"{% if not item.expires_at %} selected{% endif %}>Permanent</option>
+          <option value="30minutes">30 minutes</option>
+          <option value="1hour">1 hour</option>
+          <option value="24hours">24 hours</option>
+          <option value="1week">1 week</option>
+          <option value="1month">1 month</option>
+          <option value="custom">Custom&hellip;</option>
+        </select>
+        {#- only while "Custom…" is picked (chan.css, :has()) -#}
+        <span class="ch-edit-custom">
+          <input type="number" name="expiry_amount" min="0" step="any" placeholder="5" aria-label="Custom expiration">
+          <select name="expiry_unit" aria-label="Custom expiration unit">
+            <option value="minutes" selected>minutes</option>
+            <option value="hours">hours</option>
+            <option value="days">days</option>
+            <option value="weeks">weeks</option>
+          </select>
+        </span>
+        <button type="submit" class="ch-btn-main">Save</button>
+      </form>
+    </section>
+    {% endif %}
+    {% endif %}
+    <section class="ch-edit-sec">
+      <h3>File</h3>
+      <dl class="ch-panel-facts">
+        <div><dt>ID</dt><dd>{{ item.id }}{% if item.slug %} &middot; {{ item.slug }}{% endif %}</dd></div>
+        <div><dt>Size</dt><dd>{{ item.size }}</dd></div>
+        {% if (item.width and item.height) %}<div><dt>Dimensions</dt><dd>{{ item.width }} &times; {{ item.height }} px</dd></div>{% endif %}
+        <div><dt>MIME type</dt><dd>{{ item.mime }}</dd></div>
+        <div><dt>Direct link</dt><dd><a href="{{ (item.external_thread_url or (("https://www.youtube.com/watch?v=" ~ item.dest.replace("yt:", "", 1)) if item.mime == "video/youtube" else item.dest)) }}" target="_blank" rel="noopener noreferrer">Open the file</a></dd></div>
+        {% if (item.src and item.src.short) %}<div><dt>Source</dt><dd><a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a></dd></div>{% endif %}
+      </dl>
+      {% if item.show_repost_row %}
+      <h4>Similar and duplicate uploads</h4>
+      <div class="ch-edit-row">
+        {% for key, rp in item.reposts|entries %}
+        <a class="ch-chip ch-chip-small" href="/{{ (rp.slug or rp.id) }}" title="{{ ("Looks the same (perceptual hash)" if rp.match_type == "phash" else "The same file (checksum)") }}">{{ ("~#" if rp.match_type == "phash" else "#") }}{{ (rp.slug or rp.id) }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+    {% if can_manage_item %}
+    <section class="ch-edit-sec">
+      <h3>Tools</h3>
+      <form method="post" action="/api/v2/items/{{ item.id }}/rethumb" class="ch-edit-row ch-ajax" data-ch-close data-ch-ok="New thumbnail made">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}">
+        <button type="submit" class="ch-chip">New thumbnail</button>
+        <span class="ch-dim">Make the thumbnail again from the file.</span>
+      </form>
+      {% if can_extract_meta %}
+      <div class="ch-edit-row">
+        <a class="ch-chip" href="{{ ch_meta_href }}#meta" data-ch-meta>Tag suggestions</a>
+        <span class="ch-dim">Tags from the file's metadata: its name, EXIF, title, artist, ...</span>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% if (can_manage_item and can_extract_meta) %}
+{#- Tag suggestions: the server reads the file's metadata for ?meta=1 (meta_fields / meta_error,
+    routes/index.rs); without it this is the dialog chan.js fills from that page -#}
+<div id="meta" class="ch-modal" data-ch-live="meta">
+  <a href="#edit" class="ch-modal-bg" aria-label="back"></a>
+  <div class="ch-modal-box">
+    <div class="ch-modal-head"><h2>Tag suggestions</h2><a href="#edit" aria-label="back">&#215;</a></div>
+    {% if (meta_fields is defined and meta_fields is sequence) %}
+    {% if meta_fields %}
+    {%- set ch_tagnames = (item.tags or [])|map(attribute="tag")|map("lower")|list -%}
+    <p class="ch-dim">From the file's metadata. Pick one to add it as a tag.</p>
+    <div class="ch-edit-row">
+      {% for f in meta_fields %}
+      {% if (f|lower) in ch_tagnames %}
+      <span class="ch-chip ch-meta-tag is-added">&#10003; {{ f }}</span>
+      {% else %}
+      <form method="post" action="/api/v2/tags/{{ item.id }}" class="ch-inline ch-ajax" data-ch-refresh="panel" data-ch-ok="Tag added" data-ch-added>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}#meta">
+        <input type="hidden" name="tagname" value="{{ f }}">
+        <button type="submit" class="ch-chip ch-meta-tag"><span class="ch-meta-on">&#10003; </span>{{ f }}</button>
+      </form>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="ch-dim">The file has no metadata to suggest tags from.</p>
+    {% endif %}
+    {% elif meta_error is defined %}
+    <p class="ch-dim">{{ meta_error }}</p>
+    {% else %}
+    <p class="ch-dim">Reading the file's metadata&hellip;</p>
+    {% endif %}
+    <div class="ch-modal-btns"><a href="#edit" class="ch-btn-text">Back</a></div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% if is_mod_or_admin %}
+<div id="delete" class="ch-modal">
+  <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+  <form method="post" action="/api/v2/admin/deletepost" class="ch-modal-box ch-ajax" data-ch-go>
+    <div class="ch-modal-head"><h2>Delete this upload?</h2><a href="#_" aria-label="close">&#215;</a></div>
+    <p class="ch-dim">No.{{ item_ref }} will be deleted.</p>
+    <input type="hidden" name="postid" value="{{ item.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ (link.main ~ pagination.prev ~ link.suffix) if pagination.prev else ((link.main ~ pagination.next ~ link.suffix) if pagination.next else "/") }}">
+    <input type="text" name="reason" maxlength="500" placeholder="Reason">
+    <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main ch-btn-danger">Delete</button></div>
+  </form>
+</div>
+{% endif %}
+{% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
+<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>{% endif %}
+{% endif %}
+{% include "frontends/chan/snippets/footer.html" %}
+{% endif %}

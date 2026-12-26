@@ -1,5 +1,8 @@
 # Alternative frontends
 
+There are five: `w0bm` and `f0ckv2` (the old layouts), `f0ckgle` and `f0ckyou` (jokes) and `chan`
+(the site as an anonymous imageboard, see "Boards" below).
+
 Besides the default templates in `views/` (the "f0ckm" frontend), the site can render old layouts:
 `views/frontends/<name>/` (templates) plus `public/s/fe/<name>/` (their CSS, JS and assets).
 `websrv.frontend` picks the site default; visitors switch with `/frontend/<name>` or
@@ -144,7 +147,8 @@ its structure is `/s/css/globalchat.css`, included in the frontend's `<head>` be
 `{% include "snippets/globalchat-head.html" %}`. Each frontend skins it in its own CSS, in its look:
 globalchat.js sets `html.gchat-skin-<frontend>`; set the `--gc-*` colour variables (top of
 globalchat.css) on that class and restyle the rest with `html.gchat-skin-<frontend> #gchat-…`
-(f0ckgle: an AI assistant, f0ckyou: live chat, f0ckv2: IRC, w0bm: bootstrap panels). Own texts
+(f0ckgle: an AI assistant, f0ckyou: live chat, f0ckv2: IRC, w0bm: bootstrap panels,
+chan: messages like the replies of a thread). Own texts
 (title, chip, placeholder, greeting, small print, the reopen button, the online count, the sparkle
 icon) go in `views/frontends/<fe>/snippets/chat.html` as `<script type="application/json"
 id="gchat-skin-texts">` (optional; f0ckgle's is the complete example). The widget sits outside the
@@ -153,7 +157,7 @@ page part of `<body>`, so page swaps keep it. On phones (≤ 600px) the collapse
 (`html.gchat-m-open`): the skin applies there too, so check it at phone width; a frontend's fixed bars
 must stay below z-index 100000.
 
-**Light and dark (optional).** A frontend with both a light and a dark look (f0ckgle: light by
+**Light and dark (optional).** A frontend with both a light and a dark look (f0ckgle, chan: light by
 default, f0ckyou: dark by default) lets visitors pick Light, Dark or Device:
 - the choice is the `scheme` cookie (`light`, `dark`, `auto`; none = the frontend's own), set by
   plain links to `/scheme/<light|dark|auto|default>` (routes/theme.rs; they go back to the page, so
@@ -211,7 +215,33 @@ default, f0ckyou: dark by default) lets visitors pick Light, Dark or Device:
 **Pages only one frontend has (optional).** A page that belongs to one frontend's joke or look
 (f0ckgle: `howsearch.html`, "How Search works" at `/help`) is not an own page the others
 must copy. Its route checks `tpl::frontend_has_view(st, req, "<view>")` and answers 404 when the
-visitor's frontend has no such template; it is not in `tpl::FRONTEND_OWN_PAGES`.
+visitor's frontend has no such template; it is not in `tpl::FRONTEND_OWN_PAGES`. chan's board pages
+are the other case, see "Boards".
+
+**Boards (only chan).** The boards of the admin panel (`/admin/boards`, server/src/boards/) have their
+pages in a frontend that brings the views `board` and `board-thread`
+(`tpl::frontend_has_view(st, req, "board")`). A thread is a normal item and a post one of its
+comments, so the other frontends need nothing for them: there `/<board>` leads to `/` and
+`/<board>/thread/<no>` to the item page, `/<item>#c<no>`. In chan an item on a board leads to its
+thread. The data (server/src/routes/boards/pages.rs, the JSON in view.rs):
+- Every page of such a frontend gets `boards_nav`: `[{name, boards: [{slug, name, description, nsfw,
+  locked}]}]`, by category; `locked`: not for this visitor. The homepage (`index.html` without a
+  listing) gets `boards_home`: `boards` (the same), `popular` (threads, answered last), `stats`
+  (`posts`, `threads`, `users`).
+- `board.html`: `ch_view` = `index` (`/<board>`, `/<board>/<page>`), `catalog` or `archive`; `board`
+  (its settings, `nsfw`, the allowed `mimes`), `boards`, `threads`, `page` / `pages`, `order` (`bump`,
+  `last`, `created`, `replies`, `files`) and `search` (catalog), `ch_staff`, `post_problem` (why this
+  visitor can't post, or null), `board_captcha` (a guest has to solve one with the form), `page_meta`.
+- `board-thread.html`: the same with `ch_view` = `thread`, plus `thread`, `posts`, `can_reply` and `og_image`.
+- A thread: `no` (the opening post's number), `item_id`, `board`, `board_name`, `nsfw`, `url`, `title`,
+  `teaser`, `sticky`, `locked`, `archived`, `archived_at`, `expires_at`, `replies`, `files`, `posters`,
+  `last_no`, `bumped`, `bump_limit` / `image_limit` (reached), `page`; on the index also `op`, `last` (the
+  last replies), `omitted`, `omitted_files`.
+- A post: `no` (the comment's id), `thread`, `item_id`, `board`, `op`, `subject`, `name`, `trip`,
+  `capcode`, `poster_id`, `time`, `iso`, `date`, `html`, `quotes`, `backlinks`, `you`, `url`, `files`
+  (`url`, `thumb`, `name`, `ext`, `size`, `bytes`, `mime`, `kind`, `w`, `h`, `tw`, `th`, `hash`, `spoiler`). It never
+  says who wrote it: only staff find out, at `/mod/boards/post/<no>`.
+- Without JavaScript: `?quote=<no>` fills the form with `>>no`, `?report=<no>` is the post to report.
 
 **Settings preferences (optional).** A frontend that only uses some of the preferences lists them in
 `settings-prefs.html` (`{% set prefs = ["language", "show_motd", …] %}`, keys: the
@@ -260,7 +290,7 @@ The text size (`user_font_size`, a percent) is chosen per frontend (`user_option
 by frontend name; the settings page saves it for the frontend it is shown in; a frontend without
 an entry has the default size, never another frontend's). It is a
 `user-fs-<percent>` class on `<html>`: give each
-size in crate::fonts::SIZES a rule (f0ckm, f0ckgle and f0ckyou scale the root font size, w0bm and f0ckv2 zoom the
+size in crate::fonts::SIZES a rule (f0ckm, f0ckgle, f0ckyou and chan scale the root font size, w0bm and f0ckv2 zoom the
 body; `tpl::tests::text_sizes_have_css` checks them all).
 
 ## Rules
@@ -298,6 +328,11 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
   - Without JavaScript everything is a plain form or link (`?reply=`, `?csort=`, `#edit-c<id>`).
   - A frontend with in-place navigation must not take the comment links (`?reply=`, `?csort=`,
     play times) before comments-shared.js does: listen on `window`, not `document`.
+  - **The one exception, on purpose: board threads in chan.** Their posts have files, names, subjects
+    and no authors, and the page is built around them, so they have their own templates
+    (`board-thread.html`, `snippets/posts.html`, `snippets/postform.html`), script (`js/chanx.js`) and
+    endpoints (`/api/v2/boards/…`). Uploads that aren't on a board use the shared part in chan too.
+    Don't take it as a pattern for other frontends.
 - **Comment text effects** (`[rb]` `[reich]` `[krebs]` `[glitch]` `[badapple]`) look the same everywhere.
   - The server renders them for the item comments (`comment_fx`, server/src/routes/comments.rs);
     renderers in the browser (the user comments pages, DMs) run their escaped HTML through
@@ -336,7 +371,7 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
   - everything works without JavaScript;
   - with JavaScript everything is live: actions (comments, replies, favs, tags, ratings, reports, ...)
     go through `fetch` and update the page in place, never by reloading it. f0ckgle does it generically:
-    its forms are marked `.fg-ajax` and the regions they change `data-fg-live`, which f0ckgle.js swaps
+    (chan the same with `ch-`): its forms are marked `.fg-ajax` and the regions they change `data-fg-live`, which f0ckgle.js swaps
     in from a fresh render of the page.
 
   Old frontends keep their original CSS, rounded corners included.

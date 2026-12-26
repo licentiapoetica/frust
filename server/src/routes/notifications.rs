@@ -792,7 +792,8 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
 
 // ── Postgres LISTEN ─────────────────────────────────────────────────────────
 
-const CHANNELS: [&str; 23] = [
+const CHANNELS: [&str; 24] = [
+    "boards",
     "notifications",
     "features",
     "warnings",
@@ -937,6 +938,8 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
         }
         // settings changed in the admin panel (by any process): take them over
         "features" => crate::site_config::reload(st).await,
+        // a board was made, changed or deleted: this process reads them again
+        "boards" => crate::boards::load(st).await,
         "emojis_updated" => HUB.broadcast(&json!({ "type": "emojis_updated" })),
         "global_chat_clear" => HUB.broadcast_signed_in(&json!({ "type": "global_chat_clear" })),
         _ => {

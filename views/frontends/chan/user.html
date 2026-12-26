@@ -1,0 +1,65 @@
+{#- chan profile: the user as a panel (avatar, name, facts, links), then their uploads
+    and favs with "View all". -#}
+{%- set uname = (user.user or "") -%}
+{%- set ulink = "/user/" ~ (uname|lower|encode_uri_component) -%}
+{%- set is_me = (session and ((session.user|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
+{%- set ch_page = "user" -%}
+{%- set ch_q = "user:" ~ (uname|lower) -%}
+{%- set ch_title = (user.display_name or uname) -%}
+{%- set ch_tab = "" -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  <section class="ch-panel ch-panel-wide">
+    <div class="ch-panel-person">
+      <img class="ch-panel-ava" src="{% if user.avatar_file and user.avatar_file != "default.png" %}/a/{{ user.avatar_file }}{% elif user.avatar %}{{ thumb_url(user.avatar) }}{% else %}/s/fe/chan/img/default.svg{% endif %}" alt="">
+      <div>
+        <h1 class="ch-panel-title"><span{% if user.username_color %} class="ch-namecolor" style="--user-color: {{ user.username_color }}"{% endif %}>{{ (user.display_name or uname) }}</span></h1>
+        <div class="ch-panel-sub">{% if user.admin %}Administrator{% elif user.is_moderator %}Moderator{% elif user.is_ghost %}Legacy uploader{% else %}User{% endif %} on {{ domain }}{% if user.display_name and user.display_name != uname %} &middot; @{{ uname }}{% endif %}</div>
+        {% if user.banned %}<span class="ch-label ch-label-danger" title="{{ user.ban_duration }}">banned</span>{% endif %}
+      </div>
+    </div>
+    {% if (enable_profile_description and user.description) %}<p class="ch-panel-desc">{{ user.description|text_html }}</p>{% endif %}
+    <dl class="ch-panel-facts">
+      {% if user.user_id or user.id %}<div><dt>ID</dt><dd>{{ (user.user_id or user.id) }}</dd></div>{% endif %}
+      <div><dt>Joined</dt><dd><time title="{{ user.timestamp.timefull }}">{{ (user.created_at|locale_date if user.created_at else "") }}</time> ({{ user.timestamp.timeago }})</dd></div>
+      <div><dt>Uploads</dt><dd><a href="{{ ulink }}/uploads">{{ (count.f0cks or 0) }}</a></dd></div>
+      {% if not user.is_ghost %}
+      <div><dt>Favs</dt><dd><a href="{{ ulink }}/favs">{{ (count.favs or 0) }}</a></dd></div>
+      {% if enable_comments %}<div><dt>Comments</dt><dd><a href="{{ ulink }}/comments">{{ (count.comments or 0) }}</a></dd></div>{% endif %}
+      <div><dt>Tags</dt><dd><a href="{{ ulink }}/tags">{{ (count.tags or 0) }}</a></dd></div>
+      {% if userhalls_enabled %}<div><dt>Lists</dt><dd><a href="{{ ulink }}/lists">{{ (count.halls or 0) }}</a></dd></div>{% endif %}
+      {% endif %}
+    </dl>
+    {% if not user.is_ghost %}
+    <div class="ch-chips">
+      {% if (session and private_messages and not is_me and not session.is_anon) %}<a class="ch-chip" href="/messages/{{ uname|encode_uri_component }}">Message</a>{% endif %}
+      {% if is_me %}<a class="ch-chip" href="/settings">Manage your account</a>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="ch-user-sec">
+    <h2 class="ch-section-head">Uploads <a href="{{ (f0cks.link.main if (f0cks and f0cks.link) else ulink ~ "/uploads") }}">View all &rsaquo;</a></h2>
+    {% if (count.f0cks and uploads and f0cks.items) %}
+    {% set posts = f0cks.items %}{% set posts_link = f0cks.link.main %}
+    {% include "frontends/chan/snippets/grid.html" %}
+    {% else %}
+    <p class="ch-dim">No uploads.</p>
+    {% endif %}
+  </section>
+  {% if not user.is_ghost %}
+  <section class="ch-user-sec">
+    <h2 class="ch-section-head">Favs <a href="{{ (favs.link.main if (favs and favs.link) else ulink ~ "/favs") }}">View all &rsaquo;</a></h2>
+    {% if (count.favs and favs and favs.items) %}
+    {% set posts = favs.items %}{% set posts_link = favs.link.main %}
+    {% include "frontends/chan/snippets/grid.html" %}
+    {% elif user.favorites_private and not is_me %}
+    <p class="ch-dim">Favorites are private.</p>
+    {% else %}
+    <p class="ch-dim">No favorites.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

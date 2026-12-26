@@ -325,10 +325,14 @@ async fn activate(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
         let uid = require_id(&body, "user_id")?;
-        let row = sql!(r#"UPDATE "user" SET activated = true, activation_token = NULL WHERE id = "#, uid, " AND login != 'deleted_user' RETURNING login")
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("User not found"))?;
+        let row = sql!(
+            r#"UPDATE "user" SET activated = true, activation_token = NULL WHERE id = "#,
+            uid,
+            " AND login NOT IN ('deleted_user', 'board_anonymous') RETURNING login"
+        )
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("User not found"))?;
         let login = row.string("login");
         crate::audit::log(&st, sid(&req), "manual_verify_user", "user", uid.to_string(), json!({ "target_login": login })).await;
         Ok(json!({ "success": true, "msg": format!("User {login} manually verified.") }))
@@ -355,10 +359,16 @@ async fn set_password(st: AppState, mut req: Req) -> Res {
         if hash.is_empty() {
             anyhow::bail!("Password hashing failed");
         }
-        sql!(r#"UPDATE "user" SET password = "#, hash, ", force_password_change = true WHERE id = ", uid, " AND login != 'deleted_user' RETURNING id")
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("User not found or account is protected."))?;
+        sql!(
+            r#"UPDATE "user" SET password = "#,
+            hash,
+            ", force_password_change = true WHERE id = ",
+            uid,
+            " AND login NOT IN ('deleted_user', 'board_anonymous') RETURNING id"
+        )
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("User not found or account is protected."))?;
         // Invalidate existing sessions (and their cached rows, or they'd work a few seconds longer)
         for r in sql!(r#"DELETE FROM "user_sessions" WHERE user_id = "#, uid, " RETURNING session").fetch_all(&st.db).await? {
             if let Some(h) = r.str("session") {
@@ -389,8 +399,8 @@ async fn set_role(st: AppState, mut req: Req) -> Res {
             anyhow::bail!("Invalid role. Must be user, mod, or admin.");
         }
         let target = target_user(&st, uid).await?;
-        if target.str("login") == Some("deleted_user") {
-            anyhow::bail!("The deleted_user account is protected.");
+        if target.str("login").is_some_and(crate::boards::is_system_login) {
+            anyhow::bail!("This system account is protected.");
         }
         // Prevent self-demotion
         if uid as i64 == sid(&req) && role != "admin" {
@@ -544,8 +554,8 @@ async fn delete_user(st: AppState, mut req: Req) -> Res {
 pub(crate) async fn delete_account(st: &AppState, uid: i32) -> anyhow::Result<String> {
     {
         let target = target_user(st, uid).await.map_err(|_| anyhow::anyhow!("User not found"))?;
-        if target.str("login") == Some("deleted_user") {
-            anyhow::bail!("The deleted_user account is protected and cannot be deleted.");
+        if target.str("login").is_some_and(crate::boards::is_system_login) {
+            anyhow::bail!("This system account is protected and cannot be deleted.");
         }
         // Created on first use, so it never takes an id before the admin
         let ghost = ensure_ghost_user(st).await?;
@@ -654,8 +664,8 @@ async fn reassign_uploads(st: AppState, mut req: Req) -> Res {
                     .fetch_optional(&st.db)
                     .await?
                     .ok_or_else(|| anyhow::anyhow!("Source user not found"))?;
-                if s.str("login") == Some("deleted_user") {
-                    anyhow::bail!("Cannot reassign uploads from the protected deleted_user account.");
+                if s.str("login").is_some_and(crate::boards::is_system_login) {
+                    anyhow::bail!("Cannot reassign uploads from a protected system account.");
                 }
                 (s.string("login"), s.string("user"))
             }
@@ -822,8 +832,8 @@ async fn rename(st: AppState, mut req: Req) -> Res {
             anyhow::bail!("Username must be between 2 and 32 characters.");
         }
         let target = target_user(&st, uid).await.map_err(|_| anyhow::anyhow!("User not found"))?;
-        if target.str("login") == Some("deleted_user") {
-            anyhow::bail!("The deleted_user account is protected and cannot be renamed.");
+        if target.str("login").is_some_and(crate::boards::is_system_login) {
+            anyhow::bail!("This system account is protected and cannot be renamed.");
         }
         let (old_login, old_user) = (target.string("login"), target.string("user"));
         let new_login = new_name.to_lowercase();
@@ -947,7 +957,7 @@ async fn set_display_name(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
         let uid = require_id(&body, "user_id")?;
-        let target = sql!(r#"SELECT login, "user" FROM "user" WHERE id = "#, uid, " AND login != 'deleted_user' LIMIT 1")
+        let target = sql!(r#"SELECT login, "user" FROM "user" WHERE id = "#, uid, " AND login NOT IN ('deleted_user', 'board_anonymous') LIMIT 1")
             .fetch_optional(&st.db)
             .await?
             .ok_or_else(|| anyhow::anyhow!("User not found or account is protected."))?;

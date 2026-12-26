@@ -18,7 +18,7 @@
 //! sent `err.message`, our query errors also carry the SQL text).
 
 mod applications;
-mod bans;
+pub(crate) mod bans;
 mod chatbots;
 mod dashboard;
 mod errors;

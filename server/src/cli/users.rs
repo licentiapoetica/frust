@@ -306,8 +306,8 @@ pub async fn users(st: &AppState, raw: &[String]) -> Result<i32> {
                 eprintln!("{USERS_USAGE}");
                 return Ok(1);
             };
-            if username == "deleted_user" {
-                bail!("The deleted_user account is protected.");
+            if crate::boards::is_system_login(&username) {
+                bail!("This system account is protected.");
             }
             let password = password_arg(&args, 1)?;
             let hash = crate::util::hash_password(password).await;

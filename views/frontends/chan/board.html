@@ -1,0 +1,59 @@
+{#- A board: its pages, its catalog and its archive (routes/boards/pages.rs; ch_view). Everything here
+    works without JavaScript; chanx.js adds the rest. -#}
+{%- set ch_page = "board" -%}
+{%- set ch_title = "/" ~ board.slug ~ "/ - " ~ board.name ~ (" - Catalog" if ch_view == "catalog" else (" - Archive" if ch_view == "archive" else (" - Page " ~ page if (page and page > 1) else ""))) -%}
+{%- set ch_base = "/" ~ board.slug -%}
+{%- set ch_orders = [["bump", "Bump order"], ["last", "Last reply"], ["created", "Creation date"], ["replies", "Reply count"], ["files", "File count"]] -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-board ch-view-{{ ch_view }}" id="ch-main">
+{% include "frontends/chan/snippets/boardhead.html" %}
+<div class="ch-ctrl" id="ch-ctrl">
+  {% if ch_view != "index" %}[<a href="{{ ch_base }}">Return</a>] {% endif %}{% if ch_view != "catalog" %}[<a href="{{ ch_base }}/catalog">Catalog</a>] {% endif %}{% if ch_view != "archive" %}[<a href="{{ ch_base }}/archive">Archive</a>] {% endif %}[<a href="#bottom">Bottom</a>]
+  {% if ch_view != "archive" %}
+  <form class="ch-ctrl-form" method="get" action="{{ (ch_base ~ "/catalog" if ch_view == "catalog" else ch_base) }}" id="ch-orderform">
+    <label>Sort by: <select name="sort">{% for o in ch_orders %}<option value="{{ o[0] }}"{% if o[0] == order %} selected{% endif %}>{{ o[1] }}</option>{% endfor %}</select></label>
+    {% if ch_view == "catalog" %}<label>Search: <input type="search" name="q" value="{{ (search or "") }}" maxlength="100"></label>{% endif %}
+    <button type="submit" class="ch-btn nojs-only">Go</button>
+  </form>
+  {% endif %}
+</div>
+<hr>
+{% if ch_view == "archive" %}
+<p class="ch-dim">{% if board.purge_days %}Archived threads are deleted after {{ board.purge_days }} days.{% else %}Archived threads are kept.{% endif %}</p>
+{% if threads %}
+<table class="ch-archive"><thead><tr><th>No.</th><th>Excerpt</th><th>Replies</th><th>Archived</th><th></th></tr></thead><tbody>
+{% for th in threads %}<tr><td>{{ th.no }}</td><td class="ch-archive-text">{% if th.title %}<b>{{ th.title }}</b>{% if th.teaser %}: {% endif %}{% endif %}{{ th.teaser }}</td><td>{{ th.replies }}</td><td>{{ th.archived_at|time_ago }}</td><td>[<a href="{{ th.url }}">View</a>]</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="ch-none">Nothing in the archive yet.</p>{% endif %}
+<hr>
+{% if pages > 1 %}<nav class="ch-pages" aria-label="Pages">{% for i in range(1, pages + 1) %}[{% if i == page %}<strong aria-current="page">{{ i }}</strong>{% else %}<a href="{{ ch_base }}/archive{{ ("/" ~ i if i > 1 else "") }}">{{ i }}</a>{% endif %}] {% endfor %}</nav>{% endif %}
+{% elif ch_view == "catalog" %}
+<div class="ch-catalog" id="ch-threads">
+{% for th in threads %}{% include "frontends/chan/snippets/catalog-card.html" %}
+{% else %}<p class="ch-none">{% if search %}No thread matches "{{ search }}".{% else %}No threads yet. Start one.{% endif %}</p>{% endfor %}
+</div>
+<hr>
+{% else %}
+<div class="ch-threads" id="ch-threads">
+{% for th in threads %}
+<section class="ch-thread" id="t{{ th.no }}" data-no="{{ th.no }}" data-replies="{{ th.replies }}" data-files="{{ th.files }}" data-last="{{ th.last_no }}" data-bumped="{{ th.bumped }}"{% if th.sticky %} data-sticky{% endif %}>
+  {%- set ch_index = true %}{% set ch_thread = th %}
+  {% if th.op %}{% set posts = [th.op] %}{% include "frontends/chan/snippets/posts.html" %}{% endif %}
+  {% if th.omitted %}<p class="ch-omitted"><span class="ch-omitted-n">{{ th.omitted }} repl{{ ("y" if th.omitted == 1 else "ies") }}{% if th.omitted_files > 0 %} and {{ th.omitted_files }} file{{ ("" if th.omitted_files == 1 else "s") }}{% endif %} omitted.</span> <a href="{{ th.url }}">Click here</a> to view.</p>{% endif %}
+  <div class="ch-replies">{% set posts = (th.last or []) %}{% include "frontends/chan/snippets/posts.html" %}</div>
+</section>
+<hr class="ch-thread-hr">
+{% else %}<p class="ch-none">{% if page > 1 %}Nothing on this page.{% else %}No threads yet. Start one.{% endif %}</p><hr>
+{% endfor %}
+</div>
+{% include "frontends/chan/snippets/boardbottom.html" %}
+<nav class="ch-pages" id="ch-pagelist" aria-label="Pages">
+  {% if page > 1 %}<a class="ch-pg-end" rel="prev" href="{{ ch_base }}{{ ("/" ~ (page - 1) if page > 2 else "") }}{{ ("?sort=" ~ order if order != "bump" else "") }}">Previous</a> {% endif %}{% for i in range(1, pages + 1) %}[{% if i == page %}<strong aria-current="page">{{ i }}</strong>{% else %}<a href="{{ ch_base }}{{ ("/" ~ i if i > 1 else "") }}{{ ("?sort=" ~ order if order != "bump" else "") }}">{{ i }}</a>{% endif %}] {% endfor %}{% if page < pages %}<a class="ch-pg-end" rel="next" href="{{ ch_base }}/{{ page + 1 }}{{ ("?sort=" ~ order if order != "bump" else "") }}">Next</a>{% endif %}
+  <span class="ch-pages-more">[<a href="{{ ch_base }}/catalog">Catalog</a>] [<a href="{{ ch_base }}/archive">Archive</a>]</span>
+</nav>
+{% endif %}
+<span id="bottom"></span>
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

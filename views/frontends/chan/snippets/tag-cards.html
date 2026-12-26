@@ -1,0 +1,10 @@
+{#- Tags as a catalog: toptags (routes/toptags.rs process_tags), tagger (optional). The same
+    card chan.js builds for "More tags". -#}
+{%- set ch_m = ((session.mode if session else 0) or 0) -%}
+{% for tt in (toptags or []) %}
+<a class="ch-card" href="/tag/{{ tt.safe_tag }}{% if (tagger is defined and tagger) %}?tagger={{ tagger|encode_uri_component }}{% endif %}">
+  <span class="ch-card-img"><img src="/tag_image/{{ tt.encoded_tag }}?m={{ ch_m }}" alt="" loading="lazy"></span>
+  <span class="ch-card-src">{{ (tt.total_items or 0) }} uploads</span>
+  <span class="ch-card-title">#{{ tt.tag }}</span>
+</a>
+{% endfor %}

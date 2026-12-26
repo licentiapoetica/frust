@@ -1,0 +1,134 @@
+{#- chan: a user's lists (/user/<name>/lists) as a catalog: the panel of the
+    user, then each list as a card (its picture, name, count, private). Whoever may
+    manage them (can_manage: the owner, or an admin with manage_qs = ?user_id=<id>) gets "New list"
+    and an Edit dialog per list (name, description, public / private, picture, delete with a
+    confirmation step). All of it is plain forms and :target dialogs, so it works without
+    JavaScript (views/frontends/README.md "Halls"); with it chan.js sends them with fetch and
+    swaps the list and the dialogs in from a fresh render (data-ch-live). -#}
+{%- set uname = (user.user or ownerUser.user or "") -%}
+{%- set ulink = "/user/" ~ (uname|lower|encode_uri_component) -%}
+{%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else (ulink ~ "/lists")) -%}
+{%- set qs = (manage_qs if (manage_qs is defined and manage_qs) else "") -%}
+{%- set ch_m = ((session.mode if session else 0) or 0) -%}
+{%- set ch_halls = (hallsList if (hallsList is defined and hallsList is sequence) else []) -%}
+{%- set ch_title = "Lists by " ~ (user.display_name or uname) -%}
+{%- set ch_page = "results" -%}
+{%- set ch_q = "user:" ~ (uname|lower) ~ " lists" -%}
+{%- set ch_tab = "" -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  {%- set ch_user_what = "Lists" -%}
+  {% include "frontends/chan/snippets/user-head.html" %}
+
+  <div data-ch-live="halls">
+    <div class="ch-halls-bar">
+      <p class="ch-stats">{{ ch_halls|length }} list{{ ("" if (ch_halls|length) == 1 else "s") }}</p>
+      {% if can_manage %}<a class="ch-btn" href="#new-hall"><span aria-hidden="true">+</span> New list</a>{% endif %}
+    </div>
+    {% if ch_halls %}
+    <div class="ch-grid">
+      {% for h in ch_halls %}
+      {%- set h_link = ulink ~ "/list/" ~ (h.slug|encode_uri_component) -%}
+      {%- set h_count = ((h.total_items or 0)|int) -%}
+      <article class="ch-hall" id="h-{{ h.slug }}">
+        <a class="ch-card" href="{{ h_link }}">
+          <span class="ch-card-img ch-hall-img"><img src="/user_list_image/{{ ownerUser.id }}/{{ h.slug|encode_uri_component }}?m={{ ch_m }}&v={{ h.image_v }}" alt="" loading="lazy" data-ch-hall-img="{{ h.slug }}">{% if h.is_private %}<span class="ch-card-badge">Private</span>{% endif %}</span>
+          <span class="ch-card-src">{{ h_count|locale_number }} upload{{ ("" if h_count == 1 else "s") }}</span>
+          <span class="ch-card-title">{{ h.name }}</span>
+          {% if h.description %}<span class="ch-card-desc">{{ h.description }}</span>{% endif %}
+        </a>
+        {% if can_manage %}<a class="ch-chip ch-chip-small ch-hall-edit" href="#hall-{{ h.slug }}" aria-label="Edit {{ h.name }}">Edit</a>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="ch-none">
+      {% if can_manage %}
+      <p>No lists yet.</p>
+      <p class="ch-dim">Lists are your collections of uploads. Make one here, or with "Add to list" on any upload.</p>
+      {% else %}
+      <p>{{ (user.display_name or uname) }} has no public lists.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</main>
+
+{% if can_manage %}
+<div id="new-hall" class="ch-modal">
+  <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+  <form method="post" action="/api/v2/me/lists{{ qs }}" class="ch-modal-box ch-ajax" data-ch-refresh="halls hall-dialogs" data-ch-close data-ch-ok="List created">
+    <div class="ch-modal-head"><h2>New list</h2><a href="#_" aria-label="close">&#215;</a></div>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ here }}">
+    <label class="ch-field"><input type="text" name="name" maxlength="100" required autocomplete="off"><span>Name</span></label>
+    <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main">Create</button></div>
+  </form>
+</div>
+
+<div data-ch-live="hall-dialogs">
+  {% for h in ch_halls %}
+  {%- set h_act = "/api/v2/me/lists/" ~ (h.slug|encode_uri_component) -%}
+  <div id="hall-{{ h.slug }}" class="ch-modal">
+    <a href="#_" class="ch-modal-bg" aria-label="close"></a>
+    <div class="ch-modal-box ch-edit-box" data-ch-live="hall-{{ h.slug }}">
+      <div class="ch-modal-head"><h2>Edit list</h2><a href="#_" aria-label="close">&#215;</a></div>
+      <form method="post" action="{{ h_act }}{{ qs }}" class="ch-hall-form ch-ajax" data-ch-refresh="halls hall-dialogs" data-ch-close data-ch-ok="List saved">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}">
+        <label class="ch-field"><input type="text" name="name" maxlength="100" required autocomplete="off" value="{{ h.name }}"><span>Name</span></label>
+        <label class="ch-field"><textarea name="description" rows="3" maxlength="1000">{{ (h.description or "") }}</textarea><span>Description</span></label>
+        <div class="ch-edit-vis">
+          <label class="ch-radio"><input type="radio" name="is_private" value="0"{% if not h.is_private %} checked{% endif %}><span><b>Public</b><span class="ch-dim">Everyone can see it on your profile.</span></span></label>
+          <label class="ch-radio"><input type="radio" name="is_private" value="1"{% if h.is_private %} checked{% endif %}><span><b>Private</b><span class="ch-dim">Only you see it.</span></span></label>
+        </div>
+        <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main">Save</button></div>
+      </form>
+      {% if enable_userhall_image_upload %}
+      <section class="ch-edit-sec">
+        <h3>Picture</h3>
+        <div class="ch-hall-pic">
+          <img src="/user_list_image/{{ ownerUser.id }}/{{ h.slug|encode_uri_component }}?m={{ ch_m }}&v={{ h.image_v }}" alt="" loading="lazy" data-ch-hall-img="{{ h.slug }}">
+          <div class="ch-hall-pic-tools">
+            <p class="ch-dim">{{ ("Your own picture." if h.custom_image else "Made from the uploads in it. Upload a picture of your own (gif, jpg, png or webp, max 10 MB).") }}</p>
+            <form method="post" action="{{ h_act }}/image{{ qs }}" enctype="multipart/form-data" class="ch-edit-row ch-ajax" data-ch-refresh="halls hall-{{ h.slug }}" data-ch-bust="{{ h.slug }}" data-ch-ok="Picture saved">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="back" value="{{ here }}#hall-{{ h.slug }}">
+              <label class="ch-chip ch-filepick"><input type="file" name="file" accept="image/gif,image/jpeg,image/png,image/webp" required data-ch-autosubmit><span class="js-only">Choose picture</span></label>
+              <button type="submit" class="ch-chip nojs-only">Upload</button>
+            </form>
+            {% if h.custom_image %}
+            <form method="post" action="{{ h_act }}/image/delete{{ qs }}" class="ch-inline ch-ajax" data-ch-refresh="halls hall-{{ h.slug }}" data-ch-bust="{{ h.slug }}" data-ch-ok="Picture removed">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="back" value="{{ here }}#hall-{{ h.slug }}">
+              <button type="submit" class="ch-btn-text">Remove picture</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+      <section class="ch-edit-sec">
+        <h3>Delete</h3>
+        <div class="ch-edit-row">
+          <a class="ch-chip ch-chip-danger" href="#hall-{{ h.slug }}-delete">Delete list</a>
+          <span class="ch-dim">The uploads stay; only the list goes.</span>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div id="hall-{{ h.slug }}-delete" class="ch-modal">
+    <a href="#hall-{{ h.slug }}" class="ch-modal-bg" aria-label="back"></a>
+    <form method="post" action="{{ h_act }}/delete{{ qs }}" class="ch-modal-box ch-ajax" data-ch-refresh="halls hall-dialogs" data-ch-close data-ch-ok="List deleted">
+      <div class="ch-modal-head"><h2>Delete &ldquo;{{ h.name }}&rdquo;?</h2><a href="#hall-{{ h.slug }}" aria-label="back">&#215;</a></div>
+      <p class="ch-dim">The list and its list of {{ ((h.total_items or 0)|int)|locale_number }} upload{{ ("" if ((h.total_items or 0)|int) == 1 else "s") }} will be deleted. The uploads themselves stay.</p>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}">
+      <div class="ch-modal-btns"><a href="#hall-{{ h.slug }}" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main ch-btn-danger">Delete</button></div>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% include "frontends/chan/snippets/footer.html" %}

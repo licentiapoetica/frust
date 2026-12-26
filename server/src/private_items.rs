@@ -80,7 +80,7 @@ pub fn from_path(st: &AppState, path: &str) -> Option<PrivateHit> {
     } else {
         let name = clean(path.strip_prefix("/t/").or_else(|| path.strip_prefix("/ca/"))?);
         let stem = crate::media::mime::file_stem(&name);
-        let stem = stem.strip_suffix("_blur").unwrap_or(stem);
+        let stem = crate::thumbs::base_of(stem);
         match p.thumbs.get(stem) {
             Some(id) => *id,
             None => crate::thumbs::id_of(stem)?,

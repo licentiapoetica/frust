@@ -7,6 +7,7 @@ pub mod admin_media;
 pub mod ajax;
 pub mod apiv2;
 pub mod banned;
+pub mod boards;
 pub mod chan;
 pub mod chat;
 pub mod comment_upload;
@@ -44,6 +45,7 @@ pub mod wordfilter;
 pub fn build() -> Router {
     let mut r = Router::new();
     banned::register(&mut r);
+    boards::register(&mut r);
     password_change::register(&mut r);
     index::register(&mut r);
     random::register(&mut r);

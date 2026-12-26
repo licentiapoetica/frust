@@ -1,0 +1,205 @@
+//! What the chan frontend's script asks for, and deleting posts.
+//!
+//! * `GET /api/v2/boards`: the boards
+//! * `GET /api/v2/boards/thread/<no>?after=<no>`: new posts (as HTML), the numbers that are there, the
+//!   thread's state
+//! * `GET /api/v2/boards/post/<no>`: one post, for the preview of a quote from another thread
+//! * `GET /api/v2/boards/watch?t=<no>:<last seen>,…`: what is new in watched threads
+//! * `POST /api/v2/boards/delete`: `no` (repeatable), `file_only`: one's own posts, or anyone's for staff
+
+use super::view::{self, Order, Viewer, Which};
+use super::{fail, post::thread_by_no};
+use crate::boards;
+use crate::db::RowExt;
+use crate::http::{Req, Res, Router, json_resp};
+use crate::perms::{self, P};
+use crate::sql;
+use crate::state::AppState;
+use axum::http::Method;
+use serde_json::{Value, json};
+
+pub fn register(r: &mut Router) {
+    r.exact(Method::GET, "/api/v2/boards", None, list);
+    r.exact(Method::GET, "/api/v2/boards/watch", None, watch);
+    r.get(r"^\/api\/v2\/boards\/thread\/(?<no>\d{1,10})$", updates);
+    r.get(r"^\/api\/v2\/boards\/post\/(?<no>\d{1,10})$", one);
+    r.exact(Method::POST, "/api/v2/boards/delete", None, delete);
+}
+
+async fn list(st: AppState, req: Req) -> Res {
+    Ok(json_resp(&json!({ "success": true, "categories": boards::grouped(&st, &st.cfg(), req.session()) }), 200))
+}
+
+fn no(req: &Req) -> i64 {
+    req.param("no").and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// Posts as the thread page shows them.
+fn posts_html(st: &AppState, req: &Req, v: &Viewer, board: &boards::Board, posts: &[Value]) -> String {
+    let data = json!({ "posts": posts, "board": board, "ch_staff": v.staff, "tmp": null });
+    crate::tpl::render(st, Some(req), "frontends/chan/snippets/posts", data)
+}
+
+async fn updates(st: AppState, req: Req) -> Res {
+    let Some(t) = thread_by_no(&st, no(&req)).await?.filter(|t| t.live) else { return fail(404, "This thread doesn't exist any more.") };
+    let v = Viewer::new(&st, &req);
+    let rows = view::threads(&st, &v, None, Which::One(t.item_id), Order::Bump, "", None).await?;
+    let info = view::threads_json(&st, &rows).into_iter().next().filter(|_| boards::may_view(&v.cfg, req.session(), &t.board));
+    let Some(mut info) = info else { return fail(404, "This thread doesn't exist any more.") };
+    let after = req.query("after").and_then(|a| a.parse::<i32>().ok()).unwrap_or(0);
+    let mut posts = view::posts(&st, &v, t.item_id, after.into()).await?;
+    view::add_backlinks(&mut posts);
+    info["page"] = json!(if t.archived { 0 } else { view::page_of(&st, &t.board, t.item_id).await? });
+    info["pages"] = json!(t.board.pages());
+    let nos = if v.replies { view::live_numbers(&st, t.item_id).await? } else { vec![t.no as i32] };
+    let new: Vec<Value> = posts.iter().map(|p| json!({ "no": p["no"], "quotes": p["quotes"], "you": p["you"] })).collect();
+    Ok(json_resp(&json!({ "success": true, "html": posts_html(&st, &req, &v, &t.board, &posts), "new": new, "live": nos, "thread": info }), 200))
+}
+
+async fn one(st: AppState, req: Req) -> Res {
+    let n = no(&req);
+    let v = Viewer::new(&st, &req);
+    let Some(t) = thread_by_no(&st, n).await?.filter(|t| t.live && boards::may_view(&v.cfg, req.session(), &t.board)) else {
+        return fail(404, "This post doesn't exist any more.");
+    };
+    // (the visitor may see the thread, not only its board)
+    if view::threads(&st, &v, None, Which::One(t.item_id), Order::Bump, "", None).await?.is_empty() {
+        return fail(404, "This post doesn't exist any more.");
+    }
+    let Some(p) = view::post(&st, &v, n).await? else { return fail(404, "This post doesn't exist any more.") };
+    let html = posts_html(&st, &req, &v, &t.board, std::slice::from_ref(&p));
+    Ok(json_resp(&json!({ "success": true, "html": html, "thread": t.no, "url": p["url"] }), 200))
+}
+
+async fn watch(st: AppState, req: Req) -> Res {
+    let v = Viewer::new(&st, &req);
+    let mut out = serde_json::Map::new();
+    for part in req.query("t").unwrap_or("").split(',').take(60) {
+        let (n, seen) = part.split_once(':').unwrap_or((part, "0"));
+        let (Ok(n), Ok(seen)) = (n.parse::<i32>(), seen.parse::<i32>()) else { continue };
+        let row = match thread_by_no(&st, n.into()).await?.filter(|t| t.live && boards::may_view(&v.cfg, req.session(), &t.board)) {
+            Some(t) => view::threads(&st, &v, None, Which::One(t.item_id), Order::Bump, "", None).await?.into_iter().next().map(|r| (t, r)),
+            None => None,
+        };
+        let Some((t, row)) = row else {
+            out.insert(n.to_string(), json!({ "gone": true }));
+            continue;
+        };
+        // new posts, and how many of them quote one of the visitor's
+        let new = sql!(
+            "SELECT c.content, p.author_id, p.guest_key FROM comments c JOIN board_posts p ON p.comment_id = c.id WHERE c.item_id = ",
+            t.item_id as i32,
+            " AND NOT COALESCE(c.is_deleted, false) AND c.id > ",
+            seen
+        )
+        .fetch_all(&st.db)
+        .await?;
+        let others: Vec<_> = new.iter().filter(|r| !v.author.as_ref().is_some_and(|a| a.wrote(r))).collect();
+        let mut quoted: Vec<i32> = others.iter().flat_map(|r| super::post::quoted(r.str("content").unwrap_or(""))).collect();
+        quoted.sort_unstable();
+        quoted.dedup();
+        let mine: std::collections::HashSet<i32> = match (&v.author, quoted.is_empty()) {
+            (Some(a), false) => {
+                let mut q = sql!("SELECT comment_id FROM board_posts WHERE comment_id = ANY(", quoted, "::int[]) AND ");
+                match a {
+                    boards::Author::User(id) => q.push("author_id = ").bind(*id as i32),
+                    boards::Author::Guest(k) => q.push("guest_key = ").bind(k.clone()),
+                };
+                q.fetch_scalar_list::<i32, _>(&st.db).await?.into_iter().collect()
+            }
+            _ => Default::default(),
+        };
+        let quotes = others.iter().filter(|r| super::post::quoted(r.str("content").unwrap_or("")).iter().any(|n| mine.contains(n))).count();
+        let info = view::threads_json(&st, &[row]).into_iter().next().unwrap_or(Value::Null);
+        let page = if t.archived { 0 } else { view::page_of(&st, &t.board, t.item_id).await? };
+        out.insert(
+            n.to_string(),
+            json!({ "new": if v.replies { others.len() } else { 0 }, "quotes": if v.replies { quotes } else { 0 }, "archived": t.archived, "last": info["last_no"], "board": info["board"], "url": info["url"], "title": info["title"], "teaser": info["teaser"], "page": page, "pages": t.board.pages() }),
+        );
+    }
+    Ok(json_resp(&json!({ "success": true, "threads": out }), 200))
+}
+
+/// Trash a thread: gone for everyone, restorable from the moderators' trash like any upload.
+pub(crate) async fn delete_thread(st: &AppState, item_id: i64, by: Option<i32>) -> anyhow::Result<()> {
+    let id = item_id as i32;
+    let Some(dest) = sql!("SELECT dest FROM items WHERE id = ", id, " AND NOT is_deleted").fetch_optional(&st.db).await?.map(|r| r.string("dest")) else {
+        return Ok(());
+    };
+    crate::media::delete::trash_item(st, item_id, &dest).await?;
+    sql!("UPDATE items SET is_deleted = true, active = false WHERE id = ", id).execute(&st.db).await?;
+    crate::hidden_items::invalidate();
+    crate::routes::reports::resolve_for_deleted_items(st, vec![id], by).await;
+    Ok(())
+}
+
+async fn delete(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let numbers: Vec<i32> = match &body["no"] {
+        Value::Array(a) => a.iter().filter_map(crate::config::as_int).filter_map(|n| n.try_into().ok()).collect(),
+        Value::String(s) => s.split(',').filter_map(|n| n.trim().parse().ok()).collect(),
+        v => crate::config::as_int(v).and_then(|n| n.try_into().ok()).into_iter().collect(),
+    };
+    if numbers.is_empty() || numbers.len() > 100 {
+        return fail(400, "No post selected.");
+    }
+    let file_only = crate::config::truthy(&body["file_only"]) && crate::config::as_int(&body["file_only"]) != Some(0) && body["file_only"] != "false";
+    let who = boards::Author::of(&req);
+    let session = req.session();
+    let mut deleted = Vec::new();
+    let mut why = "You can only delete your own posts.";
+    for n in numbers {
+        let Some(row) =
+            sql!("SELECT p.*, c.is_deleted FROM board_posts p JOIN comments c ON c.id = p.comment_id WHERE p.comment_id = ", n).fetch_optional(&st.db).await?
+        else {
+            continue;
+        };
+        if row.bool("is_deleted") {
+            continue;
+        }
+        let Some(t) = boards::thread_of(&st, row.i64("item_id").unwrap_or(0)).await? else { continue };
+        let is_op = row.bool("is_op");
+        let own = who.as_ref().is_some_and(|w| w.wrote(&row));
+        let staff = perms::can(&st, session, if is_op { P::ModDeleteItems } else { P::ModComments });
+        if !own && !staff {
+            continue;
+        }
+        if !staff && (t.archived || !t.live) {
+            why = "Posts in an archived thread can't be deleted any more.";
+            continue;
+        }
+        if is_op && file_only {
+            why = "A thread's first file can't be deleted alone.";
+            continue;
+        }
+        let by = session.map(|s| s.id as i32);
+        if is_op {
+            delete_thread(&st, t.item_id, by).await?;
+        } else {
+            crate::routes::comments::delete_files(&st, n).await?;
+            let empty = sql!("SELECT trim(content) = '' AS empty FROM comments WHERE id = ", n).fetch_optional(&st.db).await?.is_some_and(|r| r.bool("empty"));
+            if !file_only || empty {
+                sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", n).execute(&st.db).await?;
+            }
+            crate::social::helpers::notify(&st, "comments", &json!({ "type": "delete", "item_id": t.item_id, "comment_id": n.to_string() })).await;
+        }
+        if !own {
+            if let Some(s) = session {
+                crate::audit::log(
+                    &st,
+                    s.id,
+                    "board_post_delete",
+                    "board_post",
+                    n.to_string(),
+                    json!({ "board": t.board.slug, "thread": t.no, "file_only": file_only }),
+                )
+                .await;
+            }
+        }
+        deleted.push(n);
+    }
+    if deleted.is_empty() {
+        return fail(403, why);
+    }
+    Ok(json_resp(&json!({ "success": true, "deleted": deleted, "msg": if file_only { "File deleted." } else { "Post deleted." } }), 200))
+}

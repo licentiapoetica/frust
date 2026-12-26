@@ -1,0 +1,67 @@
+{#- chan index. "/" is the homepage (the boards); every other listing (/p/2, /tag/x, /user/x/uploads,
+    /video, ...) is a catalog of the site's uploads. /?login=1 and /?register=1 are the log-in pages. -#}
+{% if (private_society and not session) %}
+{% include "index.html" %}
+{% elif (not session and url and url.qs and url.qs.login) %}
+{% include "frontends/chan/login.html" %}
+{% elif (not session and url and url.qs and url.qs.register) %}
+{% set token = (url.qs.token or "") %}
+{% include "frontends/chan/register.html" %}
+{% else %}
+{#- the homepage is "/" itself: the type filter is a cookie (tmp.mime) and must not hide it -#}
+{%- set ch_filtered = (tmp and (tmp.user or tmp.tag or tmp.hall or tmp.userHall)) -%}
+{%- if (url and url.pathname == "/" and not ch_filtered) -%}
+{% include "frontends/chan/snippets/home.html" %}
+{%- else -%}
+{%- if tmp and tmp.user -%}
+  {%- set ch_base = "/user/" ~ (tmp.user|lower|encode_uri_component) ~ "/" ~ (tmp.view_mode or "uploads") ~ "/" -%}
+  {%- set ch_head = ((tmp.user|lower) ~ ("'s favs" if tmp.view_mode == "favs" else "'s uploads")) -%}
+{%- elif tmp and tmp.tag -%}
+  {%- set ch_base = "/tag/" ~ (tmp.tag|encode_uri_component) ~ "/" -%}
+  {%- set ch_head = "#" ~ tmp.tag|lower -%}{%- set ch_q = tmp.tag|lower -%}
+{%- elif tmp and tmp.hall -%}
+  {%- set ch_base = "/list/" ~ ((tmp.hall.slug if tmp.hall.slug else tmp.hall)|encode_uri_component) ~ "/" -%}
+  {%- set ch_head = (tmp.hall.name if tmp.hall.name else tmp.hall) -%}
+{%- elif tmp and tmp.userHall -%}
+  {%- set ch_base = (link.main if (link and link.main) else "/") -%}
+  {%- set ch_head = (tmp.userHall.name if tmp.userHall.name else tmp.userHall) -%}
+{%- else -%}
+  {%- set ch_base = "/p/1" -%}
+  {%- set ch_head = "All uploads" -%}
+{%- endif -%}
+{%- set ch_title = ch_head -%}
+{%- set ch_page = "results" -%}
+{%- set ch_tab = "all" if ch_head == "All uploads" else "" -%}
+{#- Only the media types the site has (allowedMimes → scroller_mime_cats, Flash with enable_swf) and
+    the visitor may filter by (filter_mimes). With one type there is nothing to pick. The links set the
+    `mime` cookie (/mime), as f0ckm's picker does, and work without JavaScript. -#}
+{%- set ch_cats = (scroller_mime_cats if (scroller_mime_cats is defined and scroller_mime_cats is sequence) else ["video", "image", "audio"]) -%}
+{%- set ch_ok = (filter_mimes if (filter_mimes is defined and filter_mimes is sequence) else ["image", "video", "audio", "flash"]) -%}
+{%- set ch_types = ([["image", "Images"]] if ("image" in ch_cats and "image" in ch_ok) else [])
+    + ([["video", "Videos"]] if ("video" in ch_cats and "video" in ch_ok) else [])
+    + ([["audio", "Audio"]] if ("audio" in ch_cats and "audio" in ch_ok) else [])
+    + ([["flash", "Flash"]] if (enable_swf and "flash" in ch_ok) else []) -%}
+{%- set ch_type = (("" if "," in tmp.mime else tmp.mime) if (tmp and tmp.mime) else "all") -%}
+{%- set ch_back = ch_base|encode_uri_component -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  <h1 class="ch-board-title">{{ ch_head }}</h1>
+  {% if tmp and tmp.hall and tmp.hall.description %}<p class="ch-board-sub">{{ tmp.hall.description }}</p>{% endif %}
+  {% if tmp and tmp.userHallOwner %}<p class="ch-board-sub">A list by <a href="/user/{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner)|lower|encode_uri_component }}/lists">{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner) }}</a></p>{% endif %}
+  {% if tmp and tmp.user %}<p class="ch-board-sub"><a href="/user/{{ tmp.user|lower|encode_uri_component }}">Profile</a> &middot; {% if tmp.view_mode == "favs" %}<a href="/user/{{ tmp.user|lower|encode_uri_component }}/uploads">uploads</a>{% else %}<a href="/user/{{ tmp.user|lower|encode_uri_component }}/favs">favs</a>{% endif %}</p>{% endif %}
+  <hr>
+  <p class="ch-ctrl">{% if ch_types|length > 1 %}[<a href="/mime?back={{ ch_back }}"{% if ch_type == "all" %} class="active" aria-current="page"{% endif %}>All</a>] {% for ty in ch_types %}[<a href="/mime?{{ ty[0] }}=1&amp;back={{ ch_back }}"{% if ch_type == ty[0] %} class="active" aria-current="page"{% endif %}>{{ ty[1] }}</a>] {% endfor %}{% endif %}<span class="ch-dim">{{ (total or 0)|locale_number }} uploads</span></p>
+  <hr>
+  {% set posts = (items or []) %}{% set posts_link = link.main %}
+  {% if posts %}
+  {% include "frontends/chan/snippets/grid.html" %}
+  <hr>
+  {% include "frontends/chan/snippets/pagination.html" %}
+  {% else %}
+  <div class="ch-none"><p>Nothing here{% if session %}, at least in this <a href="/settings">mode</a>{% endif %}.</p></div>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}
+{%- endif %}
+{% endif %}

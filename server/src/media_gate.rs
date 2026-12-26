@@ -62,6 +62,8 @@ fn target(path: &str) -> Option<Target> {
         if base.is_empty() || base.contains('/') || base.ends_with("_blur") {
             return None;
         }
+        // the uncut picture of a board's thread has its item's rating too
+        let base = base.strip_suffix("_board").map(str::to_string).unwrap_or(base);
         return Some(Target::Thumb(crate::thumbs::id_of(&base), base));
     }
     let rest = path.strip_prefix("/ca/")?;

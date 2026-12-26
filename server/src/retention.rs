@@ -2,7 +2,7 @@
 //!
 //! All periods are in days, configured under `websrv.*` (0 = keep forever):
 //!   `retention_ip_days`              stored IPs: `user_ips` rows are deleted; IP columns on sessions,
-//!                                    anon identities, uploads, comments, reports and ToS acceptances are set to NULL
+//!                                    anon identities, uploads, comments, board posts, reports and ToS acceptances are set to NULL
 //!   `retention_activity_log_days`    `anon_activity_log` rows are deleted
 //!   `retention_login_attempts_days`  `login_attempts` rows are deleted
 //!   `retention_sessions_days`        sessions unused for this long are deleted
@@ -97,6 +97,7 @@ pub async fn run_retention(st: &AppState) {
         step!("anon.last_ip", sql!("update anon_identities set last_ip = null where last_ip is not null and last_seen < ", @c));
         step!("items.uploader_ip", sql!("update items set uploader_ip = null where uploader_ip is not null and stamp < ", cutoff_secs));
         step!("comments.ip", sql!("update comments set ip = null where ip is not null and created_at < ", @c));
+        step!("board_posts.ip", sql!("update board_posts set ip = null where ip is not null and created_at < ", @c));
         step!("reports.reporter_ip", sql!("update reports set reporter_ip = null where reporter_ip is not null and created_at < ", @c));
     }
 

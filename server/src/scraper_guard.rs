@@ -385,6 +385,13 @@ fn client_key(cfg: &crate::config::Config, req: &Req, who: &Who) -> Option<Strin
 fn kind(req: &Req, params: &HashMap<String, String>) -> (Kind, Option<u64>) {
     let p = req.path.as_str();
     let get = req.method == Method::GET || req.method == Method::HEAD;
+    // a board's page, whatever the board is called (crate::boards)
+    if params.contains_key("board") {
+        return match params.get("itemid") {
+            Some(id) => (Kind::Item, get.then(|| thing_hash(&format!("i:{id}")))),
+            None => (Kind::Page, None),
+        };
+    }
     if p.starts_with("/media/") {
         return (Kind::File, get.then(|| thing_hash(&format!("b:{p}"))));
     }

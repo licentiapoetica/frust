@@ -1,0 +1,20 @@
+{#- chan: the tags a user gave, and the page links. -#}
+{%- set ch_title = "Tags by " ~ (user.display_name or user.user or "") -%}
+{%- set ch_page = "results" -%}
+{%- set ch_q = "user:" ~ ((user.user or "")|lower) ~ " tags" -%}
+{%- set ch_tab = "tags" -%}
+{% include "frontends/chan/snippets/head.html" %}
+{% include "frontends/chan/snippets/topbar.html" %}
+<main class="ch-main">
+  {%- set ch_user_what = "Tags" -%}
+  {% include "frontends/chan/snippets/user-head.html" %}
+  {% if toptags %}
+  <div class="ch-grid">
+    {% include "frontends/chan/snippets/tag-cards.html" %}
+  </div>
+  {% include "frontends/chan/snippets/pagination.html" %}
+  {% else %}
+  <div class="ch-none"><p>No tags yet.</p></div>
+  {% endif %}
+</main>
+{% include "frontends/chan/snippets/footer.html" %}

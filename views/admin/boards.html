@@ -1,0 +1,111 @@
+{#- Boards of the chan frontend (server/src/routes/boards/admin.rs). Plain forms that work without
+    JavaScript; /s/js/views/admin/boards.js sends them with fetch and swaps the cards in place. -#}
+{%- macro board_form(b) %}
+<form method="post" action="/api/v2/admin/boards" class="adm-board-form" data-board-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="/admin/boards{% if b.id %}#board-{{ b.id }}{% else %}#boards{% endif %}">
+    <input type="hidden" name="id" value="{{ b.id }}">
+    <div class="adm-board-grid">
+        <label class="adm-board-field"><span>Address</span><input type="text" name="slug" class="adm-text" value="{{ b.slug }}" maxlength="16" pattern="/?[a-zA-Z0-9]+/?" placeholder="b" autocomplete="off" required><small>The board is at /address: 1 to 16 letters and digits.</small></label>
+        <label class="adm-board-field"><span>Name</span><input type="text" name="name" class="adm-text" value="{{ b.name }}" maxlength="80" placeholder="Random" required></label>
+        <label class="adm-board-field"><span>Category</span><input type="text" name="category" class="adm-text" value="{{ b.category }}" maxlength="60" list="board-categories"><small>Boards are grouped by it.</small></label>
+        <label class="adm-board-field adm-board-wide"><span>Description</span><input type="text" name="description" class="adm-text" value="{{ b.description }}" maxlength="500"></label>
+        <label class="adm-board-field"><span>Rating of new threads</span>
+            <select name="rating" class="adm-text adm-select">
+                {%- for r in ["sfw", "nsfw"] + (["nsfl"] if (enable_nsfl or b.rating == "nsfl") else []) %}
+                <option value="{{ r }}"{% if b.rating == r %} selected{% endif %}>{{ r|upper }}</option>
+                {%- endfor %}
+            </select>
+        </label>
+        <label class="adm-board-field"><span>Who may post</span>
+            <select name="post_access" class="adm-text adm-select">
+                {%- for a in access %}
+                <option value="{{ a[0] }}"{% if b.post_access == a[0] %} selected{% endif %}>{{ a[1] }}</option>
+                {%- endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="adm-board-checks">
+        <label><input type="checkbox" name="names" value="1"{% if b.names %} checked{% endif %}> Names and tripcodes</label>
+        <label><input type="checkbox" name="poster_ids" value="1"{% if b.poster_ids %} checked{% endif %}> An ID per poster and thread</label>
+        <label><input type="checkbox" name="closed" value="1"{% if b.closed %} checked{% endif %}> Closed: only staff can post</label>
+    </div>
+    <fieldset class="adm-board-checks">
+        <legend>File types (none ticked: all the site takes)</legend>
+        {%- for ty in types %}
+        <label><input type="checkbox" name="type_{{ ty[0] }}" value="1"{% if ty[0] in b.file_types %} checked{% endif %}> {{ ty[1] }}</label>
+        {%- endfor %}
+    </fieldset>
+    <details class="adm-board-limits"{% if not b.id %} open{% endif %}>
+        <summary>Thread lifetime and limits</summary>
+        <div class="adm-board-grid">
+            {%- for n in numbers %}
+            <label class="adm-board-field"><span>{{ n.label }}</span><input type="number" name="{{ n.key }}" class="adm-text" value="{{ b[n.key] }}" min="{{ n.min }}" max="{{ n.max }}" step="1"><small>{{ n.help }}</small></label>
+            {%- endfor %}
+        </div>
+    </details>
+    <button type="submit" class="adm-btn">{{ ("Save" if b.id else "Make the board") }}</button>
+</form>
+{%- endmacro %}
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-boards" id="adm-boards">
+        <h2>Boards</h2>
+        <p class="adm-page-intro">Imageboards of the <strong>chan</strong> frontend. A thread is a normal upload everywhere else, by Anonymous. Moderators can look up who wrote a post; every look goes to the audit log.</p>
+
+        <div data-boards-live="notes">
+            {% if not chan_offered %}
+            <p class="adm-board-note">The chan frontend is switched off, so nobody sees the boards. Add it to the frontends in the <a href="/admin/settings">site settings</a>.</p>
+            {% elif not chan_default %}
+            <p class="adm-board-note">Visitors see the boards once they pick the chan frontend (<a href="/frontend/chan">switch to it</a>). To show it to everyone, make it the default in the <a href="/admin/settings">site settings</a>.</p>
+            {% endif %}
+            {% if boardsList|selectattr("post_access", "equalto", "everyone")|list and not captcha_on %}
+            <p class="adm-board-note adm-board-warn">A board is open to everyone, but the captcha is switched off: bots can post there. Switch it on in the <a href="/admin/settings">site settings</a>.</p>
+            {% endif %}
+            {% if approval_on %}
+            <p class="adm-board-note">Uploads need approval on this site, and so do new threads of guests and new users: they wait in the <a href="/mod/approve">approval queue</a>. Replies show up at once.</p>
+            {% endif %}
+        </div>
+
+        <section class="adm-section" id="boards">
+            <h2 class="adm-section-title">Boards <span class="adm-count" data-boards-live="count">{{ boardsList|length }}</span></h2>
+            <div class="adm-board-list" data-boards-list>
+                {% for b in boardsList %}
+                <details class="adm-panel adm-board" id="board-{{ b.id }}" data-board="{{ b.id }}">
+                    <summary><strong>/{{ b.slug }}/</strong> {{ b.name }}
+                        <span class="adm-muted">{% if b.category %}{{ b.category }} · {% endif %}{{ b.rating|upper }} · {{ b.live }} live, {{ b.archived }} archived{% if b.closed %} · closed{% endif %}</span></summary>
+                    <p><a href="/{{ b.slug }}">Open the board</a></p>
+                    {{ board_form(b) }}
+                    <details class="adm-board-delete">
+                        <summary>Delete this board</summary>
+                        <form method="post" action="/api/v2/admin/boards/delete" data-board-delete>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="back" value="/admin/boards#boards">
+                            <input type="hidden" name="id" value="{{ b.id }}">
+                            <div class="adm-board-checks">
+                                <label><input type="radio" name="threads" value="keep" checked> Keep its threads as normal uploads</label>
+                                <label><input type="radio" name="threads" value="trash"> Put its threads in the trash</label>
+                            </div>
+                            <label class="adm-board-field"><span>Type {{ b.slug }} to confirm</span><input type="text" name="confirm" class="adm-text" autocomplete="off" required></label>
+                            <button type="submit" class="adm-btn adm-btn-danger">Delete the board</button>
+                        </form>
+                    </details>
+                </details>
+                {% endfor %}
+            </div>
+            <p class="adm-muted" data-boards-live="empty"{% if boardsList %} hidden{% endif %}>No boards yet. Make the first one below.</p>
+        </section>
+
+        <section class="adm-section" id="new-board">
+            <h2 class="adm-section-title">New board</h2>
+            <div class="adm-panel" data-boards-live="new">{{ board_form(blank) }}</div>
+        </section>
+        <datalist id="board-categories">{% for c in boardsList|map(attribute="category")|unique %}{% if c %}<option value="{{ c }}">{% endif %}{% endfor %}</datalist>
+    </div>
+    {#- inside #main: in-page navigation swaps only that -#}
+    <script src="/s/js/views/admin/boards.js?v={{ mtime("/public/s/js/views/admin/boards.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

@@ -1,0 +1,31 @@
+{#- Under the posts: delete the selected ones, the board's style, and the report dialog (:target, so it
+    opens without JavaScript: the arrow of a post links to ?report=<no>#r<no>). -#}
+{%- set ch_here_url = (url.pathname if url else "/") -%}
+{%- set ch_report = (url.qs.report if (url and url.qs and url.qs.report) else "") -%}
+<form class="ch-delform" id="ch-del" method="post" action="/api/v2/boards/delete">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ ("/" ~ board.slug if ch_view != "thread" else ch_here_url) }}">
+  Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label> <button type="submit" class="ch-btn">Delete</button>
+</form>
+<div class="ch-modal" id="r{{ ch_report }}" data-ch-report role="dialog" aria-modal="true" aria-label="Report a post">
+  <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
+  <form class="ch-modal-box" method="post" action="/api/v2/report" id="ch-reportform">
+    <h2>Report post No.<span class="ch-report-no">{{ ch_report }}</span></h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ ch_here_url }}">
+    <input type="hidden" name="comment_id" value="{{ ch_report }}">
+    {% for c in [["spam", "Spam or flooding"], ["off_topic", "Off-topic"], ["illegal", "Violates the law"], ["private_info", "Private information"], ["threats", "Threats"], ["other", "Something else"]] %}
+    <label class="ch-inline-check ch-block"><input type="checkbox" name="categories[]" value="{{ c[0] }}"> {{ c[1] }}</label>
+    {% endfor %}
+    <label class="ch-block">More (optional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>
+    {% if captcha_enabled %}
+    <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
+    {% include "frontends/chan/snippets/cap-image.html" %}
+    {% endif %}
+    <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Report</button></p>
+  </form>
+</div>
+{% if captcha_enabled and not board_captcha %}
+<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
+<script src="/s/cap/cap.min.js?v=0.1.58" defer></script>
+{% endif %}

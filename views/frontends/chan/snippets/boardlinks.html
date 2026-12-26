@@ -1,0 +1,3 @@
+{#- [ a / b / c ] [ d / e ]: the boards by category (boards_nav: tpl.rs), the open one marked. -#}
+{%- set ch_here = (board.slug if (board is defined and board and board.slug) else "") -%}
+{% for c in (boards_nav or []) %}<span class="ch-bl">[{% for b in c.boards %} <a href="/{{ b.slug }}" title="{{ b.name }}"{% if b.slug == ch_here %} class="current" aria-current="page"{% endif %}>{{ b.slug }}</a>{% if not loop.last %} /{% endif %}{% endfor %} ]</span> {% endfor %}

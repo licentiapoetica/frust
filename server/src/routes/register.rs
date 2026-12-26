@@ -839,7 +839,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
         render_error!("Username contains invalid characters. Only A-Z, 0-9, _, -, and . are allowed.");
     }
     // anon_* logins are reserved for anonymous shadow users
-    if username.to_lowercase().starts_with("anon_") || username.to_lowercase() == "anonymous" {
+    if username.to_lowercase().starts_with("anon_") || username.to_lowercase() == "anonymous" || crate::boards::is_system_login(&username.to_lowercase()) {
         render_error!("Username taken");
     }
     // JS `.length` counts UTF-16 units
