@@ -8,16 +8,12 @@
 {%- set ch_title = ch_q -%}
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "" -%}
+{%- set ch_h1 = "Search: " ~ ch_q -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  <h1 class="ch-board-title">Search</h1>
+  <p class="ch-ctrl">[<a href="/search?tag={{ ch_q|encode_uri_component }}"{% if not ch_strict %} class="active" aria-current="true"{% endif %}>Any tag</a>] [<a href="/search?tag={{ ch_q|encode_uri_component }}&amp;mode=strict"{% if ch_strict %} class="active" aria-current="true"{% endif %} title="all tags must match">All tags</a>]<span class="ch-stats">{{ (count or 0)|locale_number }} uploads{% if (pagination and pagination.page and pagination.page > 1) %}, page {{ pagination.page }} of {{ pagination.end }}{% endif %}</span></p>
   <hr>
-  <div class="ch-tools">
-    <a href="/search?tag={{ ch_q|encode_uri_component }}"{% if not ch_strict %} class="active"{% endif %}>Any tag</a>
-    <a href="/search?tag={{ ch_q|encode_uri_component }}&amp;mode=strict"{% if ch_strict %} class="active"{% endif %} title="all tags must match">All tags</a>
-  </div>
-  <p class="ch-stats">{{ (count or 0)|locale_number }} uploads{% if (pagination and pagination.page and pagination.page > 1) %} &middot; Page {{ pagination.page }} of {{ pagination.end }}{% endif %}</p>
   {% set su_cls = "ch-search" %}{% include "snippets/search-understood.html" %}
   {% if (searched and result|length) %}
   <ol class="ch-results">
@@ -28,13 +24,13 @@
     <li class="ch-result">
       <a class="ch-result-thumb" href="{{ href }}"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></a>
       <div class="ch-result-text">
-        <div class="ch-result-head">{% if line.username and not is_anonymized %}<a class="ch-result-name" href="/user/{{ line.username|lower|encode_uri_component }}">{{ line.username }}</a>{% else %}<span class="ch-result-name">Anonymous</span>{% endif %} <a href="{{ href }}">No.{{ ref }}</a>{% if line.mime %} <span class="ch-dim">{{ line.mime }}</span>{% endif %}</div>
-        {% if line.title %}<h3 class="ch-result-title">{{ line.title }}</h3>{% endif %}
+        <div class="ch-result-head">{% if line.title %}<span class="ch-subject">{{ line.title }}</span> {% endif %}{% if line.username and not is_anonymized %}<a class="ch-result-name" href="/user/{{ line.username|lower|encode_uri_component }}">{{ line.username }}</a>{% else %}<span class="ch-result-name">Anonymous</span>{% endif %} <a href="{{ href }}">No.{{ ref }}</a>{% if line.mime %} <span class="ch-dim">{{ line.mime }}</span>{% endif %}</div>
         {% if line.tag or (line.score is defined and line.score is number) %}<p class="ch-result-snippet">{% if line.tag %}Tagged <a href="/tag/{{ line.tag|lower|encode_uri_component }}">{{ line.tag }}</a>{% endif %}{% if (line.score is defined and line.score is number) %} <span class="ch-dim">Match: {{ (line.score * 100)|fixed(0) }}%</span>{% endif %}</p>{% endif %}
       </div>
     </li>
     {% endfor %}
   </ol>
+  <hr>
   {% include "frontends/chan/snippets/pagination.html" %}
   {% else %}
   <div class="ch-none">

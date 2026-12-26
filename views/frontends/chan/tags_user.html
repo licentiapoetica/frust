@@ -3,15 +3,16 @@
 {%- set ch_page = "results" -%}
 {%- set ch_q = "user:" ~ ((user.user or "")|lower) ~ " tags" -%}
 {%- set ch_tab = "tags" -%}
+{%- set ch_h1 = ch_title -%}
+{%- set ch_sub -%}{% include "frontends/chan/snippets/user-links.html" %}{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  {%- set ch_user_what = "Tags" -%}
-  {% include "frontends/chan/snippets/user-head.html" %}
   {% if toptags %}
   <div class="ch-grid">
     {% include "frontends/chan/snippets/tag-cards.html" %}
   </div>
+  <hr>
   {% include "frontends/chan/snippets/pagination.html" %}
   {% else %}
   <div class="ch-none"><p>No tags yet.</p></div>

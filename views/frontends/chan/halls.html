@@ -3,11 +3,10 @@
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "lists" -%}
 {%- set ch_m = ((session.mode if session else 0) or 0) -%}
+{%- set ch_h1 = "Lists" -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  <h1 class="ch-board-title">Lists</h1>
-  <hr>
   {% if hallsList %}
   <div class="ch-grid">
     {% for h in hallsList %}

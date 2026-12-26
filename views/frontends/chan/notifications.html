@@ -4,22 +4,22 @@
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "" -%}
 {%- set ch_tab_q = (activeTab or "")|encode_uri_component -%}
+{%- set ch_h1 = "Notifications" -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main">
-  <h1 class="ch-board-title">Notifications</h1>
-  <hr>
-  <div class="ch-tools">
-    {% if enable_comments %}<a href="/notifications?tab=user"{% if activeTab == "user" %} class="active"{% endif %}>User{% if tabUnread and tabUnread.user %} ({{ tabUnread.user }}){% endif %}</a>{% endif %}
-    <a href="/notifications?tab=system"{% if activeTab == "system" %} class="active"{% endif %}>System{% if tabUnread and tabUnread.system %} ({{ tabUnread.system }}){% endif %}</a>
-    {% if session and session.admin %}<a href="/notifications?tab=admin"{% if activeTab == "admin" %} class="active"{% endif %}>Admin{% if tabUnread and tabUnread.admin %} ({{ tabUnread.admin }}){% endif %}</a>{% endif %}
-    {% if enable_comments %}<a href="/subscriptions">Subscriptions</a>{% endif %}
-    <form method="post" action="/api/notifications/read?tab={{ ch_tab_q }}" class="ch-inline ch-ajax ch-tools-end" data-ch-refresh="notifs">
+  <div class="ch-ctrl">
+    {% if enable_comments %}[<a href="/notifications?tab=user"{% if activeTab == "user" %} class="active" aria-current="page"{% endif %}>User{% if tabUnread and tabUnread.user %} ({{ tabUnread.user }}){% endif %}</a>]{% endif %}
+    [<a href="/notifications?tab=system"{% if activeTab == "system" %} class="active" aria-current="page"{% endif %}>System{% if tabUnread and tabUnread.system %} ({{ tabUnread.system }}){% endif %}</a>]
+    {% if session and session.admin %}[<a href="/notifications?tab=admin"{% if activeTab == "admin" %} class="active" aria-current="page"{% endif %}>Admin{% if tabUnread and tabUnread.admin %} ({{ tabUnread.admin }}){% endif %}</a>]{% endif %}
+    {% if enable_comments %}[<a href="/subscriptions">Subscriptions</a>]{% endif %}
+    <form method="post" action="/api/notifications/read?tab={{ ch_tab_q }}" class="ch-inline ch-ajax" data-ch-refresh="notifs">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="back" value="/notifications?tab={{ ch_tab_q }}">
-      <button type="submit" class="ch-linkbtn">Mark all as read</button>
+      [<button type="submit" class="ch-linkbtn">Mark all as read</button>]
     </form>
   </div>
+  <hr>
   <ol class="ch-results ch-notifs" data-ch-live="notifs">
     {% for n in (notifications or []) %}
     {% set ref = (n.item_slug or n.item_id) %}

@@ -4,12 +4,12 @@
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "" -%}
 {%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else "/subscriptions") -%}
+{%- set ch_h1 = "Subscriptions" -%}
 {% include "frontends/chan/snippets/head.html" %}
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main" data-ch-live="subs">
-  <h1 class="ch-board-title">Subscriptions</h1>
+  <p class="ch-ctrl">[<a href="/notifications">Notifications</a>]<span class="ch-stats">Following the comments of {{ (totalCount or (items or [])|length) }} uploads</span></p>
   <hr>
-  <p class="ch-stats">Following the comments of {{ (totalCount or (items or [])|length) }} uploads &middot; <a href="/notifications">Notifications</a></p>
   {% if items %}
   <div class="ch-grid">
     {% for it in items %}
@@ -22,11 +22,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="subscribed" value="0">
         <input type="hidden" name="back" value="{{ here }}">
-        <button type="submit" class="ch-chip ch-chip-small">Unfollow</button>
+        [<button type="submit" class="ch-linkbtn">Unfollow</button>]
       </form>
     </div>
     {% endfor %}
   </div>
+  <hr>
   {% include "frontends/chan/snippets/pagination.html" %}
   {% else %}
   <div class="ch-none"><p>You don't follow any uploads yet. "Follow" on an upload gets you its new comments.</p></div>

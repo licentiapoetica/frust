@@ -4,16 +4,16 @@
     by snippets/footer.html) does the same in place and keeps the list live. The fragment the script
     swaps in is comments-fragment.html, which includes this file. -#}
 {%- set cm = {
-  "class": "cm-chan", "avatars": true, "icons": false, "banners": false, "form_first": false,
-  "title": "Comments", "empty": "No comments yet.",
-  "reply": "Reply", "quote": "Quote", "edit": "Edit", "delete": "Delete", "delete_confirm": "Delete this comment?",
+  "class": "cm-chan", "avatars": false, "id_prefix": "No.", "icons": false, "banners": false, "form_first": false,
+  "title": "Replies", "empty": "No replies yet.",
+  "reply": "Reply", "quote": "Quote", "edit": "Edit", "delete": "Delete", "delete_confirm": "Delete this reply?",
   "reason": "Reason (optional)", "pin": "Pin", "unpin": "Unpin", "pinned": "Pinned",
   "report": "Report", "report_reason": "What's wrong with it? (optional)", "save": "Save", "cancel": "Cancel",
-  "post": "Post", "placeholder": "Comment", "replying_to": "Replying to",
-  "login": "Log in to comment", "login_href": "/?login=1",
-  "locked": "Comments are closed", "no_permission": "You can't comment here.",
-  "lock": "Close comments", "unlock": "Open comments",
+  "post": "Post", "placeholder": "Post a reply", "replying_to": "Replying to",
+  "login": "Log in to reply", "login_href": "/?login=1",
+  "locked": "Thread closed.", "no_permission": "You can't reply here.",
+  "lock": "Close thread", "unlock": "Open thread",
   "show_more": "Show more", "show_less": "Show less", "newest": "Newest", "oldest": "Oldest",
-  "attach": "Files", "emojis": "Emojis", "anonymous": "anonymous",
+  "attach": "Files", "emojis": "Emojis", "anonymous": "Anonymous",
 } -%}
 {% if comment_section is defined and comment_section %}{% include "snippets/comments/section.html" %}{% endif %}

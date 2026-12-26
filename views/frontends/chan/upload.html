@@ -4,13 +4,13 @@
 {%- set ch_title = "Upload" -%}
 {%- set ch_page = "results" -%}
 {%- set ch_tab = "" -%}
+{%- set ch_h1 = "Upload" -%}
 {% include "frontends/chan/snippets/head.html" %}
 <link rel="stylesheet" href="/s/css/fa-layered.css?v={{ mtime("/public/s/css/fa-layered.css") }}">
 <link rel="stylesheet" href="/s/css/upload.css?v={{ mtime("/public/s/css/upload.css") }}">
 {% include "frontends/chan/snippets/topbar.html" %}
 <main class="ch-main ch-upload-page">
   <div class="upload-container" data-mimes='{{ mimes_json }}'>
-    <h1 class="ch-upload-title">Upload</h1>
     <p class="ch-dim">
       {% if uploads_remaining == none %}{{ t("upload_page.limit_unlimited") }}
       {% elif uploads_remaining == 0 %}{{ (t("upload_page.limit_reached")).replace("{limit}", upload_limit, 1) }}
