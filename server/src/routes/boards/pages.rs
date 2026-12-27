@@ -8,12 +8,25 @@ use crate::routes::halls::error_page;
 use crate::state::AppState;
 use serde_json::{Value, json};
 
-/// Whether this visitor's frontend has board pages.
+/// Whether this visitor gets the board pages: their frontend has them, or they are open in every one.
 pub(crate) fn has_boards(st: &AppState, req: &Req) -> bool {
-    crate::tpl::frontend_has_view(st, Some(req), "board")
+    boards::apart(&st.cfg()) || crate::tpl::frontend_has_view(st, Some(req), "board")
 }
 
-pub async fn page(st: AppState, req: Req, board: Board, page: Page) -> Res {
+/// `/boards`: all of them, while they are apart from the site (in chan that is the homepage).
+pub async fn overview(st: AppState, mut req: Req) -> Res {
+    if !boards::apart(&st.cfg()) {
+        return Ok(redirect("/"));
+    }
+    req.extensions.insert(crate::tpl::BoardsPage);
+    let data = json!({ "boards_home": home(&st, &req).await?, "page_meta": { "title": "Boards" }, "tmp": null });
+    Ok(html(crate::tpl::render(&st, Some(&req), "boards", data)))
+}
+
+pub async fn page(st: AppState, mut req: Req, board: Board, page: Page) -> Res {
+    if boards::apart(&st.cfg()) {
+        req.extensions.insert(crate::tpl::BoardsPage);
+    }
     let chan = has_boards(&st, &req);
     if let Page::Thread(no) = page {
         return thread(st, req, board, no, chan).await;
@@ -128,7 +141,7 @@ async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Re
     let subject = info["title"].as_str().filter(|s| !s.is_empty()).or(info["teaser"].as_str().filter(|s| !s.is_empty())).unwrap_or("Thread");
     let subject: String = subject.chars().take(60).collect();
     data["page_meta"] = json!({ "title": format!("/{}/ - {subject}", board.slug), "description": info["teaser"] });
-    data["og_image"] = if board.is_nsfw() { Value::Null } else { json!(crate::thumbs::url(t.item_id)) };
+    data["og_image"] = if board.is_nsfw() || info["text_only"] == true { Value::Null } else { json!(crate::thumbs::url(t.item_id)) };
     data["can_reply"] = json!(!t.archived && (!t.locked || v.staff) && data["post_problem"].is_null());
     data["thread"] = info;
     data["posts"] = json!(posts);

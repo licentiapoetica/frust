@@ -77,7 +77,16 @@ struct Ctx {
     /// Uploads the account may have (super::insert_in_quota); `None`: no limit
     quota: Option<i64>,
     /// A thread on a board (crate::boards): the same file may come again, and nobody is subscribed
-    board: bool,
+    board: Option<BoardThread>,
+}
+
+/// The row in `board_threads` a new thread gets together with its item.
+#[derive(Clone, Copy)]
+pub(crate) struct BoardThread {
+    pub board: i32,
+    /// Started without a file: the item has a stand-in, whatever types the site takes
+    pub text_only: bool,
+    pub spoiler: bool,
 }
 
 /// In the reply of an upload that worked: the new item's number and file.
@@ -352,7 +361,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: max,
         quota,
-        board: false,
+        board: None,
     };
 
     if file.is_none() {
@@ -442,7 +451,7 @@ async fn insert_comment(st: &AppState, ctx: &Ctx, item_id: i64) {
 }
 
 async fn subscribe_uploader(st: &AppState, cfg: &Config, ctx: &Ctx, item_id: i64) {
-    if !cfg.enabled("enable_comments") || ctx.board {
+    if !cfg.enabled("enable_comments") || ctx.board.is_some() {
         return;
     }
     if let Err(e) = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", ctx.user_id(), ", ", item_id as i32, ") ON CONFLICT DO NOTHING")
@@ -788,7 +797,8 @@ async fn file_upload(
 
     let mut actual = mime::detect(&tmp.path).await?;
     let allowed = mime::allowed_mimes(cfg);
-    if !allowed.contains(&actual) {
+    let text_only = ctx.board.is_some_and(|b| b.text_only);
+    if !allowed.contains(&actual) && !text_only {
         return fail(400, &format!("Invalid file type detected: {actual}"));
     }
     if actual == "application/pdf" && !st.settings.enable_pdf() {
@@ -869,7 +879,7 @@ async fn file_upload(
     let dest_path = cfg.paths.pending.join("b").join(&filename);
 
     // Phase B: duplicates
-    let bypass = st.settings.bypass_duplicate_check() || ctx.board;
+    let bypass = st.settings.bypass_duplicate_check() || ctx.board.is_some();
     if !bypass {
         let (by_sum, by_phash) = tokio::join!(queue::check_repost_sum(st, &checksum), queue::check_repost_phash(st, phash.as_deref()));
         if let Some(id) = by_sum? {
@@ -971,6 +981,22 @@ async fn file_upload(
         }
         return over_quota(ctx.quota.unwrap_or(0));
     };
+    // (at once: the live event and the site's listings have to know that it is a thread)
+    if let Some(b) = ctx.board {
+        sql!(
+            "INSERT INTO board_threads (item_id, board_id, spoiler, text_only) VALUES (",
+            item_id as i32,
+            ", ",
+            b.board,
+            ", ",
+            b.spoiler,
+            ", ",
+            b.text_only,
+            ")"
+        )
+        .execute(&st.db)
+        .await?;
+    }
     st.invalidate_upload_count_cache(&ctx.owner);
 
     if ctx.is_album {
@@ -1065,11 +1091,13 @@ async fn file_upload(
         let st = st.clone();
         let cfg = st.cfg();
         let payload = new_item_payload(&cfg, ctx, item_id, &filename, &actual);
-        let (manual, visibility, owner) = (ctx.manual, ctx.visibility, ctx.owner.clone());
+        // (threads of boards that are apart from the site aren't announced as its uploads)
+        let announce = ctx.visibility == 0 && !(ctx.board.is_some() && crate::boards::apart(&cfg));
+        let (manual, owner) = (ctx.manual, ctx.owner.clone());
         tokio::spawn(async move {
             if !manual {
                 notify_new_item(&st, &payload).await;
-                if visibility == 0 {
+                if announce {
                     st.bot.announce(&st, &crate::bot::upload_notice(&st, &owner, "item", item_id).await).await;
                 }
             } else {
@@ -1096,6 +1124,7 @@ pub(crate) struct BoardUpload {
     /// Waits for approval like any upload
     pub pending: bool,
     pub max_bytes: f64,
+    pub thread: BoardThread,
 }
 
 /// Store the file that starts a thread. The reply carries [`Uploaded`] when it worked.
@@ -1119,7 +1148,7 @@ pub(crate) async fn board_upload(st: &AppState, req: &Req, cfg: &Config, u: Boar
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: u.max_bytes,
         quota: None,
-        board: true,
+        board: Some(u.thread),
     };
     file_upload(st, req, cfg, &ctx, &Form::default(), Some(u.file.clone()), vec![u.file], None, vec![]).await
 }

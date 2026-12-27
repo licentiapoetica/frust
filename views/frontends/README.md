@@ -251,6 +251,17 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
   says who wrote it: only staff find out, at `/mod/boards/post/<no>`.
 - Without JavaScript: `?quote=<no>` fills the form with `>>no`, `?report=<no>` is the post to report.
 
+**Boards next to the site** (`websrv.boards_everywhere`, `boards::apart`): with chan not the only
+frontend, the board pages always render as chan (`tpl::BoardsPage`), for everyone, and `/boards`
+(chan's `boards.html`, with `boards_home`) is their front page. chan itself isn't offered any more unless
+it is ticked in the frontends or is the site's own.
+- `boards_apart` is true in every frontend when there are boards to link to: each one has a link to
+  `/boards` in its menu (`nav.boards`).
+- Threads aren't in any listing of the site; `/<item>` leads to the thread. A new one is the live event
+  `new_thread` instead of `new_item`, which only chan's board pages listen to (the `live` hook).
+- A thread without a file (the board's `text_threads`): its item has a stand-in picture, and the thread's
+  data has no file. Pages must cope with an opening post without `files`.
+
 **Settings preferences (optional).** A frontend that only uses some of the preferences lists them in
 `settings-prefs.html` (`{% set prefs = ["language", "show_motd", …] %}`, keys: the
 `"…" in fe_prefs` tests in `views/settings.html`). The settings page then shows only those

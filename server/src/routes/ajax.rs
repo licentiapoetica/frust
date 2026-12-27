@@ -455,6 +455,10 @@ async fn item(st: AppState, req: Req) -> Res {
         };
         return Ok(error_json(&st, &req, &data, &itemid, label_mode, true));
     }
+    // A thread is read on its board: f0ckm.js opens the address itself then, which leads there
+    if crate::boards::apart(&cfg) && crate::boards::thread_of(&st, data["item"]["id"].as_i64().unwrap_or(0)).await?.is_some() {
+        return Ok(json_body(&json!({ "success": false, "message": "This is a thread on a board." })));
+    }
     prepare_item(&st, &req, &mut data, &itemid, &ctx).await;
     if let Some((sq, strict)) = &search {
         super::index::apply_search_nav(&st, &req, &mut data, sq, *strict).await?;

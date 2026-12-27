@@ -820,6 +820,14 @@ pub const SETTINGS: &[Setting] = &[
         default: r#""""#,
         restart: false,
     },
+    toggle(
+        "websrv.boards_everywhere",
+        "appearance",
+        "Look",
+        "Boards next to the site",
+        "The boards (Admin, Boards) open for everyone at /boards, as a discussion forum in the look of chan, without the chan frontend: it is only offered when ticked below. Threads stay out of the site's grid, search and random.",
+        false,
+    ),
     toggle("websrv.frontend_switch", "appearance", "Look", "Visitors pick a frontend", "Visitors can switch to another frontend (/frontend/<name>).", true),
     pick(
         "websrv.frontends",

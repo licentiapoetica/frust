@@ -343,6 +343,7 @@ pub fn item_url(item_ref: &Value, input: &str, strict: bool) -> String {
 /// Members see everything and narrow it down with `rating:` / `type:`.
 fn visitor_filter(cfg: &crate::config::Config, session: Option<&crate::session::Session>) -> Sql {
     let mut vis = crate::f0cklib::visibility_filter(session);
+    vis.push(&crate::boards::apart_sql(cfg, "items.id"));
     if crate::settings::is_anon_session(session) {
         // guests: no mode (the public one); anonymous accounts: "all" of what they may see
         let mode = session.map(|_| 3);

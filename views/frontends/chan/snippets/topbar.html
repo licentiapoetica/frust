@@ -10,6 +10,7 @@
   {% else %}
   <nav class="ch-boards" aria-label="Boards">
     <a class="ch-top-home" href="/">{% if chan_image %}<img class="ch-logo-img" src="{{ chan_image }}" alt="Home">{% else %}Home{% endif %}</a>
+    {% if boards_apart %}<a class="ch-top-home" href="/boards">Boards</a>{% endif %}
     <span class="ch-boards-list" id="ch-boards-list">{% include "frontends/chan/snippets/boardlinks.html" %}</span>
   </nav>
   <div class="ch-top-right">

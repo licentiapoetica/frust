@@ -237,9 +237,16 @@ pub(crate) fn safe_ratings(cfg: &Config, ratings: Option<&Vec<String>>, session:
     Some(safe)
 }
 
+/// [`rating_mode`], without the threads of boards that are apart from the site ([`crate::boards::apart`]):
+/// the condition of every listing.
+pub(crate) fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&Vec<String>>, session: Option<&Session>) -> String {
+    let base = rating_mode(cfg, mode, ratings, session);
+    if crate::boards::apart(cfg) { format!("({base}){}", crate::boards::apart_sql(cfg, "items.id")) } else { base }
+}
+
 /// `computeBaseMode(mode, ratings, session)` — SQL condition for the rating mode. Built only from
 /// integers and fixed strings (plus the anon owner name, restricted to `[a-z0-9_]`).
-pub(crate) fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&Vec<String>>, session: Option<&Session>) -> String {
+pub(crate) fn rating_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&Vec<String>>, session: Option<&Session>) -> String {
     let mut eff_mode = mode.unwrap_or(0);
     let ratings_arr = ratings.filter(|r| !r.is_empty()).cloned();
     let mut safe = ratings_arr.clone();

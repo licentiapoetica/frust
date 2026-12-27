@@ -439,6 +439,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             } else {
                 q.push(&modequery);
             }
+            q.push(&crate::boards::apart_sql(&cfg, "ta.item_id"));
             q.push(" AND items.active = true AND coalesce(items.visibility, 0) = 0 ");
             q.append(&mime_sql).push(" ");
             if check_filter {

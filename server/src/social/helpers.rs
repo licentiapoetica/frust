@@ -85,9 +85,16 @@ fn has_user(session: Option<&Session>) -> bool {
     session.map(|s| !s.user.is_empty()).unwrap_or(false)
 }
 
+/// [`rating_mode`], without the threads of boards that are apart from the site ([`crate::boards::apart`]):
+/// the condition of every listing.
+pub fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&[String]>, session: Option<&Session>) -> String {
+    let base = rating_mode(cfg, mode, ratings, session);
+    if crate::boards::apart(cfg) { format!("({base}){}", crate::boards::apart_sql(cfg, "items.id")) } else { base }
+}
+
 /// `f0cklib.computeBaseMode(mode, ratings, session)` — SQL condition (built only from integers
 /// and the validated shadow-login name).
-pub fn compute_base_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&[String]>, session: Option<&Session>) -> String {
+fn rating_mode(cfg: &Config, mode: Option<i64>, ratings: Option<&[String]>, session: Option<&Session>) -> String {
     let mut eff_mode = mode.unwrap_or(0);
     let ratings_arr: Option<Vec<String>> = ratings.filter(|r| !r.is_empty()).map(<[String]>::to_vec);
     let mut safe = ratings_arr;

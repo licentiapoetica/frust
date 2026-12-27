@@ -611,7 +611,8 @@ CREATE TABLE public.boards (
     purge_days integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     captcha character varying(8) DEFAULT 'site'::character varying NOT NULL,
-    banners text[] DEFAULT '{}'::text[] NOT NULL
+    banners text[] DEFAULT '{}'::text[] NOT NULL,
+    text_threads boolean DEFAULT false NOT NULL
 );
 
 
@@ -625,7 +626,8 @@ CREATE TABLE public.board_threads (
     bumped_at timestamp with time zone DEFAULT now() NOT NULL,
     sticky boolean DEFAULT false NOT NULL,
     spoiler boolean DEFAULT false NOT NULL,
-    archived_at timestamp with time zone
+    archived_at timestamp with time zone,
+    text_only boolean DEFAULT false NOT NULL
 );
 
 

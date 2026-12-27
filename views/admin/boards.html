@@ -38,6 +38,7 @@
         <label><input type="checkbox" name="names" value="1"{% if b.names %} checked{% endif %}> Names and tripcodes</label>
         <label><input type="checkbox" name="poster_ids" value="1"{% if b.poster_ids %} checked{% endif %}> An ID per poster and thread</label>
         <label><input type="checkbox" name="closed" value="1"{% if b.closed %} checked{% endif %}> Closed: only staff can post</label>
+        <label><input type="checkbox" name="text_threads" value="1"{% if b.text_threads %} checked{% endif %}> Threads can start without a file</label>
     </div>
     <fieldset class="adm-board-checks">
         <legend>File types (none ticked: all the site takes)</legend>
@@ -62,13 +63,14 @@
     {% include "snippets/admin-back.html" %}
     <div class="container adm adm-boards" id="adm-boards">
         <h2>Boards</h2>
-        <p class="adm-page-intro">Imageboards of the <strong>chan</strong> frontend. A thread is a normal upload everywhere else, by Anonymous. Moderators can look up who wrote a post; every look goes to the audit log.</p>
+        <p class="adm-page-intro">Imageboards of the <strong>chan</strong> frontend. {% if boards_open %}They are open to everyone at <a href="/boards" data-no-ajax>/boards</a>, apart from the site: threads aren't in its grid, search or random.{% else %}A thread is a normal upload everywhere else, by Anonymous.{% endif %} Moderators can look up who wrote a post; every look goes to the audit log.</p>
 
         <div data-boards-live="notes">
-            {% if not chan_offered %}
-            <p class="adm-board-note">The chan frontend is switched off, so nobody sees the boards. Add it to the frontends in the <a href="/admin/settings">site settings</a>.</p>
+            {% if boards_open %}
+            {% elif not chan_offered %}
+            <p class="adm-board-note">The chan frontend is switched off, so nobody sees the boards. Switch on "Boards next to the site" in the <a href="/admin/settings#appearance">site settings</a> to have them without it, or add chan to the frontends there.</p>
             {% elif not chan_default %}
-            <p class="adm-board-note">Visitors see the boards once they pick the chan frontend (<a href="/frontend/chan">switch to it</a>). To show it to everyone, make it the default in the <a href="/admin/settings">site settings</a>.</p>
+            <p class="adm-board-note">Visitors see the boards once they pick the chan frontend (<a href="/frontend/chan">switch to it</a>). To show it to everyone, make it the default in the <a href="/admin/settings#appearance">site settings</a>, or switch on "Boards next to the site" there to have the boards without the frontend.</p>
             {% endif %}
             {% if boardsList|selectattr("post_access", "equalto", "everyone")|selectattr("captcha", "equalto", "site")|list and not captcha_on %}
             <p class="adm-board-note adm-board-warn">A board is open to everyone, but the captcha is switched off: bots can post there. Switch it on in the <a href="/admin/settings">site settings</a>.</p>

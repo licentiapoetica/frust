@@ -120,6 +120,8 @@ async fn prepare(st: &AppState, cfg: &Config, o: &FeedOpts<'_>, pick: Pick) -> a
         q.append(&ex).push(" ");
         if use_tag_id.is_none() {
             q.push("AND ").push(&modequery);
+        } else {
+            q.push(&crate::boards::apart_sql(cfg, "items.id"));
         }
         // The capped global pool is a random sample: ordered by id it only ever held the oldest 10000
         // items, and random never reached anything newer. (The client shuffles it anyway.)

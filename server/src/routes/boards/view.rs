@@ -37,7 +37,7 @@ impl Viewer {
         // As for every listing: ratings and hidden tags of guests and anonymous accounts
         // (notifications.rs Audience); a member who opens a board wants to see it
         let mut w = Sql::new("items.active AND NOT items.is_deleted AND COALESCE(items.visibility, 0) = 0 AND ");
-        w.push(&crate::f0cklib::compute_base_mode(&cfg, session.map(|_| 3), None, session)).push(" ");
+        w.push(&crate::f0cklib::rating_mode(&cfg, session.map(|_| 3), None, session)).push(" ");
         w.append(&crate::f0cklib::global_filter_sql(st, &cfg, session));
         let (site_hosts, media_hosts) = crate::routes::comments::render_hosts(&cfg, &req.host_without_port());
         Viewer {
@@ -101,7 +101,7 @@ pub async fn threads(
     page: Option<(i64, i64)>,
 ) -> anyhow::Result<Vec<Row>> {
     let mut q = Sql::new(
-        "SELECT x.*, count(*) OVER () AS total FROM (SELECT t.item_id, t.board_id, p.comment_id AS no, items.title, t.sticky, t.spoiler, t.archived_at, t.bumped_at,
+        "SELECT x.*, count(*) OVER () AS total FROM (SELECT t.item_id, t.board_id, p.comment_id AS no, items.title, t.text_only, t.sticky, t.spoiler, t.archived_at, t.bumped_at,
             COALESCE(items.is_comments_locked, false) AS locked, items.expires_at, c.content,
             (SELECT count(*) FROM comments r WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) - 1 AS replies,
             (SELECT count(*) FROM comment_files f JOIN comments r ON r.id = f.comment_id WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS files,
@@ -177,7 +177,8 @@ fn thread_json(st: &AppState, r: &Row) -> Option<Value> {
         "last_no": r.i64("last_no").unwrap_or(no),
         "bumped": epoch(r.str("bumped_at")),
         "bump_limit": r.i64("replies").unwrap_or(0) >= b.bump_limit,
-        "image_limit": r.i64("files").unwrap_or(0) + 1 >= b.image_limit,
+        "text_only": r.bool("text_only"),
+        "image_limit": r.i64("files").unwrap_or(0) + i64::from(!r.bool("text_only")) >= b.image_limit,
         "teaser": teaser(r.str("content").unwrap_or(""), r.str("title").unwrap_or("")),
     }))
 }
@@ -265,7 +266,7 @@ pub async fn live_numbers(st: &AppState, item_id: i64) -> anyhow::Result<Vec<i32
 fn post_query() -> Sql {
     Sql::new(
         "SELECT c.id, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode,
-            t.board_id, t.spoiler AS op_spoiler, i.title, i.dest, i.mime, i.size, i.width, i.height, i.original_filename, i.checksum,
+            t.board_id, t.spoiler AS op_spoiler, t.text_only, i.title, i.dest, i.mime, i.size, i.width, i.height, i.original_filename, i.checksum,
             (SELECT o.comment_id FROM board_posts o WHERE o.item_id = c.item_id AND o.is_op) AS thread_no
            FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = c.item_id LEFT JOIN board_posts p ON p.comment_id = c.id",
     )
@@ -346,7 +347,8 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
     let op = r.bool("is_op");
     let content = r.str("content").unwrap_or("");
     let title = r.str("title").unwrap_or("");
-    if op {
+    // (a thread started without a file only has a stand-in for its item)
+    if op && !r.bool("text_only") {
         // an audio file's own picture, or none: the thread's thumbnail is there for all of them
         let thumb = format!("/t/{}", crate::thumbs::board_file(item_id));
         let mut row = r.clone();

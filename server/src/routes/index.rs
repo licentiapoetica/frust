@@ -600,7 +600,7 @@ async fn generic(st: AppState, req: Req) -> Res {
 
     if !is_item && !req.is_xhr() {
         add_list_user(&st, &mut data).await;
-        if req.path == "/" && crate::routes::boards::pages::has_boards(&st, &req) {
+        if req.path == "/" && crate::tpl::frontend_has_view(&st, Some(&req), "board") {
             data["boards_home"] = crate::routes::boards::pages::home(&st, &req).await?;
         }
     }

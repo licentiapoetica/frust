@@ -61,6 +61,7 @@
         <a class="nav-link" href="/tags" data-toggle="dropdown">Browse</a>
         <ul class="dropdown-menu">
           <li><a href="/search">search</a></li>
+          {% if boards_apart %}<li><a href="/boards" data-no-ajax>boards</a></li>{% endif %}
           <li><a href="/tags">tags</a></li>
           {% if halls_enabled %}<li><a href="/lists">lists</a></li>{% endif %}
           <li><a href="/ranking">ranking</a></li>
@@ -82,6 +83,7 @@
           <li><a href="/rules">rules</a></li>
           <li><a href="/terms">terms</a></li>
           <li><a href="/privacy">privacy</a></li>
+          {% if boards_apart %}<li><a href="/boards" data-no-ajax>boards</a></li>{% endif %}
           <li><a href="/tags">tags</a></li>
           {% if halls_enabled %}<li><a href="/lists">lists</a></li>{% endif %}
         </ul>

@@ -479,7 +479,12 @@ fn valid_frontend_name(n: &str) -> bool {
 pub fn frontend_names(st: &AppState, cfg: &Config) -> Vec<String> {
     let mut installed = vec![DEFAULT_FRONTEND.to_string()];
     installed.extend(st.tpl.frontends().into_iter().filter(|n| n != DEFAULT_FRONTEND));
-    pick_frontends(installed, cfg.str_list("websrv.frontends"), cfg.str("websrv.frontend"))
+    let picked = cfg.str_list("websrv.frontends").filter(|p| !p.is_empty());
+    // the boards are there without it: chan is only offered when the admin ticked it
+    if picked.is_none() && crate::boards::apart(cfg) && cfg.str("websrv.frontend") != Some("chan") {
+        installed.retain(|n| n != "chan");
+    }
+    pick_frontends(installed, picked, cfg.str("websrv.frontend"))
 }
 
 /// The installed frontends the admin picked in `websrv.frontends` (missing or empty: all of them).
@@ -527,11 +532,19 @@ pub fn remember_frontend_query(st: &AppState, req: &Req) {
 #[derive(Clone)]
 pub struct ForcedFrontend(pub String);
 
+/// A request extension: a page of the boards while they are apart from the site
+/// ([`crate::boards::apart`]). It is chan's, also when nobody can pick chan.
+#[derive(Clone)]
+pub struct BoardsPage;
+
 /// The frontend of this request: `?frontend=<name>` or the visitor's `frontend` cookie when
 /// switching is allowed, else `websrv.frontend`, else the default one.
 pub fn frontend_for(st: &AppState, cfg: &Config, req: Option<&Req>) -> String {
     let names = frontend_names(st, cfg);
     let valid = |n: &str| names.iter().any(|x| x == n);
+    if req.is_some_and(|r| r.extensions.get::<BoardsPage>().is_some()) && st.tpl.has("frontends/chan/board") {
+        return "chan".into();
+    }
     // a public link's page in the frontend its admin picked (crate::share), switching allowed or not
     if let Some(ForcedFrontend(f)) = req.and_then(|r| r.extensions.get::<ForcedFrontend>()).filter(|f| valid(&f.0)) {
         return f.clone();
@@ -1304,6 +1317,9 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     if frontend_has_view(st, req, "board") {
         ctx.insert("boards_nav".into(), crate::boards::grouped(st, &cfg, session));
     }
+
+    // ... and in the others the link to them, while they are open everywhere
+    ctx.insert("boards_apart".into(), json!(crate::boards::apart(&cfg) && !crate::boards::list(st).is_empty()));
 
     if let Some(page) = &share_page {
         crate::share::bare_context(&mut ctx, page);
