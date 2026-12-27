@@ -793,6 +793,15 @@
   const form = $('#ch-postform');
   const formBox = $('#ch-formbox');
   const canPost = Boolean(form);
+  const sizeText = n => { const i = n > 0 ? Math.min(4, Math.floor(Math.log(n) / Math.log(1024))) : 0; return `${Math.round(n / 1024 ** i * 10) / 10} ${['B', 'kB', 'MB', 'GB', 'TB'][i]}`; };
+  const maxText = form?.elements.file.dataset.maxText || '';
+  // why a file can't be posted here, said as soon as it is picked
+  const fileProblem = x => {
+    const max = Number(form.elements.file.dataset.max);
+    if (max && x.size > max) return `${x.name} is too large (${sizeText(x.size)}). The maximum is ${maxText}.`;
+    if (x.type && D.board.mimes?.length && !D.board.mimes.includes(x.type)) return `${x.name}: this board doesn't take ${x.type}.`;
+    return '';
+  };
   let QR = null;
   const buildQR = () => {
     if (QR || !canPost) return QR;
@@ -830,7 +839,7 @@
     let sending = null;
     let until = store.get(`cool.${isReply ? 'r' : 't'}`, 0);
     const draw = () => {
-      fname.textContent = picked ? `${picked.name} (${Math.ceil(picked.size / 1024)} KB)` : 'No selected file';
+      fname.textContent = picked ? `${picked.name} (${sizeText(picked.size)})` : (maxText ? `Max ${maxText}` : 'No selected file');
       clear.hidden = !picked;
       count.textContent = com.value.length ? String(com.value.length) : '';
       label();
@@ -838,9 +847,8 @@
     // one post, one file: another one takes its place
     const takeFile = x => {
       if (!x) return;
-      const max = D.board.max_file_mb ? Math.min(D.maxFile, D.board.max_file_mb * 1048576) : D.maxFile;
-      if (max && x.size > max && !D.staff) { say(`${x.name} is too large.`); return; }
-      if (x.type && D.board.mimes?.length && !D.board.mimes.includes(x.type)) { say(`${x.name}: this board doesn't take ${x.type}.`); return; }
+      const problem = fileProblem(x);
+      if (problem) { say(problem); return; }
       picked = x;
       say('');
       draw();
@@ -1734,6 +1742,16 @@
       if (a) { if (a !== previewFor) timer = setTimeout(() => openPreview(a, Number(a.closest('.ch-ct').dataset.no)), 350); } else if (previewFor) closePreview();
     });
   }
+
+  // the page's own form: a file that can't be posted is taken out again, with the reason next to it
+  form?.elements.file.addEventListener('change', e => {
+    const input = e.target;
+    const problem = input.files[0] ? fileProblem(input.files[0]) : '';
+    let note = $('.ch-fileproblem', form);
+    if (!note) { note = el('p', { class: 'ch-fileproblem', role: 'alert' }); input.closest('.ch-row-file').append(note); }
+    note.textContent = problem;
+    if (problem) input.value = '';
+  });
 
   // a file dropped on a board goes into the quick reply, not into the site's upload dialog
   if (canPost && on('qr')) {

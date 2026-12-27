@@ -2264,7 +2264,8 @@ mod tests {
         dump("board", &index);
         assert!(index.contains("<h1 class=\"ch-board-title\">/a/ - Anime</h1>") && !index.contains(" ch-red"));
         assert!(
-            index.contains("action=\"/api/v2/boards/post\" enctype=\"multipart/form-data\">")
+            index.contains("action=\"/api/v2/boards/post?back=")
+                && index.contains("enctype=\"multipart/form-data\">")
                 && index.contains("<input type=\"hidden\" name=\"board\" value=\"a\">")
         );
         assert!(index.contains("accept=\"image/png,video/mp4\" aria-label=\"File\" required>"), "a thread needs a file");
