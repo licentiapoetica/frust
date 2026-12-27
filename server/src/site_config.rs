@@ -213,17 +213,9 @@ fn pick_frontends(st: &AppState) -> Vec<(String, String)> {
     out.into_iter().map(|f| (f.clone(), f)).collect()
 }
 
-/// The themes f0ckm.css defines (`html[theme="name"]`), in the order they first appear.
+/// The themes f0ckm.css defines.
 fn pick_themes(st: &AppState) -> Vec<(String, String)> {
-    let css = std::fs::read_to_string(st.cfg().base.join("public/s/css/f0ckm.css")).unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    for part in css.split("html[theme=").skip(1) {
-        let name: String = part.trim_start_matches(['"', '\'']).chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
-        if !name.is_empty() && !out.contains(&name) {
-            out.push(name);
-        }
-    }
-    out.into_iter().map(|t| (t.clone(), t)).collect()
+    crate::settings::css_themes(&st.cfg()).iter().map(|t| (t.clone(), t.clone())).collect()
 }
 
 /// The theme's own font, then every font file of the font manager (Tools → Fonts).
@@ -2118,14 +2110,10 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
                         }
                         Kind::Pick { options, many } => {
                             let mut o = options(st);
-                            // a value that isn't on the list (a removed font, a frontend gone) stays visible
-                            let cur: Vec<String> = match &v {
-                                Value::String(x) => vec![x.clone()],
-                                Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
-                                _ => vec![],
-                            };
-                            for c in cur {
-                                if !o.iter().any(|(x, _)| *x == c) {
+                            // the one choice stays visible when it isn't on the list (a removed font); in a
+                            // list of several it is left out, and gone with the next save
+                            if let Value::String(c) = &v {
+                                if !o.iter().any(|(x, _)| x == c) {
                                     o.push((c.clone(), format!("{c} (not available)")));
                                 }
                             }
@@ -2173,10 +2161,19 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
             },
             _ => raw,
         };
-        let v = normalize(s.kind, &raw).map_err(|e| (s, e))?;
+        let mut v = normalize(s.kind, &raw).map_err(|e| (s, e))?;
+        let current = value(st, s.key);
         // a Pick only takes what its list offers
         if let Kind::Pick { options, many } = s.kind {
+            // what it has already and isn't there any more (a removed theme or font) doesn't keep the
+            // section from being saved
+            if v == current && !many {
+                continue;
+            }
             let o = options(st);
+            if let (Value::Array(new), Value::Array(old)) = (&mut v, &current) {
+                new.retain(|x| !old.contains(x) || o.iter().any(|(name, _)| x == name));
+            }
             let names: Vec<String> = match &v {
                 Value::String(x) => vec![x.clone()],
                 Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
@@ -2187,7 +2184,7 @@ pub fn changes_from_form(st: &AppState, section: &str, body: &Value) -> Result<V
                 return Err((s, format!("{what}, not \"{bad}\"")));
             }
         }
-        if v != value(st, s.key) {
+        if v != current {
             out.push((s.key, v));
         }
     }

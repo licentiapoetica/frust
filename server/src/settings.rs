@@ -7,6 +7,7 @@ use crate::config::{Config, as_int, truthy};
 use crate::session::Session;
 use parking_lot::RwLock;
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 pub struct SiteSettings {
@@ -388,11 +389,40 @@ pub fn anon_permissions(cfg: &Config) -> Map<String, Value> {
     perms
 }
 
+/// The themes f0ckm.css defines (`html[theme="name"]`), in the order they first appear. Read again
+/// when the file changes.
+pub fn css_themes(cfg: &Config) -> Arc<Vec<String>> {
+    type Read = (std::path::PathBuf, Option<std::time::SystemTime>, Arc<Vec<String>>);
+    static LAST: parking_lot::Mutex<Option<Read>> = parking_lot::Mutex::new(None);
+    let path = cfg.base.join("public/s/css/f0ckm.css");
+    let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut last = LAST.lock();
+    if let Some((_, _, themes)) = last.as_ref().filter(|(p, m, _)| *p == path && *m == mtime) {
+        return themes.clone();
+    }
+    let css = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for part in css.split("html[theme=").skip(1) {
+        let name: String = part.trim_start_matches(['"', '\'']).chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    let themes = Arc::new(out);
+    *last = Some((path, mtime, themes.clone()));
+    themes
+}
+
 /// The themes visitors may pick (Site settings → Appearance): `websrv.themes`, or only the default
-/// theme when that lists none; the default theme is always among them.
+/// theme when that lists none; the default theme is always among them. One that was picked and has
+/// been removed since isn't.
 pub fn site_themes(cfg: &Config) -> Vec<String> {
     let default = cfg.str_or("websrv.theme", "amoled").to_string();
     let mut list = cfg.str_list("websrv.themes").unwrap_or_default();
+    let there = css_themes(cfg);
+    if !there.is_empty() {
+        list.retain(|t| there.contains(t));
+    }
     if !list.contains(&default) {
         list.insert(0, default);
     }
