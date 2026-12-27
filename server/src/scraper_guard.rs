@@ -398,7 +398,7 @@ fn kind(req: &Req, params: &HashMap<String, String>) -> (Kind, Option<u64>) {
     if p.starts_with("/t/") || p.starts_with("/ca/") {
         return (Kind::Thumb, None);
     }
-    if p.starts_with("/s/") || p.starts_with("/a/") || p.starts_with("/c/") || p.starts_with("/memes/") {
+    if p.starts_with("/s/") || p.starts_with("/a/") || p.starts_with("/memes/") {
         return (Kind::Asset, None);
     }
     let id = params.get("itemid").or_else(|| params.get("id").filter(|_| p.starts_with("/api/v2/item/")));
@@ -434,7 +434,11 @@ pub async fn check(st: &AppState, req: &Req, params: &HashMap<String, String>) -
     let enforcing = g.mode == Mode::Block;
     let exempt = is_own_fetcher(req);
     let blocked = !open && !exempt && enforcing && GUARD.block_of(&key, now).is_some_and(|b| b.enforced);
-    let (kind, thing) = kind(req, params);
+    let (mut kind, mut thing) = kind(req, params);
+    // files in comments don't count as originals: a thread shows many of them
+    if kind == Kind::File && req.path.strip_prefix("/media/").is_some_and(|n| crate::media::is_comment_file(&cfg, n)) {
+        (kind, thing) = (Kind::Asset, None);
+    }
     let user_id = match who {
         Who::Member(id) => Some(id),
         _ => None,

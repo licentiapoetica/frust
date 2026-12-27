@@ -7,10 +7,15 @@ use crate::state::AppState;
 use axum::response::Response;
 
 pub fn register(r: &mut Router) {
-    // Item media: one plain file name, exactly the one the private/rating gates checked (app.rs)
+    // Item media and the files in comments: one plain file name, exactly the one the private/rating
+    // gates checked (app.rs). Both are named with 48 random hex digits, so no name is in both folders;
+    // an item's file comes first.
     r.get(r"^\/media\/", |st: AppState, req: Req| async move {
         match plain_name(req.path.strip_prefix("/media/").unwrap_or("")) {
             Some(name) => {
+                if crate::media::is_comment_file(&st.cfg(), &name) {
+                    return Ok(serve_file(&req, &st.cfg().paths.c.join(name), None).await);
+                }
                 // Items mirrored from a remote f0ck: streamed through, or stored on first request (remote.rs)
                 if let Some(r) = crate::remote::serve_file(&st, &req, &name).await {
                     return Ok(r);
@@ -20,7 +25,6 @@ pub fn register(r: &mut Router) {
             None => Ok(not_found()),
         }
     });
-    r.get(r"^\/c\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.c, "/c/").await) });
     r.get(r"^\/s\/emojis\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.emojis, "/s/emojis/").await) });
     r.get(r"^\/s\/koepfe\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.koepfe, "/s/koepfe/").await) });
     // Uploaded fonts, falling back to the built-in ones (public/s/fonts-builtin)

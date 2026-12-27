@@ -103,7 +103,7 @@ async fn probe_duration(p: &Path) -> Option<f64> {
 
 // ── Upload ──────────────────────────────────────────────────────────────────
 
-/// Comment files per user in [`UPLOAD_RATE_WINDOW_MS`] (staff unlimited). Files are public under /c/
+/// Comment files per user in [`UPLOAD_RATE_WINDOW_MS`] (staff unlimited). Files are public under /media/
 /// at once, so without a limit the endpoint is free file hosting that can fill the disk.
 const UPLOAD_RATE_LIMIT: usize = 30;
 const UPLOAD_RATE_WINDOW_MS: i64 = 10 * 60_000;
@@ -204,7 +204,7 @@ async fn upload(st: AppState, mut req: Req) -> Res {
         detected.push(m);
     }
     // Files waiting to be attached count against a per-user quota until a comment uses them (or
-    // purge_unattached removes them): /c/ is public at once, so it can't serve as free file hosting
+    // purge_unattached removes them): /media/ is public at once, so it can't serve as free file hosting
     if !unlimited {
         let pending: i64 = sql!("SELECT COALESCE(SUM(size), 0)::bigint FROM comment_files WHERE user_id = ", session.id as i32, " AND comment_id IS NULL")
             .fetch_scalar(&st.db)
@@ -473,7 +473,7 @@ async fn process_file(st: &AppState, user_id: i64, file: &FilePart, mut mime: St
             if !linked {
                 if let Some(item) = crate::media::queue::check_repost_phash(st, phash.as_deref()).await? {
                     // Only a public, live item: the similar (not identical) upload is served as that
-                    // item's original under /c/, which no private/unavailable gate covers
+                    // item's original under /media/, which no private/unavailable gate covers
                     let public = sql!(
                         "SELECT dest FROM items WHERE id = ",
                         item as i32,

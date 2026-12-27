@@ -430,7 +430,7 @@
       const id = f.closest('.ch-post');
       const stem = d.url.split('/').pop().replace(/\.[^.]+$/, '');
       // (a thread's own picture has a name only the server knows: there the file itself)
-      const src = d.url.startsWith('/c/') ? `/t/cf_${stem}.webp` : d.kind === 'image' ? d.url : '';
+      const src = !(id?.classList.contains('op') && f === $('.ch-file', id)) ? `/t/cf_${stem}.webp` : d.kind === 'image' ? d.url : '';
       if (src) $('.ch-spoiler-thumb', f)?.replaceWith(el('img', { src, alt: '', loading: 'lazy', class: id?.classList.contains('op') ? 'chx-op-thumb' : '' }));
     } else if (img && d.kind === 'image' && (d.ext === 'gif' ? on('replaceGif') : on('replaceImage'))) img.src = d.url;
     if ($('.chx-filetools', f)) return;

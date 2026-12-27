@@ -196,7 +196,8 @@ async fn addresses_of_boards() {
         assert_eq!(s.t.get(&format!("/{slug}/99999"), Some(&s.alice)).await.status, 404);
     }
     assert_eq!(s.t.get("/t/x.webp", None).await.body, "THUMB");
-    assert_eq!(s.t.get("/c/x.png", None).await.body, "COMMENT");
+    assert_eq!(s.t.get("/media/x.png", None).await.body, "COMMENT");
+    assert_eq!(s.t.get("/c/x.png?a=1", None).await.location.as_deref(), Some("/media/x.png?a=1"), "the old address");
     // another frontend has no board pages
     let p = s.t.get("/a", Some("frontend=f0ckm")).await;
     assert_eq!(p.location.as_deref(), Some("/"));

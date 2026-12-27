@@ -290,7 +290,7 @@
     const ids = []; const spoilers = [];
     (d.files || []).forEach((f, i) => {
       ids.push(f.id);
-      if (list[i]?.spoiler) spoilers.push(`[spoiler]/c/${f.dest}${f.converted_gif ? '#gif' : ''}[/spoiler]`);
+      if (list[i]?.spoiler) spoilers.push(`[spoiler]/media/${f.dest}${f.converted_gif ? '#gif' : ''}[/spoiler]`);
     });
     return { ids, spoilers };
   };

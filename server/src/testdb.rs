@@ -2316,6 +2316,33 @@ mod tests {
 
     /// Item media is at /media/; links from when it was /b/ lead there, also in a private society
     /// (embeds elsewhere), and a config.yaml that still says /b gives the new address.
+    /// The delete button of a comment's file sends the file's address (comment_render.rs), also an old one.
+    #[tokio::test]
+    async fn comment_files_are_deleted_by_address() {
+        let Some(t) = open(|_| {}).await else { return };
+        let root = format!("session={}", t.login(12).await);
+        let item: i32 = sqlx::query_scalar("SELECT min(id) FROM items").fetch_one(t.db()).await.unwrap();
+        for (i, url) in ["/media/ab.png", "/c/ab.png", "ab.png"].iter().enumerate() {
+            let id = 9001 + i as i32;
+            sqlx::query("INSERT INTO comments (id, item_id, user_id, content) VALUES ($1, $2, 10, 'see /c/ab.png and /media/ab.png#gif')")
+                .bind(id)
+                .bind(item)
+                .execute(t.db())
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO comment_files (comment_id, user_id, dest, mime, size, checksum) VALUES ($1, 10, 'ab.png', 'image/png', 5, 'x')")
+                .bind(id)
+                .execute(t.db())
+                .await
+                .unwrap();
+            let p = t.post("/api/comments/attachment/delete", &[("csrf_token", "testcsrf"), ("filename", url)], &root, true).await;
+            assert_eq!(p.status, 200, "{url}: {}", p.body);
+            let text: String = sqlx::query_scalar("SELECT content FROM comments WHERE id = $1").bind(id).fetch_one(t.db()).await.unwrap();
+            assert_eq!(text, "see [attachment removed] and [attachment removed]", "{url}");
+        }
+        t.finish().await;
+    }
+
     #[tokio::test]
     async fn old_media_links_redirect() {
         let Some(t) = open(|c| c["websrv"]["private_society"] = true.into()).await else { return };

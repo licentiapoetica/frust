@@ -35,7 +35,7 @@
             {% if c.is_pinned %}<span class="badge badge-light">pinned</span>{% endif %}
           </div>
           <div class="v2-comment-body v2-comment-html">{% if c.is_deleted %}<i>[deleted]</i>{% elif r %}{{ r.content_html|safe }}{{ r.attachments_html|safe }}{% else %}{{ c.content }}{% endif %}</div>
-          {% if (c.files and not r) %}<div class="v2-comment-files">{% for f in c.files %}{% if f.dest not in (c.content or "") %}<a class="badge badge-dark" href="/c/{{ f.dest }}" target="_blank">{{ (f.original_filename or f.dest) }}</a> {% endif %}{% endfor %}</div>{% endif %}
+          {% if (c.files and not r) %}<div class="v2-comment-files">{% for f in c.files %}{% if f.dest not in (c.content or "") %}<a class="badge badge-dark" href="/media/{{ f.dest }}" target="_blank">{{ (f.original_filename or f.dest) }}</a> {% endif %}{% endfor %}</div>{% endif %}
           {{ poll(c.poll, here ~ "#c" ~ c.id, csrf_token) }}
         </div>
       </div>

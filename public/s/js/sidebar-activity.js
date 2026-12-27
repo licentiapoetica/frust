@@ -469,8 +469,8 @@
     const renderCommentAttachments = (files, content = '') => {
         if (!files || files.length === 0) return '';
         const items = files.map(f => {
-            const url = `/c/${f.dest}`;
-            if (content.includes(url)) return ''; // Skip if already rendered in content
+            const url = `/media/${f.dest}`;
+            if (content.includes(`/${f.dest}`)) return ''; // Skip if already rendered in content
             if (f.mime.startsWith('image/')) {
                 return `<a href="${url}" target="_blank" class="cf-attachment cf-image"><img src="${url}" class="sidebar-comment-img" alt="${escapeHtml(f.original_filename || 'image')}" loading="lazy"></a>`;
             } else if (f.mime.startsWith('video/')) {

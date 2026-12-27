@@ -315,7 +315,7 @@ fn static_cache_headers(st: &AppState, req: &Req) {
         return;
     }
     let starts = |prefixes: &[&str]| prefixes.iter().any(|x| p.starts_with(x));
-    if starts(&["/t/", "/ca/", "/media/", "/s/", "/a/", "/c/"]) {
+    if starts(&["/t/", "/ca/", "/media/", "/s/", "/a/"]) {
         req.set_header("access-control-allow-origin", "*");
     }
     if st.settings.protect_files() || crate::private_items::is_private_path(st, p) {
@@ -334,10 +334,11 @@ fn static_cache_headers(st: &AppState, req: &Req) {
     }
 }
 
-/// Where a media address from before `/b/` became `/media/` is now: posts, embeds and mirrors
-/// (remote.rs) still link to `/b/<file>`. Only real file names (with an extension).
+/// Where a media address from before `/b/` (uploads) and `/c/` (files in comments) became `/media/`
+/// is now: posts, embeds and mirrors (remote.rs) still link to the old ones. Only real file names
+/// (with an extension).
 fn old_media_url(req: &Req) -> Option<String> {
-    let name = req.path.strip_prefix("/b/")?;
+    let name = req.path.strip_prefix("/b/").or_else(|| req.path.strip_prefix("/c/"))?;
     if name.contains('/') || !name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty()) {
         return None;
     }

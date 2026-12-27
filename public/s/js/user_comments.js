@@ -159,8 +159,8 @@ if (!window.UserCommentSystem) {
     renderCommentAttachments(files, content = '') {
         if (!files || files.length === 0) return '';
         const items = files.map(f => {
-            const url = `/c/${f.dest}`;
-            if (content && content.includes(url)) return ''; // Skip if already rendered in content
+            const url = `/media/${f.dest}`;
+            if (content && content.includes(`/${f.dest}`)) return ''; // Skip if already rendered in content
             if (f.mime && f.mime.startsWith('image/')) {
                 return `<a href="${url}" target="_blank" class="cf-attachment cf-image"><img src="${url}" alt="${this.escapeHtml(f.original_filename || 'image')}" loading="lazy"></a>`;
             } else if (f.mime && f.mime.startsWith('video/')) {
@@ -176,6 +176,11 @@ if (!window.UserCommentSystem) {
     // shared renderer and handlers: f0ckPoll in f0ck-core.js
     renderCommentPoll(poll) {
         return poll && window.f0ckPoll ? window.f0ckPoll.render(poll) : '';
+    }
+
+    // a file of the comment being rendered, not a link to an upload
+    isOwnFile(url) {
+        return url.startsWith('/c/') || (url.startsWith('/media/') && !!this.ownFiles?.has(url.slice(7).split(/[?#]/)[0]));
     }
 
     renderCommentContent(content, itemId = null) {
@@ -240,8 +245,8 @@ if (!window.UserCommentSystem) {
             renderer.image = (href, title, text) => {
                 const src = (typeof href === 'object' && href !== null) ? (href.href || '') : (href || '');
                 const imgHtml = `<img src="${src}" alt="${text || ''}"${title ? ` title="${title}"` : ''}>`;
-                if (window.f0ckSession?.is_admin && src && src.startsWith('/c/')) {
-                    const filename = src.substring(3); // Remove '/c/'
+                if (window.f0ckSession?.is_admin && src && this.isOwnFile(src)) {
+                    const filename = src.split('/').pop();
                     return `<span class="image-embed-wrap">${imgHtml}<button class="admin-delete-attachment-btn" data-filename="${filename}" title="Delete attachment">[x]</button></span>`;
                 }
                 return imgHtml;
@@ -378,6 +383,7 @@ if (!window.UserCommentSystem) {
         const itemKey = c.item_slug || c.slug || c.item_id;
         const timeAgo = this.timeAgo(c.created_at);
         const fullDate = new Date(c.created_at).toISOString();
+        this.ownFiles = new Set((c.files || []).map(f => f.dest));
         const content = this.renderCommentContent(c.content, itemKey);
 
         const bannerStyle = (c.banner_file && c.banner_file !== 'null')

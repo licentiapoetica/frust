@@ -281,7 +281,7 @@ async fn posts_json(st: &AppState, v: &Viewer, rows: Vec<Row>) -> anyhow::Result
     );
     for f in q.fetch_all(&st.db).await? {
         let thumb = format!("/t/cf_{}.webp", crate::media::mime::file_stem(f.str("dest").unwrap_or("")));
-        let j = file_json(&f, &format!("/c/{}", f.string("dest")), &thumb, f.bool("spoiler"), 125.0);
+        let j = file_json(&f, &format!("/media/{}", f.string("dest")), &thumb, f.bool("spoiler"), 125.0);
         files.entry(f.i64("comment_id").unwrap_or(0)).or_default().push(j);
     }
     let quotes = quote_targets(st, &rows).await?;
@@ -354,7 +354,7 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
         files.insert(0, file_json(&row, &format!("/media/{}", r.string("dest")), &thumb, r.bool("op_spoiler"), 250.0));
     }
     let time = r.str("created_at").and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
-    let opts = crate::comment_render::Opts { site_hosts: &v.site_hosts, media_hosts: &v.media_hosts, youtube: false, attachment_delete: None };
+    let opts = crate::comment_render::Opts { site_hosts: &v.site_hosts, media_hosts: &v.media_hosts, youtube: false, own_files: &[], attachment_delete: None };
     // (a thread with only a subject keeps it as its first comment for the other frontends)
     let html = if op && content == title { String::new() } else { link_quotes(st, &crate::comment_render::render(content, &opts), thread, quotes) };
     let (name, trip) = if b.names { (r.str("name"), r.str("tripcode")) } else { (None, None) };

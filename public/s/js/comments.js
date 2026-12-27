@@ -1730,6 +1730,11 @@ class CommentSystem {
     static get ITEM_VIEW_MAX_CHARS() { return 500; }
     static get ITEM_VIEW_MAX_LINES() { return 6; }
 
+    // a comment's own file (this.ownFiles: those of every comment rendered here), not a link to an upload
+    isOwnFile(url) {
+        return url.startsWith('/c/') || (url.startsWith('/media/') && !!this.ownFiles?.has(url.slice(7).split(/[?#]/)[0]));
+    }
+
     renderCommentContent(content, commentId = null, bypassTruncation = false) {
         // braille art is set aside around the renderer (braille-art.js)
         const render = text => this.renderCommentText(text, commentId, bypassTruncation);
@@ -1845,8 +1850,8 @@ class CommentSystem {
             renderer.image = (href, title, text) => {
                 const src = (typeof href === 'object' && href !== null) ? (href.href || '') : (href || '');
                 const imgHtml = `<img src="${src}" alt="${text || ''}"${title ? ` title="${title}"` : ''}>`;
-                if (this.isAdmin && src && src.startsWith('/c/')) {
-                    const filename = src.substring(3); // Remove '/c/'
+                if (this.isAdmin && src && this.isOwnFile(src)) {
+                    const filename = src.split('/').pop();
                     return `<span class="image-embed-wrap">${imgHtml}<button class="admin-delete-attachment-btn" data-filename="${filename}" title="Delete attachment">[x]</button></span>`;
                 }
                 return imgHtml;
@@ -2029,8 +2034,8 @@ class CommentSystem {
                 const isConvertedGif = url.endsWith('#gif');
                 const cleanUrl = url.replace(/#gif$/, '');
                 let deleteBtn = '';
-                if (this.isAdmin && cleanUrl.startsWith('/c/')) {
-                    const filename = cleanUrl.substring(3);
+                if (this.isAdmin && this.isOwnFile(cleanUrl)) {
+                    const filename = cleanUrl.split('/').pop();
                     deleteBtn = `<button class="admin-delete-attachment-btn" data-filename="${filename}" title="Delete attachment">[x]</button>`;
                 }
                 if (isConvertedGif) {
@@ -2043,8 +2048,8 @@ class CommentSystem {
             const audioEmbedRegex = new RegExp(`<a\\s[^>]*href="(${mediaDomainOrRelative}(?:\\/[^\\s\\[\\]\\(\\)]+\\.(?:mp3|ogg|wav|flac|aac|opus|m4a)(?:\\?[^\\s\\[\\]\\(\\)]+)?))"[^>]*>([\\s\\S]*?)<\\/a>`, 'gi');
             md = md.replace(audioEmbedRegex, (match, url) => {
                 let deleteBtn = '';
-                if (this.isAdmin && url.startsWith('/c/')) {
-                    const filename = url.substring(3);
+                if (this.isAdmin && this.isOwnFile(url)) {
+                    const filename = url.split('/').pop();
                     deleteBtn = `<button class="admin-delete-attachment-btn" data-filename="${filename}" title="Delete attachment">[x]</button>`;
                 }
                 return `<span class="audio-embed-wrap"><audio src="${url}" controls preload="metadata"></audio>${deleteBtn}</span>`;
@@ -2257,6 +2262,8 @@ class CommentSystem {
     renderComment(comment, currentUserId, isReply = false, isLinear = false) {
         const isDeleted = comment.is_deleted;
         const isPinned = comment.is_pinned;
+        this.ownFiles ??= new Set();
+        (comment.files || []).forEach(f => this.ownFiles.add(f.dest));
 
         // Add @mention prefix if this is a reply to a reply
         const content = isDeleted ? '<span class="deleted-msg">[deleted]</span>' : this.renderCommentContent(comment.content, comment.id);
@@ -2365,8 +2372,8 @@ class CommentSystem {
     renderCommentAttachments(files, content = '') {
         if (!files || files.length === 0) return '';
         const items = files.map(f => {
-            const url = `/c/${f.dest}`;
-            if (content.includes(url)) return ''; // Skip if already rendered in content
+            const url = `/media/${f.dest}`;
+            if (content.includes(`/${f.dest}`)) return ''; // Skip if already rendered in content
             if (f.mime.startsWith('image/')) {
                 return `<a href="${url}" target="_blank" class="cf-attachment cf-image"><img src="${url}" alt="${this.escapeHtml(f.original_filename || 'image')}" loading="lazy"></a>`;
             } else if (f.mime.startsWith('video/')) {
@@ -3399,7 +3406,7 @@ class CommentSystem {
             for (const { item, fileData } of uploadResults) {
                 const token = item.dataset.placeholderToken;
                 const isSpoiler = item.classList.contains('cf-is-spoiler');
-                const rawUrl = `/c/${fileData.dest}${fileData.converted_gif ? '#gif' : ''}`;
+                const rawUrl = `/media/${fileData.dest}${fileData.converted_gif ? '#gif' : ''}`;
                 const replacement = isSpoiler ? `[spoiler]${rawUrl}[/spoiler]` : rawUrl;
                 if (token) currentText = currentText.replace(token, replacement);
 
