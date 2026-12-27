@@ -10,10 +10,11 @@
       {% if p.subject %}<span class="ch-subject">{{ p.subject }}</span>{% endif %}
       <span class="ch-nameblock"><span class="ch-name">{{ p.name }}</span>{% if p.trip %} <span class="ch-trip">{{ p.trip }}</span>{% endif %}{% if p.capcode %} <strong class="ch-capcode">## {{ p.capcode }}</strong>{% endif %}{% if p.poster_id %} <span class="ch-uid">(ID: <span class="ch-uid-v">{{ p.poster_id }}</span>)</span>{% endif %}{% if p.you %} <span class="ch-you-mark">(You)</span>{% endif %}</span>
       <time class="ch-time" datetime="{{ p.iso }}">{{ p.date }}</time>
-      <span class="ch-no"><a href="{{ p.url }}" title="Link to this post">No.</a><a href="{{ p.url|replace("#c", "?quote=" ~ p.no ~ "#q") }}" class="ch-quote-no" title="Reply to this post">{{ p.no }}</a></span>
+      {#- in one piece: the arrow never ends up on a line of its own -#}
+      <span class="ch-nogroup"><span class="ch-no"><a href="{{ p.url }}" title="Link to this post">No.</a><a href="{{ p.url|replace("#c", "?quote=" ~ p.no ~ "#q") }}" class="ch-quote-no" title="Reply to this post">{{ p.no }}</a></span>
       {% if p.op and ch_thread is defined and ch_thread %}<span class="ch-icons">{% if ch_thread.sticky %}<span class="ch-ico ch-ico-sticky" title="Sticky">&#128204;</span>{% endif %}{% if ch_thread.archived %}<span class="ch-ico ch-ico-archived" title="Archived">&#128451;</span>{% elif ch_thread.locked %}<span class="ch-ico ch-ico-locked" title="Closed">&#128274;</span>{% endif %}</span>{% endif %}
       {% if (ch_index is defined and ch_index and p.op) %}<span class="ch-replylink">[<a href="{{ p.url|replace("#c" ~ p.no, "") }}">Reply</a>]</span>{% endif %}
-      {% include "frontends/chan/snippets/postmenu.html" %}
+      {% include "frontends/chan/snippets/postmenu.html" %}</span>
       <span class="ch-backlinks">{% for b in (p.backlinks or []) %}<a href="#c{{ b }}" class="ch-quote ch-backlink" data-no="{{ b }}">&gt;&gt;{{ b }}</a> {% endfor %}</span>
     </div>
     {% if not p.op %}{% for f in p.files %}{% include "frontends/chan/snippets/file.html" %}{% endfor %}{% endif %}
