@@ -111,6 +111,7 @@
         <section class="adm-section adm-site-section" id="{{ sec.id }}">
             <h3 class="adm-section-title">{{ sec.title }}</h3>
             <p class="adm-site-intro">{{ sec.intro }}</p>
+            {% include "snippets/adm-unused-note.html" %}
             {% include "snippets/admin-settings-form.html" %}
         </section>
         {% endfor %}

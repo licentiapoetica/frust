@@ -305,6 +305,7 @@ async fn users_page(st: AppState, req: Req) -> Res {
         // Permission overrides and groups (crate::perms)
         "perm_catalog": crate::perms::catalog_json(),
         "perm_off": crate::perms::features_off_json(&st),
+        "perm_unused": crate::boards::unused::perms_json(crate::boards::unused::in_chan(&st, Some(&req))),
         "perm_groups": super::permissions::known_groups(&st).await.into_iter().map(|(g, _)| g).collect::<Vec<_>>(),
         "tmp": null,
     });

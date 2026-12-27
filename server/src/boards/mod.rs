@@ -17,6 +17,7 @@ pub mod lifetime;
 #[cfg(test)]
 mod tests;
 pub mod trip;
+pub mod unused;
 
 use crate::config::Config;
 use crate::http::Req;

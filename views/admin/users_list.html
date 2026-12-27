@@ -252,7 +252,7 @@
             <summary class="adm-user-perms-head">
                 <h3>Permission overrides</h3>
                 <span class="adm-user-chip{% if ov %} is-on{% endif %}" data-perm-count>{{ ov|length }} override{{ ("s" if ov|length != 1 else "") }}</span>
-                <span class="adm-user-hint">Inherit = from their groups and role. ✓/✗ = what they can do now. Greyed out = turned off on this site.</span>
+                <span class="adm-user-hint">Inherit = from their groups and role. ✓/✗ = what they can do now. Greyed out = turned off on this site{% if in_chan %}, or not used in chan{% endif %}.</span>
                 <i class="fa fa-chevron-down adm-user-perms-toggle" aria-hidden="true"></i>
             </summary>
             <form class="adm-user-form adm-user-perms-form" method="post" action="/api/v2/admin/users/set-permissions">
@@ -267,7 +267,8 @@
                         {% set o = (ov[p.key] if p.key in ov else none) %}
                         {#- A feature that is off on the whole site: greyed out, nobody can use it -#}
                         {% set off = (perm_off[p.key] if (perm_off is defined and p.key in perm_off) else none) %}
-                        <div class="adm-user-perm{% if off %} is-off{% endif %}" title="{% if off %}Off on this site ({{ off }}). {% endif %}{{ p.desc }}">
+                        {% set unused = (perm_unused is defined and p.key in perm_unused) %}
+                        <div class="adm-user-perm{% if off %} is-off{% elif unused %} is-unused{% endif %}" title="{% if off %}Off on this site ({{ off }}). {% elif unused %}Not used in chan. {% endif %}{{ p.desc }}">
                             {% if off %}
                             <span class="adm-user-perm-now is-off" aria-label="off on this site">–</span>
                             {% else %}

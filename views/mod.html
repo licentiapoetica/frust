@@ -77,9 +77,9 @@
         </a>
         {% endif %}
         {% if not mod_can or mod_can.mod_lists %}
-        <a href="/mod/lists" class="adm-tool">
+        <a href="/mod/lists" class="adm-tool{% if in_chan %} is-unused{% endif %}">
           <i class="fa-solid fa-list"></i>
-          <span class="adm-tool-text"><strong>Lists</strong><span>Curated collections</span></span>
+          <span class="adm-tool-text"><strong>Lists{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</strong><span>Curated collections</span></span>
         </a>
         {% endif %}
         {% if private_society and mod_can and mod_can.share_links %}

@@ -25,6 +25,7 @@
 //! ([`retire_registration_toggle`]).
 
 use crate::config::Config;
+use crate::http::Req;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -2069,16 +2070,18 @@ fn shown(kind: Kind, v: &Value) -> String {
 }
 
 /// The settings page's data: sections, their settings with value, default and kind.
-pub fn page(st: &AppState) -> Value {
+pub fn page(st: &AppState, req: &Req) -> Value {
     let ignored = st.features.ignored.read().unwrap_or_else(|e| e.into_inner()).clone();
     let gate_presets: Vec<Value> = crate::gate::PRESETS.iter().map(|p| json!({ "value": p.id, "label": p.label })).collect();
     let gate_preset = crate::gate::current_preset(|k| value(st, k));
-    json!({ "sections": sections(st, |id| id != BOTS), "ignored": ignored, "gate_presets": gate_presets, "gate_preset": gate_preset })
+    json!({ "sections": sections(st, req, |id| id != BOTS), "ignored": ignored, "gate_presets": gate_presets, "gate_preset": gate_preset })
 }
 
 /// The sections a page shows, with their settings.
-pub fn sections(st: &AppState, shown: impl Fn(&str) -> bool) -> Vec<Value> {
+pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<Value> {
     let vals = st.features.values();
+    let cfg = st.cfg();
+    let chan = crate::boards::unused::in_chan(st, Some(req));
     SECTIONS
         .iter()
         .filter(|sec| shown(sec.id))
@@ -2126,6 +2129,8 @@ pub fn sections(st: &AppState, shown: impl Fn(&str) -> bool) -> Vec<Value> {
                         "key": s.key, "group": s.group, "label": s.label, "description": s.description, "kind": kind,
                         "min": min, "max": max, "options": options, "restart": s.restart,
                         "value": field_value(s.kind, &v), "default": shown_in(st, s.kind, &def), "changed": v != def,
+                        // greyed out: chan doesn't use it
+                        "unused": crate::boards::unused::setting(chan, &cfg, s.key),
                         "id": format!("set-{}", s.key.replace(['.', '_'], "-")),
                         // a list field as tall as its lines (4 to 16)
                         "rows": field_value(s.kind, &v).as_str().map(|t| t.lines().count() + 1).unwrap_or(4).clamp(4, 16),
@@ -2133,7 +2138,8 @@ pub fn sections(st: &AppState, shown: impl Fn(&str) -> bool) -> Vec<Value> {
                 })
                 .collect();
             let changed = items.iter().filter(|i| i["changed"] == json!(true)).count();
-            json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed })
+            let unused = items.iter().all(|i| i["unused"] == json!(true));
+            json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed, "unused": unused })
         })
         .collect()
 }

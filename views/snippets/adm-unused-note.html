@@ -1,0 +1,3 @@
+{#- Says why parts of an admin page are greyed out in chan
+    (crate::boards::unused). Always in the page, so site-settings.js can show it when the frontend changes. -#}
+<p class="adm-unused-note" data-site-live="unused-note"{% if not in_chan %} hidden{% endif %}><i class="fa-solid fa-circle-info" aria-hidden="true"></i> What is greyed out does nothing in chan; it is for classic uploads or other frontends.</p>
