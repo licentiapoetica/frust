@@ -69,8 +69,14 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
     let mut b = serde_json::to_value(board).unwrap_or(Value::Null);
     b["nsfw"] = json!(board.is_nsfw());
     b["mimes"] = json!(board.mimes(&v.cfg));
+    // another one on every visit (chanx.js: the next one on a click)
+    let banner = match board.banners.len() {
+        0 => None,
+        n => board.banners.get(u32::from_le_bytes(crate::util::random_bytes(4).try_into().unwrap_or_default()) as usize % n),
+    };
     let mut data = json!({
         "board": b,
+        "ch_banner": banner,
         "boards": boards::grouped(st, &v.cfg, req.session()),
         "ch_staff": v.staff,
         "ch_lookup": crate::perms::can(st, req.session(), crate::perms::P::ModBan),

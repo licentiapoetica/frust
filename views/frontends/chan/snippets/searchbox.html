@@ -1,7 +1,0 @@
-{#- The search of all uploads (tags, or title:text) to /search. ch_q: the text in it; ch_strict:
-    keep the strict mode. -#}
-<form class="ch-search" id="ch-search" action="/search" method="get" role="search">
-  <input type="search" name="tag" value="{{ (ch_q if (ch_q is defined and ch_q is string) else "") }}" aria-label="Search" placeholder="Search all uploads" autocomplete="off" spellcheck="false" maxlength="2048">
-  {% if (ch_strict is defined and ch_strict) %}<input type="hidden" name="mode" value="strict">{% endif %}
-  <button type="submit" class="ch-btn">Search</button>
-</form>

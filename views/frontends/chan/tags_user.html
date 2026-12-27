@@ -2,7 +2,6 @@
 {%- set ch_title = "Tags by " ~ (user.display_name or user.user or "") -%}
 {%- set ch_page = "results" -%}
 {%- set ch_q = "user:" ~ ((user.user or "")|lower) ~ " tags" -%}
-{%- set ch_tab = "tags" -%}
 {%- set ch_h1 = ch_title -%}
 {%- set ch_sub -%}{% include "frontends/chan/snippets/user-links.html" %}{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}

@@ -27,6 +27,15 @@
   };
   const btn = (text, onclick, props = {}) => el('button', { type: 'button', class: 'chx-btn', ...props, onclick }, text);
   const icon = (name, title, onclick) => btn(el('i', { class: `fa-solid fa-${name}`, 'aria-hidden': 'true' }), onclick, { title, 'aria-label': title });
+  // a board with several banners: a click shows the next one
+  const banner = $('#ch-banner');
+  const banners = D.board?.banners || [];
+  if (banner && banners.length > 1) {
+    banner.classList.add('chx-next-banner');
+    banner.addEventListener('click', () => {
+      banner.src = banners[(banners.indexOf(banner.getAttribute('src')) + 1) % banners.length];
+    });
+  }
   const flash = (msg, type) => window.f0ckFrontend?.flash?.(msg, type);
   const csrf = () => $('meta[name="csrf-token"]')?.content || '';
 

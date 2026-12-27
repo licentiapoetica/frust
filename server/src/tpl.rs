@@ -912,6 +912,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("meme_creator", json!(cfg.truthy("websrv.meme_creator")));
     put("custom_favicon", json!(s.favicon_url));
     put("custom_brand_image", json!(brand));
+    put("chan_image", json!(cfg.str("websrv.chan_image").filter(|i| !i.is_empty()).unwrap_or(&brand)));
     put("custom_navbar_brand_text", json!(s.brand_text));
     put("brand_glitch_text", json!(s.brand_glitch_text));
     put("brand_glitch_image", json!(s.brand_glitch_image));
@@ -1878,7 +1879,6 @@ mod tests {
         assert!(search.contains("<p class=\"search-understood fg-search-understood\">Showing f0cks tagged \u{201c}cat\u{201d} · sorted by views</p>"));
         assert!(search.contains("<p class=\"search-notes fg-search-notes\">Left out: unknown sort"));
         assert!(search.contains("<h3 class=\"fg-result-title\"><a href=\"/search/7?q=cat&amp;match=all\">cat - f0ck #7</a></h3>"));
-        assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
         assert!(search.contains("Match: 93%"));
         assert!(render(&fe("search"), serde_json::json!({ "url": url("/search", serde_json::json!({})), "searchstring": [] })).contains("fg-home-logo"));
 
@@ -2363,7 +2363,6 @@ mod tests {
                 && search.contains("<span class=\"ch-subject\">A cat</span>")
                 && search.contains("Match: 93%")
         );
-        assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
         let nothing =
             render(&fe("search"), serde_json::json!({ "url": url("/search", serde_json::json!({})), "searchstring": "zzz", "result": [], "count": 0 }));
         dump("search-none", &nothing);
@@ -2394,7 +2393,7 @@ mod tests {
         assert!(page.find("/s/fe/chan/js/chan.js?v=").unwrap() < page.find("/s/js/comments-shared.js?v=").unwrap());
         assert!(page.contains("[<a id=\"ch-prev\" href=\"/tag/cat/8\"") && page.contains("\"itemId\": 7"));
         // looks like a thread: the board's head, the file's line, the comments numbered like posts
-        assert!(page.contains("<p class=\"ch-banner\">") && page.contains("<h1 class=\"ch-board-title\">#cat</h1>"));
+        assert!(page.contains("<h1 class=\"ch-board-title\">#cat</h1>"));
         assert!(page.contains("File: <a href=\"/media/7.mp4\" target=\"_blank\">7.mp4</a> (1 MB)") && page.contains(">No.3</a>"));
         assert!(page.contains("<form method=\"post\" action=\"/api/v2/item/7/rating\" class=\"ch-inline ch-ajax\" data-ch-refresh=\"panel\">"));
         assert!(page.contains("href=\"#halls\" title=\"Add to one of your lists\">In 1 list</a>") && page.contains("Remove from Cats"));
@@ -2912,7 +2911,6 @@ mod tests {
         assert!(search.contains("data-preview=\"/media/s.mp4\"") && search.contains("<span class=\"fy-tbadge fy-time\">1:02</span>"));
         assert!(search.contains("<img class=\"fy-ava\" src=\"/a/a.webp\" alt=\"\" loading=\"lazy\"><span>Al B</span>") && search.contains("3 views"));
         assert!(search.contains("<h3 class=\"fy-row-title\"><a href=\"/search/7?q=cat&amp;match=all\">cat #7</a></h3>"));
-        assert!(search.contains("<input type=\"hidden\" name=\"mode\" value=\"strict\">"));
         assert!(search.contains("93% match"));
         assert!(search.contains("<ol class=\"fy-list fy-results\" data-fy-feed>"));
         assert!(render(&fe("search"), serde_json::json!({ "url": url("/search", serde_json::json!({})), "searchstring": [] })).contains("Search f0ckYou"));

@@ -29,7 +29,13 @@
           var card = old[key];
           if (!card || key === id) {
             var node = document.importNode(fresh, true);
-            if (card) { node.open = card.open; card.remove(); }
+            if (card) {
+              node.open = card.open;
+              var was = card.querySelector('[data-banners]');
+              var now = node.querySelector('[data-banners]');
+              if (was && now) now.open = was.open;
+              card.remove();
+            }
             card = node;
           }
           delete old[key];
@@ -42,7 +48,71 @@
       });
   }
 
+  function post(form, body) {
+    return fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': form.querySelector('input[name="csrf_token"]').value },
+      body: body
+    }).then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); });
+  }
+
+  // Banners: every picked picture on its own, so one that is refused doesn't stop the others. Only the
+  // board's banner part comes again: what is typed in its form stays.
+  function refreshBanners(id) {
+    return fetch('/admin/boards', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        var sel = '#board-' + id + ' [data-banners]';
+        var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector(sel);
+        var old = root.querySelector(sel);
+        if (!fresh || !old) return;
+        fresh = document.importNode(fresh, true);
+        fresh.open = old.open;
+        old.replaceWith(fresh);
+      });
+  }
+
+  function sendBanners(form) {
+    var id = form.querySelector('input[name="id"]').value;
+    var button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    var jobs;
+    if (form.matches('[data-banner-add]')) {
+      jobs = Array.from(form.querySelector('input[type="file"]').files).map(function (file) {
+        var d = new FormData();
+        d.append('id', id);
+        d.append('file', file);
+        return { body: d, name: file.name };
+      });
+    } else {
+      jobs = [{ body: new URLSearchParams(new FormData(form)) }];
+    }
+    var done = 0;
+    var last = '';
+    var problems = [];
+    jobs.reduce(function (before, job) {
+      return before.then(function () { return post(form, job.body); }).then(function (data) {
+        if (data.success) { done++; last = data.msg; } else problems.push((job.name ? job.name + ': ' : '') + (data.msg || 'Failed'));
+      });
+    }, Promise.resolve())
+      .catch(function () { problems.push('Network error'); })
+      .then(function () {
+        if (done) flash(done > 1 ? done + ' banners added.' : last, 'success');
+        if (problems.length) flash(problems.join(' '), 'error');
+        return done ? refreshBanners(id) : null;
+      })
+      .catch(function () { flash('Network error', 'error'); })
+      .then(function () { if (button.isConnected) button.disabled = false; });
+  }
+
   root.addEventListener('submit', function (e) {
+    var banners = e.target.closest('form[data-banner-add], form[data-banner-delete]');
+    if (banners) {
+      e.preventDefault();
+      sendBanners(banners);
+      return;
+    }
     var form = e.target.closest('form[data-board-form], form[data-board-delete]');
     if (!form) return;
     e.preventDefault();

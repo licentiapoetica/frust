@@ -78,6 +78,8 @@ pub struct Board {
     pub archive_hours: i64,
     /// Days an archived thread is kept (0: forever)
     pub purge_days: i64,
+    /// Addresses of its pictures; one of them, at random, is above the board
+    pub banners: Vec<String>,
 }
 
 /// `boards.post_access` and its label.
@@ -131,7 +133,7 @@ impl Board {
     }
 }
 
-const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days";
+const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, banners";
 
 /// What every process keeps of the boards; reloaded on `pg_notify('boards')`.
 #[derive(Default)]

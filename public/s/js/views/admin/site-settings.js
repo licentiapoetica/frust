@@ -118,9 +118,9 @@
         flash(res.msg || (res.success ? 'Saved' : 'Failed'), res.success ? 'success' : 'error');
         if (!res.success) return;
         var preview = document.getElementById(id + '-preview');
-        if (preview && res.url) {
-          preview.src = res.url;
-          preview.hidden = false;
+        if (preview) {
+          if (res.url) preview.src = res.url;
+          preview.hidden = !res.url; // (a default can be "none")
         }
         // "Use the default" only while an image of our own is set
         var reset = document.getElementById(id + '-reset-btn');

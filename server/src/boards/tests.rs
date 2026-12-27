@@ -963,3 +963,47 @@ async fn a_style_is_remembered() {
     assert_eq!(page.matches("data-ch-style").count(), 1, "one selector on a page");
     s.finish().await;
 }
+
+/// A board's banners: several pictures, one of them above its pages; without any the site's picture.
+#[tokio::test]
+async fn a_board_has_banners() {
+    let Some(s) = site().await else { return };
+    let b = s.board("b", &[]).await;
+    let id = b.id.to_string();
+    let add = async |who: &str, id: &str, file: &[u8]| {
+        s.t.multipart("/api/v2/admin/boards/banners", &[CSRF, ("id", id)], Some(("file", "a.png", file)), who, false).await
+    };
+    assert_ne!(add(&s.alice, &id, PNG).await.status, 200, "admins only");
+    let p = s.t.multipart("/api/v2/admin/boards/banners", &[("id", &id)], Some(("file", "a.png", PNG)), &s.root, false).await;
+    assert_eq!(p.status, 403, "without the token");
+    assert_eq!(add(&s.root, "999", PNG).await.status, 404);
+    assert_eq!(add(&s.root, &id, b"no picture").await.status, 400);
+    assert!(!s.t.get("/b", Some(&s.alice)).await.body.contains("ch-banner"), "no picture, no banner");
+    crate::site_config::save(&s.t.st, &[("websrv.chan_image", "/s/img/logo.png".into())]).await.unwrap();
+    assert!(s.t.get("/b", Some(&s.alice)).await.body.contains("<p class=\"ch-banner\"><img src=\"/s/img/logo.png\""));
+    for _ in 0..2 {
+        let p = add(&s.root, &id, PNG).await;
+        assert_eq!(p.status, 200, "{}", p.body);
+    }
+    let banners = find(&s.t.st, "b").unwrap().banners;
+    let file = |u: &str| s.t.st.cfg().paths.s.join("img/navbar").join(u.rsplit('/').next().unwrap());
+    assert!(banners.len() == 2 && banners[0] != banners[1] && banners.iter().all(|u| file(u).is_file()), "{banners:?}");
+    let page = s.t.get("/b", Some(&s.alice)).await.body;
+    assert!(banners.iter().any(|u| page.contains(&format!("<img src=\"{u}\" alt=\"\" id=\"ch-banner\">"))));
+    // saving the board keeps them
+    let b = s.board("b", &[("bump_limit", "7")]).await;
+    assert_eq!((b.banners.len(), b.bump_limit), (2, 7));
+    let del = async |u: &str| s.t.post("/api/v2/admin/boards/banners/delete", &[CSRF, ("id", &id), ("banner", u)], &s.root, true).await.status;
+    assert_eq!((del(&banners[0]).await, del(&banners[0]).await), (200, 404));
+    assert!(find(&s.t.st, "b").unwrap().banners == banners[1..] && !file(&banners[0]).exists());
+    // gone with the board
+    let p = s.t.post("/api/v2/admin/boards/delete", &[CSRF, ("id", &id), ("confirm", "b")], &s.root, true).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    assert!(!file(&banners[1]).exists());
+    // nothing of the classic site in the bar and on the homepage
+    let home = s.t.get("/", Some(&s.alice)).await.body;
+    for link in ["/tags\"", "/lists\"", "/ranking\"", "/random\"", "/upload\"", "/mime?", "action=\"/search\""] {
+        assert!(!home.contains(link), "{link}");
+    }
+    s.finish().await;
+}

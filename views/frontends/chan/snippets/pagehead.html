@@ -1,18 +1,11 @@
-{#- The head of every page that isn't a board's, like a board's (boardhead.html): the clover, the
-    title, a line under it, then the line of links with the search. Included by topbar.html.
-    ch_h1: the title; ch_sub: the line under it (a set block, may have links); both optional.
-    The shared pages in the shell have a title of their own: only the line of links there. -#}
-{%- set ch_ph_shell = (ch_shell is defined and ch_shell) -%}
+{#- The head of every page that isn't a board's, like a board's (boardhead.html): the picture, the
+    title, a line under it. Included by topbar.html, not in the shell: the shared pages have a title of
+    their own. There are no links to the site's uploads, tags, lists, ... anywhere in this frontend: it
+    is an imageboard. Their pages still work by address.
+    ch_h1: the title; ch_sub: the line under it (a set block, may have links); both optional. -#}
 <div class="ch-pagehead f0ck-shell-chrome">
-  {% if not ch_ph_shell %}
-  <p class="ch-banner"><a href="/" aria-label="{{ domain }}"><span class="ch-clover" aria-hidden="true"></span></a></p>
+  {% if chan_image %}<p class="ch-banner"><a href="/"><img src="{{ chan_image }}" alt="{{ domain }}"></a></p>{% endif %}
   {% if (ch_h1 is defined and ch_h1) %}<h1 class="ch-board-title">{{ ch_h1 }}</h1>{% endif %}
   {% if (ch_sub is defined and ch_sub) %}<div class="ch-board-sub">{{ ch_sub }}</div>{% endif %}
-  <hr>
-  {% endif %}
-  <div class="ch-ctrl ch-navline">
-    <nav aria-label="Pages">{% for l in [["all", "/mime?back=%2Fp%2F1", "All uploads"], ["tags", "/tags", "Tags"]] + ([["lists", "/lists", "Lists"]] if halls_enabled else []) + [["ranking", "/ranking", "Ranking"], ["random", "/random", "Random"]] %}[<a href="{{ l[1] }}"{% if ch_active == l[0] %} class="active" aria-current="page"{% endif %}>{{ l[2] }}</a>] {% endfor %}</nav>
-    {% include "frontends/chan/snippets/searchbox.html" %}
-  </div>
   <hr>
 </div>
