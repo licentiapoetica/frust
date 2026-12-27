@@ -855,6 +855,39 @@ mod tests {
         t.finish().await;
     }
 
+    /// Themes that were picked and are gone since: not on the page any more, no obstacle to saving, and
+    /// out of the list with the next save. The same for the one theme or font that is set.
+    #[tokio::test]
+    async fn site_settings_forget_removed_themes() {
+        let Some(t) = open(|c| {
+            c["websrv"]["themes"] = serde_json::json!(["paper", "winamp", "term"]);
+            c["websrv"]["default_font"] = serde_json::json!("Gone.woff2");
+        })
+        .await
+        else {
+            return;
+        };
+        let ck = format!("session={}", t.login(12).await);
+        let save = async |fields: &[(&str, &str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("section", "appearance")];
+            f.extend_from_slice(fields);
+            t.post("/api/v2/admin/settings", &f, &ck, true).await.body
+        };
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(!page.contains("winamp") && page.contains("Gone.woff2 (not available)"));
+        // a page opened before still sends the name
+        let themes =
+            [("set:websrv.themes", "paper"), ("set:websrv.themes", "winamp"), ("set:websrv.themes", "term"), ("set:websrv.default_font", "Gone.woff2")];
+        let b = save(&themes).await;
+        assert!(b.contains("\"success\":true"), "{b}");
+        assert_eq!(t.st.cfg().str_list("websrv.themes").unwrap(), ["paper", "term"]);
+        assert_eq!(t.st.cfg().str("websrv.default_font"), Some("Gone.woff2"));
+        // it can't come back
+        let b = save(&themes).await;
+        assert!(b.contains("not \\\"winamp\\\""), "{b}");
+        t.finish().await;
+    }
+
     /// The media type map: "type extension" lines (or "type: ext") become the map the upload checks
     /// read; a wrong line is named.
     #[tokio::test]
