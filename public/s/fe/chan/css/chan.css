@@ -689,6 +689,12 @@ body {
   text-align: center;
 }
 
+/* a longer name wraps */
+.ch-home-logo .ch-logo {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .ch-home-boards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));

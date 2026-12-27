@@ -285,7 +285,8 @@ The navbar brand (image and text from the admin panel, templates get `custom_bra
 inside `.navbar-brand`, and `f0ck-core.js` keeps them up to date. The text sits next to the image;
 with neither, the site name shows.
 chan has a picture of its own instead: `chan_image` (setting `websrv.chan_image`, else the brand image, else
-empty). It links nowhere to the classic pages (uploads, tags, lists, ranking, random, search): they only
+empty), and a heading text of its own: `chan_name` (`websrv.chan_name`, else the domain; empty when
+`websrv.chan_name_show` is off). It links nowhere to the classic pages (uploads, tags, lists, ranking, random, search): they only
 work by address there.
 
 The visitor's website font (settings, key `font` in `settings-prefs.html`): templates get

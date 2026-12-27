@@ -913,6 +913,13 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("custom_favicon", json!(s.favicon_url));
     put("custom_brand_image", json!(brand));
     put("chan_image", json!(cfg.str("websrv.chan_image").filter(|i| !i.is_empty()).unwrap_or(&brand)));
+    // the text next to it: a name of its own, else the domain; empty when it is switched off
+    let chan_name = match cfg.str("websrv.chan_name").map(str::trim).filter(|n| !n.is_empty()) {
+        _ if !cfg.enabled("websrv.chan_name_show") => "",
+        Some(name) => name,
+        None => cfg.str_or("main.url.domain", ""),
+    };
+    put("chan_name", json!(chan_name));
     put("custom_navbar_brand_text", json!(s.brand_text));
     put("brand_glitch_text", json!(s.brand_glitch_text));
     put("brand_glitch_image", json!(s.brand_glitch_image));
@@ -1802,7 +1809,7 @@ mod tests {
         let item = |id: i64| serde_json::json!({ "id": id, "username": "al", "mime": "video/mp4", "tag_id": 1, "thumb": null, "title": null });
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontend": "f0ckgle", "frontends": ["f0ckm", "f0ckgle"], "frontend_switch": true, "enable_comments": true, "private_messages": true,
-            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [] });
+            "motd": "hello", "chan_name": "example.com", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [] });
         let render = |view: &str, data: serde_json::Value| {
             let mut ctx = base.clone();
             ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
@@ -2205,7 +2212,7 @@ mod tests {
         let (ch_style, ch_styles) = crate::chan_style::template_data(None);
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontend": "chan", "frontends": ["f0ckm", "chan"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "halls_enabled": true,
-            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "ch_style": ch_style, "ch_styles": ch_styles, "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });
+            "motd": "hello", "chan_name": "example.com", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "ch_style": ch_style, "ch_styles": ch_styles, "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });
         let render = |view: &str, data: serde_json::Value| {
             let mut ctx = base.clone();
             ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
@@ -2782,7 +2789,7 @@ mod tests {
         };
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontend": "f0ckyou", "frontends": ["f0ckm", "f0ckyou"], "frontend_switch": true, "enable_comments": true, "private_messages": true,
-            "motd": "hello", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [] });
+            "motd": "hello", "chan_name": "example.com", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [] });
         let render = |view: &str, data: serde_json::Value| {
             let mut ctx = base.clone();
             ctx.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());

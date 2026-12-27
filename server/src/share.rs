@@ -797,6 +797,7 @@ const CONTEXT_KEEP: &[&str] = &[
     "custom_favicon",
     "custom_brand_image",
     "chan_image",
+    "chan_name",
     "custom_brand_images_json",
     "custom_navbar_brand_text",
     "brand_glitch_text",
