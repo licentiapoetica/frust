@@ -21,8 +21,9 @@
 {#- always: the settings page adds passkeys through window.f0ckPasskeyManager (passkey.js) -#}
 <script src="/s/js/passkey.js?v={{ mtime("/public/s/js/passkey.js") }}"></script>
 {% if (session and private_messages) %}<script src="/s/js/messages.js?v={{ mtime("/public/s/js/messages.js") }}"></script>{% endif %}
-{#- quick upload ("u", drag & drop): f0ckm's upload dropdown -#}
-{% include "snippets/upload-modal-frontend.html" %}
+{#- quick upload ("u", drag & drop): f0ckm's upload dropdown; not in a frontend that sets
+    no_quick_upload (chan: files go into threads) -#}
+{% if not (no_quick_upload is defined and no_quick_upload) %}{% include "snippets/upload-modal-frontend.html" %}{% endif %}
 {#- live events (comments, new uploads, notifications, …) for every visitor, like f0ckm.js -#}
 <script src="/s/js/f0ck-frontend.js?v={{ mtime("/public/s/js/f0ck-frontend.js") }}"></script>
 {#- the site chat, skinned by the frontend's CSS (snippets/globalchat-head.html in its <head>) -#}
