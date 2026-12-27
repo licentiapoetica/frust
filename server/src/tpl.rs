@@ -1098,6 +1098,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     }
 
     let mut ctx = globals(st, &cfg);
+    // the admin pages grey out what chan doesn't use
+    ctx.insert("in_chan".into(), json!(crate::boards::unused::in_chan(st, req)));
     // The visitor may delete their own comments: the comment_delete permission (the frontends'
     // delete buttons, their scripts via the page data)
     ctx.insert("allow_comment_deletion".into(), json!(session.is_some_and(|s| crate::perms::can(st, Some(s), crate::perms::P::CommentDelete))));

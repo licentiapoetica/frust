@@ -25,7 +25,7 @@ async fn page(st: AppState, req: Req) -> Res {
     if let Value::Object(m) = &mut data {
         m.insert("session".into(), req.session_value());
         m.insert("tmp".into(), Value::Null);
-        m.insert("sections".into(), json!(crate::site_config::sections(&st, |id| id == crate::site_config::BOTS)));
+        m.insert("sections".into(), json!(crate::site_config::sections(&st, &req, |id| id == crate::site_config::BOTS)));
         m.insert("settings_page".into(), json!("/admin/chatbots"));
     }
     Ok(html(crate::tpl::render(&st, Some(&req), "admin/chatbots", data)))

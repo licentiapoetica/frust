@@ -20,7 +20,7 @@ pub fn register(r: &mut Router) {
 }
 
 async fn page(st: AppState, req: Req) -> Res {
-    let mut data = site_config::page(&st);
+    let mut data = site_config::page(&st, &req);
     if let Value::Object(m) = &mut data {
         m.insert("session".into(), req.session_value());
         m.insert("tmp".into(), Value::Null);

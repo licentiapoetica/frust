@@ -26,10 +26,11 @@
         </div>
         {% endif %}
 
+        {% include "snippets/adm-unused-note.html" %}
         <div class="adm-site-bar">
             <nav class="adm-site-nav" aria-label="Sections" data-site-live="nav">
                 {% for sec in sections %}
-                <a href="#{{ sec.id }}">{{ sec.title }}{% if sec.changed %} <span class="adm-site-nav-n" title="changed from the defaults">{{ sec.changed }}</span>{% endif %}</a>
+                <a href="#{{ sec.id }}"{% if sec.unused %} class="is-unused" title="not used in chan"{% endif %}>{{ sec.title }}{% if sec.changed %} <span class="adm-site-nav-n" title="changed from the defaults">{{ sec.changed }}</span>{% endif %}</a>
                 {% endfor %}
             </nav>
             <input type="search" class="adm-text adm-site-search" id="adm-site-search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off">

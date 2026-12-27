@@ -26912,6 +26912,44 @@ html.no-js :where(.adm) .adm-site-search {
   display: none;
 }
 
+/* Without effect in chan (server/src/boards/unused.rs): greyed out, still
+   usable, and back in full colour while someone is on it */
+:where(.adm) .adm-group-title.is-unused,
+:where(.adm) .adm-tool.is-unused,
+:where(.adm) .adm-row.is-unused > *,
+:where(.adm) .adm-panel.is-unused > *,
+:where(.adm) .adm-site-nav a.is-unused,
+:where(.adm) .adm-perm-table tr.is-unused > *,
+:where(.adm) .adm-user-perm.is-unused {
+  opacity: 0.4;
+}
+
+:where(.adm) .adm-tool.is-unused:is(:hover, :focus-visible),
+:where(.adm) .adm-row.is-unused:is(:hover, :focus-within) > *,
+:where(.adm) .adm-panel.is-unused:is(:hover, :focus-within) > *,
+:where(.adm) .adm-site-nav a.is-unused:is(:hover, :focus-visible),
+:where(.adm) .adm-perm-table tr.is-unused:is(:hover, :focus-within) > *,
+:where(.adm) .adm-user-perm.is-unused:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+:where(.adm) .adm-unused-chip {
+  margin-left: 6px;
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--adm-muted);
+}
+
+:where(.adm) .adm-unused-note {
+  margin: 0 0 14px;
+  font-size: 0.85em;
+  color: var(--adm-muted);
+}
+
+:where(.adm) .adm-unused-note[hidden] {
+  display: none;
+}
+
 /* Overview tiles */
 :where(.adm) .adm-stats {
   display: grid;

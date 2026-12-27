@@ -7,9 +7,9 @@
     <div class="adm-panel">
         {% for s in sec.settings %}
         {% if s.group and loop.changed(s.group) %}<h4 class="adm-features-group adm-site-group">{{ s.group }}</h4>{% endif %}
-        <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
+        <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}{% if s.unused %} is-unused{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
             <div class="adm-row-text">
-                <label for="{{ s.id }}">{{ s.label }}</label>
+                <label for="{{ s.id }}">{{ s.label }}{% if s.unused %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
                 <p>{{ s.description }} <span class="adm-feature-default">Default: {{ s.default }}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
             </div>
             {% if s.kind == "bool" %}

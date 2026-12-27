@@ -3,7 +3,7 @@
 // - a change is saved the moment it is made (switches, choices at once; numbers, texts and lists
 //   when the field is left), the section's form sent with fetch; a value that doesn't fit is
 //   named and its field marked;
-// - the "changed from the default" marks and the section counts follow (from the page as the
+// - the "changed from the default" marks, the section counts and what chan greys out follow (from the page as the
 //   server has it now);
 // - the Cloudflare gate page's preview shows what is typed, before it is saved, and a preset loads
 //   in place (views/snippets/gate-editor.html);
@@ -31,11 +31,20 @@
         var doc = new DOMParser().parseFromString(html, 'text/html');
         root.querySelectorAll('.adm-site-row[data-key]').forEach(function (row) {
           var fresh = doc.querySelector('.adm-site-row[data-key="' + row.dataset.key + '"]');
-          if (fresh) row.classList.toggle('adm-feature-changed', fresh.classList.contains('adm-feature-changed'));
+          if (!fresh) return;
+          row.classList.toggle('adm-feature-changed', fresh.classList.contains('adm-feature-changed'));
+          // greyed out or not (another frontend picked): the row's text says so, its field stays
+          if (row.classList.contains('is-unused') !== fresh.classList.contains('is-unused')) {
+            row.classList.toggle('is-unused');
+            row.querySelector('.adm-row-text').innerHTML = fresh.querySelector('.adm-row-text').innerHTML;
+          }
         });
         var nav = root.querySelector('[data-site-live="nav"]');
         var freshNav = doc.querySelector('[data-site-live="nav"]');
         if (nav && freshNav) nav.innerHTML = freshNav.innerHTML;
+        var note = root.querySelector('[data-site-live="unused-note"]');
+        var freshNote = doc.querySelector('[data-site-live="unused-note"]');
+        if (note && freshNote) note.hidden = freshNote.hidden;
         syncPreset(doc);
       })
       .catch(function () { /* the marks catch up on the next load */ });

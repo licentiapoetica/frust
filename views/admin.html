@@ -35,6 +35,8 @@
       {% endif %}
     </section>
 
+    {% include "snippets/adm-unused-note.html" %}
+
     <!-- Tools -->
     <section class="adm-section">
       <h2 class="adm-section-title"><i class="fa-solid fa-screwdriver-wrench"></i> Tools</h2>
@@ -93,9 +95,9 @@
           <i class="fa-solid fa-clover"></i>
           <span class="adm-tool-text"><strong>Boards</strong><span>Imageboards of the chan frontend</span></span>
         </a>
-        <a href="/admin/lists" class="adm-tool">
+        <a href="/admin/lists" class="adm-tool{% if in_chan %} is-unused{% endif %}">
           <i class="fa-solid fa-list"></i>
-          <span class="adm-tool-text"><strong>Lists</strong><span>Curated collections</span></span>
+          <span class="adm-tool-text"><strong>Lists{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</strong><span>Curated collections</span></span>
         </a>
         {% if private_society %}
         <a href="/admin/shares" class="adm-tool">
@@ -107,13 +109,13 @@
           <i class="fa-solid fa-face-smile"></i>
           <span class="adm-tool-text"><strong>Emojis</strong><span>Custom emojis and sticker packs</span></span>
         </a>
-        <a href="/admin/memes" class="adm-tool">
+        <a href="/admin/memes" class="adm-tool{% if in_chan %} is-unused{% endif %}">
           <i class="fa-regular fa-image"></i>
-          <span class="adm-tool-text"><strong>Memes</strong><span>Meme creator templates</span></span>
+          <span class="adm-tool-text"><strong>Memes{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</strong><span>Meme creator templates</span></span>
         </a>
-        <a href="/admin/koepfe" class="adm-tool">
+        <a href="/admin/koepfe" class="adm-tool{% if in_chan and not private_society %} is-unused{% endif %}">
           <i class="fa-solid fa-masks-theater"></i>
-          <span class="adm-tool-text"><strong>Köpfe</strong><span>Floating head images</span></span>
+          <span class="adm-tool-text"><strong>Köpfe{% if in_chan and not private_society %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</strong><span>Floating head images</span></span>
         </a>
         <a href="/admin/nsfp" class="adm-tool">
           <i class="fa-solid fa-eye-slash"></i>
@@ -206,9 +208,9 @@
             <span class="adm-slider"></span>
           </label>
         </div>
-        <div class="adm-row">
+        <div class="adm-row{% if in_chan %} is-unused{% endif %}">
           <div class="adm-row-text">
-            <label for="min_tags_input">Minimum tags</label>
+            <label for="min_tags_input">Minimum tags{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
             <p>Minimum number of tags required per upload.</p>
           </div>
           <input type="number" id="min_tags_input" name="min_tags" class="adm-number" value="{{ min_tags }}" min="0" max="20" data-on="change:saveAdminSettings">
@@ -363,9 +365,9 @@
             </form>
           </div>
         </div>
-        <div class="adm-row adm-row-wrap">
+        <div class="adm-row adm-row-wrap{% if in_chan %} is-unused{% endif %}">
           <div class="adm-row-text">
-            <label for="brand-glitch-text">Glitch effect</label>
+            <label for="brand-glitch-text">Glitch effect{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
             <p>w0bm frontend: run the glitch effect on the navbar brand text and/or image. Applies on the next page load.</p>
           </div>
           <form class="adm-brand" method="post" action="/admin/brand_glitch" data-on="submit:prevent,saveBrandGlitch">
@@ -383,8 +385,8 @@
       {#- The f0ckyou frontend's own brand, apart from the site's (routes/profile_media.rs fy_brand_*,
           views/frontends/f0ckyou/snippets/logo.html); open f0ckYou pages change live -#}
       {%- set fyb = (fy_brand if (fy_brand is defined and fy_brand) else {}) -%}
-      <h3 class="adm-group-title">f0ckYou brand</h3>
-      <div class="adm-panel" id="fy-brand-section">
+      <h3 class="adm-group-title{% if in_chan %} is-unused{% endif %}">f0ckYou brand{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</h3>
+      <div class="adm-panel{% if in_chan %} is-unused{% endif %}" id="fy-brand-section">
         <form method="post" action="/admin/fy_brand" data-on="submit:prevent,saveFyBrand">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="back" value="/admin#fy-brand-section">
@@ -459,9 +461,9 @@
 
       <h3 class="adm-group-title">Maintenance</h3>
       <div class="adm-panel">
-        <div class="adm-row">
+        <div class="adm-row{% if in_chan %} is-unused{% endif %}">
           <div class="adm-row-text">
-            <label>Tag image cache</label>
+            <label>Tag image cache{% if in_chan %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
             <p>Regenerate thumbnails for the /tags page. Runs in the background and may take a while.</p>
           </div>
           <form method="post" action="/admin/tag_image/regenerate_all" data-on="submit:prevent,regenerateTagImages">
