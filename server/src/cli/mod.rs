@@ -6,8 +6,11 @@ pub mod build_css;
 mod import;
 mod maintenance;
 mod regen;
+mod setup;
 mod users;
 
+#[cfg(test)]
+pub(crate) use setup::{OPTIONS as SETUP_OPTIONS, run_with as setup_for_test};
 #[cfg(test)]
 pub(crate) use users::admin_passkey_reset;
 pub use users::seed;
@@ -24,6 +27,11 @@ f0ckm — run without a command (or with `serve`) to start the web server.
 Setup:
   seed                                      Default site settings and the rating tags (sfw, nsfw, nsfp, nsfl)
   create-admin <user> [<password>]          Create an admin (the first one gets id 1) or reset an existing one
+  setup                                     Ask for the site's frontend and, for the imageboard (chan), the
+                                            captcha and a first board. Without questions:
+        --frontend <name> [--captcha puzzles|letters|off]
+        [--board <address> [--board-name <name>] [--board-access everyone|accounts|members|staff]
+                           [--board-rating sfw|nsfw]]
   users list                                List accounts
   users create <user> [<password>] [--admin] [--mod]
   users passwd <user> [<password>]          Set a new password
@@ -122,6 +130,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     let known = [
         "seed",
         "create-admin",
+        "setup",
         "admin-passkey-reset",
         "users",
         "import",
@@ -143,7 +152,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         use crate::db::RowExt;
         eprintln!("[database: {}]", row.string("db"));
     }
-    if matches!(cmd, "seed" | "create-admin") {
+    if matches!(cmd, "seed" | "create-admin" | "setup") {
         // Fresh setups: create the schema on an empty database first, like the server does at boot
         crate::prepare_db(&st).await?;
     }
@@ -152,6 +161,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     match cmd {
         "seed" => users::seed(&st).await,
         "create-admin" => users::create_admin(&st, &Args::parse(args, &[], &[])?).await,
+        "setup" => setup::run(&st, &Args::parse(args, &[], &setup::OPTIONS)?).await,
         "admin-passkey-reset" => users::admin_passkey_reset(&st, &Args::parse(args, &["--yes", "-y"], &[])?).await,
         "users" => users::users(&st, args).await,
         "import" => import::run(&st, args).await,

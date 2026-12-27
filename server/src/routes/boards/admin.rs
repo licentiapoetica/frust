@@ -168,21 +168,12 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
     })
 }
 
-async fn save(st: AppState, mut req: Req) -> Res {
-    let body = req.post().await?.clone();
-    let id = text(&body, "id").and_then(|i| i.parse::<i64>().ok()).unwrap_or(0);
-    let old = boards::by_id(&st, id);
-    if id != 0 && old.is_none() {
-        return fail(404, "This board doesn't exist any more.");
-    }
-    let b = match read(&st, &body, old.as_ref()) {
-        Ok(b) => b,
-        Err(why) => return fail(400, &why),
-    };
+/// A board's row, new (`id` 0) or changed, and every process told.
+async fn write(st: &AppState, b: &Board) -> anyhow::Result<()> {
     let types: Vec<String> = b.file_types.clone();
     let mut q = crate::db::Sql::new("");
     const COLUMNS: &str = "slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days";
-    if old.is_some() {
+    if b.id != 0 {
         q.push("UPDATE boards SET (").push(COLUMNS).push(") = ROW(");
     } else {
         q.push("INSERT INTO boards (").push(COLUMNS).push(") VALUES (");
@@ -195,11 +186,33 @@ async fn save(st: AppState, mut req: Req) -> Res {
         q.push(", ").bind(n as i32);
     }
     q.push(")");
-    if old.is_some() {
-        q.push(" WHERE id = ").bind(id as i32);
+    if b.id != 0 {
+        q.push(" WHERE id = ").bind(b.id as i32);
     }
     q.execute(&st.db).await?;
-    boards::changed(&st).await;
+    boards::changed(st).await;
+    Ok(())
+}
+
+/// A new board from the form's fields (`f0ckm setup`); the missing ones have their defaults.
+pub(crate) async fn create(st: &AppState, fields: &Value) -> anyhow::Result<Board> {
+    let b = read(st, fields, None).map_err(anyhow::Error::msg)?;
+    write(st, &b).await?;
+    boards::find(st, &b.slug).ok_or_else(|| anyhow::anyhow!("the board wasn't saved"))
+}
+
+async fn save(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let id = text(&body, "id").and_then(|i| i.parse::<i64>().ok()).unwrap_or(0);
+    let old = boards::by_id(&st, id);
+    if id != 0 && old.is_none() {
+        return fail(404, "This board doesn't exist any more.");
+    }
+    let b = match read(&st, &body, old.as_ref()) {
+        Ok(b) => b,
+        Err(why) => return fail(400, &why),
+    };
+    write(&st, &b).await?;
     // the new limits apply to the threads that are there
     if let Some(now) = boards::find(&st, &b.slug) {
         if old.as_ref().is_some_and(|o| o.rating != now.rating) {

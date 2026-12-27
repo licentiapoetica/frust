@@ -7,6 +7,10 @@
 #
 # Asks for anything it needs; for unattended installs set these instead:
 #   DOMAIN=f0ck.example  EMAIL=you@example.com  ADMIN_USER=admin  ADMIN_PASSWORD=...  ./install.sh
+# A new site's frontend is asked for too; for the imageboard (chan) also the captcha and a first board:
+#   FRONTEND=chan  CAPTCHA=puzzles|letters|off  BOARD=b  BOARD_NAME=Random
+#   BOARD_ACCESS=everyone|accounts|members|staff  BOARD_RATING=sfw|nsfw
+# (later: the admin panel, or `docker exec -it f0ckm f0ckm setup`)
 # The database user and name are f0ckm (POSTGRES_USER, POSTGRES_DB and POSTGRES_PASSWORD set others);
 # with an imported dump the user defaults to the one the dump was made with.
 # Leave DOMAIN empty for a local install on http://localhost:1337 without nginx/Let's Encrypt.
@@ -798,6 +802,28 @@ else
         || { printf '%s\n' "$out" >&2; die "creating the admin failed"; }
     say "Created admin '$ADMIN_USER'"
     [ -n "$generated" ] && printf '    password: %s   (save it now, it is not stored anywhere else)\n' "$ADMIN_PASSWORD"
+
+    # A new site: which frontend, and for the imageboard its captcha and first board. An imported one has
+    # its settings already.
+    if [ -z "$IMPORT_DB" ]; then
+        setup=()
+        if [ -n "${FRONTEND:-}" ]; then
+            setup=(--frontend "$FRONTEND")
+            [ -z "${CAPTCHA:-}" ] || setup+=(--captcha "$CAPTCHA")
+            if [ -n "${BOARD:-}" ]; then
+                setup+=(--board "$BOARD")
+                [ -z "${BOARD_NAME:-}" ] || setup+=(--board-name "$BOARD_NAME")
+                [ -z "${BOARD_ACCESS:-}" ] || setup+=(--board-access "$BOARD_ACCESS")
+                [ -z "${BOARD_RATING:-}" ] || setup+=(--board-rating "$BOARD_RATING")
+            fi
+        fi
+        if [ ${#setup[@]} -gt 0 ]; then
+            docker exec f0ckm f0ckm setup "${setup[@]}" || warn "the frontend wasn't set up; try again with: ${SUDO:+sudo }docker exec -it f0ckm f0ckm setup"
+        elif [ -t 0 ]; then
+            echo
+            docker exec -it f0ckm f0ckm setup || warn "the frontend wasn't set up; try again with: ${SUDO:+sudo }docker exec -it f0ckm f0ckm setup"
+        fi
+    fi
 fi
 
 # ── Done ─────────────────────────────────────────────────────────────────────────
