@@ -36,7 +36,9 @@ pub struct Opts<'a> {
     pub media_hosts: &'a [String],
     /// YouTube links become players
     pub youtube: bool,
-    /// Moderator tools: a delete button on the comment's own uploads (`/c/…`), as a plain form
+    /// Names of the files uploaded with the comment, to tell them from links to uploads
+    pub own_files: &'a [&'a str],
+    /// Moderator tools: a delete button on the comment's own files (before 2026-12 `/c/…`), as a plain form
     /// with this CSRF token, coming back to this address
     pub attachment_delete: Option<(&'a str, &'a str)>,
 }
@@ -312,14 +314,15 @@ fn media_kind(url: &str, o: &Opts) -> Option<Media> {
 
 /// The moderators' delete button for one of the comment's own uploads.
 fn delete_button(url: &str, o: &Opts) -> String {
-    match (o.attachment_delete, url.strip_prefix("/c/")) {
-        (Some((csrf, back)), Some(_)) => format!(
+    let own = url.starts_with("/c/") || url.strip_prefix("/media/").is_some_and(|n| o.own_files.contains(&n.split(['?', '#']).next().unwrap_or(n)));
+    match o.attachment_delete.filter(|_| own) {
+        Some((csrf, back)) => format!(
             "<form method=\"post\" action=\"/api/comments/attachment/delete\" class=\"cm-att-delete\" data-cm-action data-cm-confirm=\"Delete this file?\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><input type=\"hidden\" name=\"back\" value=\"{}\"><input type=\"hidden\" name=\"filename\" value=\"{}\"><button type=\"submit\" title=\"Delete this file\">[x]</button></form>",
             esc(csrf),
             esc(back),
             esc(url.split('#').next().unwrap_or(url))
         ),
-        _ => String::new(),
+        None => String::new(),
     }
 }
 
@@ -422,7 +425,7 @@ mod tests {
     fn r(s: &str) -> String {
         let site = vec!["f0ck.me".to_string()];
         let media = vec!["i.imgur.com".to_string(), "tenor.com".to_string()];
-        render(s, &Opts { site_hosts: &site, media_hosts: &media, youtube: true, attachment_delete: None })
+        render(s, &Opts { site_hosts: &site, media_hosts: &media, youtube: true, own_files: &[], attachment_delete: None })
     }
 
     #[test]
@@ -456,8 +459,8 @@ mod tests {
         assert!(r("https://i.imgur.com/a.png").starts_with("<img src=\"https://i.imgur.com/a.png\""));
         assert!(r("https://media.tenor.com/a.gif").starts_with("<img "), "subdomain of an allowed host");
         assert!(r("https://evil.example/a.png").starts_with("<a "), "other hosts stay links");
-        assert!(r("/c/ab.webm#gif").contains("class=\"autoplay-gif\" autoplay loop muted"));
-        assert!(r("/c/ab.mp3").contains("<audio src=\"/c/ab.mp3\" controls"));
+        assert!(r("/media/ab.webm#gif").contains("class=\"autoplay-gif\" autoplay loop muted"));
+        assert!(r("/media/ab.mp3").contains("<audio src=\"/media/ab.mp3\" controls"));
         assert!(r("https://youtu.be/dQw4w9WgXcQ").contains("youtube.com/embed/dQw4w9WgXcQ"));
         assert!(r("https://www.youtube.com/watch?list=x&v=dQw4w9WgXcQ").contains("embed/dQw4w9WgXcQ"));
         assert!(r("https://vocaroo.com/1abcDEF").contains("vocaroo.com/embed/1abcDEF"));
@@ -499,8 +502,11 @@ mod tests {
     #[test]
     fn moderators_get_a_delete_button_on_uploads() {
         let site = vec!["f0ck.me".to_string()];
-        let html = render("/c/ab.png", &Opts { site_hosts: &site, media_hosts: &[], youtube: false, attachment_delete: Some(("tok", "/1#c5")) });
-        assert!(html.contains("action=\"/api/comments/attachment/delete\"") && html.contains("value=\"/c/ab.png\""), "{html}");
+        for (url, own) in [("/media/ab.png", true), ("/c/ab.png", true), ("/media/an-upload.png", false)] {
+            let html =
+                render(url, &Opts { site_hosts: &site, media_hosts: &[], youtube: false, own_files: &["ab.png"], attachment_delete: Some(("tok", "/1#c5")) });
+            assert_eq!(html.contains("action=\"/api/comments/attachment/delete\"") && html.contains(&format!("value=\"{url}\"")), own, "{html}");
+        }
     }
 
     #[test]

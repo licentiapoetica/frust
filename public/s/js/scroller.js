@@ -2252,8 +2252,8 @@
     if (!Array.isArray(files) || !files.length) return '';
     const items = files.map(f => {
       if (!f || !f.dest || !f.mime) return '';
-      const url = `/c/${esc(f.dest)}`;
-      if (content && content.includes(`/c/${f.dest}`)) return '';
+      const url = `/media/${esc(f.dest)}`;
+      if (content && content.includes(`/${f.dest}`)) return '';
       if (f.mime.startsWith('image/')) return `<a class="comment-file" href="${url}" target="_blank"><img src="${url}" alt="${esc(f.original_filename || '')}" loading="lazy"></a>`;
       if (f.mime.startsWith('video/')) return `<video class="comment-file" src="${url}" controls playsinline preload="metadata"></video>`;
       if (f.mime.startsWith('audio/')) return `<audio class="comment-file" src="${url}" controls preload="metadata"></audio>`;

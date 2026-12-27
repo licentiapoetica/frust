@@ -271,6 +271,11 @@ pub fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\') && !name.contains('\0')
 }
 
+/// `/media/<name>` is a file in a comment (`paths.c`), not an item's.
+pub fn is_comment_file(cfg: &Config, name: &str) -> bool {
+    is_plain_name(name) && !cfg.paths.b.join(name).exists() && cfg.paths.c.join(name).is_file()
+}
+
 /// Upload error when `websrv.require_video_sound` is on and a video has no sound.
 pub const NO_SOUND_MSG: &str = "This video has no sound.";
 

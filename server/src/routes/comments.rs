@@ -956,7 +956,8 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
     }
     let r: anyhow::Result<axum::response::Response> = async {
         let cfg = st.cfg();
-        let clean = filename.split('#').next().unwrap_or("").to_string();
+        // the file's name or its address (the delete button in comment_render.rs sends that)
+        let clean = filename.split('#').next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string();
         let Some(file) = sql!("SELECT id, comment_id, dest FROM comment_files WHERE dest = ", &clean).fetch_optional(&st.db).await? else {
             return Ok(json_resp(&json!({ "success": false, "message": "Attachment not found" }), 404));
         };
@@ -984,8 +985,8 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
 
         let esc = regex::escape(&clean);
         let domain = r"(?:https?://[^/\s]+)?";
-        let md_re = regex::Regex::new(&format!(r"!?\[[^\]]*\]\({domain}/c/{esc}(?:#gif)?\)"))?;
-        let bare_re = regex::Regex::new(&format!(r"{domain}/c/{esc}(?:#gif)?"))?;
+        let md_re = regex::Regex::new(&format!(r"!?\[[^\]]*\]\({domain}/(?:media|c)/{esc}(?:#gif)?\)"))?;
+        let bare_re = regex::Regex::new(&format!(r"{domain}/(?:media|c)/{esc}(?:#gif)?"))?;
         let to_update = sql!("SELECT id, item_id, content FROM comments WHERE content LIKE ", format!("%{clean}%")).fetch_all(&st.db).await?;
         let mut final_content = comment.val("content").clone();
         for c in to_update {
@@ -1005,7 +1006,7 @@ async fn delete_attachment(st: AppState, mut req: Req) -> Res {
         if let Some(p) = crate::http::files::safe_join(&cfg.paths.c, &file_dest) {
             let _ = tokio::fs::remove_file(p).await;
         }
-        if let Some(p) = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", filename.split('.').next().unwrap_or(""))) {
+        if let Some(p) = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", clean.split('.').next().unwrap_or(""))) {
             let _ = tokio::fs::remove_file(p).await;
         }
         crate::audit::log(
@@ -1587,10 +1588,12 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         let repeat = c.str("banner_repeat").filter(|p| !p.is_empty()).unwrap_or("no-repeat");
         let own = session.is_some_and(|s| c.i64("user_id") == Some(s.id));
         let back = format!("{}#c{id}", r.back);
+        let own_files: Vec<&str> = files.iter().filter_map(|f| f["dest"].as_str()).collect();
         let opts = crate::comment_render::Opts {
             site_hosts: &site,
             media_hosts: &media_hosts,
             youtube,
+            own_files: &own_files,
             attachment_delete: can_mod.then_some((csrf.as_str(), back.as_str())),
         };
         json!({
@@ -1703,8 +1706,9 @@ fn frame_attachments_html(files: &[Value], content: &str) -> String {
         .iter()
         .filter_map(|f| {
             let dest = f["dest"].as_str()?;
-            let url = format!("/c/{dest}");
-            if content.contains(&url) {
+            let url = format!("/media/{dest}");
+            // (older texts have it as /c/<file>)
+            if content.contains(&format!("/{dest}")) {
                 return None;
             }
             let (mime, u) = (f["mime"].as_str().unwrap_or(""), esc(&url));
@@ -2055,6 +2059,6 @@ mod frame_tests {
         let files = vec![json!({"dest": "ab.webp", "mime": "image/webp"}), json!({"dest": "x.mp4", "mime": "video/mp4"})];
         let h = frame_attachments_html(&files, "/c/ab.webp#gif");
         assert!(!h.contains("ab.webp"));
-        assert!(h.contains("/c/x.mp4"));
+        assert!(h.contains("\"/media/x.mp4"));
     }
 }

@@ -1122,7 +1122,7 @@ class Danmaku {
             } catch { return false; }
         };
         protected_ = protected_
-            .replace(/\/c\/[a-f0-9]+\.(?:png|jpg|jpeg|gif|webp|svg|avif|mp4|webm|ogv|mov|mp3|ogg|wav|flac|aac|opus|m4a)(?:#gif)?/gi, (url) => {
+            .replace(/\/(?:media|c)\/[a-f0-9]+\.(?:png|jpg|jpeg|gif|webp|svg|avif|mp4|webm|ogv|mov|mp3|ogg|wav|flac|aac|opus|m4a)(?:#gif)?/gi, (url) => {
                 imgTokenUrls.push(url);
                 return `\x04${imgTokenUrls.length - 1}\x05`;
             })
