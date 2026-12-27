@@ -1,5 +1,6 @@
-{#- Under the posts: delete the selected ones, the board's style, and the report dialog (:target, so it
-    opens without JavaScript: the arrow of a post links to ?report=<no>#r<no>). -#}
+{#- Under the posts: delete the selected ones, the board's style, and the dialogs to report and to delete
+    a post (:target, so they open without JavaScript: postmenu.html links to ?report=<no>#r<no> and
+    ?delete=<no>#d<no>; chanx.js asks by itself before it deletes). -#}
 {%- set ch_here_url = (url.pathname if url else "/") -%}
 {%- set ch_report = (url.qs.report if (url and url.qs and url.qs.report) else "") -%}
 <div class="ch-bottomright">
@@ -10,6 +11,23 @@
 </form>
 {% include "frontends/chan/snippets/style-select.html" %}
 </div>
+{% if ch_view == "thread" and url and url.qs and url.qs.delete %}{% for p in posts %}{% if p.no|string == url.qs.delete and (p.you or ch_staff) %}
+<div class="ch-modal" id="d{{ p.no }}" role="dialog" aria-modal="true" aria-label="Delete a post">
+  <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
+  <form class="ch-modal-box" method="post" action="/api/v2/boards/delete">
+    <h2>Delete post No.{{ p.no }}?</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ (("/" ~ board.slug) if p.op else ch_here_url) }}">
+    <input type="hidden" name="no" value="{{ p.no }}">
+    {% if p.op %}
+    <p>This is the first post: the whole thread goes with it.</p>
+    {% elif p.files %}
+    <label class="ch-inline-check ch-block"><input type="checkbox" name="file_only" value="1"{% if url.qs.file %} checked{% endif %}> Only its file</label>
+    {% endif %}
+    <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Delete</button></p>
+  </form>
+</div>
+{% endif %}{% endfor %}{% endif %}
 <div class="ch-modal" id="r{{ ch_report }}" data-ch-report role="dialog" aria-modal="true" aria-label="Report a post">
   <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
   <form class="ch-modal-box" method="post" action="/api/v2/report" id="ch-reportform">

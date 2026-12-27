@@ -1,0 +1,26 @@
+{#- The menu of a post (p), behind the arrow next to its number. It opens by itself without JavaScript;
+    with it, chanx.js opens its own longer menu there instead (hiding, filters, copying, ... are kept in
+    the browser). Reporting and deleting ask in a dialog on the thread's page (boardbottom.html). -#}
+{%- set pm_mine = (p.you or (ch_staff is defined and ch_staff)) -%}
+{%- set pm_thread = (ch_thread if (p.op and ch_thread is defined and ch_thread) else none) -%}
+<details class="ch-pmenu" name="ch-pmenu">
+  <summary class="ch-postmenu" title="Post menu" aria-label="Menu of post {{ p.no }}" data-no="{{ p.no }}">&#9654;</summary>
+  <div class="chx-menu ch-pmenu-box">
+    <a href="{{ p.url|replace("#c", "?report=" ~ p.no ~ "#r") }}" rel="nofollow">Report</a>
+    {% if pm_mine %}<a href="{{ p.url|replace("#c", "?delete=" ~ p.no ~ "#d") }}" rel="nofollow">Delete</a>{% endif %}
+    {% if pm_mine and p.files and not p.op %}<a href="{{ p.url|replace("#c", "?file=1&delete=" ~ p.no ~ "#d") }}" rel="nofollow">Delete file</a>{% endif %}
+    {% for f in p.files %}<a href="{{ f.url }}" download="{{ f.name }}">Download file</a>{% endfor %}
+    <a href="{{ p.url }}">Link to this post</a>
+    {% if (ch_lookup is defined and ch_lookup) %}<a href="/mod/boards/post/{{ p.no }}" rel="nofollow">Who wrote it (logged)</a>{% endif %}
+    {% if pm_thread and ch_staff is defined and ch_staff and not pm_thread.archived %}
+    <form method="post" action="/api/v2/boards/mod">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ (url.pathname if (url is defined and url) else "/") }}">
+      <input type="hidden" name="no" value="{{ p.no }}">
+      <button type="submit" name="action" value="{{ ("unsticky" if pm_thread.sticky else "sticky") }}">{{ ("Unpin" if pm_thread.sticky else "Pin") }}</button>
+      <button type="submit" name="action" value="{{ ("unlock" if pm_thread.locked else "lock") }}">{{ ("Open" if pm_thread.locked else "Close") }}</button>
+      <button type="submit" name="action" value="archive">Archive</button>
+    </form>
+    {% endif %}
+  </div>
+</details>

@@ -13,7 +13,7 @@
       <span class="ch-no"><a href="{{ p.url }}" title="Link to this post">No.</a><a href="{{ p.url|replace("#c", "?quote=" ~ p.no ~ "#q") }}" class="ch-quote-no" title="Reply to this post">{{ p.no }}</a></span>
       {% if p.op and ch_thread is defined and ch_thread %}<span class="ch-icons">{% if ch_thread.sticky %}<span class="ch-ico ch-ico-sticky" title="Sticky">&#128204;</span>{% endif %}{% if ch_thread.archived %}<span class="ch-ico ch-ico-archived" title="Archived">&#128451;</span>{% elif ch_thread.locked %}<span class="ch-ico ch-ico-locked" title="Closed">&#128274;</span>{% endif %}</span>{% endif %}
       {% if (ch_index is defined and ch_index and p.op) %}<span class="ch-replylink">[<a href="{{ p.url|replace("#c" ~ p.no, "") }}">Reply</a>]</span>{% endif %}
-      <a class="ch-postmenu" href="{{ p.url|replace("#c", "?report=" ~ p.no ~ "#r") }}" title="Report this post" data-no="{{ p.no }}">&#9654;</a>
+      {% include "frontends/chan/snippets/postmenu.html" %}
       <span class="ch-backlinks">{% for b in (p.backlinks or []) %}<a href="#c{{ b }}" class="ch-quote ch-backlink" data-no="{{ b }}">&gt;&gt;{{ b }}</a> {% endfor %}</span>
     </div>
     {% if not p.op %}{% for f in p.files %}{% include "frontends/chan/snippets/file.html" %}{% endfor %}{% endif %}
