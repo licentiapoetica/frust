@@ -338,16 +338,12 @@ html:not(.no-js) .nojs-only {
   white-space: nowrap;
 }
 
-/* the clover: img/clover.svg as a mask, so it takes the page's colour */
-.ch-clover {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  margin-right: .2em;
-  background: var(--ch-name);
-  -webkit-mask: url("/s/fe/chan/img/clover.svg") center / contain no-repeat;
-  mask: url("/s/fe/chan/img/clover.svg") center / contain no-repeat;
-  vertical-align: -.12em;
+/* the site's picture (admin: Imageboard picture), as high as the text */
+.ch-logo-img {
+  max-width: 8em;
+  height: 1.1em;
+  object-fit: contain;
+  vertical-align: -.2em;
 }
 
 .ch-label {
@@ -609,19 +605,6 @@ body {
   background: var(--ch-hover);
 }
 
-.ch-menu-search {
-  display: flex;
-  gap: .25rem;
-  margin: 0;
-  padding: .4rem .6rem;
-  border-bottom: 1px solid var(--ch-post-line);
-}
-
-.ch-menu-search input {
-  flex: 1;
-  min-width: 0;
-}
-
 .ch-menu-head {
   padding: .3rem .6rem 0;
   color: var(--ch-dim);
@@ -652,24 +635,6 @@ body {
 
 .ch-pagehead > hr:last-child {
   margin-bottom: 0;
-}
-
-.ch-navline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .25rem 1rem;
-}
-
-.ch-search {
-  display: flex;
-  gap: .25rem;
-  margin: 0;
-}
-
-.ch-search input[type="search"] {
-  width: min(16rem, 50vw);
 }
 
 .ch-ava {
@@ -778,13 +743,6 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
   overflow-wrap: anywhere;
-}
-
-.ch-home-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .3rem 1rem;
-  margin: 0 0 .5rem;
 }
 
 .ch-home-stats {

@@ -1,7 +1,7 @@
 {#- The title, the posting form and the line of links of every page of a board. ch_where: index,
-    catalog, archive, thread. -#}
+    catalog, archive, thread. ch_banner: one of the board's banners (routes/boards/pages.rs). -#}
 <div class="ch-boardhead">
-  <p class="ch-banner" aria-hidden="true"><span class="ch-clover"></span></p>
+  {% if ch_banner %}<p class="ch-banner"><img src="{{ ch_banner }}" alt="" id="ch-banner"></p>{% elif chan_image %}<p class="ch-banner"><img src="{{ chan_image }}" alt=""></p>{% endif %}
   <h1 class="ch-board-title">/{{ board.slug }}/ - {{ board.name }}</h1>
   {% if board.description %}<p class="ch-board-sub">{{ board.description }}</p>{% endif %}
 </div>

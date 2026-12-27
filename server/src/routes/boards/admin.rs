@@ -5,14 +5,19 @@ use super::fail;
 use crate::boards::{self, ACCESS, Board, CAPTCHA, lifetime};
 use crate::db::RowExt;
 use crate::http::{Guard, Req, Res, Router, html, json_resp};
+use crate::routes::profile_media;
 use crate::sql;
 use crate::state::AppState;
+use axum::http::Method;
 use serde_json::{Value, json};
 
 pub fn register(r: &mut Router) {
     r.get_g(r"^\/admin\/boards\/?$", Guard::AdminAuth, page);
     r.post_g(r"^\/api\/v2\/admin\/boards$", Guard::AdminAuth, save);
     r.post_g(r"^\/api\/v2\/admin\/boards\/delete$", Guard::AdminAuth, delete);
+    // multipart: checks the session and the form's token itself (profile_media::admin_upload)
+    r.pre(Method::POST, r"^\/api\/v2\/admin\/boards\/banners$", None, banners_add);
+    r.post_g(r"^\/api\/v2\/admin\/boards\/banners\/delete$", Guard::AdminAuth, banner_delete);
 }
 
 const TYPES: [(&str, &str); 5] = [("image", "Images"), ("video", "Videos"), ("audio", "Audio"), ("flash", "Flash"), ("pdf", "PDF")];
@@ -52,7 +57,7 @@ async fn page(st: AppState, req: Req) -> Res {
         .collect();
     let mut blank = json!({
         "id": 0, "slug": "", "name": "", "description": "", "category": "", "rating": "sfw", "post_access": "accounts", "captcha": "site",
-        "names": true, "poster_ids": false, "closed": false, "file_types": []
+        "names": true, "poster_ids": false, "closed": false, "file_types": [], "banners": []
     });
     for (k, _, default, ..) in NUMBERS {
         blank[k] = json!(default);
@@ -70,6 +75,8 @@ async fn page(st: AppState, req: Req) -> Res {
         "numbers": numbers,
         "access": ACCESS.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
         "captchas": CAPTCHA.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
+        "max_banners": MAX_BANNERS,
+        "banners_at_once": BANNERS_AT_ONCE,
         "types": TYPES.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
         "chan_offered": names.iter().any(|n| n == "chan"),
         "chan_default": crate::tpl::frontend_for(&st, &cfg, None) == "chan",
@@ -156,6 +163,8 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
         reply_cooldown: n["reply_cooldown"],
         archive_hours: n["archive_hours"],
         purge_days: n["purge_days"],
+        // (their own forms: `banners_add`, `banner_delete`)
+        banners: old.map(|o| o.banners.clone()).unwrap_or_default(),
     })
 }
 
@@ -216,6 +225,88 @@ async fn save(st: AppState, mut req: Req) -> Res {
     Ok(json_resp(&json!({ "success": true, "slug": b.slug, "msg": msg }), 200))
 }
 
+const MAX_BANNERS: usize = 100;
+/// In one request (each takes a moment to convert); the page's script sends them one by one.
+const BANNERS_AT_ONCE: usize = 10;
+
+/// A board's banners are `/s/img/navbar/board-<id>.<random>.<ext>`.
+fn banner_prefix(b: &Board) -> String {
+    format!("board-{}.", b.id)
+}
+
+/// `POST /api/v2/admin/boards/banners` (multipart: `id`, `file` once or more; `back` without JavaScript).
+async fn banners_add(st: AppState, req: Req) -> Res {
+    profile_media::admin_upload(st, req, 50, async |st, s, form| {
+        let Some(b) = form.text("id").and_then(|i| i.parse().ok()).and_then(|id| boards::by_id(st, id)) else {
+            return fail(404, "This board doesn't exist any more.");
+        };
+        let files: Vec<_> = form.files("file").into_iter().filter(|f| f.size > 0).collect();
+        if files.is_empty() {
+            return fail(400, "Pick a picture first.");
+        }
+        if files.len() > BANNERS_AT_ONCE {
+            return fail(400, &format!("At most {BANNERS_AT_ONCE} pictures at once."));
+        }
+        let prefix = banner_prefix(&b);
+        let (mut added, mut problem) = (0, None);
+        for f in files {
+            let url = match profile_media::store_picture(st, f, &prefix, "1000x500>").await {
+                Ok(url) => url,
+                Err(r) => {
+                    problem = Some(r);
+                    continue;
+                }
+            };
+            // (added to what is there now: two uploads at the same time both count)
+            let n = sql!(
+                "UPDATE boards SET banners = array_append(banners, ",
+                url.as_str(),
+                "::text) WHERE cardinality(banners) < ",
+                MAX_BANNERS as i32,
+                " AND id = ",
+                b.id as i32
+            )
+            .execute(&st.db)
+            .await?;
+            if n == 0 {
+                profile_media::delete_own_file(st, &url, &prefix).await;
+                problem = Some(fail(400, &format!("A board has at most {MAX_BANNERS} banners.")));
+            } else {
+                added += 1;
+            }
+        }
+        if added > 0 {
+            boards::changed(st).await;
+            crate::audit::log(st, s.id, "board_update", "board", b.slug.clone(), json!({ "banners_added": added })).await;
+        }
+        match problem {
+            Some(r) => r,
+            None => {
+                let msg = if added == 1 { "Banner added.".to_string() } else { format!("{added} banners added.") };
+                Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
+            }
+        }
+    })
+    .await
+}
+
+/// `POST /api/v2/admin/boards/banners/delete` (`id`, `banner`: its address).
+async fn banner_delete(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let Some(b) = text(&body, "id").and_then(|i| i.parse().ok()).and_then(|id| boards::by_id(&st, id)) else {
+        return fail(404, "This board doesn't exist any more.");
+    };
+    let Some(url) = text(&body, "banner").filter(|u| b.banners.contains(u)) else {
+        return fail(404, "This banner is gone already.");
+    };
+    sql!("UPDATE boards SET banners = array_remove(banners, ", url.as_str(), "::text) WHERE id = ", b.id as i32).execute(&st.db).await?;
+    boards::changed(&st).await;
+    profile_media::delete_own_file(&st, &url, &banner_prefix(&b)).await;
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, by, "board_update", "board", b.slug.clone(), json!({ "banner_deleted": url })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": "Banner deleted." }), 200))
+}
+
 /// `threads`: `trash` them, or (default) keep them as normal uploads.
 async fn delete(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
@@ -238,6 +329,9 @@ async fn delete(st: AppState, mut req: Req) -> Res {
             .await?;
     }
     sql!("DELETE FROM boards WHERE id = ", b.id as i32).execute(&st.db).await?;
+    for url in &b.banners {
+        profile_media::delete_own_file(&st, url, &banner_prefix(&b)).await;
+    }
     boards::changed(&st).await;
     crate::audit::log(&st, by, "board_delete", "board", b.slug.clone(), json!({ "threads": items.len(), "trashed": trash })).await;
     Ok(json_resp(&json!({ "success": true, "msg": format!("/{} is gone.", b.slug) }), 200))

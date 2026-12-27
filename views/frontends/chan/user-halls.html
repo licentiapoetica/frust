@@ -14,7 +14,6 @@
 {%- set ch_title = "Lists by " ~ (user.display_name or uname) -%}
 {%- set ch_page = "results" -%}
 {%- set ch_q = "user:" ~ (uname|lower) ~ " lists" -%}
-{%- set ch_tab = "" -%}
 {%- set ch_h1 = ch_title -%}
 {%- set ch_sub -%}{% include "frontends/chan/snippets/user-links.html" %}{%- endset -%}
 {% include "frontends/chan/snippets/head.html" %}

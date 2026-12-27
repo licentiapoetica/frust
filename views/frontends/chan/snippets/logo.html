@@ -1,2 +1,2 @@
-{#- The logo: the clover and the site's own name (no other site's pictures or name). -#}
-<span class="ch-logo"><span class="ch-clover" aria-hidden="true"></span>{{ domain }}</span>
+{#- The logo: the picture from the admin panel (chan_image), if there is one, and the site's name. -#}
+<span class="ch-logo">{% if chan_image %}<img class="ch-logo-img" src="{{ chan_image }}" alt=""> {% endif %}{{ domain }}</span>

@@ -87,6 +87,31 @@
                         <span class="adm-muted">{% if b.category %}{{ b.category }} · {% endif %}{{ b.rating|upper }} · {{ b.live }} live, {{ b.archived }} archived{% if b.closed %} · closed{% endif %}</span></summary>
                     <p><a href="/{{ b.slug }}">Open the board</a></p>
                     {{ board_form(b) }}
+                    <details class="adm-board-banners" data-banners>
+                        <summary>Banners ({{ b.banners|length }})</summary>
+                        <p class="adm-muted">One of them, at random, is above the board; a click on it shows the next. Without any: the <a href="/admin/settings#appearance">imageboard picture</a>. Usual size: 300 × 100.</p>
+                        {% if b.banners %}
+                        <ul class="adm-board-banner-list">
+                            {% for u in b.banners %}
+                            <li><img src="{{ u }}" alt="" loading="lazy">
+                                <form method="post" action="/api/v2/admin/boards/banners/delete" data-banner-delete>
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="back" value="/admin/boards#board-{{ b.id }}">
+                                    <input type="hidden" name="id" value="{{ b.id }}">
+                                    <input type="hidden" name="banner" value="{{ u }}">
+                                    <button type="submit" class="adm-btn adm-btn-danger">Delete</button>
+                                </form></li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                        <form method="post" action="/api/v2/admin/boards/banners" enctype="multipart/form-data" class="adm-board-banner-add" data-banner-add>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="back" value="/admin/boards#board-{{ b.id }}">
+                            <input type="hidden" name="id" value="{{ b.id }}">
+                            <label class="adm-board-field"><span>Add banners</span><input type="file" name="file" class="adm-site-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple required><small>PNG, JPG, WebP, GIF or SVG, 5 MB each<span class="adm-nojs-only">, {{ banners_at_once }} at once</span>. At most {{ max_banners }} per board.</small></label>
+                            <button type="submit" class="adm-btn">Upload</button>
+                        </form>
+                    </details>
                     <details class="adm-board-delete">
                         <summary>Delete this board</summary>
                         <form method="post" action="/api/v2/admin/boards/delete" data-board-delete>

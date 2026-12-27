@@ -238,7 +238,7 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
 - `board.html`: `ch_view` = `index` (`/<board>`, `/<board>/<page>`), `catalog` or `archive`; `board`
   (its settings, `nsfw`, the allowed `mimes`), `boards`, `threads`, `page` / `pages`, `order` (`bump`,
   `last`, `created`, `replies`, `files`) and `search` (catalog), `ch_staff`, `post_problem` (why this
-  visitor can't post, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
+  visitor can't post, or null), `ch_banner` (one of the board's `banners`, at random, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
   `captcha_human` and `nojs_captcha_id`: moving letters), `page_meta`.
 - `board-thread.html`: the same with `ch_view` = `thread`, plus `thread`, `posts`, `can_reply` and `og_image`.
 - A thread: `no` (the opening post's number), `item_id`, `board`, `board_name`, `nsfw`, `url`, `title`,
@@ -284,6 +284,9 @@ The navbar brand (image and text from the admin panel, templates get `custom_bra
 `<span data-brand-text data-text="{{ custom_navbar_brand_text }}" data-fallback="{{ domain }}">`
 inside `.navbar-brand`, and `f0ck-core.js` keeps them up to date. The text sits next to the image;
 with neither, the site name shows.
+chan has a picture of its own instead: `chan_image` (setting `websrv.chan_image`, else the brand image, else
+empty). It links nowhere to the classic pages (uploads, tags, lists, ranking, random, search): they only
+work by address there.
 
 The visitor's website font (settings, key `font` in `settings-prefs.html`): templates get
 `user_font_css`, a stylesheet declaring the chosen family as `'CustomUserFont'` (empty without a

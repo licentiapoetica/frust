@@ -26,7 +26,6 @@
 {%- set ch_insearch = (search_ctx is defined and search_ctx) -%}
 {%- set ch_q = (search_ctx.q if ch_insearch else ((tmp.tag|lower) if (tmp and tmp.tag) else (("user:" ~ (tmp.user|lower)) if (tmp and tmp.user) else ""))) -%}
 {%- set ch_strict = (ch_insearch and search_ctx.strict) -%}
-{%- set ch_tab = "" -%}
 {#- a public link's page (crate::share): only the item -#}
 {%- set ch_share = (share_view is defined and share_view) -%}
 {#- the listing it was opened from, as the title of the page -#}
@@ -40,7 +39,6 @@
     {% if pagination.next %}[<a id="ch-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">Previous</a>]{% endif %}
     {% if pagination.prev %}[<a id="ch-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)">Next</a>]{% endif %}
     {% if ch_insearch %}[<a href="{{ search_ctx.results }}" title="back to the results">Result {{ search_ctx.position }} of {{ search_ctx.total }}</a>]{% endif %}
-    [<a href="/random" title="random (r)">Random</a>]
     {% if session %}
     <form method="post" action="/api/v2/togglefav" class="ch-inline ch-ajax" data-ch-refresh="actions panel">
       <input type="hidden" name="postid" value="{{ item.id }}">

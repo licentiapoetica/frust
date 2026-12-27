@@ -283,15 +283,10 @@
       return;
     }
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/') {
-      const q = document.querySelector('.ch-search input[name="tag"]');
-      if (q) { e.preventDefault(); q.focus(); q.select(); }
-    } else if (page.itemId && e.key === 'ArrowLeft' && page.prev) {
+    if (page.itemId && e.key === 'ArrowLeft' && page.prev) {
       location.href = page.prev;
     } else if (page.itemId && e.key === 'ArrowRight' && page.next) {
       location.href = page.next;
-    } else if (page.itemId && e.key === 'r') {
-      location.href = '/random';
     }
   });
 

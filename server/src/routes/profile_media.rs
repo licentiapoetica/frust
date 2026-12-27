@@ -549,7 +549,7 @@ fn navbar_dir(st: &AppState) -> PathBuf {
 }
 
 /// Delete the file behind a stored URL, if it is one of ours (`/s/img/navbar/<prefix>.*`).
-async fn delete_own_file(st: &AppState, current: &str, prefix: &str) {
+pub(crate) async fn delete_own_file(st: &AppState, current: &str, prefix: &str) {
     let url_path = current.split('?').next().unwrap_or("");
     let Some(name) = url_path.strip_prefix("/s/img/navbar/") else { return };
     if !name.starts_with(prefix) || !crate::media::is_plain_name(name) {
@@ -586,8 +586,8 @@ async fn store_svg(file: &FilePart, dest: &Path, what: &str) -> Result<(), Res> 
 }
 
 /// The parsed form of an admin upload with its CSRF checked; `Err` is the response to send.
-async fn admin_form(st: &AppState, req: &mut Req, s: &Session, header_ok: bool) -> Result<multipart::Form, Res> {
-    let form = read_form(st, req, 10 * MB, "Invalid content type — multipart boundary missing", "File too large (5 MB max)").await?;
+async fn admin_form(st: &AppState, req: &mut Req, s: &Session, header_ok: bool, max_mb: u64) -> Result<multipart::Form, Res> {
+    let form = read_form(st, req, max_mb * MB, "Invalid content type — multipart boundary missing", "File too large (5 MB max)").await?;
     if !header_ok && !form_csrf_ok(s, &form) {
         tracing::warn!("[CSRF] Blocked brand/favicon form post for user {}. Invalid token.", s.user);
         return Err(fail(403, "Invalid CSRF token"));
@@ -611,7 +611,7 @@ async fn brand_upload(st: AppState, mut req: Req) -> Res {
         Err(r) => return r,
     };
     let ajax = crate::auth::is_ajax(&req);
-    let form = match admin_form(&st, &mut req, &s, header_ok).await {
+    let form = match admin_form(&st, &mut req, &s, header_ok, 10).await {
         Ok(f) => f,
         Err(r) => return r,
     };
@@ -693,7 +693,7 @@ async fn fy_brand_upload(st: AppState, mut req: Req) -> Res {
         Err(r) => return r,
     };
     let ajax = crate::auth::is_ajax(&req);
-    let form = match admin_form(&st, &mut req, &s, header_ok).await {
+    let form = match admin_form(&st, &mut req, &s, header_ok, 10).await {
         Ok(f) => f,
         Err(r) => return r,
     };
@@ -893,7 +893,7 @@ async fn favicon_upload(st: AppState, mut req: Req) -> Res {
         Err(r) => return r,
     };
     let ajax = crate::auth::is_ajax(&req);
-    let form = match admin_form(&st, &mut req, &s, header_ok).await {
+    let form = match admin_form(&st, &mut req, &s, header_ok, 10).await {
         Ok(f) => f,
         Err(r) => return r,
     };
@@ -989,20 +989,86 @@ fn setting_image_prefix(key: &str) -> String {
 
 /// `POST /admin/settings/image/upload` (multipart: `key`, `file`; `back` without JavaScript): the
 /// image becomes the setting's value, at most 512 px (animated GIFs stay animated, SVGs checked).
-async fn setting_image_upload(st: AppState, mut req: Req) -> Res {
+async fn setting_image_upload(st: AppState, req: Req) -> Res {
+    admin_upload(st, req, 10, async |st, s, form| setting_image_store(st, s, form).await).await
+}
+
+/// An admin's multipart form (at most `max_mb`): session and CSRF token (header, or the form's field
+/// without JavaScript) checked, then `f`, then back to the page (`back`) or its JSON.
+pub(crate) async fn admin_upload(st: AppState, mut req: Req, max_mb: u64, f: impl AsyncFnOnce(&AppState, &Session, &multipart::Form) -> Res) -> Res {
     let (s, header_ok) = match admin_session(&req) {
         Ok(v) => v,
         Err(r) => return r,
     };
     let ajax = crate::auth::is_ajax(&req);
-    let form = match admin_form(&st, &mut req, &s, header_ok).await {
+    let form = match admin_form(&st, &mut req, &s, header_ok, max_mb).await {
         Ok(f) => f,
         Err(r) => return r,
     };
     let back = form.text("back").and_then(crate::nojs::safe_back);
-    let resp = setting_image_store(&st, &s, &form).await;
+    let resp = f(&st, &s, &form).await;
     drop(form);
     finish_form(&st, ajax, back, resp).await
+}
+
+/// Checks an uploaded picture (png, jpg, webp, gif, svg; 5 MB) and keeps it as
+/// `/s/img/navbar/<prefix><time>.<ext>`, scaled down to `size` (animated GIFs stay animated). Its
+/// address, or the answer to send.
+pub(crate) async fn store_picture(st: &AppState, file: &FilePart, prefix: &str, size: &str) -> Result<String, Res> {
+    if file.size > MAX_IMAGE {
+        return Err(fail(400, &too_large(file.size)));
+    }
+    let dir = navbar_dir(st);
+    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
+        tracing::error!("[PICTURE] {e}");
+        return Err(send(json!({ "success": false, "msg": "Upload failed" }), 500));
+    }
+    let ts = format!("{}{}", crate::util::now_ms(), crate::util::random_hex(3));
+    let name = if declared_mime(file) == "image/svg+xml" {
+        let name = format!("{prefix}{ts}.svg");
+        store_svg(file, &dir.join(&name), "PICTURE").await?;
+        name
+    } else {
+        let detected = match crate::media::mime::detect(&file.path).await {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::error!("[PICTURE] file(1) failed: {e}");
+                return Err(fail(500, "Failed to process image"));
+            }
+        };
+        if crate::media::mime::too_many_pixels(&file.path, &detected).await {
+            return Err(fail(400, crate::media::mime::TOO_MANY_PIXELS));
+        }
+        let ext = match detected.as_str() {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            _ => return Err(fail(400, &format!("Invalid file type. Allowed: png, jpg, webp, gif, svg. Got: {detected}"))),
+        };
+        let name = format!("{prefix}{ts}.{ext}");
+        let dest = dir.join(&name);
+        let r = match coder(&detected) {
+            Some(c) => {
+                let input = format!("{c}:{}", file.path.to_string_lossy());
+                let out = dest.to_string_lossy().into_owned();
+                if ext == "gif" {
+                    magick(&[&input, "-coalesce", "-resize", size, "-layers", "optimize", &out]).await
+                } else {
+                    magick(&[&input, "-resize", size, "-strip", &out]).await
+                }
+            }
+            None => Err(anyhow::anyhow!("no decoder for {detected}")),
+        };
+        if let Err(e) = r {
+            tracing::error!("[PICTURE] {e}");
+            let _ = tokio::fs::remove_file(&dest).await;
+            return Err(send(json!({ "success": false, "msg": "Failed to process image (ImageMagick required)" }), 500));
+        }
+        name
+    };
+    crate::media::make_public(&dir.join(&name)).await;
+    Ok(format!("/s/img/navbar/{name}"))
 }
 
 async fn setting_image_store(st: &AppState, s: &Session, form: &multipart::Form) -> Res {
@@ -1014,64 +1080,15 @@ async fn setting_image_store(st: &AppState, s: &Session, form: &multipart::Form)
         Ok(f) => f,
         Err(r) => return r,
     };
-    let dir = navbar_dir(st);
-    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
-        tracing::error!("[SETTINGS IMAGE] {e}");
-        return send(json!({ "success": false, "msg": "Upload failed" }), 500);
-    }
     let prefix = setting_image_prefix(setting.key);
-    let ts = crate::util::now_ms();
-    let name = if declared_mime(file) == "image/svg+xml" {
-        let name = format!("{prefix}{ts}.svg");
-        if let Err(r) = store_svg(file, &dir.join(&name), "SETTINGS IMAGE").await {
-            return r;
-        }
-        name
-    } else {
-        let detected = match crate::media::mime::detect(&file.path).await {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::error!("[SETTINGS IMAGE] file(1) failed: {e}");
-                return fail(500, "Failed to process image");
-            }
-        };
-        if crate::media::mime::too_many_pixels(&file.path, &detected).await {
-            return fail(400, crate::media::mime::TOO_MANY_PIXELS);
-        }
-        let ext = match detected.as_str() {
-            "image/png" => "png",
-            "image/jpeg" => "jpg",
-            "image/webp" => "webp",
-            "image/gif" => "gif",
-            _ => return fail(400, &format!("Invalid file type. Allowed: png, jpg, webp, gif, svg. Got: {detected}")),
-        };
-        let name = format!("{prefix}{ts}.{ext}");
-        let dest = dir.join(&name);
-        let r = match coder(&detected) {
-            Some(c) => {
-                let input = format!("{c}:{}", file.path.to_string_lossy());
-                let out = dest.to_string_lossy().into_owned();
-                if ext == "gif" {
-                    magick(&[&input, "-coalesce", "-resize", "512x512>", "-layers", "optimize", &out]).await
-                } else {
-                    magick(&[&input, "-resize", "512x512>", "-strip", &out]).await
-                }
-            }
-            None => Err(anyhow::anyhow!("no decoder for {detected}")),
-        };
-        if let Err(e) = r {
-            tracing::error!("[SETTINGS IMAGE] {e}");
-            let _ = tokio::fs::remove_file(&dest).await;
-            return send(json!({ "success": false, "msg": "Failed to process image (ImageMagick required)" }), 500);
-        }
-        name
+    let url = match store_picture(st, file, &prefix, "512x512>").await {
+        Ok(url) => url,
+        Err(r) => return r,
     };
-    crate::media::make_public(&dir.join(&name)).await;
-    let url = format!("/s/img/navbar/{name}");
     let old = crate::site_config::value(st, setting.key);
     if let Err(e) = crate::site_config::save(st, &[(setting.key, json!(url))]).await {
         tracing::error!("[SETTINGS IMAGE] saving failed: {e:#}");
-        let _ = tokio::fs::remove_file(dir.join(&name)).await;
+        delete_own_file(st, &url, &prefix).await;
         return send(json!({ "success": false, "msg": "Upload failed" }), 500);
     }
     delete_own_file(st, old.as_str().unwrap_or(""), &prefix).await;

@@ -610,7 +610,8 @@ CREATE TABLE public.boards (
     archive_hours integer DEFAULT 0 NOT NULL,
     purge_days integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    captcha character varying(8) DEFAULT 'site'::character varying NOT NULL
+    captcha character varying(8) DEFAULT 'site'::character varying NOT NULL,
+    banners text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 

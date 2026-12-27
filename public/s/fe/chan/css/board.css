@@ -33,9 +33,19 @@ body:not(.ch-page-shell, .ch-page-login) {
 
 .ch-banner {
   margin: .5rem 0 0;
-  font-size: 3.5rem;
-  line-height: 1;
   text-align: center;
+}
+
+.ch-banner img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 100px;
+  object-fit: contain;
+}
+
+/* a board's banner: a click shows the next one (chanx.js) */
+.ch-banner img.chx-next-banner {
+  cursor: pointer;
 }
 
 .ch-board-title {

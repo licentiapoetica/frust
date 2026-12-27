@@ -41430,6 +41430,7 @@ body .item-layout-container.item-share-view .item-main-content {
 
 .adm-board > summary,
 .adm-board-limits > summary,
+.adm-board-banners > summary,
 .adm-board-delete > summary {
   cursor: pointer;
 }
@@ -41478,6 +41479,39 @@ body .item-layout-container.item-share-view .item-main-content {
 
 .adm-board-limits > .adm-board-grid {
   margin-top: 10px;
+}
+
+.adm-board-banners {
+  margin-top: 12px;
+}
+
+.adm-board-banner-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-board-banner-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.adm-board-banner-list img {
+  max-width: 300px;
+  max-height: 100px;
+  object-fit: contain;
+}
+
+.adm-board-banner-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .adm-board-delete {

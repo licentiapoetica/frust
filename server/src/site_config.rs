@@ -809,6 +809,16 @@ pub const SETTINGS: &[Setting] = &[
     },
     // Appearance
     pick("websrv.frontend", "Look", "Frontend", "The layout new visitors get.", pick_frontends, false, r#""f0ckm""#),
+    Setting {
+        key: "websrv.chan_image",
+        section: "appearance",
+        group: "Look",
+        label: "Imageboard picture",
+        description: "The chan frontend's logo: next to the site's name, and above every page without a banner. Default: the site's brand image; without one there is only the name. Banners of a board: Admin, Boards.",
+        kind: Kind::Image,
+        default: r#""""#,
+        restart: false,
+    },
     toggle("websrv.frontend_switch", "appearance", "Look", "Visitors pick a frontend", "Visitors can switch to another frontend (/frontend/<name>).", true),
     pick(
         "websrv.frontends",
