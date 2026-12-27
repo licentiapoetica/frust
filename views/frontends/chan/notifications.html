@@ -11,7 +11,6 @@
     {% if enable_comments %}[<a href="/notifications?tab=user"{% if activeTab == "user" %} class="active" aria-current="page"{% endif %}>User{% if tabUnread and tabUnread.user %} ({{ tabUnread.user }}){% endif %}</a>]{% endif %}
     [<a href="/notifications?tab=system"{% if activeTab == "system" %} class="active" aria-current="page"{% endif %}>System{% if tabUnread and tabUnread.system %} ({{ tabUnread.system }}){% endif %}</a>]
     {% if session and session.admin %}[<a href="/notifications?tab=admin"{% if activeTab == "admin" %} class="active" aria-current="page"{% endif %}>Admin{% if tabUnread and tabUnread.admin %} ({{ tabUnread.admin }}){% endif %}</a>]{% endif %}
-    {% if enable_comments %}[<a href="/subscriptions">Subscriptions</a>]{% endif %}
     <form method="post" action="/api/notifications/read?tab={{ ch_tab_q }}" class="ch-inline ch-ajax" data-ch-refresh="notifs">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="back" value="/notifications?tab={{ ch_tab_q }}">
