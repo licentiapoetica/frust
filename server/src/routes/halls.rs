@@ -340,16 +340,17 @@ pub fn mosaic_mode_join(mode: Option<i64>) -> &'static str {
 /// No NSFP items in the visitors' pictures (items `i`), as in their listings; members see them.
 /// A mode the visitor got ([`mosaic_mode_for`]) allows its own rating tag, NSFP or not.
 pub fn mosaic_not_nsfp(st: &AppState, m: Mosaic) -> crate::db::Sql {
+    let mut q = crate::db::Sql::new(&crate::boards::apart_sql(&st.cfg(), "i.id"));
     if m.member {
-        return crate::db::Sql::empty();
+        return q;
     }
     let nsfl = st.cfg().nsfl_tag_id();
     let shown = |id: i64| (id == 2 && m.mode != 0) || (id == nsfl && m.mode == 3);
     let ids: Vec<i32> = st.settings.nsfp_ids().into_iter().filter(|&n| !shown(n)).map(|n| n as i32).collect();
-    if ids.is_empty() {
-        return crate::db::Sql::empty();
+    if !ids.is_empty() {
+        q.append(&sql!(" AND NOT EXISTS (SELECT 1 FROM tags_assign nf WHERE nf.item_id = i.id AND nf.tag_id = ANY(", ids, "::int[]))"));
     }
-    sql!(" AND NOT EXISTS (SELECT 1 FROM tags_assign nf WHERE nf.item_id = i.id AND nf.tag_id = ANY(", ids, "::int[]))")
+    q
 }
 
 async fn hall_image(st: AppState, req: Req) -> Res {

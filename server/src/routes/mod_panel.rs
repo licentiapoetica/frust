@@ -492,7 +492,10 @@ async fn approve(st: AppState, mut req: Req) -> Res {
         }
 
         if item.i64("visibility").unwrap_or(0) == 0 {
-            st.bot.announce(&st, &crate::bot::upload_notice(&st, &username, "video", id64).await).await;
+            // (not a thread of boards that are apart from the site)
+            if !(crate::boards::apart(&st.cfg()) && crate::boards::threads_among(&st, &[id]).await?.contains(&id)) {
+                st.bot.announce(&st, &crate::bot::upload_notice(&st, &username, "video", id64).await).await;
+            }
             notify(&st, "new_item", &new_item_payload(&item, id64)).await;
         }
     }

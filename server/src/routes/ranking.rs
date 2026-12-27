@@ -138,6 +138,9 @@ async fn ranking(st: AppState, req: Req) -> Res {
           and "anon_identities".id is null
           and "user".login not like 'anon_%'
           and "user".user != 'anonymous'
+          and ("user".login <> 'board_anonymous' or not "#,
+        crate::boards::apart(&cfg),
+        r#")
         group by "user".user, "user_options".avatar, "user_options".avatar_file, "user".admin, "user_options".display_name
         order by count desc"#
     )
@@ -165,17 +168,19 @@ async fn ranking(st: AppState, req: Req) -> Res {
     )
     .fetch_all(&st.db)
     .await?;
-    let favotop = sql!(
+    let mut q = sql!(
         "select favorites.item_id as id, items.slug, count(*) favs
         from favorites join items on items.id = favorites.item_id
-        where items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0
-        group by favorites.item_id, items.slug
+        where items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0 "
+    );
+    q.push(&crate::boards::apart_sql(&cfg, "items.id"));
+    q.push(
+        "group by favorites.item_id, items.slug
         having count(*) > 1
         order by favs desc
-        limit 10"
-    )
-    .fetch_all(&st.db)
-    .await?;
+        limit 10",
+    );
+    let favotop = q.fetch_all(&st.db).await?;
 
     let disk = disk_size().read().clone();
     let data = json!({

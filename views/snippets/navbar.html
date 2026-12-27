@@ -30,6 +30,7 @@
           </a>
         </div>
         {% endif %}
+        {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i></a>{% endif %}
         <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i></a>
         {% if session.can_chan %}
         <a href="/4/wsg/catalogue" id="nav-chan-link" class="navbar-chan-link" title="4chan Viewer & Rehost"><i class="fa-solid fa-clover"></i></a>
@@ -245,6 +246,7 @@
   <div class="nav-collapse nav-collapse-guest" id="navbarContent">
     <div class="nav-links">
       {#- .nav-link-label: shown on phones only, where the links are a labelled list under the hamburger -#}
+      {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i><span class="nav-link-label">{{ t("nav.boards") }}</span></a>{% endif %}
       <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i><span class="nav-link-label">{{ t("nav.tags") }}</span></a>
       {% if halls_enabled %}
       <div class="nav-links-item">

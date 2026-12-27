@@ -21,6 +21,7 @@
                 {% if share_view %}
                 {% include "frontends/w0bm/partials/themechanger.html" %}
                 {% else %}
+                {% if boards_apart %}<li><a href="/boards" data-no-ajax><i class="fa fa-comments"></i><span class="hidden-sm"> Boards</span></a></li>{% endif %}
                 <li><a href="/tags"><i class="fa fa-tags"></i><span class="hidden-sm"> Tags</span></a></li>
                 {% if halls_enabled %}
                 <li><a href="/lists"><i class="fa fa-clone"></i><span class="hidden-sm"> Lists</span></a></li>

@@ -1093,3 +1093,145 @@ async fn setup_asks_for_the_frontend_and_a_board() {
     }
     t.finish().await;
 }
+
+/// Boards next to a site with another frontend: open to everyone, nobody uses chan, and the threads
+/// aren't among the site's uploads.
+#[tokio::test]
+async fn boards_apart_from_the_site() {
+    let on = |c: &mut Value| c["websrv"]["boards_everywhere"] = true.into();
+    let Some(s) = site_with(on).await else { return };
+    let f0ckm = |c: &str| c.replace("frontend=chan; ", "");
+    let bob = f0ckm(&s.bob);
+    // no board yet: no link to them
+    let p = s.t.get("/", Some(&bob)).await;
+    assert!(!p.body.contains("href=\"/boards\""));
+    let b = s.board("b", &[]).await;
+    let p = s.ok(&s.alice, &[("board", "b"), ("sub", "zebrathread"), ("com", "hello there")], true).await;
+    let item = s.item(p).await;
+
+    // the pages, whoever asks, in chan's look
+    for who in [None, Some(bob.as_str()), Some("frontend=w0bm"), Some("frontend=chan")] {
+        for path in ["/b", "/b/catalog", &format!("/b/thread/{p}"), "/boards"] {
+            let r = s.t.get(path, who).await;
+            assert!(r.status == 200 && r.body.contains("/s/fe/chan/css/board.css"), "{path} {who:?}: {}", r.status);
+            assert!(path == "/boards" || r.body.contains("zebrathread"), "{path}");
+            assert!(r.body.contains("href=\"/boards\"") && !r.body.contains("/frontend/chan"), "{path}");
+        }
+        assert_eq!(s.t.get(&format!("/{item}"), who).await.location, Some(format!("/b/thread/{p}")), "{who:?}");
+    }
+    assert_eq!(s.t.get("/zzz/thread/1", None).await.status, 404);
+
+    // ... but not the frontend: it can't be picked, the rest of the site stays as it is
+    for (path, ck) in [("/", "frontend=chan"), ("/?frontend=chan", ""), ("/tags", "frontend=chan")] {
+        let r = s.t.get(path, Some(ck)).await;
+        assert!(r.status == 200 && !r.body.contains("/s/fe/chan/") && r.body.contains("href=\"/boards\""), "{path}");
+        assert!(!r.cookies.iter().any(|c| c.starts_with("frontend=chan")), "{path}");
+    }
+    assert!(!s.t.get("/frontend/chan", None).await.cookies.iter().any(|c| c.starts_with("frontend=chan")));
+    for fe in ["f0ckv2", "w0bm", "f0ckgle", "f0ckyou"] {
+        for who in [format!("frontend={fe}"), format!("frontend={fe}; {bob}")] {
+            assert!(s.t.get("/", Some(&who)).await.body.contains("href=\"/boards\""), "{fe}");
+        }
+    }
+
+    // no listing has the thread, for nobody; an upload of the same kind is there
+    s.sql("UPDATE items SET title = 'zebraupload' WHERE id = 2").await;
+    let root = f0ckm(&s.root);
+    let seen = listings_with(&s, item, &[&bob, &root, ""]).await;
+    assert!(seen.is_empty(), "{seen:?}");
+    assert!(listings_with(&s, 2, &[&bob, &root, ""]).await.len() >= 12);
+    let r = s.t.get("/activity?json=true", Some(&bob)).await;
+    assert!(!r.body.contains("hello there"), "{}", r.body);
+    // f0ckm.js asks for the item: it has to open the address itself
+    assert_eq!(json_of(&s.t.get(&format!("/ajax/item/{item}"), Some(&bob)).await)["success"], false);
+    // posting works from there, and the pictures are served
+    let r = s.send(&bob, &[("thread", &p.to_string()), ("com", "a reply")], false).await;
+    assert_eq!(json_of(&r)["success"], true, "{}", r.body);
+    assert_eq!(s.order(&b).await, [p as i32]);
+    s.finish().await;
+
+    // the same without the setting: a thread is an upload like any other
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let p = s.ok(&s.alice, &[("board", "b"), ("sub", "zebrathread"), ("com", "hello there")], true).await;
+    let (bob, root) = (f0ckm(&s.bob), f0ckm(&s.root));
+    let seen = listings_with(&s, s.item(p).await, &[&bob, &root, ""]).await;
+    assert!(seen.len() >= 12, "{seen:?}");
+    assert!(s.t.get("/activity?json=true", Some(&bob)).await.body.contains("hello there"));
+    assert_eq!(s.t.get("/boards", Some(&bob)).await.location, Some("/".into()));
+    s.finish().await;
+}
+
+/// The site's listings that have this item, for these visitors (cookies).
+async fn listings_with(s: &Site, id: i32, who: &[&str]) -> Vec<String> {
+    let marks = [format!("data-item-id=\"{id}\""), format!("\"id\":{id},"), format!("\"id\":{id}}}"), format!("href=\"/{id}\""), format!("\"{id}\"")];
+    let mut out = vec![];
+    for path in [
+        "/",
+        "/ajax/items?page=1",
+        "/search?q=zebra",
+        "/api/v2/items/get?mode=3",
+        "/api/v2/items/get?mode=0",
+        "/api/v2/items/suggest?q=zebra",
+        "/api/v2/random-pool",
+    ] {
+        for w in who {
+            let r = s.t.get(path, Some(w)).await;
+            assert_eq!(r.status, 200, "{path}: {}", r.body);
+            if marks.iter().any(|m| r.body.contains(m.as_str())) {
+                out.push(format!("{path} as {w:?}"));
+            }
+        }
+    }
+    out
+}
+
+/// The setting: what it means for the choice of frontends.
+#[test]
+fn when_boards_are_apart() {
+    let cfg = |v: Value| Config { raw: json!({ "websrv": v }), paths: crate::config::resolve_paths(std::path::Path::new(".")), base: ".".into() };
+    assert!(!apart(&cfg(json!({}))) && apart(&cfg(json!({ "boards_everywhere": true }))));
+    let on = |frontend: &str, picked: Value, switch: bool| {
+        apart(&cfg(json!({ "boards_everywhere": true, "frontend": frontend, "frontends": picked, "frontend_switch": switch })))
+    };
+    // chan is all there is: its threads are the site
+    assert!(!on("chan", json!(["chan"]), true) && !on("chan", json!([]), false));
+    assert!(on("chan", json!([]), true) && on("chan", json!(["f0ckm"]), true) && on("f0ckm", json!(["chan"]), true) && on("f0ckm", json!([]), false));
+}
+
+#[tokio::test]
+async fn threads_without_a_file() {
+    let Some(s) = site().await else { return };
+    // not by default
+    s.board("b", &[]).await;
+    let r = s.send(&s.alice, &[("board", "b"), ("sub", "words")], false).await;
+    assert!(r.status == 400 && r.body.contains("needs a file"), "{}", r.body);
+    assert!(s.t.get("/b", Some(&s.bob)).await.body.contains("required"));
+    // also on a board that takes no pictures; two of them don't collide
+    let b = s.board("b", &[("text_threads", "1"), ("type_video", "1"), ("image_limit", "1")]).await;
+    assert!(b.text_threads);
+    let r = s.send(&s.alice, &[("board", "b")], false).await;
+    assert!(r.status == 400 && r.body.contains("subject or a comment"), "{}", r.body);
+    let one = s.ok(&s.alice, &[("board", "b"), ("sub", "only a subject")], false).await;
+    let two = s.ok(&s.alice, &[("board", "b"), ("com", "only words")], false).await;
+    assert_eq!(s.order(&b).await, [two as i32, one as i32]);
+    for path in ["/b", "/b/catalog", &format!("/b/thread/{one}"), &format!("/b/thread/{two}")] {
+        let r = s.t.get(path, Some(&s.bob)).await;
+        assert!(r.status == 200 && !r.body.contains("text-thread.png") && !r.body.contains("class=\"ch-thumb\"") && !r.body.contains("og:image"), "{path}");
+    }
+    let r = s.t.get("/admin/boards", Some(&s.root)).await;
+    assert!(r.body.contains("name=\"text_threads\" value=\"1\" checked"));
+    // its file limit is all for the replies
+    let video = |no: i64| {
+        sqlx::query_scalar::<_, bool>("SELECT text_only FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id WHERE p.comment_id = $1")
+            .bind(no as i32)
+    };
+    assert!(video(one).fetch_one(s.t.db()).await.unwrap());
+    s.board("b", &[("text_threads", "1"), ("image_limit", "1")]).await;
+    s.ok(&s.bob, &[("thread", &one.to_string())], true).await;
+    assert_eq!(s.send(&s.bob, &[("thread", &one.to_string())], true).await.status, 400);
+    // with a file as ever
+    let three = s.thread(&s.alice, "b", "with a picture").await;
+    assert!(s.t.get(&format!("/b/thread/{three}"), Some(&s.bob)).await.body.contains("class=\"ch-thumb\""));
+    s.finish().await;
+}

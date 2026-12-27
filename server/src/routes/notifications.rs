@@ -1023,6 +1023,8 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                 }
             }
         }
+        // Boards apart from the site: their posts aren't in its list of new comments
+        "activity" if board_apart(st, &data["item_id"]).await => {}
         "activity" => {
             enrich_activity(st, &mut data).await;
             let to = Audience::load(st, &data["item_id"]).await;
@@ -1126,7 +1128,9 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             let cfg = st.cfg();
             let to = Audience::load(st, &data["id"]).await;
             data["thumb"] = json!(crate::thumbs::url(crate::config::as_int(&data["id"]).unwrap_or(0)));
-            let ev = json!({ "type": "new_item", "data": data });
+            // a thread on a board that is apart isn't one of the site's uploads: only the boards' pages listen
+            let kind = if board_apart(st, &data["id"]).await { "new_thread" } else { "new_item" };
+            let ev = json!({ "type": kind, "data": data });
             let mut nameless = ev.clone();
             nameless["data"]["username"] = json!("anonymous");
             nameless["data"]["display_name"] = Value::Null;
@@ -1191,6 +1195,12 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
     }
 }
 
+/// The item is a thread, and the boards are apart from the site ([`crate::boards::apart`]).
+async fn board_apart(st: &AppState, item_id: &Value) -> bool {
+    let Some(id) = crate::config::as_int(item_id).and_then(|i| i32::try_from(i).ok()) else { return false };
+    crate::boards::apart(&st.cfg()) && crate::boards::threads_among(st, &[id]).await.is_ok_and(|t| !t.is_empty())
+}
+
 /// Who a live event about an item goes to: the same visitors who may see the item itself.
 struct Audience {
     item: crate::f0cklib::ItemAccess,
@@ -1202,14 +1212,14 @@ struct Audience {
 impl Audience {
     /// `None`: no such item (or the query failed, logged): nobody.
     async fn load(st: &AppState, item_id: &Value) -> Option<Audience> {
-        use crate::f0cklib::{ItemAccess, compute_base_mode, global_filter_sql};
+        use crate::f0cklib::{ItemAccess, global_filter_sql, rating_mode};
         let id = crate::config::as_int(item_id).and_then(|i| i32::try_from(i).ok())?;
         let cfg = st.cfg();
         let anon = Session { user: "anonymous".into(), is_anon: true, ..Default::default() };
         let mut q = crate::db::Sql::new("SELECT ");
         q.push(ItemAccess::COLUMNS);
         for (name, session, mode) in [("guests", None, None), ("anons", Some(&anon), Some(3))] {
-            q.push(", (").push(&compute_base_mode(&cfg, mode, None, session)).push(" ").append(&global_filter_sql(st, &cfg, session)).push(") AS ").push(name);
+            q.push(", (").push(&rating_mode(&cfg, mode, None, session)).push(" ").append(&global_filter_sql(st, &cfg, session)).push(") AS ").push(name);
         }
         q.push(" FROM items WHERE items.id = ").bind(id);
         match q.fetch_optional(&st.db).await {
@@ -1393,9 +1403,45 @@ mod tests {
         (c, rx)
     }
 
+    /// The hub is one for all tests: those that send events take turns.
+    static HUB_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Threads of boards that are apart from the site (crate::boards::apart) reach the boards' pages only:
+    /// not the site's grid ("new_item") and not its list of new comments ("activity").
+    #[tokio::test]
+    async fn board_threads_apart_are_not_uploads() {
+        let _turn = HUB_TURN.lock().await;
+        let Some(t) = crate::testdb::open(|c| c["websrv"]["boards_everywhere"] = json!(true)).await else { return };
+        sqlx::raw_sql("INSERT INTO boards (id, slug, name) VALUES (1, 'b', 'B'); INSERT INTO board_threads (item_id, board_id) VALUES (2, 1)")
+            .execute(t.db())
+            .await
+            .unwrap();
+        crate::boards::load(&t.st).await;
+        let (c, mut rx) = client(crate::app::user_session(&t.st, 11).await);
+        let mut kinds = Vec::new();
+        for (channel, data) in [
+            ("new_item", json!({ "id": 2, "username": "x", "visibility": 0 })),
+            ("new_item", json!({ "id": 3, "username": "x", "visibility": 0 })),
+            ("activity", json!({ "type": "comment", "id": 1, "item_id": 2, "body": "hi", "user_id": 77, "username": "x" })),
+            ("comments", json!({ "type": "comment", "id": 1, "item_id": 2, "body": "hi", "user_id": 77, "username": "x" })),
+        ] {
+            dispatch_json(&t.st, channel, data).await;
+            while let Ok(m) = rx.try_recv() {
+                let kind = serde_json::from_str::<Value>(&m).unwrap()["type"].as_str().unwrap().to_string();
+                if ["new_item", "new_thread", "activity", "comments"].contains(&kind.as_str()) {
+                    kinds.push(kind);
+                }
+            }
+        }
+        HUB.clients.write().remove(&c.id);
+        assert_eq!(kinds, ["new_thread", "new_item", "comments"]);
+        t.finish().await;
+    }
+
     /// Everybody gets the events of what they may see on the site, and nothing else.
     #[tokio::test]
     async fn live_events_follow_the_item() {
+        let _turn = HUB_TURN.lock().await;
         let Some(t) = crate::testdb::open(|c| c["main"]["guest_anonymize"] = json!(true)).await else { return };
         let mut clients = vec![("guest", client(None))];
         for (name, id) in [("alice", 10), ("bob", 11), ("root", 12)] {

@@ -880,8 +880,8 @@
       if (on('cooldown') && left() > 0) { QR.queued = !QR.queued; say(QR.queued ? 'Will be posted when the wait is over. Click again to stop.' : ''); label(); return; }
       QR.queued = false;
       const p = { com: com.value, sub: sub?.value || '', file: picked };
-      if (!isReply && !p.file) { say('A new thread needs a file.'); return; }
-      if (!p.com.trim() && !p.file) { say('Write something or pick a file.'); return; }
+      if (!isReply && !p.file && !D.board.text_threads) { say('A new thread needs a file.'); return; }
+      if (!p.com.trim() && !p.sub.trim() && !p.file) { say('Write something or pick a file.'); return; }
       const data = new FormData();
       data.set('csrf_token', csrf());
       if (isReply) data.set('thread', form.elements.thread.value); else data.set('board', form.elements.board.value);
@@ -1916,9 +1916,12 @@
     wrap('comments', data => { if (Number(data?.item_id) === Number(D.thread.item_id) && on('updater') && on('autoUpdate')) { quiet = 0; update(); } });
     wrap('reconnected', () => { if (on('updater') && on('autoUpdate')) update(); });
   } else if (inIndex || inCatalog) {
-    fe.newItem = debounce(() => {
+    const newThread = debounce(() => {
       if ($('#chx-newnote') || (inIndex && (D.page || 1) > 1)) return;
       $('#ch-threads')?.before(el('p', { id: 'chx-newnote', class: 'chx-threads-hidden-note' }, btn('[There may be new threads. Show them]', refreshIndex)));
     }, 500);
+    fe.newItem = newThread;
+    // boards next to a site of another frontend: a thread isn't one of its uploads
+    wrap('live', msg => { if (msg?.type === 'new_thread') newThread(); });
   }
 })();

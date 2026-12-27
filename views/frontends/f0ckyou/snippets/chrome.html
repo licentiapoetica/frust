@@ -26,6 +26,7 @@
     + ([["/messages", "mail", "Messages", "messages"]] if (private_messages and not session.is_anon) else [])
     + ([["/pending", "clock", "Pending" ~ ((" (" ~ session.own_pending_count ~ ")") if session.own_pending_count else ""), "pending"]] if (manual_approval and not session.is_anon) else [])) if session else [] -%}
 {%- set fy_explore = [["/tags", "hash", "Tags", "tags"], ["/ranking", "trophy", "Ranking", "ranking"]]
+    + ([["/boards", "comment", "Boards", "boards"]] if boards_apart else [])
     + ([["/lists", "playlist", "Playlists", "halls"]] if halls_enabled else [])
     + ([["/upload", "upload", "Upload", "upload"]] if fy_can_upload else []) -%}
 {%- set fy_staff_links = (([["/admin", "shield", "Admin console", "admin"]] if session.admin else [])

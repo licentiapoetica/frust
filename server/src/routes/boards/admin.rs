@@ -57,7 +57,7 @@ async fn page(st: AppState, req: Req) -> Res {
         .collect();
     let mut blank = json!({
         "id": 0, "slug": "", "name": "", "description": "", "category": "", "rating": "sfw", "post_access": "accounts", "captcha": "site",
-        "names": true, "poster_ids": false, "closed": false, "file_types": [], "banners": []
+        "names": true, "poster_ids": false, "closed": false, "text_threads": false, "file_types": [], "banners": []
     });
     for (k, _, default, ..) in NUMBERS {
         blank[k] = json!(default);
@@ -78,6 +78,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "max_banners": MAX_BANNERS,
         "banners_at_once": BANNERS_AT_ONCE,
         "types": TYPES.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
+        "boards_open": boards::apart(&cfg),
         "chan_offered": names.iter().any(|n| n == "chan"),
         "chan_default": crate::tpl::frontend_for(&st, &cfg, None) == "chan",
         "captcha_on": crate::cap::enabled(&cfg),
@@ -153,6 +154,7 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
         names: on(body, "names"),
         poster_ids: on(body, "poster_ids"),
         closed: on(body, "closed"),
+        text_threads: on(body, "text_threads"),
         file_types: TYPES.iter().filter(|(k, _)| on(body, &format!("type_{k}"))).map(|(k, _)| k.to_string()).collect(),
         max_file_mb: n["max_file_mb"],
         threads_per_page: n["threads_per_page"],
@@ -172,7 +174,7 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
 async fn write(st: &AppState, b: &Board) -> anyhow::Result<()> {
     let types: Vec<String> = b.file_types.clone();
     let mut q = crate::db::Sql::new("");
-    const COLUMNS: &str = "slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days";
+    const COLUMNS: &str = "slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads";
     if b.id != 0 {
         q.push("UPDATE boards SET (").push(COLUMNS).push(") = ROW(");
     } else {
@@ -185,7 +187,7 @@ async fn write(st: &AppState, b: &Board) -> anyhow::Result<()> {
     {
         q.push(", ").bind(n as i32);
     }
-    q.push(")");
+    q.push(", ").bind(b.text_threads).push(")");
     if b.id != 0 {
         q.push(" WHERE id = ").bind(b.id as i32);
     }

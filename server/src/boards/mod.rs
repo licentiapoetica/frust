@@ -2,7 +2,7 @@
 //!
 //! * A **board** (`boards`) is made in the admin panel (`/admin/boards`) and lives at `/<slug>`.
 //! * A **thread** is an item on a board (`board_threads`): its title is the subject. Every other
-//!   frontend, the API and the feeds show it as a normal upload.
+//!   frontend, the API and the feeds show it as a normal upload, unless the boards are apart ([`apart`]).
 //! * A **post** is a comment of that item. The first one is the opening post's text (`is_op`), so the
 //!   number of every post is its comment's id: `>>123` means the same in every frontend.
 //!
@@ -10,6 +10,11 @@
 //! and the comments belong to one shared account ([`anon_user`]), so nothing else (pages, API, live
 //! events, notifications, chat bots) can give an author away: it doesn't know them. Only the staff page
 //! `/mod/boards/post/<no>` reads the author, and looking is recorded in the audit log.
+//!
+//! **Next to a site with another frontend** (`websrv.boards_everywhere`, [`apart`]): the board pages are
+//! open to everyone in chan's look, with `/boards` as their front page, while the chan frontend itself
+//! can't be picked. Threads are then no uploads of the site: a new listing of items has to leave them out
+//! ([`apart_sql`]; `compute_base_mode` already does).
 //!
 //! How long threads live: [`lifetime`]. Posting: [`crate::routes::boards`].
 
@@ -79,6 +84,8 @@ pub struct Board {
     pub archive_hours: i64,
     /// Days an archived thread is kept (0: forever)
     pub purge_days: i64,
+    /// A thread may start without a file ([`crate::routes::boards::post`])
+    pub text_threads: bool,
     /// Addresses of its pictures; one of them, at random, is above the board
     pub banners: Vec<String>,
 }
@@ -134,7 +141,25 @@ impl Board {
     }
 }
 
-const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, banners";
+const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads, banners";
+
+/// The boards are a part of their own next to the site (`websrv.boards_everywhere`): their pages open in
+/// every frontend, always in chan's look, nobody has to (or can) pick chan for them, and threads are kept
+/// out of the site's listings. Not when chan is the only frontend: there the boards are the site.
+pub fn apart(cfg: &Config) -> bool {
+    if !cfg.truthy("websrv.boards_everywhere") {
+        return false;
+    }
+    let only_chan = cfg.str("websrv.frontend") == Some("chan")
+        && (!crate::tpl::frontend_switch_enabled(cfg) || cfg.str_list("websrv.frontends").is_some_and(|f| !f.is_empty() && f.iter().all(|f| f == "chan")));
+    !only_chan
+}
+
+/// ` and …` that keeps threads out of a listing of the site while the boards are [`apart`]; `id`: the
+/// listing's column with the item's number. Most listings have it from `compute_base_mode`.
+pub fn apart_sql(cfg: &Config, id: &str) -> String {
+    if apart(cfg) { format!(" and {id} not in (select item_id from board_threads) ") } else { String::new() }
+}
 
 /// What every process keeps of the boards; reloaded on `pg_notify('boards')`.
 #[derive(Default)]

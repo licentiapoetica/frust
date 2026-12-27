@@ -771,6 +771,7 @@ async fn item(st: AppState, req: Req) -> Res {
     let neighbour = |cmp: &str, order: &str| {
         let mut q = sql!(r#"select id from "items" where id "#);
         q.push(cmp).bind(id as i32).push(" and active = true ");
+        q.push(&crate::boards::apart_sql(&cfg, "items.id"));
         for f in [&vis, &guest_filter, &global_cond, &mode_cond] {
             q.append(f).push(" ");
         }
@@ -920,6 +921,7 @@ async fn items_suggest(st: AppState, req: Req) -> Res {
         pat,
         " "
     );
+    sel.push(&crate::boards::apart_sql(&cfg, "items.id"));
     sel.append(&f0cklib::permitted_ratings_sql(&cfg, session)).append(&f0cklib::global_filter_sql(&st, &cfg, session)).push(" ORDER BY items.id DESC LIMIT 8");
     match sel.fetch_all(&st.db).await {
         Ok(rows) => j(json!({ "success": true, "suggestions": rows }), 200),

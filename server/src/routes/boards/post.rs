@@ -1,4 +1,4 @@
-//! `POST /api/v2/boards/post`: a new thread (`board`, with a file) or a reply (`thread`). One plain
+//! `POST /api/v2/boards/post`: a new thread (`board`, with a file unless the board takes text-only ones) or a reply (`thread`). One plain
 //! form (multipart), so it works without JavaScript: the answer is the way to the new post; a failure
 //! goes back to `back` with its message. Scripts get JSON.
 //!
@@ -151,7 +151,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         }
     }
     let file = form.file("file").filter(|f| f.size > 0).cloned();
-    if thread.is_none() && file.is_none() {
+    if thread.is_none() && file.is_none() && !board.text_threads {
         refuse!(400, "A new thread needs a file.");
     }
     if thread.is_none() && subject.is_empty() && content.trim().is_empty() {
@@ -229,10 +229,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     let spoiler = form.truthy("spoiler");
     let r = match &thread {
         Some(t) => reply(st, req, &who, t, post, file.map(|f| (f, file_mime, spoiler))).await,
-        None => {
-            let f = file.expect("checked above");
-            new_thread(st, req, cfg, session, &who, &board, subject, post, f, spoiler, max).await
-        }
+        None => new_thread(st, req, cfg, session, &who, &board, subject, post, file, spoiler, max).await,
     };
     if !matches!(&r, Ok(resp) if resp.status().is_success()) {
         crate::security::settle_attempt(st, turn, crate::security::Settle::Withdraw).await;
@@ -300,7 +297,8 @@ async fn file_count(st: &AppState, item: i64) -> anyhow::Result<i64> {
         item as i32,
         " AND NOT COALESCE(c.is_deleted, false)"
     );
-    Ok(1 + replies.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
+    let text_only = sql!("SELECT text_only FROM board_threads WHERE item_id = ", item as i32).fetch_scalar::<bool, _>(&st.db).await?.unwrap_or(false);
+    Ok(i64::from(!text_only) + replies.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
 }
 
 /// The thread a post number belongs to (its opening post's or a reply's).
@@ -332,6 +330,17 @@ fn answer(b: &Board, thread: i64, no: i64, msg: &str, pending: bool) -> axum::re
     r
 }
 
+/// The picture of a thread that starts without a file. Its item needs one (every item has a file); the
+/// boards' pages don't show it (`board_threads.text_only`), the approval queue and the trash do.
+const TEXT_THREAD: &[u8] = include_bytes!("../../boards/text-thread.png");
+
+async fn text_thread_file(cfg: &Config) -> anyhow::Result<FilePart> {
+    tokio::fs::create_dir_all(&cfg.paths.tmp).await?;
+    let path = cfg.paths.tmp.join(format!("thread-{}.png", crate::util::random_hex(12)));
+    tokio::fs::write(&path, TEXT_THREAD).await?;
+    Ok(FilePart { filename: "text-thread.png".into(), content_type: "image/png".into(), path, size: TEXT_THREAD.len() as u64 })
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn new_thread(
     st: &AppState,
@@ -342,7 +351,7 @@ async fn new_thread(
     b: &Board,
     subject: String,
     mut post: NewPost,
-    file: FilePart,
+    file: Option<FilePart>,
     spoiler: bool,
     max: f64,
 ) -> anyhow::Result<axum::response::Response> {
@@ -355,13 +364,17 @@ async fn new_thread(
         }
         None => st.settings.manual_approval() || st.settings.trusted_uploads() > 0,
     };
-    let u =
-        upload::BoardUpload { session: anon, file, title: (!subject.is_empty()).then(|| subject.clone()), rating: b.rating.clone(), pending, max_bytes: max };
+    let thread = upload::BoardThread { board: b.id as i32, text_only: file.is_none(), spoiler: spoiler && file.is_some() };
+    let file = match file {
+        Some(f) => f,
+        None => text_thread_file(cfg).await?,
+    };
+    let title = (!subject.is_empty()).then(|| subject.clone());
+    let u = upload::BoardUpload { session: anon, file, title, rating: b.rating.clone(), pending, max_bytes: max, thread };
     let resp = upload::board_upload(st, req, cfg, u).await.map_err(|e| e.0)?;
     let Some(up) = resp.extensions().get::<Uploaded>().cloned() else { return Ok(resp) };
 
     let item = up.item_id as i32;
-    sql!("INSERT INTO board_threads (item_id, board_id, spoiler) VALUES (", item, ", ", b.id as i32, ", ", spoiler, ")").execute(&st.db).await?;
     // The other frontends show the opening post as the first comment, which can't be empty
     if post.content.trim().is_empty() {
         post.content = subject;

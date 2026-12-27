@@ -30,11 +30,11 @@
       {% include "frontends/chan/snippets/cap-image.html" %}
     </div></div>
     {% endif %}
-    <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" data-max="{{ (board.max_file_mb * 1048576 if ch_own_max else max_file_size_bytes) }}" data-max-text="{{ ch_max }}" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label> <span class="ch-filemax">Max {{ ch_max }}</span></div></div>
+    <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" data-max="{{ (board.max_file_mb * 1048576 if ch_own_max else max_file_size_bytes) }}" data-max-text="{{ ch_max }}" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply and not board.text_threads %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label> <span class="ch-filemax">Max {{ ch_max }}</span></div></div>
     {% if ch_staff %}<div class="ch-row"><span>Staff</span><label class="ch-inline-check"><input type="checkbox" name="capcode" value="1"> Show capcode</label></div>{% endif %}
     <div class="ch-row"><span></span><button type="submit" class="ch-btn">Post</button></div>
     <ul class="ch-formrules">
-      <li>Files: {% if board.file_types %}{{ board.file_types|join(", ") }}{% else %}what the site takes{% endif %}, up to {{ ch_max }}.</li>
+      <li>Files: {% if board.file_types %}{{ board.file_types|join(", ") }}{% else %}what the site takes{% endif %}, up to {{ ch_max }}.{% if not ch_reply and board.text_threads %} A thread can start without one.{% endif %}</li>
       <li>{{ board.max_threads }} threads live at a time, {{ board.bump_limit }} replies bump a thread{% if board.archive_hours %}, {{ board.archive_hours }} hours without a bump archive it{% endif %}{% if board.purge_days %}, the archive keeps it for {{ board.purge_days }} days{% endif %}.</li>
       <li>Please read the <a href="/rules">rules</a> before posting. Nobody sees who you are; moderators can look it up when a rule is broken.</li>
     </ul>
