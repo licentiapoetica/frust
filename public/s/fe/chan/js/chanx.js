@@ -771,25 +771,31 @@
     const com = el('textarea', { name: 'com', placeholder: 'Comment', 'aria-label': 'Comment' });
     const count = el('span', { class: 'chx-qr-count' });
     const file = el('input', { type: 'file', class: 'chx-hide', accept: form.elements.file.getAttribute('accept') || '' });
-    const fname = el('span', { class: 'chx-fname' }, 'No file');
+    const fname = btn('', () => file.click(), { class: 'chx-fname', title: 'Pick a file' });
     const spoiler = el('input', { type: 'checkbox' });
     const cap = form.elements.capcode ? el('input', { type: 'checkbox' }) : null;
     const clear = btn('✕', () => { picked = null; draw(); }, { title: 'Remove the file', 'aria-label': 'Remove the file' });
     const captcha = el('div', { class: 'chx-captcha' });
-    const send = el('button', { type: 'submit', class: 'ch-btn' }, 'Post');
+    const send = el('button', { type: 'submit', class: 'ch-btn' }, 'Submit');
     const warn = el('div', { class: 'chx-warn', role: 'status' });
+    const pngs = !D.board.mimes?.length || D.board.mimes.includes('image/png');
+    const draws = async () => { const x = await drawPad(picked); if (x) takeFile(x); };
+    const more = el('div', { class: 'chx-qr-more', hidden: true }, el('label', { class: 'ch-inline-check' }, spoiler, ' Spoiler'), cap ? el('label', { class: 'ch-inline-check' }, cap, ' Show capcode') : null);
+    const plus = icon('square-plus', 'More: spoiler', () => { more.hidden = !more.hidden; plus.setAttribute('aria-expanded', String(!more.hidden)); });
+    plus.setAttribute('aria-expanded', 'false');
     const f = el('form', {},
       el('div', { class: 'chx-qr-line' }, name, options), sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
       el('div', { class: 'chx-qr-text' }, com, count), captcha,
-      el('div', { class: 'chx-qr-file' }, btn('File', () => file.click()), fname, clear, el('label', { class: 'ch-inline-check', title: 'Spoiler' }, spoiler, 'S'), cap ? el('label', { class: 'ch-inline-check', title: 'Show capcode' }, cap, '##') : null),
-      el('div', { class: 'chx-qr-line' }, send), warn, file);
+      el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click(), { class: 'ch-btn' }),
+        el('div', { class: 'chx-qr-picked' }, fname, clear, pngs ? icon('pen-to-square', 'Draw (on the picked picture, if there is one)', () => draws()) : null,
+          icon('link', 'File from an address', () => actions.fromUrl()), plus), send), more, warn, file);
     w.body.append(f);
 
     let picked = null; // the file
     let sending = null;
     let until = store.get(`cool.${isReply ? 'r' : 't'}`, 0);
     const draw = () => {
-      fname.textContent = picked ? `${picked.name} (${Math.ceil(picked.size / 1024)} KB)` : 'No file';
+      fname.textContent = picked ? `${picked.name} (${Math.ceil(picked.size / 1024)} KB)` : 'No selected file';
       clear.hidden = !picked;
       count.textContent = com.value.length ? String(com.value.length) : '';
       label();
@@ -809,7 +815,7 @@
     let ticking = 0;
     const label = () => {
       const s = left();
-      send.textContent = sending ? `${sending.progress || 0}%` : (on('cooldown') && s > 0 ? `Post (${s})` : 'Post');
+      send.textContent = sending ? `${sending.progress || 0}%` : (on('cooldown') && s > 0 ? `Submit (${s})` : 'Submit');
       if (s > 0 && !ticking) ticking = setInterval(() => { label(); if (left() <= 0) { clearInterval(ticking); ticking = 0; if (QR.queued) submit(); } }, 500);
     };
     const cool = seconds => { until = Date.now() + seconds * 1000; store.set(`cool.${isReply ? 'r' : 't'}`, until); };
@@ -919,6 +925,47 @@
     };
     draw();
     return QR;
+  };
+  // a small drawing pad; gives a PNG, or nothing when it was closed. `on`: a picture to draw on
+  const drawPad = async on => {
+    if (dialog) return null;
+    const under = on?.type.startsWith('image/') ? await createImageBitmap(on).catch(() => null) : null;
+    const scale = under ? Math.min(1, 2000 / Math.max(under.width, under.height)) : 1;
+    const c = el('canvas', { class: 'chx-pad', width: under ? Math.round(under.width * scale) : 640, height: under ? Math.round(under.height * scale) : 480, 'aria-label': 'Drawing' });
+    const g = c.getContext('2d');
+    const color = el('input', { type: 'color', value: '#000000', 'aria-label': 'Colour' });
+    const size = el('input', { type: 'range', min: '1', max: '60', value: '4', 'aria-label': 'Brush size' });
+    const strokes = [];
+    const paint = () => {
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      if (under) g.drawImage(under, 0, 0, c.width, c.height);
+      g.lineCap = g.lineJoin = 'round';
+      for (const s of strokes) {
+        g.strokeStyle = s.color;
+        g.lineWidth = s.size;
+        g.beginPath();
+        g.moveTo(...s.at[0]);
+        for (const p of s.at) g.lineTo(...p);
+        g.stroke();
+      }
+    };
+    const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    let now = null;
+    c.addEventListener('pointerdown', e => { if (e.button) return; c.setPointerCapture(e.pointerId); strokes.push(now = { color: color.value, size: Number(size.value), at: [at(e)] }); paint(); });
+    c.addEventListener('pointermove', e => { if (now) { now.at.push(at(e)); paint(); } });
+    for (const end of ['pointerup', 'pointercancel']) c.addEventListener(end, () => { now = null; });
+    paint();
+    return new Promise(done => {
+      const close = x => { closeSettings(); done(x); };
+      const cancel = () => { if (!strokes.length || confirm('Throw this drawing away?')) close(null); };
+      const use = () => c.toBlob(b => close(b && new File([b], `${(under && on.name.replace(/\.\w+$/, '')) || 'drawing'}.png`, { type: 'image/png' })), 'image/png');
+      dialog = el('div', { class: 'chx-overlay' }, el('div', { class: 'chx-dialog chx-draw', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Draw' },
+        el('nav', {}, color, size, btn('Undo', () => { strokes.pop(); paint(); }), btn('Clear', () => { strokes.length = 0; paint(); }), btn('Use it', use), btn('✕', cancel, { class: 'chx-btn chx-close', title: 'Close', 'aria-label': 'Close' })),
+        el('div', { class: 'chx-dialog-body' }, c)));
+      dialog.chxFinish = cancel;
+      document.body.append(dialog);
+    });
   };
   const openQR = focus => {
     if (!canPost) { if (D.board) flash($('.ch-closed')?.textContent.trim() || 'You can\'t post here.', 'error'); return null; }

@@ -887,18 +887,74 @@ body:not(.ch-page-shell, .ch-page-login) {
   resize: both;
 }
 
+/* [Files] [name, tools] [Submit]: one row, as high as each other */
 .chx-qr-file {
   display: flex;
-  align-items: center;
-  gap: .3rem;
+  align-items: stretch;
+  gap: 2px;
 }
 
-.chx-qr-file .chx-fname {
+.chx-qr-file > .ch-btn {
+  padding: .25rem .5rem;
+}
+
+.chx-qr-file > .ch-btn[type="submit"] {
+  min-width: 25%;
+}
+
+.chx-qr-picked {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: .35rem;
   width: 0;
+  padding: 0 .35rem;
+  border: 1px solid var(--ch-field-line);
+  background: var(--ch-field);
+}
+
+.chx-qr-picked .chx-fname {
+  flex: 1;
+  align-self: stretch;
+  width: 0;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ch-dim);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.chx-qr-more {
+  display: flex;
+  gap: .75rem;
+  padding: .1rem .2rem;
+}
+
+.chx-qr-more[hidden] {
+  display: none;
+}
+
+/* the drawing pad */
+.chx-draw {
+  width: auto;
+  height: auto;
+}
+
+.chx-draw nav {
+  align-items: center;
+}
+
+.chx-pad {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  border: 1px solid var(--ch-field-line);
+  cursor: crosshair;
+  touch-action: none;
 }
 
 .chx-qr-count {
