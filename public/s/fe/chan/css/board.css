@@ -780,12 +780,16 @@ body:not(.ch-page-shell, .ch-page-login) {
 .chx-hover {
   position: fixed;
   z-index: 190;
-  top: var(--ch-top-h);
+  top: var(--chx-y, 0);
   left: var(--chx-x, 0);
   max-width: var(--chx-w, 70vw);
-  max-height: calc(100vh - var(--ch-top-h));
+  max-height: calc(100vh - var(--ch-top-h) - 8px);
   background: var(--ch-bg);
   pointer-events: none;
+}
+
+.chx-hover:not(.chx-sized) {
+  visibility: hidden;
 }
 
 .chx-fappe .ch-pc-reply:not(.chx-hasfile),

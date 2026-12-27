@@ -663,11 +663,20 @@
     hover = media(fileData(node));
     hover.classList.add('chx-hover');
     hover.removeAttribute('controls');
+    const m = hover;
     const r = t.getBoundingClientRect();
     const right = innerWidth - r.right > r.left;
-    hover.style.setProperty('--chx-x', right ? `${Math.round(r.right + 10)}px` : '0px');
-    hover.style.setProperty('--chx-w', `${Math.round((right ? innerWidth - r.right : r.left) - 16)}px`);
-    document.body.append(hover);
+    m.style.setProperty('--chx-w', `${Math.round((right ? innerWidth - r.right : r.left) - 16)}px`);
+    // beside the thumbnail, level with its middle, within the window; shown once its size is known
+    const fit = () => {
+      if (!(m.naturalWidth || m.videoWidth)) return;
+      const y = Math.min((r.top + r.bottom - m.offsetHeight) / 2, innerHeight - m.offsetHeight - 4);
+      place(m, right ? r.right + 10 : r.left - 10 - m.offsetWidth, Math.max(barHeight() + 4, y));
+      m.classList.add('chx-sized');
+    };
+    m.addEventListener('loadedmetadata', fit);
+    new ResizeObserver(fit).observe(m);
+    document.body.append(m);
     t.addEventListener('mouseleave', closeHover, { once: true });
   });
 
