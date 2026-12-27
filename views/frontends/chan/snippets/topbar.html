@@ -4,7 +4,6 @@
     Set before including: ch_h1 and ch_sub (pagehead.html), ch_nohead (no head). -#}
 {%- set ch_on_board = (board is defined and board and board.slug) -%}
 {%- set me = (((session.login if (session.is_anon and session.login) else session.user))|lower if session else "") -%}
-{%- set cur_mode = (mode if mode is number else 0) -%}
 <header class="ch-top f0ck-shell-chrome" id="ch-top">
   {% if share_view %}
   <a class="ch-top-home" href="/">{% include "frontends/chan/snippets/logo.html" %}</a>
@@ -28,10 +27,6 @@
           {% if session.admin %}<li><a href="/admin">Admin</a></li><li><a href="/admin/boards">Boards (admin)</a></li>{% endif %}
           {% if (session.admin or session.is_moderator) %}<li><a href="/mod">Mod</a></li><li><a href="/mod/reports">Reports</a></li>{% if manual_approval %}<li><a href="/mod/approve">Approve{% if session.pending_count %} ({{ session.pending_count }}){% endif %}</a></li>{% endif %}{% endif %}
         </ul>
-        {% endif %}
-        {% if (session and modes) %}
-        <div class="ch-menu-head">Mode</div>
-        <ul class="ch-menu-chips">{% for m in modes %}{% if m != "nsfl" or enable_nsfl %}<li><a href="/mode/{{ loop.index0 }}"{% if loop.index0 == cur_mode %} class="active"{% endif %}>{{ m }}</a></li>{% endif %}{% endfor %}</ul>
         {% endif %}
         {% if (frontend_switch and frontends and frontends|length > 1) %}
         <div class="ch-menu-head">Frontend</div>
