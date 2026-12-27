@@ -115,7 +115,7 @@
       ['videoAutoplay', true, 'Play videos when expanded', ''],
       ['videoSound', true, 'With sound', '', 'videoAutoplay'],
       ['videoLoop', true, 'Repeat videos', ''],
-      ['wheelVolume', false, 'Volume with the mouse wheel', 'Over an expanded video.'],
+      ['wheelVolume', false, 'Volume with the mouse wheel', 'Over an expanded video. In the gallery and over a hovered video it always does.'],
       ['sauceLinks', false, 'Sauce links', 'Next to a file, not only in the post\'s menu (Settings → Sauce).'],
       ['downloadLink', false, 'Download link', 'Next to a file, not only in the post\'s menu.'],
     ],
@@ -588,16 +588,18 @@
 
   // ── files: expand, hover, gallery ──
   const volume = () => { const v = Number(store.get('volume', conf.volume)); return v >= 0 && v <= 1 ? v : 0.5; };
+  const turn = (v, e) => {
+    if (!e.deltaY) return;
+    const up = e.deltaY < 0;
+    if (up) v.muted = false;
+    v.volume = Math.min(1, Math.max(0, Math.round(v.volume * 20 + (up ? 1 : -1)) / 20));
+  };
   const player = (f, auto) => {
     const v = el(f.kind === 'audio' ? 'audio' : 'video', { src: f.url, controls: true, loop: on('videoLoop'), class: 'chx-full', preload: 'auto' });
     v.volume = volume();
     v.muted = auto && !on('videoSound');
     v.addEventListener('volumechange', () => store.set('volume', v.volume));
-    v.addEventListener('wheel', e => {
-      if (!on('wheelVolume')) return;
-      e.preventDefault();
-      v.volume = Math.min(1, Math.max(0, v.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
-    }, { passive: false });
+    v.addEventListener('wheel', e => { if (on('wheelVolume') && !e.ctrlKey) { e.preventDefault(); turn(v, e); } }, { passive: false });
     if (auto && on('videoAutoplay')) v.autoplay = true;
     return v;
   };
@@ -726,6 +728,21 @@
     gallery = g;
     g.show(g.at);
   };
+
+  // The wheel while a file is over the page: the volume of a playing one, wherever the pointer is, and
+  // the page behind the gallery stays where it is. (Ctrl + wheel is the browser's zoom.)
+  document.addEventListener('wheel', e => {
+    if (e.ctrlKey) return;
+    const loud = gallery ? $('.chx-g-main video, .chx-g-main audio', gallery.box) : hover?.matches('video') ? hover : null;
+    if (gallery) {
+      // the strip of thumbnails, and a picture larger than the window, scroll on their own
+      const own = e.target.closest?.('.chx-g-thumbs') || (!loud && e.target.closest?.('.chx-g-main'));
+      if (own && (own.scrollHeight > own.clientHeight || own.scrollWidth > own.clientWidth)) return;
+    } else if (!loud) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (loud) turn(loud, e);
+  }, { capture: true, passive: false });
 
   // ── windows that can be moved (quick reply, watcher); their place is kept ──
   const makeWindow = (id, title, ...head) => {

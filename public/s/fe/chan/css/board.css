@@ -1172,6 +1172,7 @@ body:not(.ch-page-shell, .ch-page-login) {
   justify-content: center;
   min-width: 0;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .chx-g-main > img,
@@ -1217,6 +1218,7 @@ body:not(.ch-page-shell, .ch-page-login) {
   flex: none;
   width: 9rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(0, 0, 0, .5);
 }
 
