@@ -184,7 +184,7 @@ fn security_headers(st: &AppState, req: &Req) -> Option<Response> {
             req.set_header("onion-location", &format!("{}{}{}", onion.trim_end_matches('/'), req.path, search));
         }
     }
-    if cfg.is_secure() {
+    if cfg.is_secure() && !req.is_onion() {
         req.set_header("strict-transport-security", "max-age=31536000; includeSubDomains");
     }
     None

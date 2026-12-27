@@ -126,9 +126,15 @@ pub fn header_name(cfg: &Config) -> Option<&'static str> {
 /// Queue the site policy on the response (routes that set their own policy keep theirs).
 pub fn apply(cfg: &Config, req: &Req) {
     if let Some(name) = header_name(cfg) {
-        let upgrade = cfg.is_secure() && !plain_http_to_loopback(req);
-        req.set_header(name, &policy(cfg, &req.csp_nonce, upgrade));
+        req.set_header(name, &policy(cfg, &req.csp_nonce, upgrades(cfg, req)));
     }
+}
+
+/// Whether browsers are told to use https for everything on the page. The onion address is served over
+/// plain http (Tor encrypts it): there Tor Browser would send every plain form to https, which nothing
+/// answers ("Unable to connect").
+fn upgrades(cfg: &Config, req: &Req) -> bool {
+    cfg.is_secure() && !req.is_onion() && !plain_http_to_loopback(req)
 }
 
 /// An https site opened over plain http on this machine (testing it locally): upgrading its
@@ -219,6 +225,20 @@ mod tests {
         assert!(is_source("https://cdn.example.com"));
         assert!(!is_source("https://x; script-src *"));
         assert!(!is_source("'unsafe-inline'"));
+    }
+
+    #[test]
+    fn https_is_only_asked_for_where_it_answers() {
+        let cfg = crate::media::test_cfg("main: { url: { full: 'https://example.com', domain: example.com } }");
+        let up = |host: &str| {
+            let mut h = axum::http::HeaderMap::new();
+            h.insert("host", host.parse().unwrap());
+            let uri = "/b/thread/1".parse().unwrap();
+            upgrades(&cfg, &Req::new(axum::http::Method::GET, &uri, h, axum::body::Body::empty(), None))
+        };
+        assert!(up("example.com"));
+        assert!(!up("abcdef.onion") && !up("abcdef.onion:80"), "Tor Browser would send forms to https://….onion");
+        assert!(!up("localhost:1337"));
     }
 
     #[test]
