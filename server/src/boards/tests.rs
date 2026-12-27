@@ -1007,3 +1007,49 @@ async fn a_board_has_banners() {
     }
     s.finish().await;
 }
+
+/// `f0ckm setup`: the questions of a fresh install, and the same without questions.
+#[tokio::test]
+async fn setup_asks_for_the_frontend_and_a_board() {
+    let run = async |st: &AppState, args: &[&str], answers: &[&str]| {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let args = crate::cli::Args::parse(&args, &[], &crate::cli::SETUP_OPTIONS).unwrap();
+        let (mut left, mut asked) = (answers.iter(), 0);
+        let mut ask = |_: &str| {
+            asked += 1;
+            Ok(left.next().unwrap_or(&"").to_string())
+        };
+        let r = crate::cli::setup_for_test(st, &args, &mut ask).await;
+        (r.map_err(|e| e.to_string()), asked)
+    };
+    let Some(t) = open(|_| {}).await else { return };
+    // the standard one: nothing else is asked
+    assert_eq!(run(&t.st, &[], &[""]).await, (Ok(0), 1));
+    assert_eq!(t.st.cfg().str("websrv.frontend"), Some("f0ckm"));
+
+    // the imageboard: wrong answers are asked again
+    let (r, asked) = run(&t.st, &[], &["9", "chan", "letters", "y", "tags", "/B/", "Anything", "2", ""]).await;
+    assert_eq!((r, asked), (Ok(0), 9));
+    let cfg = t.st.cfg();
+    assert_eq!((cfg.str("websrv.frontend"), crate::cap::human(&cfg)), (Some("chan"), true));
+    let b = find(&t.st, "b").expect("the board");
+    assert_eq!((b.name.as_str(), b.post_access.as_str(), b.rating.as_str(), b.max_threads, b.names), ("Anything", "accounts", "sfw", 150, true));
+    assert_eq!(t.get("/b", None).await.status, 200);
+    // again: there is a board, so it isn't asked for
+    assert_eq!(run(&t.st, &[], &["chan", "off"]).await, (Ok(0), 2));
+    assert!(!crate::cap::enabled(&t.st.cfg()));
+
+    // unattended
+    assert_eq!(run(&t.st, &["--frontend", "chan", "--captcha", "puzzles", "--board", "g", "--board-name", "Technology"], &[]).await, (Ok(0), 0));
+    let g = find(&t.st, "g").expect("the board");
+    assert_eq!((g.name.as_str(), g.post_access.as_str(), crate::cap::human(&t.st.cfg())), ("Technology", "everyone", false));
+    for bad in [
+        &["--frontend", "nope"][..],
+        &["--frontend", "chan", "--captcha", "nope"],
+        &["--frontend", "chan", "--board", "g"],
+        &["--frontend", "chan", "--board", "x", "--board-access", "nope"],
+    ] {
+        assert!(run(&t.st, bad, &[]).await.0.is_err(), "{bad:?}");
+    }
+    t.finish().await;
+}

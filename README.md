@@ -26,13 +26,14 @@ git clone https://github.com/licentiapoetica/frust.git f0ckm && cd f0ckm
 
 It asks for the domain, whether to install the bundled nginx (with automatic Let's Encrypt) or use
 your own reverse proxy, an email for Let's Encrypt and the admin account, then writes `.env` and
-`config.yaml` with generated secrets, builds and starts everything and creates the admin. Leave the
+`config.yaml` with generated secrets, builds and starts everything and creates the admin. Then it asks which
+frontend visitors get and, for the imageboard (`chan`), which captcha and whether to make a first board. Leave the
 domain empty for a local install on http://localhost:1337. With the bundled nginx the domain's DNS has
 to point at the server and ports 80/443 must be open for the certificate. With your own proxy, forward
 the domain to `127.0.0.1:1337`; [config/nginx/own-proxy.example.conf](config/nginx/own-proxy.example.conf)
 shows what it needs (Host/IP headers, WebSocket upgrade, big uploads). Unattended:
 `DOMAIN=f0ck.example EMAIL=you@example.com ADMIN_PASSWORD=... ./install.sh` (add `PROXY=own` to skip
-the bundled nginx).
+the bundled nginx, and `FRONTEND=chan CAPTCHA=letters BOARD=b BOARD_NAME=Random` for an imageboard).
 
 The image is built with BuildKit when the `docker-buildx` plugin is installed, which caches the Rust
 build between rebuilds. Without it (or with the old `docker-compose` v1) it still builds, just from
@@ -73,6 +74,7 @@ public domain also `COMPOSE_PROFILES=f0ckm-nginx`, `VIRTUAL_HOST`, `LETSENCRYPT_
 ```bash
 docker compose up -d
 docker exec -it f0ckm f0ckm create-admin admin   # asks for the password; at least 20 characters
+docker exec -it f0ckm f0ckm setup                # frontend; for the imageboard its captcha and first board
 ```
 
 ## dev
@@ -122,6 +124,7 @@ server does.
 |---|---|
 | `f0ckm seed` | Default site settings and the rating tags |
 | `f0ckm create-admin <user> [<password>]` | Create the admin (or reset an existing one) |
+| `f0ckm setup` | Asks for the site's frontend and, for the imageboard, the captcha and a first board (`f0ckm help`: without questions) |
 | `f0ckm admin-passkey-reset <user>` | An admin lost all their passkeys: remove them and log the account out |
 | `f0ckm users list` / `create <user> [--admin] [--mod]` / `passwd <user>` | Accounts |
 | `f0ckm hash-password` | Print an Argon2id hash |
