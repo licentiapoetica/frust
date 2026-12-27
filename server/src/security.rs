@@ -442,7 +442,7 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
     // Ranges are compared with the address itself: they work with hashed IPs too
     let hashes = hash_ip_candidates(&cfg, ip);
     sql!(
-        "select id, ip, ip_hash, reason, expires_at as expires from banned_ips where (ip = ",
+        "select id, ip, ip_hash, reason, created_at as since, expires_at as expires from banned_ips where (ip = ",
         ip,
         " or ip = any(",
         hashes.clone(),
@@ -688,9 +688,10 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
     Ok(json!({ "success": true, "userId": user_id, "fingerprint": fp, "hwFingerprint": hw }))
 }
 
-/// Answer for a banned client (JSON for XHR/API, redirect otherwise).
+/// Answer for a banned client (JSON for XHR/API, redirect otherwise, also for a plain form sent to the API).
 pub fn ban_response(req: &crate::http::Req, reason: Option<&str>, expires: Option<&str>) -> axum::response::Response {
-    if req.is_xhr() || req.path.starts_with("/api/") {
+    let form = req.method == axum::http::Method::POST && req.header("accept").is_some_and(|a| a.contains("text/html"));
+    if req.is_xhr() || (req.path.starts_with("/api/") && !form) {
         let expires_text = expires
             .and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok())
             .map(|d| crate::tpl::locale_string_str(&d.with_timezone(&chrono::Local), None))
@@ -707,7 +708,9 @@ pub fn ban_response(req: &crate::http::Req, reason: Option<&str>, expires: Optio
             403,
         );
     }
-    let mut r = crate::http::raw(307, "");
+    // (307 would send a form there again)
+    let get = matches!(req.method, axum::http::Method::GET | axum::http::Method::HEAD);
+    let mut r = crate::http::raw(if get { 307 } else { 303 }, "");
     r.headers_mut().insert(axum::http::header::LOCATION, axum::http::HeaderValue::from_static("/banned"));
     r
 }

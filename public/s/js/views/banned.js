@@ -9,8 +9,13 @@
             if (uView) uView.style.display = 'none';
             const rEl = document.getElementById('ban-reason-display');
             const eEl = document.getElementById('ban-expires-display');
+            // what the server knows about the ban is more exact
+            if (bView && 'known' in bView.dataset) return;
             if (rEl && tombstone.reason) rEl.textContent = tombstone.reason;
-            if (eEl && tombstone.expires) eEl.textContent = new Date(tombstone.expires).toLocaleString();
+            if (eEl && tombstone.expires) {
+                const until = new Date(tombstone.expires);
+                eEl.textContent = isNaN(until) ? tombstone.expires : until.toLocaleString();
+            }
         }
     } catch (e) {}
 })();

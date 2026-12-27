@@ -132,11 +132,11 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     if let Author::Guest(key) = &who {
         // (accounts with a banned address never get here: app.rs)
         if let Some(b) = crate::security::is_ip_banned(st, &ip).await {
-            refuse!(403, banned_msg(b.str("reason"), b.str("expires")));
+            return Ok(banned(req, b.str("reason"), b.str("expires")));
         }
         let ban = sql!("SELECT reason, expires_at FROM board_bans WHERE guest_key = ", key.clone(), " AND (expires_at IS NULL OR expires_at > now())");
         if let Some(b) = ban.fetch_optional(&st.db).await? {
-            refuse!(403, banned_msg(b.str("reason"), b.str("expires_at")));
+            return Ok(banned(req, b.str("reason"), b.str("expires_at")));
         }
     }
 
@@ -238,6 +238,14 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         crate::security::settle_attempt(st, turn, crate::security::Settle::Withdraw).await;
     }
     r
+}
+
+/// A banned guest goes to `/banned`, which says why and until when; scripts are told to go there.
+fn banned(req: &Req, reason: Option<&str>, until: Option<&str>) -> axum::response::Response {
+    if !crate::auth::is_ajax(req) {
+        return redirect_code("/banned", 303);
+    }
+    json_resp(&json!({ "success": false, "banned": true, "msg": banned_msg(reason, until), "redirect": "/banned" }), 403)
 }
 
 fn banned_msg(reason: Option<&str>, until: Option<&str>) -> String {
