@@ -572,7 +572,22 @@ async fn bans() {
     let ban = [("no", n.as_str()), ("reason", "spam <3"), ("duration", "24h")];
     assert_eq!(s.staff("/api/v2/boards/ban", &ban).await.status, 200);
     let p = s.send(&me, &[("thread", &n), ("com", "x")], false).await;
-    assert!(p.status == 403 && p.body.contains("spam <3"), "{}", p.body);
+    assert!(p.status == 403 && p.body.contains("spam <3") && json_of(&p)["redirect"] == "/banned", "{}", p.body);
+    // the plain form goes to the page that says why, from where (also boards they can't see) and until when
+    s.board("x", &[("rating", "nsfw")]).await;
+    let p = s.t.multipart("/api/v2/boards/post", &[("thread", &n), ("com", "x"), ("back", "/b")], None, &me, false).await;
+    assert_eq!((p.status, p.location.as_deref()), (303, Some("/banned")));
+    let page = s.t.get("/banned", Some(&me)).await.body;
+    assert!(
+        page.contains("spam &lt;3")
+            && page.contains("Posting on all boards: ")
+            && page.contains("/b/")
+            && page.contains("/x/")
+            && page.contains("(in 24 hours)")
+            && page.contains("Banned since"),
+        "{page}"
+    );
+    assert!(s.t.get("/banned", Some("frontend=chan")).await.body.contains("class=\"banned-container banned-page-hidden\""), "others aren't banned");
     s.reply("frontend=chan", no, "someone else").await;
     let page = s.t.get(&look, Some(&s.root)).await.body;
     assert!(page.contains("Unban this guest") && page.contains("spam &lt;3"), "{page}");
@@ -596,6 +611,18 @@ async fn bans() {
     s.t.st.invalidate_session_cache(&crate::util::sha256(s.alice.split("session=").nth(1).unwrap()));
     let p = s.send(&s.alice, &[("thread", &n), ("com", "x")], false).await;
     assert!(p.status == 307 && p.cookies.iter().any(|c| c.starts_with("session=;")), "{} {}", p.status, p.body);
+    // the account's ban, as the browser keeps it (f0ck-frontend.js) or a refused login leaves it
+    for (until, shown) in [("\"2099-01-02T03:04:05Z\"", "2099"), ("null", "Permanent")] {
+        let c = crate::util::encode_uri_component(&format!(r#"{{"banned":true,"reason":"r <3","expires":"Permanent","until":{until}}}"#));
+        let page = s.t.get("/banned", Some(&format!("frontend=chan; f0ck_banned={c}"))).await.body;
+        assert!(
+            page.contains("r &lt;3") && page.contains("The whole site, with all its boards: ") && page.contains(shown) && !page.contains("Invalid"),
+            "{page}"
+        );
+    }
+    let old = crate::util::encode_uri_component(r#"{"banned":true,"reason":"r","until":"2020-01-01T00:00:00Z"}"#);
+    let page = s.t.get("/banned", Some(&format!("frontend=chan; f0ck_banned={old}"))).await.body;
+    assert!(page.contains("banned-container banned-page-hidden"), "run out");
     s.board("b", &[("post_access", "accounts")]).await;
     assert_eq!(s.send("frontend=chan", &[("thread", &n), ("com", "x")], false).await.status, 403);
     s.board("b", &[]).await;

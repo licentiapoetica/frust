@@ -220,6 +220,9 @@
   const mainPosts = (r = document) => $$('.ch-thread .ch-pc', r).filter(pc => pc.id);
 
   // ── small things ──
+  // banned: the page that says why and until when
+  let leaving = false;
+  const toBanned = () => { leaving = true; location.href = '/banned'; };
   const api = async (path, body) => {
     const res = await fetch(path, {
       method: body ? 'POST' : 'GET',
@@ -234,6 +237,7 @@
       const err = new Error(data?.msg || data?.message || `HTTP ${res.status}`);
       err.status = res.status;
       err.data = data || {};
+      if (data?.banned) toBanned();
       throw err;
     }
     return data;
@@ -907,6 +911,7 @@
       });
       sending = null;
       if (!res.success) {
+        if (res.banned) { say(res.msg); toBanned(); return; }
         if (res.wait) cool(res.wait);
         if (res.captcha_required) {
           if (res.captcha_required !== 'board' && window.f0ckCaptchaGate && window.f0ckSession?.logged_in !== false && $('#cap-gate-template')) {
@@ -955,7 +960,7 @@
     if (name && on('rememberName')) name.value = store.get('name', '');
     if (on('rememberOptions')) options.value = store.get('options', '');
     if ($('.ch-row-cap cap-widget', form)) needCaptcha();
-    addEventListener('beforeunload', e => { if (on('leaveWarning') && QR.open && (com.value.trim() || picked)) e.preventDefault(); });
+    addEventListener('beforeunload', e => { if (!leaving && on('leaveWarning') && QR.open && (com.value.trim() || picked)) e.preventDefault(); });
     const insert = text => {
       const [s, end] = [com.selectionStart, com.selectionEnd];
       com.setRangeText(text, s, end, 'end');
@@ -1678,6 +1683,7 @@
       try {
         const res = await (await fetch(f.getAttribute('action'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': csrf() }, body: new FormData(f) })).json();
         if (!res.success) {
+          if (res.banned) { toBanned(); return; }
           if (res.captcha_required && res.captcha_required !== 'board' && window.f0ckCaptchaGate && $('#cap-gate-template')) { try { await window.f0ckCaptchaGate(res.captcha_required); b.disabled = false; f.requestSubmit(); return; } catch { /* closed */ } }
           window.f0ckCapReset?.(f);
           throw new Error(res.msg);

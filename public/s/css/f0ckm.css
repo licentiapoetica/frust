@@ -35713,13 +35713,6 @@ body.preview-as-mod .btn-infobox-action {
   text-transform: uppercase;
 }
 
-#banned-view .banned-img {
-  width: 170px;
-  height: auto;
-  margin: 0 auto 25px auto;
-  display: block;
-}
-
 #banned-view .banned-details,
 #unbanned-view .banned-details {
   background: rgba(0,0,0,0.45);
@@ -35739,8 +35732,8 @@ body.preview-as-mod .btn-infobox-action {
   color: #ddd;
 }
 
-#banned-view .banned-detail:first-child {
-  margin: 0 0 8px 0;
+#banned-view .banned-detail + .banned-detail {
+  margin-top: 8px;
 }
 
 #banned-view .banned-detail-label {

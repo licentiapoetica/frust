@@ -4,21 +4,30 @@
     <div class="banned-page-center">
       
       <!-- BANNED VIEW -->
-      <div id="banned-view" class="banned-container{% if not isBanned %} banned-page-hidden{% endif %}">
+      <div id="banned-view" class="banned-container{% if not isBanned %} banned-page-hidden{% endif %}"{% if isBanned %} data-known{% endif %}>
           <h1 class="banned-title">YOU ARE BANNED!</h1>
-          <img src="/s/img/banned_angry.png" alt="Banned" class="banned-img" />
           <div class="banned-details">
               <p class="banned-detail">
                   <span class="banned-detail-label">Reason</span>
                   <strong id="ban-reason-display">{{ reason }}</strong>
               </p>
               <p class="banned-detail">
+                  <span class="banned-detail-label">Banned from</span>
+                  <strong class="ban-scope">{{ ("Posting on all boards" if boards_only else "The whole site" ~ (", with all its boards" if ban_boards else "")) }}{% if ban_boards %}: {% for b in ban_boards %}/{{ b.slug }}/{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</strong>
+              </p>
+              {% if since %}
+              <p class="banned-detail">
+                  <span class="banned-detail-label">Banned since</span>
+                  <strong class="ban-since">{{ since }}</strong>
+              </p>
+              {% endif %}
+              <p class="banned-detail">
                   <span class="banned-detail-label">Ban expires</span>
-                  <strong id="ban-expires-display">{{ expires }}</strong>
+                  <strong id="ban-expires-display">{{ expires }}{% if expires_in %} (in {{ expires_in }}){% endif %}</strong>
               </p>
           </div>
           <div>
-              <a href="{{ logout_url or "/logout" }}" class="btn btn-outline-danger banned-leave-btn">Leave</a>
+              {% if boards_only %}<a href="/" class="btn btn-outline-danger banned-leave-btn">Back to the boards</a>{% else %}<a href="{{ logout_url or "/logout" }}" class="btn btn-outline-danger banned-leave-btn">Leave</a>{% endif %}
           </div>
       </div>
 

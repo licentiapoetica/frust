@@ -3948,7 +3948,7 @@
           const data = JSON.parse(e.data);
           if (data.type === 'banned') {
             try {
-              const tombstoneData = { banned: true, reason: data.data?.reason, expires: data.data?.expires };
+              const tombstoneData = { banned: true, reason: data.data?.reason, expires: data.data?.expires, until: data.data?.until };
               document.cookie = `f0ck_banned=${encodeURIComponent(JSON.stringify(tombstoneData))}; Path=/; Max-Age=31536000; SameSite=Lax`;
             } catch (err) {}
             window.location.href = data.data?.redirect || '/banned';

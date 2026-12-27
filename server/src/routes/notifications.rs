@@ -558,7 +558,7 @@ pub fn broadcast_ban(data: &Value) {
     let subnet = data["subnet"].as_str().and_then(crate::security::Subnet::parse).and_then(Result::ok);
 
     let reason = data.get("reason").filter(|v| crate::config::truthy(v)).cloned().unwrap_or(json!("Violation of community rules"));
-    let ev = json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(data.get("expires")), "redirect": "/banned" } });
+    let ev = json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(data.get("expires")), "until": data.get("expires"), "redirect": "/banned" } });
     for c in HUB.snapshot() {
         // only the ban of the account itself reaches an admin (as in app.rs)
         let hit = c.user_id.map(|u| user_ids.contains(&u)).unwrap_or(false)
@@ -725,7 +725,9 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
             if let Some((reason, expires)) = ban {
                 tracing::info!("[WS] Connecting client is already banned, pushing instant redirect to /banned");
                 let reason = if crate::config::truthy(&reason) { reason } else { json!("Violation of community rules") };
-                c.send(&json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(Some(&expires)), "redirect": "/banned" } }));
+                c.send(
+                    &json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(Some(&expires)), "until": expires, "redirect": "/banned" } }),
+                );
                 c.close_later();
             }
         });

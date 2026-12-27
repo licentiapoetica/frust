@@ -224,6 +224,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
             crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;
             let reason = user.str("ban_reason").filter(|r| !r.is_empty()).unwrap_or("none");
             let exp_text = expires.map(|e| e.with_timezone(&chrono::Utc).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|| "never".into());
+            crate::routes::banned::remember(&req, user.str("ban_reason").unwrap_or(""), user.str("ban_expires"));
             if ajax {
                 return Ok(json_raw(
                     &json!({ "success": false, "banned": true, "msg": format!("You are banned! reason: {reason} expire: {exp_text}"), "redirect": "/banned" }),

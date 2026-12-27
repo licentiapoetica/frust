@@ -49,7 +49,7 @@
     switch (msg.type) {
       case 'banned':
         try {
-          document.cookie = `f0ck_banned=${encodeURIComponent(JSON.stringify({ banned: true, reason: data.reason, expires: data.expires }))}; Path=/; Max-Age=31536000; SameSite=Lax`;
+          document.cookie = `f0ck_banned=${encodeURIComponent(JSON.stringify({ banned: true, reason: data.reason, expires: data.expires, until: data.until }))}; Path=/; Max-Age=31536000; SameSite=Lax`;
         } catch (e) { /* ignore */ }
         location.href = data.redirect || '/banned';
         break;
