@@ -869,6 +869,7 @@ body:not(.ch-page-shell, .ch-page-login) {
 }
 
 .chx-captcha cap-widget {
+  --cap-focus-ring: transparent;
   --cap-widget-width: 100%;
   --cap-background: var(--ch-field);
   --cap-border-color: var(--ch-field-line);
@@ -885,6 +886,23 @@ body:not(.ch-page-shell, .ch-page-login) {
   min-height: 6rem;
   max-height: 75vh;
   resize: both;
+}
+
+/* no ring around what is in use here: a field has the cursor, a button reached with the keyboard a
+   darker border */
+#chx-qr :not([type="checkbox"]):focus,
+#chx-qr :not([type="checkbox"]):focus-visible,
+#chx-qr [type="checkbox"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+#chx-qr .ch-btn:focus-visible,
+.chx-qr-picked:has(.chx-fname:focus-visible) {
+  border-color: var(--ch-text);
+}
+
+#chx-qr .chx-btn:not(.ch-btn):focus-visible {
+  color: var(--ch-link-hover);
 }
 
 /* [Files] [name, tools] [Submit]: one row, as high as each other */

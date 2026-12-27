@@ -66,7 +66,7 @@ img {
 
 ::slotted(input[type="text"]:focus-visible),
 .new:focus-visible {
-  outline: 2px solid #4a90d9 !important;
+  outline: 2px solid var(--cap-focus-ring, #4a90d9) !important;
   outline-offset: -2px !important;
 }
 
