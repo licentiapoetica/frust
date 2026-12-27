@@ -1004,6 +1004,33 @@ async fn a_style_is_remembered() {
     s.finish().await;
 }
 
+/// The heading of the boards' front page: the domain, a name of its own, or none.
+#[tokio::test]
+async fn the_heading_is_the_admins() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let save = async |name: &str, show: &str| {
+        let f = [CSRF, ("section", "appearance"), ("set:websrv.chan_name", name), ("set:websrv.chan_name_show", "off"), ("set:websrv.chan_name_show", show)];
+        let r = s.t.post("/api/v2/admin/settings", &f, &s.root, true).await;
+        assert_eq!(json_of(&r)["success"], true, "{}", r.body);
+    };
+    let page = async |path: &str| s.t.get(path, Some("frontend=chan")).await.body;
+    let domain = s.t.st.cfg().str_or("main.url.domain", "").to_string();
+    assert!(page("/").await.contains(&format!("<h1 class=\"ch-home-logo\"><span class=\"ch-logo\">{domain}</span></h1>")));
+    save("Talk <3", "on").await;
+    assert!(page("/").await.contains("<h1 class=\"ch-home-logo\"><span class=\"ch-logo\">Talk &lt;3</span></h1>"));
+    // hidden: no heading, but the login page still has a link home
+    save("Talk <3", "off").await;
+    assert!(!page("/").await.contains("ch-home-logo") && page("/?login=1").await.contains(&format!("<span class=\"ch-logo\">{domain}</span>")));
+    // ... or only the picture
+    crate::site_config::save(&s.t.st, &[("websrv.chan_image", "/s/img/logo.png".into())]).await.unwrap();
+    let img = |alt: &str| format!("<img class=\"ch-logo-img\" src=\"/s/img/logo.png\" alt=\"{alt}\">");
+    assert!(page("/").await.contains(&format!("<h1 class=\"ch-home-logo\"><span class=\"ch-logo\">{}</span></h1>", img(&domain))));
+    save("", "on").await;
+    assert!(page("/").await.contains(&format!("{} {domain}</span></h1>", img(""))));
+    s.finish().await;
+}
+
 /// A board's banners: several pictures, one of them above its pages; without any the site's picture.
 #[tokio::test]
 async fn a_board_has_banners() {

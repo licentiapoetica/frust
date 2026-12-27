@@ -802,6 +802,24 @@ pub const SETTINGS: &[Setting] = &[
     },
     // Appearance
     pick("websrv.frontend", "Look", "Frontend", "The layout new visitors get.", pick_frontends, false, r#""f0ckm""#),
+    toggle(
+        "websrv.chan_name_show",
+        "appearance",
+        "Look",
+        "Imageboard heading",
+        "The site's name in the heading of the boards' front page (chan frontend). Off: only the picture there, or no heading without one.",
+        true,
+    ),
+    Setting {
+        key: "websrv.chan_name",
+        section: "appearance",
+        group: "Look",
+        label: "Imageboard heading text",
+        description: "The name in that heading and on the chan frontend's login page. Empty: the site's domain.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
     Setting {
         key: "websrv.chan_image",
         section: "appearance",

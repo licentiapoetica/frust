@@ -1,2 +1,3 @@
-{#- The logo: the picture from the admin panel (chan_image), if there is one, and the site's name. -#}
-<span class="ch-logo">{% if chan_image %}<img class="ch-logo-img" src="{{ chan_image }}" alt=""> {% endif %}{{ domain }}</span>
+{#- The logo: the picture from the admin panel (chan_image), if there is one, and the name (chan_name,
+    empty when the admin hides it). It is also a link home, so without both it is the domain. -#}
+<span class="ch-logo">{% if chan_image %}<img class="ch-logo-img" src="{{ chan_image }}" alt="{% if not chan_name %}{{ domain }}{% endif %}">{% endif %}{% if chan_name or not chan_image %}{% if chan_image %} {% endif %}{{ chan_name or domain }}{% endif %}</span>
