@@ -182,6 +182,22 @@ body:not(.ch-page-shell, .ch-page-login) {
   max-width: 100%;
 }
 
+.ch-filemax {
+  color: var(--ch-dim);
+}
+
+.ch-fileproblem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ch-danger);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ch-fileproblem:empty {
+  display: none;
+}
+
 .ch-inline-check {
   display: inline-flex;
   align-items: center;

@@ -34,11 +34,12 @@ async fn post(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let staff = req.session().is_some_and(Session::is_admin_or_mod);
     let max = st.settings.upload_limit(&cfg, crate::perms::can(&st, req.session(), crate::perms::P::UploadLarge));
-    let mut back = None;
+    // also in the form's address: a file over the limit is refused before the form is read
+    let mut back = req.query("back").and_then(crate::nojs::safe_back);
     let resp = match read_form(&mut req, &cfg, max).await {
         Err(r) => r,
         Ok(form) => {
-            back = form.text("back").and_then(crate::nojs::safe_back);
+            back = form.text("back").and_then(crate::nojs::safe_back).or(back);
             match submit(&st, &req, &cfg, &form, max, staff).await {
                 Ok(r) => Ok(r),
                 Err(e) => {

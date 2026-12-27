@@ -254,6 +254,19 @@ async fn a_guest_posts_without_an_account() {
     // a refused plain form goes back with its message
     let p = s.t.multipart("/api/v2/boards/post", &[("board", "b"), ("back", "/b")], None, &me, false).await;
     assert_eq!((p.status, p.location.as_deref()), (303, Some("/b")));
+
+    // so does one with a file over the site's limit, which is refused before the form is read
+    s.t.st.settings.update(|x| x.max_file_size = 1024);
+    let page = s.t.get(&format!("/b/thread/{no}"), Some(&me)).await.body;
+    assert!(page.contains(r#"data-max="1024" data-max-text="1 kB""#), "the form says the limit");
+    let i = page.find("/api/v2/boards/post?back=").expect("the form's address has the page");
+    let action = page[i..].split('"').next().unwrap().replace("&#x2f;", "/");
+    let big = vec![0u8; 400 * 1024];
+    let p = s.t.multipart(&action, &[("thread", &no.to_string())], Some(("file", "big.png", &big)), &me, false).await;
+    assert_eq!((p.status, p.location), (303, Some(format!("/b/thread/{no}"))));
+    assert!(p.cookies.iter().any(|c| c.contains("too%20large%20(max%201%20kB)")), "{:?}", p.cookies);
+    let p = s.t.multipart("/api/v2/boards/post?back=//evil.example", &[], Some(("file", "big.png", &big)), &me, false).await;
+    assert_eq!(p.location.as_deref(), Some("/"), "only pages of this site");
     s.finish().await;
 }
 
