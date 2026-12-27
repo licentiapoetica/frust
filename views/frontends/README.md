@@ -362,7 +362,8 @@ body; `tpl::tests::text_sizes_have_css` checks them all).
   every such form on the page; tag lists a script rebuilds get it from `f0ckAddExcludeButton`.
   Markup in f0ck-core.js; the frontend's CSS shows `.f0ck-excl-off` / `.f0ck-excl-on`
   (w0bm: partials/tags.html, f0ckv2: snippets/item-body.html).
-- **Quick upload** ("u", a file dropped anywhere) is f0ckm's upload dropdown in every frontend:
+- **Quick upload** ("u", a file dropped anywhere) is f0ckm's upload dropdown in every frontend but
+  chan (which sets `no_quick_upload` before including frontend-scripts.html):
   `snippets/upload-modal-frontend.html` (from frontend-scripts.html) with upload.css,
   upload-modal.css and Font Awesome 6 in a layer (fa-layered.css). The frontend's CSS gives
   `#upload-drag-modal, #drop-overlay` f0ckm's colour variables (`--accent`, `--accent-rgb`, `--bg`,

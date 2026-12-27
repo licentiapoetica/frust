@@ -18,6 +18,7 @@
   "prev": ((link.main ~ pagination.next ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.next) else none),
   "next": ((link.main ~ pagination.prev ~ (link.suffix or "")) if (item is defined and item and item.id and pagination and pagination.prev) else none)
 }|tojson }}</script>
+{%- set no_quick_upload = true %}
 {% include "snippets/frontend-scripts.html" %}
 <script src="/s/js/glitchfx.js?v={{ mtime("/public/s/js/glitchfx.js") }}"></script>
 {%- if (item is defined and item and item.id and item.mime is string and item.mime.startswith("video") and item.mime != "video/youtube") %}
