@@ -333,6 +333,41 @@ body:not(.ch-page-shell, .ch-page-login) {
   text-decoration: none;
 }
 
+/* the menu itself (snippets/postmenu.html), as it opens without JavaScript; with it: .chx-menu */
+.ch-pmenu {
+  position: relative;
+  display: inline-block;
+}
+
+.ch-postmenu {
+  cursor: pointer;
+  list-style: none;
+}
+
+.ch-postmenu::-webkit-details-marker {
+  display: none;
+}
+
+.ch-pmenu[open] > .ch-postmenu {
+  transform: rotate(90deg);
+}
+
+.ch-pmenu > .ch-pmenu-box {
+  top: 100%;
+  left: 0;
+  width: max-content;
+}
+
+@media (max-width: 480px) {
+  .ch-info {
+    position: relative;
+  }
+
+  .ch-pmenu {
+    position: static;
+  }
+}
+
 .ch-backlinks {
   font-size: .75rem;
 }
@@ -867,10 +902,6 @@ body:not(.ch-page-shell, .ch-page-login) {
   width: fit-content;
   min-width: min(20rem, 98vw);
   max-width: 98vw;
-}
-
-#chx-qr.chx-autohide:not(:hover, :focus-within, .chx-busy) .chx-win-body {
-  display: none;
 }
 
 #chx-qr form {

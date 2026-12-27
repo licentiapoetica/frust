@@ -100,7 +100,6 @@
     'Posting': [
       ['qr', true, 'Quick reply', 'A small window for posting instead of the form.'],
       ['qrPersistent', false, 'Always open', '', 'qr'],
-      ['qrAutoHide', false, 'Fold it when not used', '', 'qr'],
       ['qrOpenAfter', true, 'Open my new thread', '', 'qr'],
       ['rememberName', true, 'Remember name', ''],
       ['rememberOptions', false, 'Remember options', ''],
@@ -149,7 +148,7 @@
   const TEXTS = {
     boardNav: '',
     dateFormat: '',
-    sauce: 'https://www.google.com/searchbyimage?client=app&image_url=%URL;google\nhttps://yandex.com/images/search?rpt=imageview&url=%URL;yandex\n# https://saucenao.com/search.php?url=%URL;saucenao\n# https://iqdb.org/?url=%URL;iqdb',
+    sauce: '# https://saucenao.com/search.php?url=%URL;saucenao\n# https://iqdb.org/?url=%URL;iqdb',
     css: '',
     interval: '30',
     keepReplies: '30',
@@ -163,7 +162,6 @@
     ['submit', 'Ctrl+Enter', 'Send the post'],
     ['sage', 'Alt+s', 'Sage on / off'],
     ['spoilerTag', 'Ctrl+s', 'Spoiler tags in the text'],
-    ['fromUrl', 'Alt+l', 'File from an address'],
     ['watch', 'w', 'Watch the thread'],
     ['watcherToggle', 't', 'Thread watcher'],
     ['update', 'r', 'Update'],
@@ -204,6 +202,8 @@
   const conf = {};
   Object.values(OPTIONS).flat().forEach(([k, d]) => { conf[k] = saved[k] ?? d; });
   Object.entries(TEXTS).forEach(([k, d]) => { conf[k] = saved[k] ?? d; });
+  // Google and Yandex used to be there by default and were saved along with any other setting
+  conf.sauce = conf.sauce.split('\n').filter(l => !/^https:\/\/(www\.google\.com\/searchbyimage|yandex\.com\/images\/search)\?/.test(l.trim())).join('\n');
   conf.keys = { ...Object.fromEntries(KEYS.map(([k, d]) => [k, d])), ...(saved.keys || {}) };
   conf.filters = saved.filters || {};
   conf.indexMode = saved.indexMode || 'paged';
@@ -811,8 +811,7 @@
     if (QR || !canPost) return QR;
     const isReply = Boolean(form.elements.thread);
     const close = btn('✕', () => closeQR(), { title: 'Close', 'aria-label': 'Close' });
-    const fold = el('input', { type: 'checkbox', title: 'Fold when not used', 'aria-label': 'Fold when not used', checked: on('qrAutoHide') });
-    const w = makeWindow('chx-qr', isReply ? `Reply to No.${threadNo}` : 'New thread', fold, close);
+    const w = makeWindow('chx-qr', isReply ? `Reply to No.${threadNo}` : 'New thread', close);
     const name = form.elements.name ? el('input', { type: 'text', name: 'name', placeholder: 'Name', maxlength: '150', 'aria-label': 'Name' }) : null;
     const options = el('input', { type: 'text', name: 'options', placeholder: 'Options', maxlength: '40', 'aria-label': 'Options' });
     const sub = isReply ? null : el('input', { type: 'text', name: 'sub', placeholder: 'Subject', maxlength: '100', 'aria-label': 'Subject' });
@@ -836,7 +835,7 @@
       el('div', { class: 'chx-qr-text' }, com, count), captcha,
       el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click(), { class: 'ch-btn' }),
         el('div', { class: 'chx-qr-picked' }, fname, clear, pngs ? icon('pen-to-square', 'Draw (on the picked picture, if there is one)', () => draws()) : null,
-          icon('link', 'File from an address', () => actions.fromUrl()), plus), send), more, warn, file);
+          plus), send), more, warn, file);
     w.body.append(f);
 
     let picked = null; // the file
@@ -857,7 +856,7 @@
       say('');
       draw();
     };
-    const say = t => { warn.textContent = t || ''; if (t) w.win.classList.add('chx-busy'); setTimeout(() => w.win.classList.remove('chx-busy'), 4000); };
+    const say = t => { warn.textContent = t || ''; };
     const left = () => Math.ceil((until - Date.now()) / 1000);
     let ticking = 0;
     const label = () => {
@@ -955,8 +954,6 @@
       const pasted = e.clipboardData?.files[0];
       if (pasted) { e.preventDefault(); takeFile(pasted); }
     });
-    fold.addEventListener('change', () => { conf.qrAutoHide = fold.checked; save(); w.win.classList.toggle('chx-autohide', fold.checked); });
-    w.win.classList.toggle('chx-autohide', on('qrAutoHide'));
     if (name && on('rememberName')) name.value = store.get('name', '');
     if (on('rememberOptions')) options.value = store.get('options', '');
     if ($('.ch-row-cap cap-widget', form)) needCaptcha();
@@ -1797,17 +1794,6 @@
     settings: () => (dialog ? dialog.chxFinish() : openSettings()),
     qr: () => openQR(),
     qrQuote: () => { if (inThread) quote(focused ? Number(focused.id.slice(2)) : threadNo, threadNo); else openQR(); },
-    fromUrl: async () => {
-      const q = openQR(false);
-      const u = q && prompt('Address of the file');
-      if (!u) return;
-      try {
-        const r = await fetch(u);
-        if (!r.ok) throw new Error();
-        const b = await r.blob();
-        q.takeFile(new File([b], decodeURIComponent(new URL(u, location.href).pathname.split('/').pop() || 'file'), { type: b.type }));
-      } catch { q.say('That site doesn\'t let other pages load its files. Save it and pick it instead.'); }
-    },
     watch: () => { const t = inCatalog ? focused : currentThread(); if (t && on('watcher')) toggleWatch(threadInfo(t)); },
     watcherToggle: () => { if (on('watcher')) toggleWatcher(); },
     update: () => update(),
@@ -1863,7 +1849,7 @@
     const field = e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const inQR = QR?.open && QR.win.contains(e.target);
     if (inQR) {
-      const k = { [conf.keys.submit]: () => QR.submit(), [conf.keys.sage]: () => QR.sage(), [conf.keys.spoilerTag]: () => QR.wrap('[spoiler]', '[/spoiler]'), [conf.keys.fromUrl]: actions.fromUrl }[c];
+      const k = { [conf.keys.submit]: () => QR.submit(), [conf.keys.sage]: () => QR.sage(), [conf.keys.spoilerTag]: () => QR.wrap('[spoiler]', '[/spoiler]') }[c];
       if (k) { e.preventDefault(); e.stopPropagation(); k(); return; }
     }
     if (!on('keybinds') || (field && e.target.type !== 'checkbox') || dialog) return;
