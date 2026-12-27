@@ -22,7 +22,6 @@
         {% if session %}
         <ul class="ch-menu-list">
           <li><a href="/user/{{ me|encode_uri_component }}">Your profile</a></li>
-          {% if enable_comments %}<li><a href="/subscriptions">Subscriptions</a></li>{% endif %}
           {% if (manual_approval and not session.is_anon) %}<li><a href="/pending">Pending{% if session.own_pending_count %} ({{ session.own_pending_count }}){% endif %}</a></li>{% endif %}
           {% if session.admin %}<li><a href="/admin">Admin</a></li><li><a href="/admin/boards">Boards (admin)</a></li>{% endif %}
           {% if (session.admin or session.is_moderator) %}<li><a href="/mod">Mod</a></li><li><a href="/mod/reports">Reports</a></li>{% if manual_approval %}<li><a href="/mod/approve">Approve{% if session.pending_count %} ({{ session.pending_count }}){% endif %}</a></li>{% endif %}{% endif %}
