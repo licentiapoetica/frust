@@ -1,6 +1,7 @@
 //! What the board pages and their API show: threads and posts as the templates get them. Nothing here
 //! says who wrote a post, except to the one who did (`you`).
 
+use crate::boards::numbers::{self, Targets, quoted};
 use crate::boards::{self, Author, Board};
 use crate::config::Config;
 use crate::db::{Row, RowExt, Sql};
@@ -11,7 +12,7 @@ use crate::state::AppState;
 use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Replies shown under a thread on the board's pages.
@@ -101,11 +102,12 @@ pub async fn threads(
     page: Option<(i64, i64)>,
 ) -> anyhow::Result<Vec<Row>> {
     let mut q = Sql::new(
-        "SELECT x.*, count(*) OVER () AS total FROM (SELECT t.item_id, t.board_id, p.comment_id AS no, items.title, t.text_only, t.sticky, t.spoiler, t.archived_at, t.bumped_at,
+        "SELECT x.*, count(*) OVER () AS total FROM (SELECT t.item_id, t.board_id, p.no, items.title, t.text_only, t.sticky, t.spoiler, t.archived_at, t.bumped_at,
             COALESCE(items.is_comments_locked, false) AS locked, items.expires_at, c.content,
             (SELECT count(*) FROM comments r WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) - 1 AS replies,
             (SELECT count(*) FROM comment_files f JOIN comments r ON r.id = f.comment_id WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS files,
-            (SELECT max(r.id) FROM comments r WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS last_no,
+            (SELECT max(r.id) FROM comments r WHERE r.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS last_id,
+            (SELECT max(b.no) FROM board_posts b JOIN comments r ON r.id = b.comment_id WHERE b.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS last_no,
             (SELECT count(DISTINCT COALESCE(b.author_id::text, b.guest_key)) FROM board_posts b JOIN comments r ON r.id = b.comment_id WHERE b.item_id = t.item_id AND NOT COALESCE(r.is_deleted, false)) AS posters
            FROM board_threads t JOIN items ON items.id = t.item_id
            JOIN board_posts p ON p.item_id = t.item_id AND p.is_op
@@ -130,15 +132,24 @@ pub async fn threads(
     q.push(match (which, order) {
         (Which::Archived, _) => "archived_at DESC, item_id DESC",
         (_, Order::Bump) => "sticky DESC, bumped_at DESC, item_id DESC",
-        (_, Order::LastReply) => "sticky DESC, last_no DESC",
-        (_, Order::Created) => "sticky DESC, no DESC",
-        (_, Order::Replies) => "sticky DESC, replies DESC, no DESC",
-        (_, Order::Files) => "sticky DESC, files DESC, no DESC",
+        (_, Order::LastReply) => "sticky DESC, last_id DESC",
+        (_, Order::Created) => "sticky DESC, item_id DESC",
+        (_, Order::Replies) => "sticky DESC, replies DESC, item_id DESC",
+        (_, Order::Files) => "sticky DESC, files DESC, item_id DESC",
     });
     if let Some((limit, offset)) = page {
         q.push(" LIMIT ").bind(limit).push(" OFFSET ").bind(offset);
     }
-    q.fetch_all(&st.db).await
+    let mut rows = q.fetch_all(&st.db).await?;
+    // for the teasers
+    let quotes = numbers::targets(st, rows.iter().filter_map(|r| r.str("content"))).await?;
+    for r in rows.iter_mut().filter(|r| r.str("content") != r.str("title")) {
+        if let Some(b) = r.i64("board_id").and_then(|id| boards::by_id(st, id)) {
+            let text = numbers::shown(r.str("content").unwrap_or(""), &b, &quotes);
+            r.insert("content".into(), Value::String(text));
+        }
+    }
+    Ok(rows)
 }
 
 /// A thread's place on its board: page (1 …) and whether it is on the last one.
@@ -239,17 +250,18 @@ pub async fn with_posts(st: &AppState, v: &Viewer, rows: &[Row], replies: bool) 
 /// The posts of a thread, all or those after a number.
 pub async fn posts(st: &AppState, v: &Viewer, item_id: i64, after: i64) -> anyhow::Result<Vec<Value>> {
     let mut q = post_query();
-    q.push(" WHERE c.item_id = ").bind(item_id as i32).push(" AND (p.is_op OR NOT COALESCE(c.is_deleted, false)) AND c.id > ").bind(after as i32);
+    q.push(" WHERE c.item_id = ").bind(item_id as i32).push(" AND (p.is_op OR NOT COALESCE(c.is_deleted, false)) AND p.no > ").bind(after as i32);
     if !v.replies {
         q.push(" AND p.is_op");
     }
-    q.push(" ORDER BY c.id");
+    q.push(" ORDER BY p.no");
     posts_json(st, v, q.fetch_all(&st.db).await?).await
 }
 
-pub async fn post(st: &AppState, v: &Viewer, no: i64) -> anyhow::Result<Option<Value>> {
+/// One post, by its comment's id.
+pub async fn post(st: &AppState, v: &Viewer, id: i64) -> anyhow::Result<Option<Value>> {
     let mut q = post_query();
-    q.push(" WHERE c.id = ").bind(no as i32).push(" AND NOT COALESCE(c.is_deleted, false)");
+    q.push(" WHERE c.id = ").bind(id as i32).push(" AND NOT COALESCE(c.is_deleted, false)");
     if !v.replies {
         q.push(" AND p.is_op");
     }
@@ -258,16 +270,22 @@ pub async fn post(st: &AppState, v: &Viewer, no: i64) -> anyhow::Result<Option<V
 
 /// Numbers of a thread's posts that are there (what isn't was deleted).
 pub async fn live_numbers(st: &AppState, item_id: i64) -> anyhow::Result<Vec<i32>> {
-    sql!("SELECT id FROM comments WHERE item_id = ", item_id as i32, " AND NOT COALESCE(is_deleted, false) ORDER BY id").fetch_scalar_list(&st.db).await
+    sql!(
+        "SELECT p.no FROM board_posts p JOIN comments c ON c.id = p.comment_id WHERE p.no IS NOT NULL AND p.item_id = ",
+        item_id as i32,
+        " AND NOT COALESCE(c.is_deleted, false) ORDER BY p.no"
+    )
+    .fetch_scalar_list(&st.db)
+    .await
 }
 
 /// Ends before its WHERE: `c` the comment, `p` its board post, `t` its thread, `i` its item. A
-/// comment from before its item came to the board (none yet) has no `p`.
+/// comment that wasn't written as a post (none yet) has no `p`, so no number, and isn't shown.
 fn post_query() -> Sql {
     Sql::new(
-        "SELECT c.id, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode,
+        "SELECT c.id, p.no, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode,
             t.board_id, t.spoiler AS op_spoiler, t.text_only, i.title, i.dest, i.mime, i.size, i.width, i.height, i.original_filename, i.checksum,
-            (SELECT o.comment_id FROM board_posts o WHERE o.item_id = c.item_id AND o.is_op) AS thread_no
+            (SELECT o.no FROM board_posts o WHERE o.item_id = c.item_id AND o.is_op) AS thread_no
            FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = c.item_id LEFT JOIN board_posts p ON p.comment_id = c.id",
     )
 }
@@ -285,7 +303,7 @@ async fn posts_json(st: &AppState, v: &Viewer, rows: Vec<Row>) -> anyhow::Result
         let j = file_json(&f, &format!("/media/{}", f.string("dest")), &thumb, f.bool("spoiler"), 125.0);
         files.entry(f.i64("comment_id").unwrap_or(0)).or_default().push(j);
     }
-    let quotes = quote_targets(st, &rows).await?;
+    let quotes = numbers::targets(st, rows.iter().filter_map(|r| r.str("content"))).await?;
     Ok(rows.iter().filter_map(|r| post_json(st, v, r, files.remove(&r.i64("id")?).unwrap_or_default(), &quotes)).collect())
 }
 
@@ -315,32 +333,8 @@ fn file_json(f: &Row, url: &str, thumb: &str, spoiler: bool, max: f64) -> Value 
     })
 }
 
-/// Where the posts quoted here are: number → (address, in which thread).
-type Targets = HashMap<i64, (String, i64)>;
-
-async fn quote_targets(st: &AppState, rows: &[Row]) -> anyhow::Result<Targets> {
-    let ids: HashSet<i32> = rows.iter().flat_map(|r| super::post::quoted(r.str("content").unwrap_or(""))).collect();
-    if ids.is_empty() {
-        return Ok(Targets::new());
-    }
-    let q = sql!(
-        "SELECT p.comment_id, p.item_id, t.board_id, o.comment_id AS thread_no FROM board_posts p JOIN comments c ON c.id = p.comment_id JOIN board_threads t ON t.item_id = p.item_id JOIN items i ON i.id = p.item_id JOIN board_posts o ON o.item_id = p.item_id AND o.is_op
-          WHERE NOT COALESCE(c.is_deleted, false) AND i.active AND NOT i.is_deleted AND p.comment_id = ANY(",
-        ids.into_iter().collect::<Vec<_>>(),
-        "::int[])"
-    );
-    Ok(q.fetch_all(&st.db)
-        .await?
-        .iter()
-        .filter_map(|r| {
-            let (no, thread) = (r.i64("comment_id")?, r.i64("thread_no")?);
-            Some((no, (format!("{}#c{no}", boards::by_id(st, r.i64("board_id")?)?.thread_path(thread)), thread)))
-        })
-        .collect())
-}
-
 fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: &Targets) -> Option<Value> {
-    let no = r.i64("id")?;
+    let (id, no) = (r.i64("id")?, r.i64("no")?);
     let item_id = r.i64("item_id")?;
     let b = boards::by_id(st, r.i64("board_id")?)?;
     let thread = r.i64("thread_no").unwrap_or(no);
@@ -358,9 +352,10 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
     let time = r.str("created_at").and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
     let opts = crate::comment_render::Opts { site_hosts: &v.site_hosts, media_hosts: &v.media_hosts, youtube: false, own_files: &[], attachment_delete: None };
     // (a thread with only a subject keeps it as its first comment for the other frontends)
-    let html = if op && content == title { String::new() } else { link_quotes(st, &crate::comment_render::render(content, &opts), thread, quotes) };
+    let html = if op && content == title { String::new() } else { link_quotes(st, &crate::comment_render::render(content, &opts), &b, thread, quotes) };
     let (name, trip) = if b.names { (r.str("name"), r.str("tripcode")) } else { (None, None) };
     Some(json!({
+        "id": id,
         "no": no,
         "thread": thread,
         "item_id": item_id,
@@ -375,34 +370,52 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
         "iso": r.str("created_at").unwrap_or(""),
         "date": time.map(|t| t.with_timezone(&chrono::Local).format("%m/%d/%y(%a)%H:%M:%S").to_string()).unwrap_or_default(),
         "html": html,
-        "quotes": super::post::quoted(content),
+        // (those on this board: only their numbers mean something here)
+        "quotes": quoted(content).iter().filter_map(|id| quotes.get(&i64::from(*id))).filter(|t| t.board.id == b.id).map(|t| t.no).collect::<Vec<_>>(),
         "files": files,
         "you": v.author.as_ref().is_some_and(|a| a.wrote(r)),
-        "url": format!("{}#c{no}", b.thread_path(thread)),
+        "url": b.post_path(thread, no),
     }))
 }
 
-/// `>>123` to where the post is: this thread's stay `#c123`, others get their thread's address, one
-/// that is gone is struck through. `>>>/board/` and `>>>/board/123` become links too.
-fn link_quotes(st: &AppState, html: &str, thread: i64, quotes: &Targets) -> String {
-    static LINK: Lazy<Regex> =
-        Lazy::new(|| Regex::new(r##"<a href="#c(\d+)" class="comment-context-link" data-id="\d+">&gt;&gt;\d+</a>"##).expect("quote link regex"));
-    static BOARD: Lazy<Regex> = Lazy::new(|| Regex::new(r"&gt;&gt;&gt;/([a-z0-9]{1,16})/(\d{1,10})?").expect("board link regex"));
-    let out = LINK.replace_all(html, |c: &Captures| {
-        let id: i64 = c[1].parse().unwrap_or(0);
-        match quotes.get(&id) {
-            Some((url, t)) => {
-                let kind = if *t == thread { "" } else { " ch-cross" };
-                format!(r#"<a href="{url}" class="ch-quote{kind}" data-no="{id}">&gt;&gt;{id}</a>"#)
-            }
-            None => format!(r#"<span class="ch-dead" data-no="{id}">&gt;&gt;{id}</span>"#),
-        }
+/// Kept quotes ([`numbers`]) to where the post is, with its number: this thread's stay `#p5`, others get
+/// their thread's address, one that is gone is struck through. `>>>/board/` becomes a link too.
+fn link_quotes(st: &AppState, html: &str, board: &Board, thread: i64, quotes: &Targets) -> String {
+    // a quote the renderer linked | a board, or a post there that isn't known | a quote it left alone (code)
+    static QUOTE: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r##"<a href="#c\d+" class="comment-context-link" data-id="(\d+)">&gt;&gt;\d+</a>|&gt;&gt;&gt;/([a-z0-9]{1,16})/(\d{1,10})?|&gt;&gt;(\d+)"##)
+            .expect("quote link regex")
     });
-    BOARD
-        .replace_all(&out, |c: &Captures| match (boards::find(st, &c[1]), c.get(2)) {
-            (Some(b), None) => format!(r#"<a href="/{0}" class="ch-boardlink">&gt;&gt;&gt;/{0}/</a>"#, b.slug),
-            (Some(b), Some(n)) => format!(r#"<a href="/{0}/thread/{1}" class="ch-boardlink">&gt;&gt;&gt;/{0}/{1}</a>"#, b.slug, n.as_str()),
-            _ => c[0].to_string(),
+    let esc = |s: String| s.replace('>', "&gt;");
+    QUOTE
+        .replace_all(html, |c: &Captures| {
+            if let Some(slug) = c.get(2) {
+                return match (boards::find(st, slug.as_str()), c.get(3)) {
+                    (Some(b), None) => format!(r#"<a href="/{0}" class="ch-boardlink">&gt;&gt;&gt;/{0}/</a>"#, b.slug),
+                    (Some(b), Some(n)) => format!(r#"<a href="/{0}/thread/{1}" class="ch-boardlink">&gt;&gt;&gt;/{0}/{1}</a>"#, b.slug, n.as_str()),
+                    _ => c[0].to_string(),
+                };
+            }
+            if let Some(plain) = c.get(4) {
+                return esc(numbers::shown(&format!(">>{}", plain.as_str()), board, quotes));
+            }
+            // (>>0…: a number nobody had when it was quoted)
+            let dead = |label: &str| format!(r#"<span class="ch-dead" title="This post doesn't exist">{label}</span>"#);
+            if let Some(no) = c[1].strip_prefix('0') {
+                return dead(&format!("&gt;&gt;{no}"));
+            }
+            match c[1].parse().ok().and_then(|id: i64| quotes.get(&id)) {
+                Some(t) => {
+                    let (label, slug, no) = (esc(t.label(board)), &t.board.slug, t.no);
+                    if t.live {
+                        let kind = if t.board.id == board.id && t.thread == thread { "" } else { " ch-cross" };
+                        format!(r#"<a href="{}" class="ch-quote{kind}" data-no="{no}" data-board="{slug}">{label}</a>"#, t.url())
+                    } else {
+                        format!(r#"<span class="ch-dead" data-no="{no}" data-board="{slug}">{label}</span>"#)
+                    }
+                }
+                None => dead("&gt;&gt;?"),
+            }
         })
         .into_owned()
 }

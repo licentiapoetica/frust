@@ -51,6 +51,13 @@ fn guest(p: &Page) -> String {
     format!("frontend=chan; {}", c.split(';').next().unwrap())
 }
 
+/// A number alone means one on /b/, where most of these tests are.
+fn on_b(f: &mut Vec<(&str, &str)>) {
+    if !f.iter().any(|(k, _)| *k == "board") {
+        f.push(("board", "b"));
+    }
+}
+
 impl Site {
     /// Save a board as the admin: open to everyone and without waiting times, unless `with` says otherwise.
     async fn save(&self, slug: &str, with: &[(&str, &str)]) -> Page {
@@ -73,6 +80,7 @@ impl Site {
     async fn send(&self, who: &str, fields: &[(&str, &str)], file: bool) -> Page {
         let mut f = vec![CSRF];
         f.extend(fields);
+        on_b(&mut f);
         self.t.multipart("/api/v2/boards/post", &f, file.then_some(("file", "cat.png", PNG)), who, true).await
     }
 
@@ -92,7 +100,14 @@ impl Site {
     }
 
     async fn item(&self, no: i64) -> i32 {
-        sqlx::query_scalar("SELECT item_id FROM board_posts WHERE comment_id = $1").bind(no as i32).fetch_one(self.t.db()).await.unwrap()
+        let q = "SELECT p.item_id FROM board_posts p JOIN boards b ON b.id = p.board_id WHERE b.slug = 'b' AND p.no = $1";
+        sqlx::query_scalar(q).bind(no as i32).fetch_one(self.t.db()).await.unwrap()
+    }
+
+    /// The comment a post on /b/ is.
+    async fn cid(&self, no: i64) -> i32 {
+        let q = "SELECT p.comment_id FROM board_posts p JOIN boards b ON b.id = p.board_id WHERE b.slug = 'b' AND p.no = $1";
+        sqlx::query_scalar(q).bind(no as i32).fetch_one(self.t.db()).await.unwrap()
     }
 
     async fn archived(&self, no: i64) -> bool {
@@ -102,7 +117,7 @@ impl Site {
 
     /// The live threads of a board, top first.
     async fn order(&self, b: &Board) -> Vec<i32> {
-        let q = "SELECT p.comment_id FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id AND p.is_op
+        let q = "SELECT p.no FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id AND p.is_op
                   WHERE t.board_id = $1 AND t.archived_at IS NULL ORDER BY t.bumped_at DESC";
         sqlx::query_scalar(q).bind(b.id as i32).fetch_all(self.t.db()).await.unwrap()
     }
@@ -114,6 +129,9 @@ impl Site {
     async fn staff(&self, path: &str, fields: &[(&str, &str)]) -> Page {
         let mut f = vec![CSRF];
         f.extend(fields);
+        if path.starts_with("/api/v2/boards/") {
+            on_b(&mut f);
+        }
         self.t.post(path, &f, &self.root, true).await
     }
 
@@ -150,8 +168,8 @@ async fn boards_are_made_changed_and_deleted() {
     assert_ne!(s.t.get("/b", Some(&s.alice)).await.status, 200);
 
     // deleted: with the address typed; its threads stay as uploads, or go to the trash
-    let no = s.thread(&s.alice, "rand", "kept").await;
-    let item = s.item(no).await;
+    s.thread(&s.alice, "rand", "kept").await;
+    let item: i32 = sqlx::query_scalar("SELECT max(item_id) FROM board_threads").fetch_one(s.t.db()).await.unwrap();
     let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "b"), ("threads", "trash")]).await;
     assert_eq!(p.status, 400);
     let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "rand"), ("threads", "keep")]).await;
@@ -219,19 +237,19 @@ async fn a_guest_posts_without_an_account() {
     assert_eq!(p.status, 303, "{}", p.body);
     let me = guest(&p);
     let url = p.location.unwrap();
-    let no: i64 = url.rsplit_once("#c").unwrap().1.parse().unwrap();
-    assert_eq!(url, format!("/b/thread/{no}#c{no}"));
+    let no: i64 = url.rsplit_once("#p").unwrap().1.parse().unwrap();
+    assert_eq!(url, format!("/b/thread/{no}#p{no}"));
     let item = s.item(no).await;
     let paths = s.t.st.cfg().paths.clone();
     assert!(paths.t.join(crate::thumbs::board_file(item)).exists(), "the whole thumbnail");
 
     // a reply with a file, from the plain form
-    let f = [("thread", no.to_string()), ("com", format!(">>{no}\nhello")), ("spoiler", "1".into())];
+    let f = [("board", "b".into()), ("thread", no.to_string()), ("com", format!(">>{no}\nhello")), ("spoiler", "1".into())];
     let f: Vec<(&str, &str)> = f.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let p = s.t.multipart("/api/v2/boards/post", &f, Some(("file", "re.png", PNG)), &me, false).await;
-    let re: i64 = p.location.as_deref().and_then(|l| l.rsplit_once("#c")).unwrap_or_else(|| panic!("{} {}", p.status, p.body)).1.parse().unwrap();
+    let re: i64 = p.location.as_deref().and_then(|l| l.rsplit_once("#p")).unwrap_or_else(|| panic!("{} {}", p.status, p.body)).1.parse().unwrap();
     let (w, h, spoiler): (i32, i32, bool) =
-        sqlx::query_as("SELECT width, height, spoiler FROM comment_files WHERE comment_id = $1").bind(re as i32).fetch_one(s.t.db()).await.unwrap();
+        sqlx::query_as("SELECT width, height, spoiler FROM comment_files WHERE comment_id = $1").bind(s.cid(re).await).fetch_one(s.t.db()).await.unwrap();
     assert_eq!((w, h, spoiler), (300, 150, true));
 
     let page = s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await;
@@ -244,12 +262,12 @@ async fn a_guest_posts_without_an_account() {
     }
     // a reply's number leads to its thread
     let p = s.t.get(&format!("/b/thread/{re}"), Some("frontend=chan")).await;
-    assert_eq!(p.location, Some(format!("/b/thread/{no}#c{re}")));
+    assert_eq!(p.location, Some(format!("/b/thread/{no}#p{re}")));
     // new posts for the script
-    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after={no}"), Some(&me)).await);
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/b/thread/{no}?after={no}"), Some(&me)).await);
     assert_eq!((v["new"][0]["no"].as_i64(), v["new"][0]["you"].as_bool(), v["live"].as_array().unwrap().len()), (Some(re), Some(true), 2));
-    let v = json_of(&s.t.get(&format!("/api/v2/boards/watch?t={no}:{no},999999:0"), Some("frontend=chan")).await);
-    assert_eq!((v["threads"][no.to_string()]["new"].as_i64(), v["threads"]["999999"]["gone"].as_bool()), (Some(1), Some(true)));
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/watch?t=b/{no}:{no},b/999999:0,nonsense"), Some("frontend=chan")).await);
+    assert_eq!((v["threads"][format!("b/{no}")]["new"].as_i64(), v["threads"]["b/999999"]["gone"].as_bool()), (Some(1), Some(true)));
 
     // a refused plain form goes back with its message
     let p = s.t.multipart("/api/v2/boards/post", &[("board", "b"), ("back", "/b")], None, &me, false).await;
@@ -299,7 +317,8 @@ async fn a_board_with_moving_letters() {
         assert!(page.contains("/frame?letters=1") && page.contains("name=\"cap-image-id\""));
     }
     assert!(!s.t.get("/a", Some(&guest_ck)).await.body.contains("<cap-widget"), "only that board");
-    s.reply(&guest_ck, s.thread(&s.alice, "a", "x").await, "no captcha here").await;
+    let there = s.thread(&s.alice, "a", "x").await.to_string();
+    s.ok(&guest_ck, &[("board", "a"), ("thread", &there), ("com", "no captcha here")], false).await;
 
     // the widget's way
     let letters = async || {
@@ -372,9 +391,9 @@ async fn who_may_post() {
         let p = s.t.get(&path, Some(&guest)).await;
         assert!(p.status == 403 && !p.body.contains("adults"), "{path} {}", p.status);
     }
-    assert_eq!(s.t.get(&format!("/api/v2/boards/thread/{no}"), Some(&guest)).await.status, 404);
-    assert_eq!(s.t.get(&format!("/api/v2/boards/post/{no}"), Some(&guest)).await.status, 404);
-    assert_eq!(s.send(&guest, &[("thread", &no.to_string()), ("com", "x")], false).await.status, 403);
+    assert_eq!(s.t.get(&format!("/api/v2/boards/x/thread/{no}"), Some(&guest)).await.status, 404);
+    assert_eq!(s.t.get(&format!("/api/v2/boards/x/post/{no}"), Some(&guest)).await.status, 404);
+    assert_eq!(s.send(&guest, &[("board", "x"), ("thread", &no.to_string()), ("com", "x")], false).await.status, 403);
     s.finish().await;
 }
 
@@ -392,16 +411,16 @@ async fn nobody_sees_who_wrote_a_post() {
     let anon = anon_session(&s.t.st).unwrap().id;
     let (user_id, username): (i32, String) =
         sqlx::query_as("SELECT c.user_id, i.username::text FROM comments c JOIN items i ON i.id = c.item_id WHERE c.id = $1")
-            .bind(re as i32)
+            .bind(s.cid(re).await)
             .fetch_one(s.t.db())
             .await
             .unwrap();
     assert_eq!((i64::from(user_id), username.as_str()), (anon, ANON_LOGIN));
 
     let mut pages = vec!["/b".to_string(), "/b/catalog".into(), "/".into(), format!("/b/thread/{no}")];
-    pages.push(format!("/api/v2/boards/thread/{no}?after=0"));
-    pages.push(format!("/api/v2/boards/post/{re}"));
-    pages.push(format!("/api/v2/boards/watch?t={no}:0"));
+    pages.push(format!("/api/v2/boards/b/thread/{no}?after=0"));
+    pages.push(format!("/api/v2/boards/b/post/{re}"));
+    pages.push(format!("/api/v2/boards/watch?t=b/{no}:0"));
     pages.push(format!("/api/comments/{item}"));
     pages.push(format!("/api/comments/{item}/html"));
     pages.push(format!("/{item}"));
@@ -424,9 +443,9 @@ async fn nobody_sees_who_wrote_a_post() {
         }
     }
     // ... but the author knows their own
-    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after=0"), Some(&s.alice)).await);
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/b/thread/{no}?after=0"), Some(&s.alice)).await);
     assert!(v["new"].as_array().unwrap().iter().all(|p| p["you"] == true));
-    let v = json_of(&s.t.get(&format!("/api/v2/boards/thread/{no}?after=0"), Some(&s.bob)).await);
+    let v = json_of(&s.t.get(&format!("/api/v2/boards/b/thread/{no}?after=0"), Some(&s.bob)).await);
     assert!(v["new"].as_array().unwrap().iter().all(|p| p["you"] == false));
 
     // the author's own profile and comments don't list them either
@@ -438,11 +457,11 @@ async fn nobody_sees_who_wrote_a_post() {
     let ids: Vec<(i32, String)> = sqlx::query_as("SELECT comment_id, poster_id FROM board_posts ORDER BY 1").fetch_all(s.t.db()).await.unwrap();
     assert!(ids[0].1 == ids[1].1 && ids[0].1.len() == 8);
     let other = s.thread(&s.alice, "b", "elsewhere").await;
-    let id: String = sqlx::query_scalar("SELECT poster_id FROM board_posts WHERE comment_id = $1").bind(other as i32).fetch_one(s.t.db()).await.unwrap();
+    let id: String = sqlx::query_scalar("SELECT poster_id FROM board_posts WHERE no = $1").bind(other as i32).fetch_one(s.t.db()).await.unwrap();
     assert_ne!(id, ids[0].1);
 
     // the lookup: moderators only, and in the audit log
-    let look = format!("/mod/boards/post/{re}");
+    let look = format!("/mod/boards/post/b/{re}");
     for who in [None, Some(s.bob.as_str())] {
         assert!(!s.t.get(&look, who).await.body.contains("Zaphodia"));
     }
@@ -463,9 +482,9 @@ async fn names_and_tripcodes() {
     s.board("b", &[]).await;
     let no = s.ok(&s.alice, &[("board", "b"), ("com", "x"), ("name", "Tripper#secretword"), ("capcode", "1")], true).await;
     let p = s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await;
-    let trip: String = sqlx::query_scalar("SELECT tripcode FROM board_posts WHERE comment_id = $1").bind(no as i32).fetch_one(s.t.db()).await.unwrap();
+    let trip: String = sqlx::query_scalar("SELECT tripcode FROM board_posts WHERE no = $1").bind(no as i32).fetch_one(s.t.db()).await.unwrap();
     assert!(trip.starts_with('!') && p.body.contains("Tripper") && p.body.contains(&trip) && !p.body.contains("secretword"), "{trip}");
-    let cap = |no: i64| sqlx::query_scalar::<_, Option<String>>("SELECT capcode FROM board_posts WHERE comment_id = $1").bind(no as i32);
+    let cap = |no: i64| sqlx::query_scalar::<_, Option<String>>("SELECT capcode FROM board_posts WHERE no = $1").bind(no as i32);
     assert_eq!(cap(no).fetch_one(s.t.db()).await.unwrap(), None, "a member has no capcode");
     let re = s.ok(&s.root, &[("thread", &no.to_string()), ("com", "x"), ("capcode", "1")], false).await;
     assert_eq!(cap(re).fetch_one(s.t.db()).await.unwrap().as_deref(), Some("Admin"));
@@ -481,7 +500,7 @@ async fn account_boards_show_the_account() {
     let Some(s) = site().await else { return };
     s.sql("UPDATE user_options SET display_name = 'Zaphodia <B>' WHERE user_id = 10; UPDATE user_options SET display_name = NULL WHERE user_id = 11;").await;
     let name = async |no: i64| {
-        let q = "SELECT name, tripcode FROM board_posts WHERE comment_id = $1";
+        let q = "SELECT name, tripcode FROM board_posts WHERE no = $1";
         sqlx::query_as::<_, (Option<String>, Option<String>)>(q).bind(no as i32).fetch_one(s.t.db()).await.unwrap()
     };
     // open to everyone: typed names, or none
@@ -529,12 +548,12 @@ async fn deleting_posts() {
     let (me, no) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
     let del = async |who: &str, no: i64, more: &[(&str, &str)]| {
         let n = no.to_string();
-        let mut f = vec![CSRF, ("no", n.as_str())];
+        let mut f = vec![CSRF, ("board", "b"), ("no", n.as_str())];
         f.extend(more);
         s.t.post("/api/v2/boards/delete", &f, who, true).await
     };
     let gone =
-        async |no: i64| sqlx::query_scalar::<_, bool>("SELECT is_deleted FROM comments WHERE id = $1").bind(no as i32).fetch_one(s.t.db()).await.unwrap();
+        async |no: i64| sqlx::query_scalar::<_, bool>("SELECT is_deleted FROM comments WHERE id = $1").bind(s.cid(no).await).fetch_one(s.t.db()).await.unwrap();
 
     let mine = s.ok(&me, &[("thread", &no.to_string()), ("com", "mine")], true).await;
     let hers = s.reply(&s.alice, no, "hers").await;
@@ -610,7 +629,7 @@ async fn bans() {
     let p = s.send("frontend=chan", &[("board", "b"), ("com", "bad")], true).await;
     let (me, no) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
     let n = no.to_string();
-    let look = format!("/mod/boards/post/{no}");
+    let look = format!("/mod/boards/post/b/{no}");
     let page = s.t.get(&look, Some(&s.root)).await.body;
     assert!(page.contains("Ban this guest"), "{page}");
 
@@ -620,7 +639,7 @@ async fn bans() {
     assert!(p.status == 403 && p.body.contains("spam <3") && json_of(&p)["redirect"] == "/banned", "{}", p.body);
     // the plain form goes to the page that says why, from where (also boards they can't see) and until when
     s.board("x", &[("rating", "nsfw")]).await;
-    let p = s.t.multipart("/api/v2/boards/post", &[("thread", &n), ("com", "x"), ("back", "/b")], None, &me, false).await;
+    let p = s.t.multipart("/api/v2/boards/post", &[("board", "b"), ("thread", &n), ("com", "x"), ("back", "/b")], None, &me, false).await;
     assert_eq!((p.status, p.location.as_deref()), (303, Some("/banned")));
     let page = s.t.get("/banned", Some(&me)).await.body;
     assert!(
@@ -648,7 +667,7 @@ async fn bans() {
     // an account's post: the account is banned instead, with the page's own form
     let hers = s.reply(&s.alice, no, "hers").await;
     assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &hers.to_string())]).await.status, 400);
-    let page = s.t.get(&format!("/mod/boards/post/{hers}"), Some(&s.root)).await.body;
+    let page = s.t.get(&format!("/mod/boards/post/b/{hers}"), Some(&s.root)).await.body;
     assert!(page.contains("action=\"/api/v2/admin/ban\"") && page.contains("name=\"user_id\" value=\"10\""), "{page}");
     let p = s.staff("/api/v2/admin/ban", &[("user_id", "10"), ("reason", "r"), ("duration", "24h")]).await;
     assert!(p.body.contains("\"success\":true"), "{}", p.body);
@@ -690,7 +709,7 @@ async fn nobody_bans_themselves() {
     let Some(s) = site().await else { return };
     s.board("b", &[]).await;
     let no = s.thread(&s.root, "b", "mine").await;
-    let page = s.t.get(&format!("/mod/boards/post/{no}"), Some(&s.root)).await.body;
+    let page = s.t.get(&format!("/mod/boards/post/b/{no}"), Some(&s.root)).await.body;
     assert!(page.contains("This is your own post") && !page.contains("/api/v2/admin/ban\""), "{page}");
     let p = s.staff("/api/v2/admin/ban", &[("user_id", "12"), ("reason", "gt"), ("duration", "24h")]).await;
     assert!(p.status == 403 && p.body.contains("can't ban yourself"), "{}", p.body);
@@ -700,7 +719,7 @@ async fn nobody_bans_themselves() {
     let p = s.send("frontend=chan", &[("board", "b"), ("com", "mine too")], true).await;
     let (me, no) = (guest(&p), json_of(&p)["no"].to_string());
     let ck = format!("{}; {}", s.root, me);
-    let p = s.t.post("/api/v2/boards/ban", &[("csrf_token", "testcsrf"), ("no", &no), ("duration", "24h")], &ck, true).await;
+    let p = s.t.post("/api/v2/boards/ban", &[("csrf_token", "testcsrf"), ("board", "b"), ("no", &no), ("duration", "24h")], &ck, true).await;
     assert!(p.status == 400 && p.body.contains("your own post"), "{}", p.body);
     let p = s.staff("/api/v2/admin/bans/ip/ban", &[("ip", "127.0.0.1"), ("duration", "24h")]).await;
     assert!(p.body.contains("your own address"), "{}", p.body);
@@ -741,11 +760,11 @@ async fn bumps_sage_and_the_bump_limit() {
     s.reply(&s.root, two, "x").await;
     // moved: the old address leads to the new one
     s.board("c", &[]).await;
-    let p = s.staff("/api/v2/boards/mod", &[("no", &two.to_string()), ("action", "move"), ("board", "c")]).await;
+    let p = s.staff("/api/v2/boards/mod", &[("no", &two.to_string()), ("action", "move"), ("to", "c")]).await;
     assert_eq!(p.status, 200, "{}", p.body);
-    assert_eq!(s.t.get(&format!("/b/thread/{two}"), Some(&s.bob)).await.location, Some(format!("/c/thread/{two}")));
+    assert_eq!(s.t.get(&format!("/b/thread/{two}"), Some(&s.bob)).await.location, Some("/c/thread/1".to_string()), "its numbers there are new");
     // members can't do any of it
-    let p = s.t.post("/api/v2/boards/mod", &[CSRF, ("no", &one.to_string()), ("action", "lock")], &s.bob, true).await;
+    let p = s.t.post("/api/v2/boards/mod", &[CSRF, ("board", "b"), ("no", &one.to_string()), ("action", "lock")], &s.bob, true).await;
     assert_ne!(p.status, 200);
     s.finish().await;
 }
@@ -778,7 +797,7 @@ async fn threads_are_archived_and_purged() {
     for who in [&s.bob, &s.root] {
         assert_eq!(s.send(who, &[("thread", &old.to_string()), ("com", "x")], false).await.status, 403);
     }
-    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("no", &old.to_string())], &s.alice, true).await;
+    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("board", "b"), ("no", &old.to_string())], &s.alice, true).await;
     assert_eq!(p.status, 403);
     // six live threads of two a page: a third page, no fourth
     assert_eq!(s.t.get("/b/3", Some(&s.bob)).await.status, 200);
@@ -844,13 +863,13 @@ async fn threads_in_the_other_frontends() {
     for fe in ["f0ckm", "f0ckv2", "w0bm"] {
         let who = s.bob.replace("chan", fe);
         let p = s.t.get(&format!("/b/thread/{no}"), Some(&who)).await;
-        assert_eq!(p.location, Some(format!("/{item}#c{no}")), "{fe}");
+        assert_eq!(p.location, Some(format!("/{item}#c{}", s.cid(no).await)), "{fe}");
         assert_eq!(s.t.get(&format!("/{item}"), Some(&who)).await.status, 200, "{fe}");
     }
     // a comment there is a nameless reply here
     let two = s.thread(&s.alice, "b", "newer").await;
     let bob = s.bob.replace("chan", "f0ckm");
-    let p = s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", "from outside"), ("parent_id", &no.to_string())], &bob, true).await;
+    let p = s.t.post("/api/comments", &[CSRF, ("item_id", &id), ("content", "from outside"), ("parent_id", &s.cid(no).await.to_string())], &bob, true).await;
     let v = json_of(&p);
     assert_eq!(v["success"], true, "{}", p.body);
     let re = v["comment"]["id"].as_i64().unwrap();
@@ -904,17 +923,17 @@ async fn quoted_authors_are_told() {
         .await
         .unwrap()
     };
-    assert_eq!(notes(12).await, [("subscription".to_string(), hers as i32)], "who made the thread follows it");
+    assert_eq!(notes(12).await, [("subscription".to_string(), s.cid(hers).await)], "who made the thread follows it");
     assert_eq!(notes(10).await, []);
     let re = s.reply(&s.bob, no, &format!(">>{hers}\n>>{hers} >>{no} yes")).await;
-    assert_eq!(notes(10).await, [("comment_reply".to_string(), re as i32)]);
-    assert_eq!(notes(12).await.last(), Some(&("comment_reply".to_string(), re as i32)), "quoted, not told twice");
+    assert_eq!(notes(10).await, [("comment_reply".to_string(), s.cid(re).await)]);
+    assert_eq!(notes(12).await.last(), Some(&("comment_reply".to_string(), s.cid(re).await)), "quoted, not told twice");
     assert_eq!(notes(12).await.len(), 2);
     // oneself: no note; an answer in another frontend's tree: one
     s.reply(&s.alice, no, &format!(">>{hers} me again")).await;
     assert_eq!(notes(10).await.len(), 1);
     let item = s.item(no).await.to_string();
-    let f = [CSRF, ("item_id", item.as_str()), ("content", "tree"), ("parent_id", &hers.to_string())];
+    let f = [CSRF, ("item_id", item.as_str()), ("content", "tree"), ("parent_id", &s.cid(hers).await.to_string())];
     assert_eq!(s.t.post("/api/comments", &f, &s.bob, true).await.status, 200);
     assert_eq!(notes(10).await.len(), 2);
     // the notifications don't say who
@@ -962,14 +981,14 @@ async fn a_repost_outlives_the_first_file() {
     let t = no.to_string();
     let one = s.ok(&s.alice, &[("thread", &t), ("com", "one")], true).await;
     let two = s.ok(&s.bob, &[("thread", &t), ("com", "two")], true).await;
-    let dest: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(two as i32).fetch_one(s.t.db()).await.unwrap();
+    let dest: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(s.cid(two).await).fetch_one(s.t.db()).await.unwrap();
     // an older repost: a symlink
     let c = s.t.st.cfg().paths.c.clone();
-    let first: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(one as i32).fetch_one(s.t.db()).await.unwrap();
+    let first: String = sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(s.cid(one).await).fetch_one(s.t.db()).await.unwrap();
     std::fs::remove_file(c.join(&dest)).unwrap();
     std::os::unix::fs::symlink(&first, c.join(&dest)).unwrap();
 
-    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("no", &one.to_string())], &s.alice, true).await;
+    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("board", "b"), ("no", &one.to_string())], &s.alice, true).await;
     assert_eq!(json_of(&p)["success"], true, "{}", p.body);
     assert!(!c.join(&first).exists(), "the deleted post's file is gone");
     assert_eq!(std::fs::read(c.join(&dest)).unwrap(), PNG, "the repost's is not");
@@ -1020,7 +1039,7 @@ async fn threads_have_their_boards_rating() {
     s.board("b", &[("rating", "sfw")]).await;
     assert_eq!(rating().await, [1]);
     s.board("g", &[("rating", "nsfw")]).await;
-    s.staff("/api/v2/boards/mod", &[("no", &no.to_string()), ("action", "move"), ("board", "g")]).await;
+    s.staff("/api/v2/boards/mod", &[("no", &no.to_string()), ("action", "move"), ("to", "g")]).await;
     assert_eq!(rating().await, [2]);
     s.sql("DELETE FROM tags_assign WHERE tag_id = 2").await;
     lifetime::run_once(&s.t.st).await.unwrap();
@@ -1325,8 +1344,7 @@ async fn threads_without_a_file() {
     assert!(r.body.contains("name=\"text_threads\" value=\"1\" checked"));
     // its file limit is all for the replies
     let video = |no: i64| {
-        sqlx::query_scalar::<_, bool>("SELECT text_only FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id WHERE p.comment_id = $1")
-            .bind(no as i32)
+        sqlx::query_scalar::<_, bool>("SELECT text_only FROM board_threads t JOIN board_posts p ON p.item_id = t.item_id WHERE p.no = $1").bind(no as i32)
     };
     assert!(video(one).fetch_one(s.t.db()).await.unwrap());
     s.board("b", &[("text_threads", "1"), ("image_limit", "1")]).await;
@@ -1335,5 +1353,100 @@ async fn threads_without_a_file() {
     // with a file as ever
     let three = s.thread(&s.alice, "b", "with a picture").await;
     assert!(s.t.get(&format!("/b/thread/{three}"), Some(&s.bob)).await.body.contains("class=\"ch-thumb\""));
+    s.finish().await;
+}
+
+/// Every board counts its posts from 1, whatever happens on the others; the number means nothing without
+/// its board, and quotes find their post by either.
+#[tokio::test]
+async fn every_board_starts_at_one() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    s.board("c", &[]).await;
+    let one = s.thread(&s.alice, "b", "first").await;
+    let page = async |path: &str| s.t.get(path, Some("frontend=chan")).await.body;
+    assert_eq!((one, s.reply(&s.bob, 1, "second").await), (1, 2));
+    assert_eq!(s.thread(&s.alice, "c", "see >>>/b/2, >>>/b/9 and >>7").await, 1, "the other board has its own");
+    assert_eq!(s.thread(&s.alice, "b", "third").await, 3);
+    // a refused post takes no number, a deleted one keeps its own
+    assert_eq!(s.send(&s.alice, &[("thread", "1")], false).await.status, 400);
+    let four = s.reply(&s.alice, 1, "four").await;
+    assert_eq!(s.staff("/api/v2/boards/delete", &[("no", "4")]).await.status, 200);
+    assert_eq!((four, s.reply(&s.alice, 1, ">>2 >>4 >>99 `1>>2`\n>>>/c/1 >>>/c/ >>>/b/3").await), (4, 5));
+
+    // shown as they were typed, to where they belong
+    let p = page("/b/thread/1").await;
+    for part in [
+        r##"<a href="/b/thread/1#p2" class="ch-quote" data-no="2" data-board="b">&gt;&gt;2</a>"##,
+        r##"<span class="ch-dead" data-no="4" data-board="b">&gt;&gt;4</span>"##,
+        "This post doesn't exist\">&gt;&gt;99</span>",
+        "<code>1&gt;&gt;2</code>",
+        r##"<a href="/c/thread/1#p1" class="ch-quote ch-cross" data-no="1" data-board="c">&gt;&gt;&gt;/c/1</a>"##,
+        r##"<a href="/c" class="ch-boardlink">&gt;&gt;&gt;/c/</a>"##,
+        r##"<a href="/b/thread/3#p3" class="ch-quote ch-cross" data-no="3" data-board="b">&gt;&gt;3</a>"##,
+        r##"<a href="#p5" class="ch-quote ch-backlink" data-no="5">"##,
+        &format!("id=\"c{}\"></span>\n  <article id=\"p2\"", s.cid(2).await),
+    ] {
+        assert!(p.contains(part), "{part}: {p}");
+    }
+    let p = page("/c/thread/1").await;
+    assert!(p.contains("data-board=\"b\">&gt;&gt;&gt;/b/2</a>, ") && p.contains(">&gt;&gt;&gt;/b/9</a>") && p.contains("&gt;&gt;7</span>"), "{p}");
+    // the catalog's text, the staff's page, a report: the same numbers, the right comment
+    assert!(page("/c/catalog").await.contains("see &gt;&gt;&gt;/b/2, &gt;&gt;&gt;/b/9 and &gt;&gt;7<"));
+    let look = s.t.get("/mod/boards/post/b/5", Some(&s.root)).await.body;
+    assert!(look.contains("/b/ No.5") && look.contains("&gt;&gt;2 &gt;&gt;4 &gt;&gt;99"), "{look}");
+    let p = page("/b/thread/1?report=2").await;
+    assert!(p.contains(&format!("name=\"comment_id\" value=\"{}\"", s.cid(2).await)), "{p}");
+    let v = json_of(&s.t.get("/api/v2/boards/c/post/1", Some("frontend=chan")).await);
+    assert_eq!((v["board"].as_str(), v["url"].as_str()), (Some("c"), Some("/c/thread/1#p1")));
+
+    // moved: new numbers there, the old address leads on, quotes follow
+    let p = s.staff("/api/v2/boards/mod", &[("no", "1"), ("action", "move"), ("to", "c")]).await;
+    assert_eq!(json_of(&p)["url"], "/c/thread/2", "{}", p.body);
+    let at = async |path: &str| s.t.get(path, Some("frontend=chan")).await.location;
+    assert_eq!((at("/b/thread/1").await, at("/b/thread/5").await), (Some("/c/thread/2".into()), Some("/c/thread/2#p5".into())));
+    assert!(page("/c/thread/2").await.contains(r##"<a href="/c/thread/2#p3" class="ch-quote" data-no="3" data-board="c">&gt;&gt;3</a>"##));
+    assert!(page("/c/thread/1").await.contains("data-board=\"c\">&gt;&gt;3</a>, "));
+    let v = json_of(&s.t.get("/api/v2/boards/watch?t=b/1:1", Some("frontend=chan")).await);
+    assert_eq!((v["threads"]["b/1"]["key"].as_str(), v["threads"]["b/1"]["new"].as_i64()), (Some("c/2"), Some(0)), "{v}");
+    // and back: the numbers it had aren't given out again
+    s.staff("/api/v2/boards/mod", &[("board", "c"), ("no", "2"), ("action", "move"), ("to", "b")]).await;
+    assert_eq!((at("/b/thread/1").await, at("/c/thread/2").await), (Some("/b/thread/6".into()), Some("/b/thread/6".into())));
+
+    // many at once: each its own, none left out
+    let all = futures::future::join_all((0..8).map(|i| s.ok(if i % 2 == 0 { &s.alice } else { &s.bob }, &[("thread", "3"), ("com", "x")], false))).await;
+    let mut all = all.to_vec();
+    all.sort_unstable();
+    assert_eq!(all, (10..18).collect::<Vec<i64>>());
+    s.finish().await;
+}
+
+/// Migration 0016 on posts from before: numbered per board in their order, their quotes still right.
+#[tokio::test]
+async fn posts_from_before_get_numbers() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    s.board("c", &[]).await;
+    s.thread(&s.alice, "b", "one").await;
+    s.thread(&s.alice, "c", "other").await;
+    s.reply(&s.bob, 1, "two").await;
+    let (one, two) = (s.cid(1).await, s.cid(2).await);
+    // as it was before
+    let was = format!(
+        "UPDATE comments SET content = '>>{one} and >>>/b/{one}' WHERE id = {two};
+         DROP TRIGGER board_post_number ON board_posts; DROP TRIGGER board_thread_moved ON board_threads; DROP FUNCTION board_post_number(); DROP FUNCTION board_thread_moved();
+         DROP TABLE board_moves; ALTER TABLE board_posts DROP COLUMN no, DROP COLUMN board_id; ALTER TABLE boards DROP COLUMN last_no;"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(was)).execute(s.t.db()).await.unwrap();
+    // (twice: the second time changes nothing)
+    for _ in 0..2 {
+        s.sql(include_str!("../../../migrations/0016_board_post_numbers.sql")).await;
+        let q = "SELECT b.slug::text, p.no, b.last_no FROM board_posts p JOIN boards b ON b.id = p.board_id ORDER BY 1, 2";
+        let all: Vec<(String, i32, i32)> = sqlx::query_as(q).fetch_all(s.t.db()).await.unwrap();
+        assert_eq!(all, [("b".to_string(), 1, 2), ("b".to_string(), 2, 2), ("c".to_string(), 1, 1)]);
+    }
+    let p = s.t.get("/b/thread/1", Some("frontend=chan")).await.body;
+    assert_eq!(p.matches("data-board=\"b\">&gt;&gt;1</a>").count(), 2, "{p}");
+    assert_eq!(s.reply(&s.bob, 1, "three").await, 3);
     s.finish().await;
 }

@@ -3,13 +3,13 @@
 //! * A **board** (`boards`) is made in the admin panel (`/admin/boards`) and lives at `/<slug>`.
 //! * A **thread** is an item on a board (`board_threads`): its title is the subject. Every other
 //!   frontend, the API and the feeds show it as a normal upload, unless the boards are apart ([`apart`]).
-//! * A **post** is a comment of that item. The first one is the opening post's text (`is_op`), so the
-//!   number of every post is its comment's id: `>>123` means the same in every frontend.
+//! * A **post** is a comment of that item. The first one is the opening post's text (`is_op`). Its
+//!   number is its board's ([`numbers`]): every board counts from 1.
 //!
 //! **Who wrote a post** is only in `board_posts` (an account, or the key of a guest's cookie). The item
 //! and the comments belong to one shared account ([`anon_user`]), so nothing else (pages, API, live
 //! events, notifications, chat bots) can give an author away: it doesn't know them. Only the staff page
-//! `/mod/boards/post/<no>` reads the author, and looking is recorded in the audit log.
+//! `/mod/boards/post/<board>/<no>` reads the author, and looking is recorded in the audit log.
 //!
 //! **Next to a site with another frontend** (`websrv.boards_everywhere`, [`apart`]): the board pages are
 //! open to everyone in chan's look, with `/boards` as their front page, while the chan frontend itself
@@ -19,6 +19,7 @@
 //! How long threads live: [`lifetime`]. Posting: [`crate::routes::boards`].
 
 pub mod lifetime;
+pub mod numbers;
 #[cfg(test)]
 mod tests;
 pub mod trip;
@@ -37,7 +38,6 @@ use std::sync::Arc;
 /// sessions carry that name, and would own the posts. Registration refuses it (`auth` pages), nobody
 /// can log in to it.
 pub const ANON_LOGIN: &str = "board_anonymous";
-/// The poster's name where none was given.
 /// The name an account's posts have on a board with [`Board::account_names`]. Anonymous logins have none.
 pub fn account_name(s: &Session) -> Option<String> {
     if s.is_anonymous_user() {
@@ -47,6 +47,7 @@ pub fn account_name(s: &Session) -> Option<String> {
     Some(name.chars().take(60).collect())
 }
 
+/// The poster's name where none was given.
 pub const ANON_NAME: &str = "Anonymous";
 /// Guest cookie: a random token; the database only has its hash.
 pub const GUEST_COOKIE: &str = "board_guest";
@@ -141,6 +142,11 @@ impl Board {
 
     pub fn thread_path(&self, no: i64) -> String {
         format!("/{}/thread/{no}", self.slug)
+    }
+
+    /// A post in its thread. (`#c<comment id>` leads to it too: the site's own links to comments.)
+    pub fn post_path(&self, thread: i64, no: i64) -> String {
+        format!("{}#p{no}", self.thread_path(thread))
     }
 
     /// Posts show the name of the account that wrote them (and nobody can type another): on a board with
@@ -480,7 +486,7 @@ pub async fn thread_of(st: &AppState, item_id: i64) -> anyhow::Result<Option<Thr
     }
     use crate::db::RowExt;
     let row = sql!(
-        "SELECT t.board_id, t.archived_at, t.sticky, p.comment_id AS no, COALESCE(i.is_comments_locked, false) AS locked, i.active, i.is_deleted
+        "SELECT t.board_id, t.archived_at, t.sticky, p.no, COALESCE(i.is_comments_locked, false) AS locked, i.active, i.is_deleted
            FROM board_threads t JOIN items i ON i.id = t.item_id JOIN board_posts p ON p.item_id = t.item_id AND p.is_op
           WHERE t.item_id = ",
         i32::try_from(item_id).unwrap_or(0)
@@ -503,7 +509,7 @@ pub async fn thread_of(st: &AppState, item_id: i64) -> anyhow::Result<Option<Thr
 #[derive(Debug, Clone)]
 pub struct Thread {
     pub item_id: i64,
-    /// The opening post's number
+    /// The opening post's number on the board
     pub no: i64,
     pub board: Board,
     pub archived: bool,

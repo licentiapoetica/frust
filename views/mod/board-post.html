@@ -1,6 +1,6 @@
 {#- Who wrote a board's post (server/src/routes/boards/staff.rs). Opening it is recorded in the audit log.
     Plain forms; /s/js/views/mod/board-post.js sends them with fetch. -#}
-{%- set here = "/mod/boards/post/" ~ post.comment_id -%}
+{%- set here = "/mod/boards/post/" ~ board ~ "/" ~ post.no -%}
 {%- macro duration() %}
 <label class="adm-board-field"><span>For</span>
     <select name="duration" class="adm-text adm-select">
@@ -13,14 +13,15 @@
 {%- macro hidden() %}
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <input type="hidden" name="back" value="{{ here }}">
-<input type="hidden" name="no" value="{{ post.comment_id }}">
+<input type="hidden" name="board" value="{{ board }}">
+<input type="hidden" name="no" value="{{ post.no }}">
 {%- endmacro %}
 {% include (shell_header or "snippets/header.html") %}
 <div class="pagewrapper">
 <div id="main" class="admin-container">
     {% include "snippets/admin-back.html" %}
     <div class="container adm adm-boards" id="adm-board-post">
-        <h2>Post No.{{ post.comment_id }}</h2>
+        <h2>Post /{{ board }}/ No.{{ post.no }}</h2>
         <p class="adm-page-intro">Who wrote this post. That you looked is in the audit log.</p>
         <div data-post-live="all">
         <section class="adm-section">
@@ -93,7 +94,7 @@
                 <ul class="adm-board-posts">
                     {% for o in others %}
                     <li{% if o.is_deleted %} class="adm-muted"{% endif %}>
-                        {% if o.is_deleted %}<span>/{{ o.slug }}/ No.{{ o.no }}</span>{% else %}<a href="/{{ o.slug }}/thread/{{ o.thread_no }}#c{{ o.no }}">/{{ o.slug }}/ No.{{ o.no }}</a>{% endif %}
+                        {% if o.is_deleted %}<span>/{{ o.slug }}/ No.{{ o.no }}</span>{% else %}<a href="/{{ o.slug }}/thread/{{ o.thread_no }}#p{{ o.no }}">/{{ o.slug }}/ No.{{ o.no }}</a>{% endif %}
                         <span class="adm-muted">{{ o.created_at|time_ago }}{% if o.is_op %}, thread{% endif %}{% if o.is_deleted %}, deleted{% endif %}</span>
                         <span class="adm-board-excerpt">{{ (o.content or "") }}</span>
                     </li>
