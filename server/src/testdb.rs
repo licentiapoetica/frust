@@ -961,7 +961,7 @@ mod tests {
             return;
         };
         let json = |p: &Page| serde_json::from_str::<serde_json::Value>(&p.body).unwrap();
-        let page = t.get("/?register=1", None).await.body;
+        let page = t.get("/", None).await.body;
         assert!(page.contains("/s/cap/human.js") && !page.contains("cap.min.js"));
         let new = json(&t.get("/api/cap/human", None).await);
         let id: &'static str = new["id"].as_str().unwrap().to_string().leak();

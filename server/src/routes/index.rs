@@ -330,6 +330,14 @@ fn no_store(mut r: Response) -> Response {
 }
 
 async fn generic(st: AppState, req: Req) -> Res {
+    // The boards and other frontends link to /?register=1. These two have a modal for it, which opens on
+    // the hash, without JavaScript too
+    if req.path == "/" && req.session().is_none() && req.query("register").is_some_and(|v| !v.is_empty()) {
+        let fe = crate::tpl::frontend_for(&st, &st.cfg(), Some(&req));
+        if fe == "f0ckm" || fe == "w0bm" {
+            return Ok(super::register::to_modal(req.query("token")));
+        }
+    }
     let cfg = st.cfg();
     let p = |k: &str| req.param(k).filter(|v| !v.is_empty()).map(str::to_string);
     let is_item = p("itemid").is_some();

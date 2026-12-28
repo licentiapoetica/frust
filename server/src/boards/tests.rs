@@ -1665,3 +1665,22 @@ async fn threads_of_deleted_boards_can_be_cleaned_up() {
     assert!(count() == 3 && !c.join("stray.png").exists());
     s.finish().await;
 }
+
+/// "register" under a board that needs an account (`/?register=1`) leads to a form in every frontend.
+#[tokio::test]
+async fn the_register_link_opens_the_form() {
+    let Some(s) = site().await else { return };
+    for fe in ["f0ckm", "w0bm"] {
+        for (path, to) in [("/?register=1", "/#register-modal"), ("/?register=1&token=a%26b", "/?invite=a%26b#register-modal")] {
+            let p = s.t.get(path, Some(&format!("frontend={fe}"))).await;
+            assert_eq!((p.status, p.location.as_deref()), (302, Some(to)), "{fe}");
+        }
+        assert!(s.t.get("/", Some(&format!("frontend={fe}"))).await.body.contains("id=\"register-modal\""), "{fe}");
+        assert_eq!(s.t.get("/?register=1", Some(&format!("frontend={fe}; {}", s.alice))).await.status, 200, "{fe}: logged in");
+    }
+    for fe in ["chan", "f0ckv2", "f0ckgle", "f0ckyou"] {
+        let p = s.t.get("/?register=1", Some(&format!("frontend={fe}"))).await;
+        assert!(p.status == 200 && p.body.contains("name=\"password_confirm\""), "{fe}");
+    }
+    s.finish().await;
+}
