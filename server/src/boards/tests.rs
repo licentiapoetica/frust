@@ -475,6 +475,51 @@ async fn names_and_tripcodes() {
     s.finish().await;
 }
 
+/// A board that needs an account shows its name, and nobody can write under another one.
+#[tokio::test]
+async fn account_boards_show_the_account() {
+    let Some(s) = site().await else { return };
+    s.sql("UPDATE user_options SET display_name = 'Zaphodia <B>' WHERE user_id = 10; UPDATE user_options SET display_name = NULL WHERE user_id = 11;").await;
+    let name = async |no: i64| {
+        let q = "SELECT name, tripcode FROM board_posts WHERE comment_id = $1";
+        sqlx::query_as::<_, (Option<String>, Option<String>)>(q).bind(no as i32).fetch_one(s.t.db()).await.unwrap()
+    };
+    // open to everyone: typed names, or none
+    s.board("b", &[]).await;
+    let before = s.ok(&s.alice, &[("board", "b"), ("com", "x")], true).await;
+    let typed = s.ok(&s.alice, &[("board", "b"), ("com", "x"), ("name", "Me")], true).await;
+    assert_eq!((name(before).await.0, name(typed).await.0.as_deref()), (None, Some("Me")));
+    for access in ["accounts", "members", "staff"] {
+        s.board("b", &[("post_access", access)]).await;
+        let no = s.ok(&s.root, &[("board", "b"), ("com", "x"), ("name", "Somebody#else")], true).await;
+        let (n, trip) = name(no).await;
+        assert!(n.is_some_and(|n| n != "Somebody") && trip.is_none(), "{access}");
+    }
+    s.board("b", &[("post_access", "accounts")]).await;
+    let page = s.t.get("/b", Some(&s.alice)).await.body;
+    assert!(page.contains("id=\"ch-account-name\">Zaphodia &lt;B&gt;<") && !page.contains("name=\"name\"") && !page.contains("Nobody sees who you are"));
+    let no = s.ok(&s.alice, &[("board", "b"), ("com", "x"), ("name", "Bob##x")], true).await;
+    assert_eq!(name(no).await, (Some("Zaphodia <B>".into()), None));
+    // without a display name: the user name; also from another frontend's comment form
+    let bob: String = sqlx::query_scalar("SELECT \"user\"::text FROM \"user\" WHERE id = 11").fetch_one(s.t.db()).await.unwrap();
+    let re = s.reply(&s.bob, no, "hi").await;
+    assert_eq!(name(re).await.0.as_deref(), Some(bob.as_str()));
+    let item = s.item(no).await.to_string();
+    let r = s.t.post("/api/comments", &[CSRF, ("item_id", &item), ("content", "from outside")], &s.bob, true).await;
+    assert_eq!(json_of(&r)["success"], true, "{}", r.body);
+    let last: Option<String> = sqlx::query_scalar("SELECT name FROM board_posts ORDER BY comment_id DESC LIMIT 1").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(last.as_deref(), Some(bob.as_str()));
+    let page = s.t.get(&format!("/b/thread/{no}"), None).await;
+    let page = if page.status == 200 { page.body } else { s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await.body };
+    assert!(page.contains("Zaphodia &lt;B&gt;") && page.contains(&bob));
+    // posts from before keep what they had; without names everyone is anonymous
+    assert_eq!(name(before).await.0, None);
+    s.board("b", &[("post_access", "accounts"), ("names", "")]).await;
+    let no = s.ok(&s.alice, &[("board", "b"), ("com", "x")], true).await;
+    assert_eq!(name(no).await.0, None);
+    s.finish().await;
+}
+
 #[tokio::test]
 async fn deleting_posts() {
     // (a fresh install takes the permission from this setting)
