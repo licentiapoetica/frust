@@ -98,6 +98,10 @@ pub struct Board {
     pub text_threads: bool,
     /// Addresses of its pictures; one of them, at random, is above the board
     pub banners: Vec<String>,
+    /// Its own rules, one per line
+    pub rules: String,
+    /// The style for visitors who picked none ([`crate::chan_style`]; empty: the usual one)
+    pub style: String,
 }
 
 /// `boards.post_access` and its label.
@@ -165,7 +169,7 @@ impl Board {
     }
 }
 
-const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads, banners";
+const COLUMNS: &str = "id, slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads, banners, rules, style";
 
 /// The boards are a part of their own next to the site (`websrv.boards_everywhere`): their pages open in
 /// every frontend, always in chan's look, nobody has to (or can) pick chan for them, and threads are kept

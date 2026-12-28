@@ -1311,7 +1311,15 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     // own): the `scheme` cookie, /scheme/<x> (routes/theme.rs), views/frontends/README.md
     let scheme = req.and_then(|r| r.cookie("scheme")).filter(|s| matches!(*s, "light" | "dark" | "auto")).unwrap_or("");
     ctx.insert("color_scheme".into(), json!(scheme));
-    let (style, styles) = crate::chan_style::template_data(req);
+    let board_style = ctx.get("board").and_then(|b| b["style"].as_str()).map(str::to_string);
+    let (style, styles) = crate::chan_style::template_data(req, board_style.as_deref());
+    // boards with a style of their own: the selector has a choice for that, with what it is here
+    let auto = crate::boards::list(st).iter().any(|b| !b.style.is_empty()).then(|| {
+        let mut here = crate::chan_style::template_data(None, board_style.as_deref()).0;
+        here["picked"] = json!(!crate::chan_style::picked(req));
+        here
+    });
+    ctx.insert("ch_style_auto".into(), json!(auto));
     ctx.insert("ch_style".into(), style);
     ctx.insert("ch_styles".into(), styles);
     // the media filter (mime picker): the "mime" cookie, e.g. "video,audio" (empty: everything)
@@ -2220,12 +2228,12 @@ mod tests {
         let session = serde_json::json!({ "user": "bob", "id": 1, "admin": true, "avatar": 5, "show_motd": true });
         let item = |id: i64| serde_json::json!({ "id": id, "username": "al", "mime": "video/mp4", "tag_id": 1, "thumb": null, "title": null });
         let board = |slug: &str, name: &str, nsfw: bool| {
-            serde_json::json!({ "id": 1, "slug": slug, "name": name, "description": "About it", "nsfw": nsfw, "names": true, "poster_ids": true, "file_types": ["image", "video"],
+            serde_json::json!({ "id": 1, "slug": slug, "name": name, "description": "About it", "nsfw": nsfw, "names": true, "poster_ids": true, "rules": "Cats only <3\nNo dogs", "file_types": ["image", "video"],
                 "mimes": ["image/png", "video/mp4"], "max_file_mb": 0, "max_threads": 100, "threads_per_page": 10, "bump_limit": 300, "image_limit": 150,
                 "archive_hours": 48, "purge_days": 3, "reply_cooldown": 15, "thread_cooldown": 60 })
         };
         let nav = serde_json::json!([{ "name": "Leisure", "boards": [board("a", "Anime", false), board("t", "Tech", false)] }, { "name": "Other", "boards": [board("b", "Random", true)] }]);
-        let (ch_style, ch_styles) = crate::chan_style::template_data(None);
+        let (ch_style, ch_styles) = crate::chan_style::template_data(None, None);
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontend": "chan", "frontends": ["f0ckm", "chan"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "halls_enabled": true,
             "motd": "hello", "chan_name": "example.com", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [], "ch_style": ch_style, "ch_styles": ch_styles, "boards_nav": nav, "max_file_size_bytes": 104857600, "max_file_size": "100 MB" });

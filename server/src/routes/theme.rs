@@ -75,15 +75,20 @@ async fn frontend(st: AppState, req: Req) -> Res {
     Ok(r)
 }
 
-/// `/scheme/chan?style=<name>`: the style of the chan frontend (crate::chan_style), in a cookie; then
+/// `/scheme/chan?style=<name>`: the style of the chan frontend (crate::chan_style), in a cookie (`auto`:
+/// none, each board has its own); then
 /// back (303), or 204 for chan.js switching in place.
 async fn chan_style(st: AppState, req: Req) -> Res {
     if req.is_prefetch() {
         return Ok(prefetch_ignored());
     }
     let mut r = if req.accepts_json() { raw(204, "") } else { redirect_code(req.header("referer").unwrap_or("/"), 303) };
-    if let Some(s) = req.query("style").and_then(crate::chan_style::find) {
-        let cookie = format!("{}={}; {}", crate::chan_style::COOKIE, s.name, cookie_options(&st.cfg(), CookieExpiry::MaxAge(365 * 24 * 3600), false));
+    let pick = match req.query("style") {
+        Some(crate::chan_style::AUTO) => Some(("", CookieExpiry::Expires(crate::http::EXPIRED))),
+        s => s.and_then(crate::chan_style::find).map(|s| (s.name, CookieExpiry::MaxAge(365 * 24 * 3600))),
+    };
+    if let Some((name, expiry)) = pick {
+        let cookie = format!("{}={name}; {}", crate::chan_style::COOKIE, cookie_options(&st.cfg(), expiry, false));
         if let Ok(v) = HeaderValue::from_str(&cookie) {
             r.headers_mut().insert(header::SET_COOKIE, v);
         }

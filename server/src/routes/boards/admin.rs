@@ -61,7 +61,7 @@ async fn page(st: AppState, req: Req) -> Res {
         .collect();
     let mut blank = json!({
         "id": 0, "slug": "", "name": "", "description": "", "category": "", "rating": "sfw", "post_access": "accounts", "captcha": "site",
-        "names": true, "poster_ids": false, "closed": false, "text_threads": false, "file_types": [], "banners": []
+        "names": true, "poster_ids": false, "closed": false, "text_threads": false, "file_types": [], "banners": [], "rules": "", "style": ""
     });
     for (k, _, default, ..) in NUMBERS {
         blank[k] = json!(default);
@@ -85,6 +85,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "numbers": numbers,
         "access": ACCESS.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
         "captchas": CAPTCHA.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
+        "styles": crate::chan_style::template_data(None, None).1,
         "max_banners": MAX_BANNERS,
         "banners_at_once": BANNERS_AT_ONCE,
         "types": TYPES.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
@@ -97,6 +98,9 @@ async fn page(st: AppState, req: Req) -> Res {
     });
     Ok(html(crate::tpl::render(&st, Some(&req), "admin/boards", data)))
 }
+
+/// Longest rules of a board, in characters.
+const RULES_MAX: usize = 5000;
 
 /// One text field, `None` when the form didn't send it.
 fn text(body: &Value, key: &str) -> Option<String> {
@@ -151,6 +155,23 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
     if !CAPTCHA.iter().any(|(k, _)| *k == captcha) {
         return Err("Invalid choice of the captcha.".into());
     }
+    // (left out: as it was, for programs that don't know these two)
+    let style = text(body, "style").unwrap_or_else(|| old.map(|o| o.style.clone()).unwrap_or_default());
+    if !style.is_empty() && crate::chan_style::find(&style).is_none() {
+        return Err("There is no such theme.".into());
+    }
+    let rules = match text(body, "rules") {
+        Some(r) => r
+            .lines()
+            .map(|l| l.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => old.map(|o| o.rules.clone()).unwrap_or_default(),
+    };
+    if rules.chars().count() > RULES_MAX {
+        return Err(format!("The rules are too long (at most {RULES_MAX} characters)."));
+    }
     Ok(Board {
         id: old.map_or(0, |o| o.id),
         slug,
@@ -177,6 +198,8 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
         purge_days: n["purge_days"],
         // (their own forms: `banners_add`, `banner_delete`)
         banners: old.map(|o| o.banners.clone()).unwrap_or_default(),
+        rules,
+        style,
     })
 }
 
@@ -184,7 +207,7 @@ fn read(st: &AppState, body: &Value, old: Option<&Board>) -> Result<Board, Strin
 async fn write(st: &AppState, b: &Board) -> anyhow::Result<()> {
     let types: Vec<String> = b.file_types.clone();
     let mut q = crate::db::Sql::new("");
-    const COLUMNS: &str = "slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads";
+    const COLUMNS: &str = "slug, name, description, category, sort_order, rating, post_access, captcha, names, poster_ids, closed, file_types, max_file_mb, threads_per_page, max_threads, bump_limit, image_limit, thread_cooldown, reply_cooldown, archive_hours, purge_days, text_threads, rules, style";
     if b.id != 0 {
         q.push("UPDATE boards SET (").push(COLUMNS).push(") = ROW(");
     } else {
@@ -197,7 +220,7 @@ async fn write(st: &AppState, b: &Board) -> anyhow::Result<()> {
     {
         q.push(", ").bind(n as i32);
     }
-    q.push(", ").bind(b.text_threads).push(")");
+    q.push(", ").bind(b.text_threads).push(", ").bind(b.rules.as_str()).push(", ").bind(b.style.as_str()).push(")");
     if b.id != 0 {
         q.push(" WHERE id = ").bind(b.id as i32);
     }

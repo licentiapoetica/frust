@@ -377,15 +377,22 @@
     }
   });
 
+  // the posting form's link to the board's rules opens them
+  document.addEventListener('click', e => {
+    if (e.target.closest?.('a[href="#ch-boardrules"]')) document.getElementById('ch-boardrules').open = true;
+  });
+
   // ── "Style:": the colours change in place, the cookie remembers them (snippets/style-select.html) ──
   document.addEventListener('change', e => {
     const pick = e.target.closest?.('select[data-ch-style]');
     if (!pick) return;
     const o = pick.selectedOptions[0];
     const html = document.documentElement;
-    html.dataset.style = o.value;
+    // ("Each board's own": which one that is on this page)
+    const name = o.dataset.style || o.value;
+    html.dataset.style = name;
     html.classList.toggle('ch-styled', 'own' in o.dataset);
-    html.classList.toggle('ch-red', o.value === 'yotsuba' || ('red' in html.dataset && o.value !== 'yotsubab'));
+    html.classList.toggle('ch-red', name === 'yotsuba' || ('red' in html.dataset && name !== 'yotsubab'));
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.dataset.light = o.dataset.bg;

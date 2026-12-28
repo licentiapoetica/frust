@@ -41453,6 +41453,7 @@ body .item-layout-container.item-share-view .item-main-content {
 }
 
 .adm-boards .adm-board-field > input,
+.adm-boards .adm-board-field > textarea,
 .adm-boards .adm-board-field > select {
   width: 100%;
   max-width: none;

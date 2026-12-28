@@ -10,6 +10,20 @@
         <label class="adm-board-field"><span>Name</span><input type="text" name="name" class="adm-text" value="{{ b.name }}" maxlength="80" placeholder="Random" required></label>
         <label class="adm-board-field"><span>Category</span><input type="text" name="category" class="adm-text" value="{{ b.category }}" maxlength="60" list="board-categories"><small>Boards are grouped by it.</small></label>
         <label class="adm-board-field adm-board-wide"><span>Description</span><input type="text" name="description" class="adm-text" value="{{ b.description }}" maxlength="500"></label>
+        <label class="adm-board-field adm-board-wide"><span>Rules</span><textarea name="rules" class="adm-text" rows="4" maxlength="5000">{{ b.rules }}</textarea><small>One per line. They are at the top of the board, numbered, besides the <a href="/rules">site's rules</a>. Empty: none.</small></label>
+        <label class="adm-board-field"><span>Theme</span>
+            <select name="style" class="adm-text adm-select">
+                <option value="">Like the other boards</option>
+                {%- for g in [["Imageboard", false], ["Site themes", true]] %}
+                <optgroup label="{{ g[0] }}">
+                    {%- for s in styles %}{% if s.site == g[1] %}
+                    <option value="{{ s.name }}"{% if b.style == s.name %} selected{% endif %}>{{ s.label }}</option>
+                    {%- endif %}{% endfor %}
+                </optgroup>
+                {%- endfor %}
+            </select>
+            <small>For visitors who didn't pick a style themselves.</small>
+        </label>
         <label class="adm-board-field"><span>Rating</span>
             <select name="rating" class="adm-text adm-select">
                 {%- for r in ["sfw", "nsfw"] + (["nsfl"] if (enable_nsfl or b.rating == "nsfl") else []) %}

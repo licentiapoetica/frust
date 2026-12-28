@@ -51,11 +51,16 @@ pub fn find(name: &str) -> Option<&'static Style> {
     STYLES.iter().find(|s| s.name == name)
 }
 
-/// The visitor's style: the cookie, else what the light / dark choice of the other frontends says.
-fn of(req: Option<&Req>) -> &'static Style {
+/// The value that forgets the pick: each board has its own style again.
+pub const AUTO: &str = "auto";
+
+/// The visitor's style: the cookie, else the board's, else what the light / dark choice of the other
+/// frontends says.
+fn of(req: Option<&Req>, board: Option<&str>) -> &'static Style {
     let cookie = |name: &str| req.and_then(|r| r.cookie(name));
     cookie(COOKIE)
         .and_then(find)
+        .or_else(|| board.and_then(find))
         .or_else(|| match cookie("scheme") {
             Some("dark") => find("tomorrow"),
             Some("auto") => find("device"),
@@ -64,10 +69,16 @@ fn of(req: Option<&Req>) -> &'static Style {
         .unwrap_or(&STYLES[0])
 }
 
-/// For the templates: `ch_style` (the pick) and `ch_styles` (all of them).
-pub fn template_data(req: Option<&Req>) -> (Value, Value) {
+/// Whether the visitor picked one.
+pub fn picked(req: Option<&Req>) -> bool {
+    req.and_then(|r| r.cookie(COOKIE)).and_then(find).is_some()
+}
+
+/// For the templates: `ch_style` (what the page has; `board`: the style of the board it is of) and
+/// `ch_styles` (all of them).
+pub fn template_data(req: Option<&Req>, board: Option<&str>) -> (Value, Value) {
     let j = |s: &Style| json!({ "name": s.name, "label": s.label, "scheme": s.scheme, "bg": s.bg, "site": s.site, "own": own_colours(s) });
-    (j(of(req)), STYLES.iter().map(j).collect())
+    (j(of(req, board)), STYLES.iter().map(j).collect())
 }
 
 /// Whether its colours are in styles.css (`html.ch-styled`).

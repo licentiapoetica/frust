@@ -664,7 +664,9 @@ CREATE TABLE public.boards (
     banners text[] DEFAULT '{}'::text[] NOT NULL,
     text_threads boolean DEFAULT false NOT NULL,
     last_no integer DEFAULT 0 NOT NULL,
-    deleted boolean DEFAULT false NOT NULL
+    deleted boolean DEFAULT false NOT NULL,
+    rules text DEFAULT ''::text NOT NULL,
+    style character varying(32) DEFAULT ''::character varying NOT NULL
 );
 
 

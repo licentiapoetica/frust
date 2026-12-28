@@ -101,6 +101,30 @@ body:not(.ch-page-shell, .ch-page-login) {
   font-style: italic;
 }
 
+.ch-boardrules {
+  max-width: 45rem;
+  margin: .3rem auto;
+  text-align: center;
+}
+
+.ch-boardrules > summary {
+  display: inline-block;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ch-boardrules ol {
+  width: fit-content;
+  margin: .4rem auto;
+  padding: 0 .75rem 0 2rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ch-boardrules li {
+  margin: .2rem 0;
+}
+
 .ch-closed {
   color: var(--ch-danger);
   font-size: 1rem;
