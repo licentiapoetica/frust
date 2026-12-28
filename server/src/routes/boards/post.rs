@@ -217,7 +217,11 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         }
     };
 
-    let name = if board.names { trip::parse(st, &form.joined("name").unwrap_or_default()) } else { trip::Name::default() };
+    let name = match session {
+        Some(s) if board.account_names() => account_name(s),
+        _ if board.names => trip::parse(st, &form.joined("name").unwrap_or_default()),
+        _ => trip::Name::default(),
+    };
     let post = NewPost {
         content,
         sage: form.text("options").is_some_and(|o| o.to_lowercase().split_whitespace().any(|w| w == "sage")),
@@ -235,6 +239,11 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         crate::security::settle_attempt(st, turn, crate::security::Settle::Withdraw).await;
     }
     r
+}
+
+/// The account's own name, as it is now: later changes don't touch the posts there are.
+fn account_name(s: &Session) -> trip::Name {
+    trip::Name { name: boards::account_name(s), ..Default::default() }
 }
 
 /// A banned guest goes to `/banned`, which says why and until when; scripts are told to go there.
@@ -585,7 +594,7 @@ async fn waiting_files_problem(st: &AppState, t: &boards::Thread, user: i64, ids
 }
 
 /// A comment written in another frontend (`POST /api/comments`) on an item that is a board's thread:
-/// a reply there, by the same rules and just as nameless. `None`: a normal item.
+/// a reply there, by the same rules and with the same name (none, or the account's). `None`: a normal item.
 pub(crate) async fn from_comment_form(
     st: &AppState,
     req: &Req,
@@ -622,7 +631,8 @@ pub(crate) async fn from_comment_form(
             return refuse(429, &format!("You must wait {left} seconds before posting again."));
         }
     }
-    let p = NewPost { content: content.to_string(), sage: false, name: trip::Name::default(), capcode: None, file_ids: file_ids.to_vec(), parent: parent_id };
+    let name = if t.board.account_names() { account_name(session) } else { trip::Name::default() };
+    let p = NewPost { content: content.to_string(), sage: false, name, capcode: None, file_ids: file_ids.to_vec(), parent: parent_id };
     let resp = reply(st, req, &who, &t, p, None).await?;
     let no = http_body_util::BodyExt::collect(resp.into_body()).await.ok().and_then(|b| serde_json::from_slice::<Value>(&b.to_bytes()).ok());
     let id = no.and_then(|v| v["no"].as_i64()).unwrap_or(0);

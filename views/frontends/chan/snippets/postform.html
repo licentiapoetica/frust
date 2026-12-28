@@ -19,7 +19,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="{{ (url.pathname if url else "/") }}">
     {% if ch_reply %}<input type="hidden" name="thread" value="{{ thread.no }}">{% else %}<input type="hidden" name="board" value="{{ board.slug }}">{% endif %}
-    {% if board.names %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" placeholder="Anonymous" autocomplete="off" title="Name#password makes a tripcode"></label>{% endif %}
+    {% if board.account_name %}<div class="ch-row"><span>Name</span><span class="ch-row-name" id="ch-account-name">{{ board.account_name }}</span></div>
+    {% elif board.names %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" placeholder="Anonymous" autocomplete="off" title="Name#password makes a tripcode"></label>{% endif %}
     <label class="ch-row"><span>Options</span><input type="text" name="options" maxlength="40" autocomplete="off" title="sage: reply without bumping the thread"></label>
     {% if not ch_reply %}<label class="ch-row"><span>Subject</span><input type="text" name="sub" maxlength="100" autocomplete="off"></label>{% endif %}
     <label class="ch-row ch-row-com" id="q{{ ch_quote }}"><span>Comment</span><textarea name="com" rows="5" cols="48">{% if ch_quote %}&gt;&gt;{{ ch_quote }}
@@ -36,7 +37,7 @@
     <ul class="ch-formrules">
       <li>Files: {% if board.file_types %}{{ board.file_types|join(", ") }}{% else %}what the site takes{% endif %}, up to {{ ch_max }}.{% if not ch_reply and board.text_threads %} A thread can start without one.{% endif %}</li>
       <li>{{ board.max_threads }} threads live at a time, {{ board.bump_limit }} replies bump a thread{% if board.archive_hours %}, {{ board.archive_hours }} hours without a bump archive it{% endif %}{% if board.purge_days %}, the archive keeps it for {{ board.purge_days }} days{% endif %}.</li>
-      <li>Please read the <a href="/rules">rules</a> before posting. Nobody sees who you are; moderators can look it up when a rule is broken.</li>
+      <li>Please read the <a href="/rules">rules</a> before posting. {% if board.account_name and board.account_name != "Anonymous" %}Your posts here show the name of your account.{% else %}Nobody sees who you are; moderators can look it up when a rule is broken.{% endif %}</li>
     </ul>
   </form>
 </details>

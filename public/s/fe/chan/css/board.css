@@ -168,6 +168,15 @@ body:not(.ch-page-shell, .ch-page-login) {
   min-width: 0;
 }
 
+/* the account's name, where it can't be changed */
+.ch-row-name {
+  flex: 1;
+  min-width: 0;
+  padding: .2rem .35rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .ch-row-file,
 .ch-row-cap {
   display: flex;

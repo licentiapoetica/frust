@@ -813,6 +813,9 @@
     const close = btn('✕', () => closeQR(), { title: 'Close', 'aria-label': 'Close' });
     const w = makeWindow('chx-qr', isReply ? `Reply to No.${threadNo}` : 'New thread', close);
     const name = form.elements.name ? el('input', { type: 'text', name: 'name', placeholder: 'Name', maxlength: '150', 'aria-label': 'Name' }) : null;
+    // a board that shows the account's name: there to see, not to change
+    const fixed = $('#ch-account-name', form)?.textContent;
+    const shownName = fixed ? el('input', { type: 'text', value: fixed, disabled: '', title: 'Your posts here show the name of your account', 'aria-label': 'Name' }) : name;
     const options = el('input', { type: 'text', name: 'options', placeholder: 'Options', maxlength: '40', 'aria-label': 'Options' });
     const sub = isReply ? null : el('input', { type: 'text', name: 'sub', placeholder: 'Subject', maxlength: '100', 'aria-label': 'Subject' });
     const com = el('textarea', { name: 'com', placeholder: 'Comment', 'aria-label': 'Comment' });
@@ -831,7 +834,7 @@
     const plus = icon('square-plus', 'More: spoiler', () => { more.hidden = !more.hidden; plus.setAttribute('aria-expanded', String(!more.hidden)); });
     plus.setAttribute('aria-expanded', 'false');
     const f = el('form', {},
-      el('div', { class: 'chx-qr-line' }, name, options), sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
+      el('div', { class: 'chx-qr-line' }, shownName, options), sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
       el('div', { class: 'chx-qr-text' }, com, count), captcha,
       el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click(), { class: 'ch-btn' }),
         el('div', { class: 'chx-qr-picked' }, fname, clear, pngs ? icon('pen-to-square', 'Draw (on the picked picture, if there is one)', () => draws()) : null,
