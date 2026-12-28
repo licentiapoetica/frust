@@ -2,10 +2,11 @@
 //! form (multipart), so it works without JavaScript: the answer is the way to the new post; a failure
 //! goes back to `back` with its message. Scripts get JSON.
 //!
-//! Fields: `board` or `thread` (a thread's number), `name`, `options` ("sage"), `sub`, `com`, `file`,
+//! Fields: `board` or `thread` (a thread's number, with its `board`), `name`, `options` ("sage"), `sub`, `com`, `file`,
 //! `spoiler`, `capcode` (staff: show it), the captcha's, `csrf_token` (with a session), `back`.
 
 use super::fail;
+use crate::boards::numbers::{self, quoted};
 use crate::boards::{self, Author, Board, lifetime, trip};
 use crate::cap::{self, Captcha, Scope};
 use crate::config::Config;
@@ -20,7 +21,6 @@ use crate::sql;
 use crate::state::AppState;
 use axum::body::Body;
 use axum::http::Method;
-use once_cell::sync::Lazy;
 use serde_json::{Value, json};
 
 pub fn register(r: &mut Router) {
@@ -98,8 +98,8 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
 
     // Where
     let thread = match form.text("thread").map(str::trim).filter(|t| !t.is_empty()) {
-        Some(no) => match thread_by_no(st, no.parse().unwrap_or(0)).await? {
-            Some(t) if t.live => Some(t),
+        Some(no) => match thread_by_no(st, form.text("board").unwrap_or(""), no.parse().unwrap_or(0)).await? {
+            Some((t, _)) if t.live => Some(t),
             _ => refuse!(404, "This thread doesn't exist any more."),
         },
         None => None,
@@ -223,7 +223,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         _ => trip::Name::default(),
     };
     let post = NewPost {
-        content,
+        content: numbers::stored(st, &board, &content).await?,
         sage: form.text("options").is_some_and(|o| o.to_lowercase().split_whitespace().any(|w| w == "sage")),
         name,
         capcode: session.filter(|s| form.truthy("capcode") && s.is_admin_or_mod()).map(|s| if s.admin { "Admin" } else { "Mod" }),
@@ -310,13 +310,12 @@ async fn file_count(st: &AppState, item: i64) -> anyhow::Result<i64> {
     Ok(i64::from(!text_only) + replies.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
 }
 
-/// The thread a post number belongs to (its opening post's or a reply's).
-pub(crate) async fn thread_by_no(st: &AppState, no: i64) -> anyhow::Result<Option<boards::Thread>> {
-    let Ok(no) = i32::try_from(no) else { return Ok(None) };
-    match sql!("SELECT item_id FROM board_posts WHERE comment_id = ", no).fetch_scalar::<i32, _>(&st.db).await? {
-        Some(item) => boards::thread_of(st, item.into()).await,
-        None => Ok(None),
-    }
+/// The thread post `no` of a board belongs to (its opening post's or a reply's), and the post. The thread
+/// can be on another board by now.
+pub(crate) async fn thread_by_no(st: &AppState, board: &str, no: i64) -> anyhow::Result<Option<(boards::Thread, numbers::Found)>> {
+    let Some(b) = boards::find(st, board) else { return Ok(None) };
+    let Some(p) = numbers::find(st, &b, no).await? else { return Ok(None) };
+    Ok(boards::thread_of(st, p.item_id).await?.map(|t| (t, p)))
 }
 
 pub(crate) struct NewPost {
@@ -329,9 +328,10 @@ pub(crate) struct NewPost {
     pub parent: Option<i32>,
 }
 
-fn answer(b: &Board, thread: i64, no: i64, msg: &str, pending: bool) -> axum::response::Response {
-    let url = if pending { b.path() } else { format!("{}#c{no}", b.thread_path(thread)) };
-    let mut r = json_resp(&json!({ "success": true, "no": no, "thread": thread, "board": b.slug, "url": url, "msg": msg, "pending": pending }), 200);
+/// `id`: the comment's; `no`: its number on the board.
+fn answer(b: &Board, thread: i64, (id, no): (i64, i64), msg: &str, pending: bool) -> axum::response::Response {
+    let url = if pending { b.path() } else { b.post_path(thread, no) };
+    let mut r = json_resp(&json!({ "success": true, "id": id, "no": no, "thread": thread, "board": b.slug, "url": url, "msg": msg, "pending": pending }), 200);
     // (a waiting thread has no page yet: the plain form goes back with the message)
     if !pending {
         r.extensions_mut().insert(Posted(url));
@@ -388,7 +388,7 @@ async fn new_thread(
     if post.content.trim().is_empty() {
         post.content = subject;
     }
-    let no = insert_post(st, req, who, b, up.item_id, true, &post).await?;
+    let (id, no) = insert_post(st, req, who, b, up.item_id, true, &post).await?;
     let from = if pending { cfg.paths.pending.clone() } else { std::path::PathBuf::new() };
     let (media, thumbs) = if pending { (from.join("b"), from.join("t")) } else { (cfg.paths.b.clone(), cfg.paths.t.clone()) };
     if let Err(e) =
@@ -401,11 +401,11 @@ async fn new_thread(
         sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", *id as i32, ", ", item, ") ON CONFLICT DO NOTHING").execute(&st.db).await?;
     }
     if pending {
-        return Ok(answer(b, no, no, "Thread posted. It will show up when a moderator has approved it.", true));
+        return Ok(answer(b, no, (id, no), "Thread posted. It will show up when a moderator has approved it.", true));
     }
     lifetime::enforce(st, b).await?;
-    live(st, req, up.item_id, no, &post, vec![]).await;
-    Ok(answer(b, no, no, "Thread posted.", false))
+    live(st, req, up.item_id, id, &post, vec![]).await;
+    Ok(answer(b, no, (id, no), "Thread posted.", false))
 }
 
 /// Reply to a thread. The caller has checked who may ([`boards::post_problem`]) and the thread's state.
@@ -422,21 +422,21 @@ pub(crate) async fn reply(
         let id = crate::routes::comment_upload::store_board_file(st, anon.id, &f, mime, spoiler).await?;
         post.file_ids.push(id as i32);
     }
-    let no = insert_post(st, req, who, &t.board, t.item_id, false, &post).await?;
+    let (id, no) = insert_post(st, req, who, &t.board, t.item_id, false, &post).await?;
     lifetime::bump(st, &t.board, t.item_id, post.sage).await?;
-    let files = sql!("SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ", no as i32, " ORDER BY id")
+    let files = sql!("SELECT id, comment_id, dest, mime, size, original_filename FROM comment_files WHERE comment_id = ", id as i32, " ORDER BY id")
         .fetch_all(&st.db)
         .await?
         .into_iter()
         .map(Value::Object)
         .collect();
-    notify_people(st, who, t.item_id, no, &post).await?;
-    live(st, req, t.item_id, no, &post, files).await;
-    Ok(answer(&t.board, t.no, no, "Posted.", false))
+    notify_people(st, who, t.item_id, id, &post).await?;
+    live(st, req, t.item_id, id, &post, files).await;
+    Ok(answer(&t.board, t.no, (id, no), "Posted.", false))
 }
 
-/// The comment and who really wrote it, together or not at all.
-async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id: i64, is_op: bool, p: &NewPost) -> anyhow::Result<i64> {
+/// The comment and who really wrote it, together or not at all. Returns the comment's id and its number.
+async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id: i64, is_op: bool, p: &NewPost) -> anyhow::Result<(i64, i64)> {
     let anon = boards::anon_session(st)?.id as i32;
     let ip = crate::security::storable_ip(&st.cfg(), &req.real_ip());
     let (author, guest) = match who {
@@ -446,7 +446,7 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
     let pid = b.poster_ids.then(|| boards::poster_id(st, item_id, who));
     let item = item_id as i32;
     let mut tx = st.db.begin().await?;
-    let no: i32 = sql!(
+    let id: i32 = sql!(
         "INSERT INTO comments (item_id, user_id, parent_id, content) VALUES (",
         item,
         ", ",
@@ -460,9 +460,10 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
     .fetch_scalar(&mut *tx)
     .await?
     .ok_or_else(|| anyhow::anyhow!("insert returned nothing"))?;
-    sql!(
+    // (the database gives it its board and number: boards::numbers)
+    let no: Option<i32> = sql!(
         "INSERT INTO board_posts (comment_id, item_id, is_op, author_id, guest_key, poster_id, name, tripcode, capcode, sage, ip) VALUES (",
-        no,
+        id,
         ", ",
         item,
         ", ",
@@ -483,16 +484,17 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
         p.sage,
         ", ",
         ip,
-        ")"
+        ") RETURNING no"
     )
-    .execute(&mut *tx)
+    .fetch_scalar(&mut *tx)
     .await?;
+    let no = no.ok_or_else(|| anyhow::anyhow!("item {item} isn't on a board any more"))?;
     if !p.file_ids.is_empty() {
         // the poster's own waiting files (uploaded through another frontend) or the ones just stored;
         // they belong to the shared account from now on
         sql!(
             "UPDATE comment_files SET comment_id = ",
-            no,
+            id,
             ", user_id = ",
             anon,
             " WHERE id = ANY(",
@@ -507,23 +509,12 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
         .await?;
     }
     tx.commit().await?;
-    Ok(no.into())
-}
-
-static QUOTE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r">>(\d{1,10})").expect("quote regex"));
-
-/// The numbers a post quotes (`>>123`), each once.
-pub(crate) fn quoted(content: &str) -> Vec<i32> {
-    let mut v: Vec<i32> = QUOTE.captures_iter(content).filter_map(|c| c[1].parse().ok()).collect();
-    v.sort_unstable();
-    v.dedup();
-    v.truncate(50);
-    v
+    Ok((id.into(), no.into()))
 }
 
 /// Tell the authors of the quoted posts (a reply) and those who follow the thread; the notification
 /// says Anonymous, like the post.
-async fn notify_people(st: &AppState, who: &Author, item_id: i64, no: i64, p: &NewPost) -> anyhow::Result<()> {
+async fn notify_people(st: &AppState, who: &Author, item_id: i64, id: i64, p: &NewPost) -> anyhow::Result<()> {
     let me = if let Author::User(id) = who { *id } else { 0 };
     let mut notes: Vec<(i64, &str)> = Vec::new();
     let mut quotes = quoted(&p.content);
@@ -533,9 +524,9 @@ async fn notify_people(st: &AppState, who: &Author, item_id: i64, no: i64, p: &N
         notes.extend(q.fetch_scalar_list::<i32, _>(&st.db).await?.into_iter().map(|id| (id.into(), "comment_reply")));
     }
     let subs = sql!("SELECT user_id FROM comment_subscriptions WHERE is_subscribed = true AND item_id = ", item_id as i32);
-    for id in subs.fetch_scalar_list::<i32, _>(&st.db).await? {
-        if !notes.iter().any(|(u, _)| *u == i64::from(id)) {
-            notes.push((id.into(), "subscription"));
+    for user in subs.fetch_scalar_list::<i32, _>(&st.db).await? {
+        if !notes.iter().any(|(u, _)| *u == i64::from(user)) {
+            notes.push((user.into(), "subscription"));
         }
     }
     notes.retain(|(id, _)| *id != me);
@@ -545,18 +536,18 @@ async fn notify_people(st: &AppState, who: &Author, item_id: i64, no: i64, p: &N
     let mut q = Sql::new("INSERT INTO notifications (user_id, type, item_id, reference_id) VALUES ");
     for (i, (uid, kind)) in notes.iter().enumerate() {
         q.push(if i > 0 { ", (" } else { "(" });
-        q.bind(*uid as i32).push(", ").bind(*kind).push(", ").bind(item_id as i32).push(", ").bind(no as i32).push(")");
+        q.bind(*uid as i32).push(", ").bind(*kind).push(", ").bind(item_id as i32).push(", ").bind(id as i32).push(")");
     }
     q.execute(&st.db).await?;
     Ok(())
 }
 
 /// The live events of a normal comment, from the shared account.
-async fn live(st: &AppState, _req: &Req, item_id: i64, no: i64, p: &NewPost, files: Vec<Value>) {
+async fn live(st: &AppState, _req: &Req, item_id: i64, id: i64, p: &NewPost, files: Vec<Value>) {
     let Ok(anon) = boards::anon_session(st) else { return };
     let body = if p.content.chars().count() > 500 { format!("{}…", p.content.chars().take(500).collect::<String>()) } else { p.content.clone() };
     let common = json!({
-        "type": "comment", "id": no, "item_id": item_id, "item_slug": null, "body": body,
+        "type": "comment", "id": id, "item_id": item_id, "item_slug": null, "body": body,
         "username": anon.user, "user_id": anon.id, "avatar": null, "avatar_file": "default.png",
         "banner_file": null, "banner_position": null, "banner_size": null, "banner_repeat": null,
         "username_color": null, "display_name": boards::ANON_NAME, "files": files, "is_anon": false, "anon_short_fingerprint": null,
@@ -634,8 +625,8 @@ pub(crate) async fn from_comment_form(
     let name = if t.board.account_names() { account_name(session) } else { trip::Name::default() };
     let p = NewPost { content: content.to_string(), sage: false, name, capcode: None, file_ids: file_ids.to_vec(), parent: parent_id };
     let resp = reply(st, req, &who, &t, p, None).await?;
-    let no = http_body_util::BodyExt::collect(resp.into_body()).await.ok().and_then(|b| serde_json::from_slice::<Value>(&b.to_bytes()).ok());
-    let id = no.and_then(|v| v["no"].as_i64()).unwrap_or(0);
+    let posted = http_body_util::BodyExt::collect(resp.into_body()).await.ok().and_then(|b| serde_json::from_slice::<Value>(&b.to_bytes()).ok());
+    let id = posted.and_then(|v| v["id"].as_i64()).unwrap_or(0);
     let comment = crate::social::comments::get_comment(st, id, false).await.map(Value::Object).unwrap_or_else(|| json!({ "id": id, "content": content }));
     Ok(Some(json_resp(&json!({ "success": true, "comment": comment, "is_new_subscription": false }), 200)))
 }

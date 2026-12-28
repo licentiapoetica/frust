@@ -18,7 +18,7 @@
   <form class="ch-postform" id="ch-postform" method="post" action="/api/v2/boards/post?back={{ (url.pathname if url else "/")|urlencode }}" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="{{ (url.pathname if url else "/") }}">
-    {% if ch_reply %}<input type="hidden" name="thread" value="{{ thread.no }}">{% else %}<input type="hidden" name="board" value="{{ board.slug }}">{% endif %}
+    <input type="hidden" name="board" value="{{ board.slug }}">{% if ch_reply %}<input type="hidden" name="thread" value="{{ thread.no }}">{% endif %}
     {% if board.account_name %}<div class="ch-row"><span>Name</span><span class="ch-row-name" id="ch-account-name">{{ board.account_name }}</span></div>
     {% elif board.names %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" placeholder="Anonymous" autocomplete="off" title="Name#password makes a tripcode"></label>{% endif %}
     <label class="ch-row"><span>Options</span><input type="text" name="options" maxlength="40" autocomplete="off" title="sage: reply without bumping the thread"></label>

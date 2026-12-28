@@ -272,6 +272,7 @@ body:not(.ch-page-shell, .ch-page-login) {
 }
 
 .ch-post.reply:target,
+.ch-anchor:target + .ch-post.reply,
 .ch-post.reply.ch-hl {
   border-color: var(--ch-post-hl-line);
   background: var(--ch-post-hl);
