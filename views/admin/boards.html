@@ -35,7 +35,7 @@
         </label>
     </div>
     <div class="adm-board-checks">
-        <label><input type="checkbox" name="names" value="1"{% if b.names %} checked{% endif %}> Names and tripcodes</label>
+        <label><input type="checkbox" name="names" value="1"{% if b.names %} checked{% endif %}> Names: their account's where posting needs one, else what they type, with tripcodes</label>
         <label><input type="checkbox" name="poster_ids" value="1"{% if b.poster_ids %} checked{% endif %}> An ID per poster and thread</label>
         <label><input type="checkbox" name="closed" value="1"{% if b.closed %} checked{% endif %}> Closed: only staff can post</label>
         <label><input type="checkbox" name="text_threads" value="1"{% if b.text_threads %} checked{% endif %}> Threads can start without a file</label>

@@ -38,6 +38,15 @@ use std::sync::Arc;
 /// can log in to it.
 pub const ANON_LOGIN: &str = "board_anonymous";
 /// The poster's name where none was given.
+/// The name an account's posts have on a board with [`Board::account_names`]. Anonymous logins have none.
+pub fn account_name(s: &Session) -> Option<String> {
+    if s.is_anonymous_user() {
+        return None;
+    }
+    let name = s.display_name.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&s.user);
+    Some(name.chars().take(60).collect())
+}
+
 pub const ANON_NAME: &str = "Anonymous";
 /// Guest cookie: a random token; the database only has its hash.
 pub const GUEST_COOKIE: &str = "board_guest";
@@ -132,6 +141,12 @@ impl Board {
 
     pub fn thread_path(&self, no: i64) -> String {
         format!("/{}/thread/{no}", self.slug)
+    }
+
+    /// Posts show the name of the account that wrote them (and nobody can type another): on a board with
+    /// names that takes no guests.
+    pub fn account_names(&self) -> bool {
+        self.names && self.post_access != "everyone"
     }
 
     /// The MIME types a post here may have: what the site's uploads take, or the kinds picked for the

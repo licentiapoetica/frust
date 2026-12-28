@@ -82,6 +82,8 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
     let mut b = serde_json::to_value(board).unwrap_or(Value::Null);
     b["nsfw"] = json!(board.is_nsfw());
     b["mimes"] = json!(board.mimes(&v.cfg));
+    // the name this visitor's posts get, when they can't choose one
+    b["account_name"] = json!(board.account_names().then(|| req.session().and_then(boards::account_name).unwrap_or_else(|| boards::ANON_NAME.into())));
     // another one on every visit (chanx.js: the next one on a click)
     let banner = match board.banners.len() {
         0 => None,
