@@ -236,7 +236,7 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
   listing) gets `boards_home`: `boards` (the same), `popular` (threads, answered last), `stats`
   (`posts`, `threads`, `users`).
 - `board.html`: `ch_view` = `index` (`/<board>`, `/<board>/<page>`), `catalog` or `archive`; `board`
-  (its settings, `nsfw`, the allowed `mimes`, `account_name`: the name this visitor's posts get when they can't type one, or null), `boards`, `threads`, `page` / `pages`, `order` (`bump`,
+  (its settings, `nsfw`, the allowed `mimes`, `account_name`: the name this visitor's posts get when they don't type one, which only admins can there, or null), `boards`, `threads`, `page` / `pages`, `order` (`bump`,
   `last`, `created`, `replies`, `files`) and `search` (catalog), `ch_staff`, `post_problem` (why this
   visitor can't post, or null), `ch_banner` (one of the board's `banners`, at random, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
   `captcha_human` and `nojs_captcha_id`: moving letters), `page_meta`.

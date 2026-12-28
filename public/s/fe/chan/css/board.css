@@ -307,11 +307,13 @@ body:not(.ch-page-shell, .ch-page-login) {
   font-weight: 700;
 }
 
-.ch-cap-admin .ch-nameblock > * {
+.ch-cap-admin .ch-name,
+.ch-cap-admin .ch-capcode {
   color: var(--ch-cap-admin);
 }
 
-.ch-cap-mod .ch-nameblock > * {
+.ch-cap-mod .ch-name,
+.ch-cap-mod .ch-capcode {
   color: var(--ch-cap-mod);
 }
 
@@ -1025,6 +1027,11 @@ body:not(.ch-page-shell, .ch-page-login) {
 .chx-qr-more {
   display: flex;
   gap: .75rem;
+  padding: .1rem .2rem;
+}
+
+.chx-qr-cap {
+  display: block;
   padding: .1rem .2rem;
 }
 

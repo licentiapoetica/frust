@@ -149,7 +149,7 @@ impl Board {
         format!("{}#p{no}", self.thread_path(thread))
     }
 
-    /// Posts show the name of the account that wrote them (and nobody can type another): on a board with
+    /// Posts show the name of the account that wrote them (and only admins can type another): on a board with
     /// names that takes no guests.
     pub fn account_names(&self) -> bool {
         self.names && self.post_access != "everyone"

@@ -2829,11 +2829,12 @@ form.pk-signup-done .reg-fields {
   overflow-wrap: anywhere;
 }
 
-.ch-cap-admin {
+/* (a post has the class too: there only the name and the capcode, board.css) */
+.ch-cap-admin:not(.ch-post) {
   color: var(--ch-cap-admin);
 }
 
-.ch-cap-mod {
+.ch-cap-mod:not(.ch-post) {
   color: var(--ch-cap-mod);
 }
 
