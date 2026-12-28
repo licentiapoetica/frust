@@ -1872,5 +1872,31 @@ async fn banning_from_the_post_menu() {
     assert_eq!(page.matches("class=\"ch-bannote\"").count(), 2);
     let p = s.t.post("/api/v2/boards/ban", &[CSRF, ("board", "b"), ("no", &no), ("duration", "10m")], &s.bob, true).await;
     assert_ne!(p.status, 200, "not for everyone");
+
+    // the dialog knows, and unbans either
+    let state = async |n: &str, who: &str| s.t.get(&format!("/api/v2/boards/ban?board=b&no={n}"), Some(who)).await;
+    assert_ne!(state(&no, &s.bob).await.status, 200);
+    assert!(json_of(&state(&mine, &s.root).await)["ban"].is_null());
+    // (the address the guest wrote from, banned too)
+    s.sql("UPDATE board_posts SET ip = '203.0.113.9' WHERE guest_key IS NOT NULL").await;
+    let f = [("no", by_guest.as_str()), ("reason", "spam"), ("duration", "10m"), ("ip", "1")];
+    assert_eq!(s.staff("/api/v2/boards/ban", &f).await.status, 200);
+    for (n, text) in [(&no, "Banned for another 10 minutes: spam"), (&by_guest, "Banned for another 10 minutes, with the IP address: spam")] {
+        let ban = json_of(&state(n, &s.root).await)["ban"].clone();
+        assert_eq!(ban, serde_json::json!({ "text": text, "note": true }));
+        let page = s.t.get(&format!("/b/thread/{no}?ban={n}"), Some(&s.root)).await.body;
+        assert!(page.contains(text) && page.contains(">Change the ban<"), "without JavaScript");
+    }
+    assert_eq!(s.staff("/api/v2/boards/unban", &[("no", &no)]).await.status, 200);
+    assert_eq!(s.staff("/api/v2/boards/unban", &[("no", &by_guest), ("clear_note", "1")]).await.status, 200);
+    assert_eq!(s.staff("/api/v2/boards/unban", &[("no", &no)]).await.status, 404);
+    let left: i64 =
+        sqlx::query_scalar(r#"SELECT (SELECT count(*) FROM "user" WHERE banned) + (SELECT count(*) FROM board_bans) + (SELECT count(*) FROM banned_ips)"#)
+            .fetch_one(s.t.db())
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+    let page = s.t.get(&format!("/b/thread/{no}"), Some(&s.bob)).await.body;
+    assert_eq!(page.matches("class=\"ch-bannote\"").count(), 1, "kept where nobody asked to take it away");
     s.finish().await;
 }

@@ -1531,14 +1531,22 @@
     $('input[name="comment_id"]', dlg).value = $('.ch-post', pcOf(no))?.dataset.id || '';
     location.hash = `r${no}`;
   };
+  const banState = (dlg, ban) => {
+    $('.ch-ban-now', dlg).hidden = !ban;
+    $('.ch-ban-text', dlg).textContent = ban?.text || '';
+    $('.ch-ban-clear', dlg).hidden = !ban?.note;
+    $('.ch-ban-go', dlg).textContent = ban ? 'Change the ban' : 'Ban';
+  };
   const banUser = no => {
     const dlg = $('[data-ch-ban]');
     if (!dlg) return;
     dlg.id = `b${no}`;
     $('.ch-ban-no', dlg).textContent = no;
-    $('input[name="no"]', dlg).value = no;
+    $$('#ch-banform [name="no"], #ch-unbanform [name="no"]').forEach(x => { x.value = no; });
+    banState(dlg, null);
     location.hash = `b${no}`;
     $('input[name="reason"]', dlg).focus();
+    api(`/api/v2/boards/ban?board=${D.board.slug}&no=${no}`).then(d => { if (dlg.id === `b${no}`) banState(dlg, d.ban); }).catch(err => flash(err.message, 'error'));
   };
   const postMenu = (a, no) => {
     const pc = a.closest('.ch-pc');
@@ -1791,14 +1799,14 @@
         location.hash = '_';
       } catch (err) { flash(err.message, 'error'); }
       window.f0ckCapReset?.(f);
-    } else if (f.id === 'ch-banform') {
+    } else if (f.id === 'ch-banform' || f.id === 'ch-unbanform') {
       e.preventDefault();
-      const b = $('button[type="submit"]', f);
+      const b = $(f.id === 'ch-banform' ? '.ch-ban-go' : '[form="ch-unbanform"][type="submit"]');
       b.disabled = true;
       try {
-        const r = await api('/api/v2/boards/ban', Object.fromEntries(new FormData(f)));
+        const r = await api(f.getAttribute('action'), Object.fromEntries(new FormData(f)));
         flash(r.msg, 'success');
-        f.reset();
+        $('#ch-banform').reset();
         location.hash = '_';
         if (inThread) update(); else refreshIndex();
       } catch (err) { flash(err.message, 'error'); } finally { b.disabled = false; }

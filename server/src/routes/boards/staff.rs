@@ -16,7 +16,8 @@ pub fn register(r: &mut Router) {
     r.get_g(r"^\/mod\/boards\/post\/(?<board>[a-z0-9]{1,16})\/(?<no>\d{1,10})$", Guard::Perm(P::ModBan), author);
     r.post_g(r"^\/api\/v2\/boards\/mod$", Guard::Perm(P::ModComments), thread_state);
     r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_poster);
-    r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_guest);
+    r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_poster);
+    r.get_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_info);
     r.post_g(r"^\/api\/v2\/boards\/note$", Guard::Perm(P::ModBan), note);
     r.post_g(r"^\/api\/v2\/boards\/delete-by$", Guard::Perm(P::ModDeleteItems), delete_by);
 }
@@ -294,17 +295,104 @@ async fn ban_poster(st: AppState, mut req: Req) -> Res {
     Ok(json_resp(&json!({ "success": true, "msg": "Banned." }), 200))
 }
 
-async fn unban_guest(st: AppState, mut req: Req) -> Res {
+/// The ban of a post's author, as the ban dialog shows it; `None`: not banned. It doesn't say who that is, nor
+/// whether it is an account.
+pub(super) async fn ban_state(st: &AppState, comment: i64) -> anyhow::Result<Option<Value>> {
+    let Some(p) = sql!(
+        r#"SELECT p.guest_key, p.ip, p.ban_note, u.banned, u.ban_reason, u.ban_expires FROM board_posts p
+             LEFT JOIN "user" u ON u.id = p.author_id AND u.banned AND (u.ban_expires IS NULL OR u.ban_expires > now())
+            WHERE p.comment_id = "#,
+        comment as i32
+    )
+    .fetch_optional(&st.db)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let guest = match p.str("guest_key") {
+        Some(k) => super::post::key_banned(st, k).await?,
+        None => None,
+    };
+    let ip = match p.str("ip") {
+        Some(ip) => {
+            let hash = crate::security::hash_ip(&st.cfg(), ip);
+            sql!(
+                "SELECT reason, expires_at FROM banned_ips WHERE (ip = ",
+                ip,
+                " OR ip_hash = ",
+                ip,
+                " OR ip_hash = ",
+                hash,
+                ") AND (expires_at IS NULL OR expires_at > now()) LIMIT 1"
+            )
+            .fetch_optional(&st.db)
+            .await?
+        }
+        None => None,
+    };
+    let (reason, until) = if p.bool("banned") {
+        (p.str("ban_reason"), p.str("ban_expires"))
+    } else if let Some(b) = guest.as_ref().or(ip.as_ref()) {
+        (b.str("reason"), b.str("expires_at"))
+    } else {
+        return Ok(None);
+    };
+    let left = until
+        .and_then(|u| chrono::DateTime::parse_from_rfc3339(u).ok())
+        .map(|u| crate::routes::banned::left(u.with_timezone(&chrono::Utc), chrono::Utc::now()));
+    let mut text = left.map_or("Banned forever".to_string(), |l| format!("Banned for another {l}"));
+    if ip.is_some() {
+        text += ", with the IP address";
+    }
+    if let Some(r) = reason.filter(|r| !r.is_empty()) {
+        text += &format!(": {r}");
+    }
+    Ok(Some(json!({ "text": text, "note": p.str("ban_note").is_some() })))
+}
+
+/// `GET /api/v2/boards/ban?board=&no=`: whether the author of a post is banned, for the dialog.
+async fn ban_info(st: AppState, req: Req) -> Res {
+    let no = req.query("no").and_then(|n| n.parse().ok()).unwrap_or(0);
+    let Some((_, found)) = thread_by_no(&st, req.query("board").unwrap_or(""), no).await? else { return fail(404, GONE) };
+    Ok(json_resp(&json!({ "success": true, "ban": ban_state(&st, found.id).await? }), 200))
+}
+
+/// Unban whoever wrote a post, the way [`ban_poster`] bans them: the guest or the account, and the address.
+/// `clear_note` takes the text under the post away too.
+async fn unban_poster(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
-    let n =
-        sql!("DELETE FROM board_bans WHERE guest_key = (SELECT guest_key FROM board_posts WHERE comment_id = ", found.id as i32, ")").execute(&st.db).await?;
-    if n == 0 {
-        return fail(404, "This guest isn't banned.");
+    if ban_state(&st, found.id).await?.is_none() {
+        return fail(404, "The author of this post isn't banned.");
     }
+    let Some(p) = sql!(
+        r#"SELECT p.guest_key, p.author_id, p.ip, u.banned FROM board_posts p LEFT JOIN "user" u ON u.id = p.author_id WHERE p.comment_id = "#,
+        found.id as i32
+    )
+    .fetch_optional(&st.db)
+    .await?
+    else {
+        return fail(404, GONE);
+    };
     let by = req.session().map(|s| s.id).unwrap_or(0);
-    crate::audit::log(&st, by, "board_unban_guest", "board_post", target(&t, found.no), json!({})).await;
-    Ok(json_resp(&json!({ "success": true, "msg": "Guest unbanned." }), 200))
+    if let (Some(user), true) = (p.i64("author_id"), p.bool("banned")) {
+        bans::unban_account(&st, by, user as i32).await?;
+    }
+    if let Some(key) = p.str("guest_key") {
+        sql!("DELETE FROM board_bans WHERE guest_key = ", key).execute(&st.db).await?;
+        crate::audit::log(&st, by, "board_unban_guest", "board_post", target(&t, found.no), json!({})).await;
+    }
+    if let Some(ip) = p.str("ip") {
+        let hash = crate::security::hash_ip(&st.cfg(), ip);
+        let n = sql!("DELETE FROM banned_ips WHERE ip = ", ip, " OR ip_hash = ", ip, " OR ip_hash = ", hash).execute(&st.db).await?;
+        if n > 0 {
+            crate::audit::log(&st, by, "unban_ip", "ip", None, json!({ "ip": ip })).await;
+        }
+    }
+    if !matches!(str_of(&body, "clear_note").as_str(), "" | "0") {
+        set_note(&st, &found, None).await?;
+    }
+    Ok(json_resp(&json!({ "success": true, "msg": "Unbanned." }), 200))
 }
 
 /// Delete the posts of a post's (`board`, `no`) author on every board: a spammer's. `hours`: only the last ones.

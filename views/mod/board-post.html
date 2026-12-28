@@ -63,8 +63,8 @@
             <h2 class="adm-section-title">{{ ("Unban" if (ban and post.guest_key) else "Ban") }}</h2>
             <div class="adm-panel">
                 {% if post.guest_key and ban %}
-                <form method="post" action="/api/v2/boards/unban" data-post-form>{{ hidden() }}<button type="submit" class="adm-btn">Unban this guest from the boards</button></form>
-                <p class="adm-muted">A banned IP address stays banned: <a href="/admin/bans">ban list</a>.</p>
+                <form method="post" action="/api/v2/boards/unban" data-post-form>{{ hidden() }}<button type="submit" class="adm-btn">Unban this guest</button></form>
+                <p class="adm-muted">The IP address of this post is unbanned with them.</p>
                 {% elif post.guest_key %}
                 <form method="post" action="/api/v2/boards/ban" class="adm-board-form" data-post-form>
                     {{ hidden() }}
