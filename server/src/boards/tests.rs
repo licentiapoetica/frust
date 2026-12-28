@@ -167,23 +167,19 @@ async fn boards_are_made_changed_and_deleted() {
     assert_eq!(s.t.get("/rand", Some(&s.alice)).await.status, 200);
     assert_ne!(s.t.get("/b", Some(&s.alice)).await.status, 200);
 
-    // deleted: with the address typed; its threads stay as uploads, or go to the trash
+    // deleted: with the address typed; its threads stay as uploads (or go too: a_deleted_board_takes_its_files_along)
     s.thread(&s.alice, "rand", "kept").await;
     let item: i32 = sqlx::query_scalar("SELECT max(item_id) FROM board_threads").fetch_one(s.t.db()).await.unwrap();
-    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "b"), ("threads", "trash")]).await;
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "b"), ("threads", "delete")]).await;
     assert_eq!(p.status, 400);
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "rand")]).await;
+    assert_eq!(p.status, 400, "it has to be said what happens to the threads");
     let p = s.staff("/api/v2/admin/boards/delete", &[("id", &id), ("confirm", "rand"), ("threads", "keep")]).await;
     assert_eq!(p.status, 200, "{}", p.body);
     assert!(list(&s.t.st).is_empty());
     let q = "SELECT is_deleted FROM items WHERE id = $1";
     assert!(!sqlx::query_scalar::<_, bool>(q).bind(item).fetch_one(s.t.db()).await.unwrap());
     assert_eq!(s.t.get(&format!("/{item}"), Some(&s.alice)).await.status, 200, "a normal item now");
-
-    let b = s.board("b", &[]).await;
-    let item = s.item(s.thread(&s.alice, "b", "trashed").await).await;
-    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &b.id.to_string()), ("confirm", "b"), ("threads", "trash")]).await;
-    assert_eq!(p.status, 200, "{}", p.body);
-    assert!(sqlx::query_scalar::<_, bool>(q).bind(item).fetch_one(s.t.db()).await.unwrap());
     s.finish().await;
 }
 
@@ -1158,7 +1154,7 @@ async fn a_board_has_banners() {
     assert_eq!((del(&banners[0]).await, del(&banners[0]).await), (200, 404));
     assert!(find(&s.t.st, "b").unwrap().banners == banners[1..] && !file(&banners[0]).exists());
     // gone with the board
-    let p = s.t.post("/api/v2/admin/boards/delete", &[CSRF, ("id", &id), ("confirm", "b")], &s.root, true).await;
+    let p = s.t.post("/api/v2/admin/boards/delete", &[CSRF, ("id", &id), ("confirm", "b"), ("threads", "keep")], &s.root, true).await;
     assert_eq!(p.status, 200, "{}", p.body);
     assert!(!file(&banners[1]).exists());
     // nothing of the classic site in the bar and on the homepage
@@ -1448,5 +1444,76 @@ async fn posts_from_before_get_numbers() {
     let p = s.t.get("/b/thread/1", Some("frontend=chan")).await.body;
     assert_eq!(p.matches("data-board=\"b\">&gt;&gt;1</a>").count(), 2, "{p}");
     assert_eq!(s.reply(&s.bob, 1, "three").await, 3);
+    s.finish().await;
+}
+
+/// Deleting a board deletes everything on it: no file can be opened any more, on the board or by its address.
+#[tokio::test]
+async fn a_deleted_board_takes_its_files_along() {
+    let Some(s) = site().await else { return };
+    let b = s.board("b", &[]).await;
+    s.board("c", &[]).await;
+    // live, archived, already deleted (in the trash), without a file; replies with files; the same file elsewhere
+    for text in ["live", "archived", "trashed"] {
+        let no = s.thread(&s.alice, "b", text).await.to_string();
+        s.ok(&s.bob, &[("thread", &no), ("com", text)], true).await;
+    }
+    s.staff("/api/v2/boards/mod", &[("no", "3"), ("action", "archive")]).await;
+    assert_eq!(s.staff("/api/v2/boards/delete", &[("no", "5")]).await.status, 200);
+    let other = s.thread(&s.alice, "c", "stays").await;
+    assert_eq!(other, 1);
+    s.ok(&s.bob, &[("board", "c"), ("thread", "1")], true).await;
+
+    let files = async |q: &'static str| sqlx::query_as::<_, (i32, String)>(q).fetch_all(s.t.db()).await.unwrap();
+    let items =
+        files("SELECT i.id, i.dest::text FROM items i JOIN board_threads t ON t.item_id = i.id JOIN boards b ON b.id = t.board_id WHERE b.slug = 'b'").await;
+    let replies = files("SELECT f.id, f.dest::text FROM comment_files f JOIN board_posts p ON p.comment_id = f.comment_id JOIN boards b ON b.id = p.board_id WHERE b.slug = 'b'").await;
+    let kept =
+        files("SELECT i.id, i.dest::text FROM items i JOIN board_threads t ON t.item_id = i.id JOIN boards b ON b.id = t.board_id WHERE b.slug = 'c'").await;
+    let kept_reply = files("SELECT f.id, f.dest::text FROM comment_files f JOIN board_posts p ON p.comment_id = f.comment_id JOIN boards b ON b.id = p.board_id WHERE b.slug = 'c'").await;
+    assert_eq!((items.len(), replies.len(), kept.len(), kept_reply.len()), (3, 3, 1, 1));
+    let mut gone: Vec<String> = items.iter().chain(&replies).map(|(_, d)| format!("/media/{d}")).collect();
+    gone.extend(items.iter().map(|(id, _)| crate::thumbs::url(*id)));
+    gone.extend(items.iter().map(|(id, _)| format!("/t/{}", crate::thumbs::board_file(*id))));
+    gone.extend(replies.iter().map(|(_, d)| format!("/t/cf_{}.webp", d.split('.').next().unwrap())));
+    let status = async |path: &str| s.t.get(path, Some("frontend=chan")).await.status;
+    assert_eq!((status(&gone[0]).await, status(&gone[3]).await), (200, 200));
+
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &b.id.to_string()), ("confirm", "b"), ("threads", "delete")]).await;
+    assert!(p.status == 200 && p.body.contains("with its threads and all their files"), "{}", p.body);
+    for path in &gone {
+        assert_eq!(status(path).await, 404, "{path}");
+    }
+    // nothing left on the disk either, wherever it was
+    let names: Vec<String> = gone.iter().map(|p| p.rsplit('/').next().unwrap().split('?').next().unwrap().to_string()).collect();
+    let mut dirs = vec![s.dir.clone()];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).unwrap().map(Result::unwrap) {
+            if e.file_type().unwrap().is_dir() {
+                dirs.push(e.path());
+            } else {
+                assert!(!names.contains(&e.file_name().to_string_lossy().into_owned()), "{:?}", e.path());
+            }
+        }
+    }
+    let left: i64 = sqlx::query_scalar("SELECT (SELECT count(*) FROM boards WHERE slug <> 'c') + (SELECT count(*) FROM comment_files) + (SELECT count(*) FROM board_threads) + (SELECT count(*) FROM board_posts)")
+        .fetch_one(s.t.db())
+        .await
+        .unwrap();
+    assert_eq!(left, 1 + 1 + 2, "only what is on the other board");
+    for d in [&kept[0].1, &kept_reply[0].1] {
+        assert_eq!(status(&format!("/media/{d}")).await, 200, "the other board's files stay");
+    }
+
+    // interrupted: gone for everyone at once, the job finishes it; the address is free meanwhile
+    let b = s.board("b", &[]).await;
+    assert_eq!(s.thread(&s.alice, "b", "again").await, 1, "a new board starts at 1");
+    lifetime::delete_board(&s.t.st, &b, None).await.unwrap();
+    changed(&s.t.st).await;
+    assert_eq!(status("/b/thread/1").await, 404);
+    s.board("b", &[]).await;
+    lifetime::run_once(&s.t.st).await.unwrap();
+    let q = "SELECT (SELECT count(*) FROM boards WHERE deleted), (SELECT count(*) FROM items i WHERE i.is_purged)";
+    assert_eq!(sqlx::query_as::<_, (i64, i64)>(q).fetch_one(s.t.db()).await.unwrap(), (0, 4));
     s.finish().await;
 }

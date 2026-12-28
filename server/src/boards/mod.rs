@@ -210,7 +210,7 @@ pub fn by_id(st: &AppState, id: i64) -> Option<Board> {
 pub async fn load(st: &AppState) {
     let r: anyhow::Result<()> = async {
         let mut q = crate::db::Sql::new("SELECT ");
-        q.push(COLUMNS).push(" FROM boards ORDER BY category = '' DESC, category, sort_order, slug");
+        q.push(COLUMNS).push(" FROM boards WHERE NOT deleted ORDER BY category = '' DESC, category, sort_order, slug");
         let rows = q.fetch_all(&st.db).await?;
         let list: Vec<Board> = rows.into_iter().map(|r| serde_json::from_value(Value::Object(r))).collect::<Result<_, _>>()?;
         sql!("INSERT INTO site_settings (key, value) VALUES (", SECRET, ", ", crate::util::random_hex(32), ") ON CONFLICT (key) DO NOTHING")

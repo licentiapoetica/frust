@@ -322,7 +322,7 @@ async fn banner_delete(st: AppState, mut req: Req) -> Res {
     Ok(json_resp(&json!({ "success": true, "msg": "Banner deleted." }), 200))
 }
 
-/// `threads`: `trash` them, or (default) keep them as normal uploads.
+/// `threads`: `delete` them with all their files for good, or `keep` them as normal uploads.
 async fn delete(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let Some(b) = text(&body, "id").and_then(|i| i.parse().ok()).and_then(|id| boards::by_id(&st, id)) else {
@@ -331,23 +331,42 @@ async fn delete(st: AppState, mut req: Req) -> Res {
     if text(&body, "confirm").unwrap_or_default().trim_matches('/') != b.slug {
         return fail(400, &format!("Type the board's address ({}) to delete it.", b.slug));
     }
+    let keep = match text(&body, "threads").as_deref() {
+        Some("delete") => false,
+        Some("keep") => true,
+        _ => return fail(400, "Say what happens to the board's threads: delete or keep them."),
+    };
     let by = req.session().map(|s| s.id).unwrap_or(0);
-    let items: Vec<i32> = sql!("SELECT item_id FROM board_threads WHERE board_id = ", b.id as i32).fetch_scalar_list(&st.db).await?;
-    let trash = text(&body, "threads").as_deref() == Some("trash");
-    if trash {
-        for id in &items {
-            super::api::delete_thread(&st, (*id).into(), Some(by as i32)).await?;
-        }
-    } else {
+    let threads = if keep {
         sql!("UPDATE items SET expires_at = NULL FROM board_threads t WHERE t.item_id = items.id AND t.archived_at IS NOT NULL AND t.board_id = ", b.id as i32)
             .execute(&st.db)
             .await?;
-    }
-    sql!("DELETE FROM boards WHERE id = ", b.id as i32).execute(&st.db).await?;
+        let n: Option<i64> = sql!("SELECT count(*) FROM board_threads WHERE board_id = ", b.id as i32).fetch_scalar(&st.db).await?;
+        sql!("DELETE FROM boards WHERE id = ", b.id as i32).execute(&st.db).await?;
+        n.unwrap_or(0) as usize
+    } else {
+        lifetime::delete_board(&st, &b, Some(by as i32)).await?
+    };
     for url in &b.banners {
         profile_media::delete_own_file(&st, url, &banner_prefix(&b)).await;
     }
     boards::changed(&st).await;
-    crate::audit::log(&st, by, "board_delete", "board", b.slug.clone(), json!({ "threads": items.len(), "trashed": trash })).await;
-    Ok(json_resp(&json!({ "success": true, "msg": format!("/{} is gone.", b.slug) }), 200))
+    crate::audit::log(&st, by, "board_delete", "board", b.slug.clone(), json!({ "threads": threads, "kept": keep })).await;
+    let mut msg = format!("/{} is gone.", b.slug);
+    if !keep {
+        // Usually done before the answer; a big board's files go on being deleted, by the lifetime job if need be
+        let job = tokio::spawn({
+            let st = st.clone();
+            async move { lifetime::purge_deleted_boards(&st).await }
+        });
+        msg = match tokio::time::timeout(std::time::Duration::from_secs(5), job).await {
+            Ok(Ok(Ok(()))) => format!("/{} is gone, with its threads and all their files.", b.slug),
+            Err(_) => format!("/{} is gone. Its files are still being deleted.", b.slug),
+            Ok(r) => {
+                tracing::error!("[BOARDS] Deleting the files of /{}/ failed, trying again within a minute: {r:?}", b.slug);
+                format!("/{} is gone. Some of its files couldn't be deleted yet; the site tries again every minute (see the errors).", b.slug)
+            }
+        };
+    }
+    Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
 }
