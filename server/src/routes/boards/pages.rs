@@ -39,6 +39,7 @@ pub async fn page(st: AppState, mut req: Req, board: Board, page: Page) -> Res {
         return Ok(error_page(&st, &req, "This board is only for members. Please log in.", 403));
     }
     let mut data = base(&st, &req, &v, &board);
+    ban_dialog(&st, &req, &board, &mut data).await?;
     match page {
         Page::Index(n) => {
             let per = board.threads_per_page;
@@ -109,6 +110,15 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
     data
 }
 
+/// The ban dialog opened by its link (`?ban=<no>`, without JavaScript): whether the author is banned already.
+async fn ban_dialog(st: &AppState, req: &Req, board: &Board, data: &mut Value) -> anyhow::Result<()> {
+    let Some(no) = req.query("ban").and_then(|n| n.parse().ok()).filter(|_| data["ch_lookup"] == true) else { return Ok(()) };
+    if let Some((_, found)) = super::post::thread_by_no(st, &board.slug, no).await? {
+        data["ch_ban_state"] = json!(super::staff::ban_state(st, found.id).await?);
+    }
+    Ok(())
+}
+
 /// The visitor has to solve one with the form: guests, and on a board with its own captcha accounts too
 /// (otherwise they get the popup, `captcha_scopes`).
 fn board_captcha(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> bool {
@@ -141,6 +151,7 @@ async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Re
     let page = if t.archived { 0 } else { view::page_of(&st, &board, t.item_id).await? };
     info["page"] = json!(page);
     let mut data = base(&st, &req, &v, &board);
+    ban_dialog(&st, &req, &board, &mut data).await?;
     let subject = info["title"].as_str().filter(|s| !s.is_empty()).or(info["teaser"].as_str().filter(|s| !s.is_empty())).unwrap_or("Thread");
     let subject: String = subject.chars().take(60).collect();
     data["page_meta"] = json!({ "title": format!("/{}/ - {subject}", board.slug), "description": info["teaser"] });

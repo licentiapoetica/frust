@@ -108,6 +108,27 @@ body:not(.ch-page-shell, .ch-page-login) {
   margin-top: .25rem;
 }
 
+.ch-ban-now {
+  padding: .4rem .5rem;
+  border: 1px solid var(--ch-ban);
+}
+
+.ch-ban-text {
+  margin: 0 0 .4rem;
+  color: var(--ch-ban);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ch-ban-clear {
+  margin-bottom: .4rem;
+}
+
+.ch-ban-now [hidden],
+.ch-ban-now[hidden] {
+  display: none;
+}
+
 .ch-ban-hint {
   margin: 0;
   font-size: .75rem;

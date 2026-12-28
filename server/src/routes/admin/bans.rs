@@ -484,29 +484,28 @@ pub(crate) async fn ban_account(st: &AppState, session: &crate::session::Session
 async fn user_unban(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
-        let user_id = super::require_id(&body, "user_id")?;
-        let target = sql!(r#"SELECT login FROM "user" WHERE id = "#, user_id, " LIMIT 1").fetch_optional(&st.db).await?;
-        if target.as_ref().and_then(|t| t.str("login")).is_some_and(crate::boards::is_system_login) {
-            anyhow::bail!("This account is a protected system account and cannot be unbanned.");
-        }
-        sql!(
-            r#"update "user" set banned = false, ban_reason = null, ban_expires = null, last_seen = "#,
-            crate::util::now_secs() as i32,
-            " where id = ",
-            user_id
-        )
-        .execute(&st.db)
-        .await?;
-        // Clean up any banned fingerprint of this identity
-        let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1").fetch_optional(&st.db).await?;
-        if let Some(fp) = fp {
-            sql!("DELETE FROM banned_fingerprints WHERE fingerprint = ", fp.string("fingerprint")).execute(&st.db).await?;
-        }
-        crate::audit::log(&st, req.session().map(|s| s.id).unwrap_or(0), "unban_user", "user", user_id.to_string(), json!({})).await;
+        unban_account(&st, sid(&req), super::require_id(&body, "user_id")?).await?;
         Ok(json!({ "success": true }))
     }
     .await;
     answer(r)
+}
+
+pub(crate) async fn unban_account(st: &AppState, by: i64, user_id: i32) -> anyhow::Result<()> {
+    let target = sql!(r#"SELECT login FROM "user" WHERE id = "#, user_id, " LIMIT 1").fetch_optional(&st.db).await?;
+    if target.as_ref().and_then(|t| t.str("login")).is_some_and(crate::boards::is_system_login) {
+        anyhow::bail!("This account is a protected system account and cannot be unbanned.");
+    }
+    sql!(r#"update "user" set banned = false, ban_reason = null, ban_expires = null, last_seen = "#, crate::util::now_secs() as i32, " where id = ", user_id)
+        .execute(&st.db)
+        .await?;
+    // Clean up any banned fingerprint of this identity
+    let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1").fetch_optional(&st.db).await?;
+    if let Some(fp) = fp {
+        sql!("DELETE FROM banned_fingerprints WHERE fingerprint = ", fp.string("fingerprint")).execute(&st.db).await?;
+    }
+    crate::audit::log(st, by, "unban_user", "user", user_id.to_string(), json!({})).await;
+    Ok(())
 }
 
 #[cfg(test)]

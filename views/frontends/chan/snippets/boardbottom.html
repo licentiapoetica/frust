@@ -33,6 +33,13 @@
 {% endif %}{% endfor %}{% endif %}
 {% if ch_lookup %}
 {%- set ch_ban = (url.qs.ban if (url and url.qs and url.qs.ban) else "") %}
+{#- a form of its own, so Enter in a field of the other one never unbans -#}
+<form method="post" action="/api/v2/boards/unban" id="ch-unbanform">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ ch_here_url }}">
+  <input type="hidden" name="board" value="{{ board.slug }}">
+  <input type="hidden" name="no" value="{{ ch_ban }}">
+</form>
 <div class="ch-modal" id="b{{ ch_ban }}" data-ch-ban role="dialog" aria-modal="true" aria-label="Ban a user">
   <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
   <form class="ch-modal-box" method="post" action="/api/v2/boards/ban" id="ch-banform">
@@ -41,6 +48,12 @@
     <input type="hidden" name="back" value="{{ ch_here_url }}">
     <input type="hidden" name="board" value="{{ board.slug }}">
     <input type="hidden" name="no" value="{{ ch_ban }}">
+    {%- set ch_banned = (ch_ban_state if (ch_ban_state is defined and ch_ban_state) else none) %}
+    <div class="ch-ban-now"{% if not ch_banned %} hidden{% endif %}>
+      <p class="ch-ban-text">{{ (ch_banned.text if ch_banned else "") }}</p>
+      <label class="ch-inline-check ch-ban-clear"{% if not (ch_banned and ch_banned.note) %} hidden{% endif %}><input type="checkbox" name="clear_note" value="1" form="ch-unbanform" checked> Take the red text away too</label>
+      <button type="submit" class="ch-btn" form="ch-unbanform">Unban</button>
+    </div>
     <label>Reason (they see it)<input type="text" name="reason" maxlength="300" autocomplete="off"></label>
     <label>For
       <select name="duration">
@@ -55,7 +68,7 @@
       <input type="text" name="note_text" value="{{ ban_note }}" maxlength="200" aria-label="Text under the post"></div>
     <label class="ch-inline-check"><input type="checkbox" name="ip" value="1" checked> Also ban the IP address, if it is stored</label>
     <p class="ch-ban-hint">A guest is banned from the boards, an account from the whole site.</p>
-    <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Ban</button></p>
+    <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn ch-ban-go">{{ ("Change the ban" if ch_banned else "Ban") }}</button></p>
   </form>
 </div>
 {% endif %}
