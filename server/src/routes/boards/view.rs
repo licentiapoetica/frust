@@ -279,11 +279,18 @@ pub async fn live_numbers(st: &AppState, item_id: i64) -> anyhow::Result<Vec<i32
     .await
 }
 
+/// The notes under a thread's posts, by number (moderators write them later: open pages ask for all of them).
+pub async fn ban_notes(st: &AppState, item_id: i64) -> anyhow::Result<Value> {
+    let rows =
+        sql!("SELECT no, ban_note FROM board_posts WHERE no IS NOT NULL AND ban_note IS NOT NULL AND item_id = ", item_id as i32).fetch_all(&st.db).await?;
+    Ok(Value::Object(rows.iter().map(|r| (r.i64("no").unwrap_or(0).to_string(), r.val("ban_note").clone())).collect()))
+}
+
 /// Ends before its WHERE: `c` the comment, `p` its board post, `t` its thread, `i` its item. A
 /// comment that wasn't written as a post (none yet) has no `p`, so no number, and isn't shown.
 fn post_query() -> Sql {
     Sql::new(
-        "SELECT c.id, p.no, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode,
+        "SELECT c.id, p.no, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode, p.ban_note,
             t.board_id, t.spoiler AS op_spoiler, t.text_only, i.title, i.dest, i.mime, i.size, i.width, i.height, i.original_filename, i.checksum,
             (SELECT o.no FROM board_posts o WHERE o.item_id = c.item_id AND o.is_op) AS thread_no
            FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = c.item_id LEFT JOIN board_posts p ON p.comment_id = c.id",
@@ -365,6 +372,7 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
         "name": name.unwrap_or(boards::ANON_NAME),
         "trip": trip.unwrap_or(""),
         "capcode": r.str("capcode").unwrap_or(""),
+        "ban_note": r.str("ban_note").unwrap_or(""),
         "poster_id": if b.poster_ids { r.str("poster_id").unwrap_or("") } else { "" },
         "time": time.map(|t| t.timestamp()).unwrap_or(0),
         "iso": r.str("created_at").unwrap_or(""),

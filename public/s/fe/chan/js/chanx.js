@@ -1222,6 +1222,14 @@
     // nothing new, or in the background: ask less often (live events still come at once)
     return Math.min(600, s * (1 + Math.min(quiet, 10) * 0.5) * (document.hidden ? 2 : 1));
   };
+  // what a moderator wrote under a post since the page was opened (snippets/posts.html)
+  const banNote = (pc, text) => {
+    const old = $('.ch-bannote', $('.ch-post', pc));
+    if ((old?.textContent || '') === text) return;
+    old?.remove();
+    // (behind the post's own text, not one quoted inline in it)
+    if (text) $('.ch-post', pc).append(el('p', { class: 'ch-bannote' }, text));
+  };
   const update = () => {
     if (!inThread) return refreshIndex();
     if (updating) { again = true; return updating; }
@@ -1255,6 +1263,7 @@
           pc.dataset.gone = '1';
           $('.ch-nameblock', pc)?.append(el('strong', { class: 'ch-limit' }, ' [Deleted]'));
         });
+        mainPosts().forEach(pc => banNote(pc, d.notes?.[pc.id.slice(2)] || ''));
         const wasDead = dead;
         dead = d.thread.archived;
         drawStats(d.thread);

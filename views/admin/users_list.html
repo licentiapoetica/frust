@@ -79,6 +79,8 @@
                 <input type="hidden" name="user_id" value="{{ u.id }}">
                 <input type="text" name="reason" class="adm-text" placeholder="Ban reason (shown to the user)" aria-label="Ban reason" maxlength="500">
                 <select name="duration" class="adm-text adm-select" aria-label="Ban duration">
+                    <option value="10m">10 minutes</option>
+                    <option value="30m">30 minutes</option>
                     <option value="1">1 hour</option>
                     <option value="24">24 hours</option>
                     <option value="168">7 days</option>

@@ -41559,6 +41559,19 @@ body .item-layout-container.item-share-view .item-main-content {
   margin-top: 10px;
 }
 
+.adm-board-note-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+}
+
+.adm-board-note-fields input[type="text"] {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
 .adm-board-note {
   margin: 0 0 10px;
   padding: 8px 12px;

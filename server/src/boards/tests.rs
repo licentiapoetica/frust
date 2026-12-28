@@ -1684,3 +1684,53 @@ async fn the_register_link_opens_the_form() {
     }
     s.finish().await;
 }
+
+/// A ban can be shown under the post, and last minutes.
+#[tokio::test]
+async fn a_ban_can_be_shown_on_the_post() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.alice, "b", "op").await;
+    let n = no.to_string();
+    let p = s.send("frontend=chan", &[("thread", &n), ("com", "bad")], false).await;
+    let (me, bad) = (guest(&p), json_of(&p)["no"].to_string());
+    let updates = async || json_of(&s.t.get(&format!("/api/v2/boards/b/thread/{no}?after=99"), Some("frontend=chan")).await);
+    let page = async || s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await.body;
+
+    // without the box nothing shows; minutes, and the poster is told how long
+    let ban = |more: &[(&'static str, &'static str)]| {
+        [&[("no", bad.as_str()), ("reason", "spam"), ("duration", "custom"), ("duration_custom", "25m")], more].concat()
+    };
+    assert_eq!(s.staff("/api/v2/boards/ban", &ban(&[("note_text", "unticked")])).await.status, 200);
+    assert!(!page().await.contains("ch-bannote"));
+    let p = s.send(&me, &[("thread", &n), ("com", "x")], false).await;
+    assert!(p.status == 403 && p.body.contains("for another 25 minutes: spam"), "{}", p.body);
+    let left: f64 = sqlx::query_scalar("SELECT extract(epoch FROM expires_at - now())::float8 FROM board_bans").fetch_one(s.t.db()).await.unwrap();
+    assert!((1400.0..=1500.0).contains(&left), "{left}");
+    assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &bad), ("duration", "custom"), ("duration_custom", "soon")]).await.status, 400);
+
+    // the usual text, or another one
+    assert_eq!(s.staff("/api/v2/boards/ban", &ban(&[("note", "1"), ("note_text", " ")])).await.status, 200);
+    assert!(page().await.contains("<p class=\"ch-bannote\">(User was banned for this post)</p>"));
+    assert_eq!(s.staff("/api/v2/boards/ban", &ban(&[("note", "1"), ("note_text", "(GTFO <3)")])).await.status, 200);
+    assert!(page().await.contains("<p class=\"ch-bannote\">(GTFO &lt;3)</p>"));
+    assert_eq!(updates().await["notes"], serde_json::json!({ (bad.clone()): "(GTFO <3)" }), "open pages get it");
+
+    // an account's ban, from the post's page: only under a post of that account
+    for (user, want) in [("11", false), ("10", true)] {
+        let p = s.staff("/api/v2/admin/ban", &[("user_id", user), ("reason", "r"), ("duration", "10m"), ("board", "b"), ("no", &n), ("note", "1")]).await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        assert_eq!(updates().await["notes"].get(&n).is_some(), want, "{user}");
+    }
+    let look = s.t.get(&format!("/mod/boards/post/b/{no}"), Some(&s.root)).await.body;
+    assert!(look.contains("action=\"/api/v2/boards/note\""), "{look}");
+
+    // changed and taken away later; staff only
+    assert_eq!(s.staff("/api/v2/boards/note", &[("no", &n), ("note_text", "(warned)")]).await.status, 200);
+    assert_eq!(updates().await["notes"][&n], "(warned)");
+    assert_eq!(s.staff("/api/v2/boards/note", &[("no", &n), ("note_text", "")]).await.status, 200);
+    assert!(updates().await["notes"].get(&n).is_none());
+    let p = s.t.post("/api/v2/boards/note", &[CSRF, ("board", "b"), ("no", &n), ("note_text", "x")], &me, true).await;
+    assert_ne!(p.status, 200);
+    s.finish().await;
+}

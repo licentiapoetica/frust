@@ -67,8 +67,12 @@ async fn updates(st: AppState, req: Req) -> Res {
     info["page"] = json!(if t.archived { 0 } else { view::page_of(&st, &t.board, t.item_id).await? });
     info["pages"] = json!(t.board.pages());
     let nos = if v.replies { view::live_numbers(&st, t.item_id).await? } else { vec![t.no as i32] };
+    let notes = view::ban_notes(&st, t.item_id).await?;
     let new: Vec<Value> = posts.iter().map(|p| json!({ "no": p["no"], "quotes": p["quotes"], "you": p["you"] })).collect();
-    Ok(json_resp(&json!({ "success": true, "html": posts_html(&st, &req, &v, &t.board, &posts), "new": new, "live": nos, "thread": info }), 200))
+    Ok(json_resp(
+        &json!({ "success": true, "html": posts_html(&st, &req, &v, &t.board, &posts), "new": new, "live": nos, "notes": notes, "thread": info }),
+        200,
+    ))
 }
 
 async fn one(st: AppState, req: Req) -> Res {

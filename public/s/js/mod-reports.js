@@ -339,7 +339,7 @@ window.adminBanUser = function(userId) {
         '<div class="rp-ban-duration"><label for="ban-duration-select">Ban Duration:</label>' +
         '<select id="ban-duration-select" class="form-control">' +
         (isAdmin ? '<option value="permanent">Permanent</option>' : '') +
-        '<option value="1">1 Hour</option><option value="6">6 Hours</option><option value="24">24 Hours (1 Day)</option>' +
+        '<option value="10m">10 Minutes</option><option value="30m">30 Minutes</option><option value="1">1 Hour</option><option value="6">6 Hours</option><option value="24">24 Hours (1 Day)</option>' +
         (!isAdmin ? '<option value="48">48 Hours (2 Days)</option>' : '') +
         (isAdmin ? '<option value="168">168 Hours (1 Week)</option>' : '') +
         (isAdmin ? '<option value="720">720 Hours (1 Month)</option>' : '') +

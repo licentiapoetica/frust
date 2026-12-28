@@ -17,6 +17,7 @@ pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/boards\/mod$", Guard::Perm(P::ModComments), thread_state);
     r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_guest);
     r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_guest);
+    r.post_g(r"^\/api\/v2\/boards\/note$", Guard::Perm(P::ModBan), note);
     r.post_g(r"^\/api\/v2\/boards\/delete-by$", Guard::Perm(P::ModDeleteItems), delete_by);
 }
 
@@ -36,6 +37,52 @@ async fn post_of(st: &AppState, body: &Value) -> anyhow::Result<Option<(boards::
 /// How the audit log names a post.
 fn target(t: &boards::Thread, no: i64) -> String {
     format!("{}/{no}", t.board.slug)
+}
+
+/// What a post says when its author was banned for it and nobody typed anything else.
+const BAN_NOTE: &str = "(User was banned for this post)";
+
+/// The note a ban form asks for (`note`: a ticked box, `note_text`), if it does.
+fn note_of(body: &Value) -> Option<String> {
+    if matches!(str_of(body, "note").as_str(), "" | "0") {
+        return None;
+    }
+    Some(note_text(body).unwrap_or_else(|| BAN_NOTE.to_string()))
+}
+
+fn note_text(body: &Value) -> Option<String> {
+    let t: String = str_of(body, "note_text").chars().map(|c| if c.is_control() { ' ' } else { c }).take(200).collect();
+    Some(t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// Write a note under a post, or take it away. Open threads show it at once.
+async fn set_note(st: &AppState, found: &numbers::Found, note: Option<&str>) -> anyhow::Result<()> {
+    sql!("UPDATE board_posts SET ban_note = ", note, " WHERE comment_id = ", found.id as i32).execute(&st.db).await?;
+    crate::social::helpers::notify(st, "comments", &json!({ "type": "note", "item_id": found.item_id, "comment_id": found.id.to_string() })).await;
+    Ok(())
+}
+
+/// The note for a ban of the account `user` (routes/admin/bans.rs): the form names the post (`board`, `no`), which
+/// has to be theirs.
+pub(crate) async fn note_after_ban(st: &AppState, body: &Value, user: i32) -> anyhow::Result<()> {
+    let Some(note) = note_of(body) else { return Ok(()) };
+    let Some((_, found)) = post_of(st, body).await? else { return Ok(()) };
+    let author: Option<i32> = sql!("SELECT author_id FROM board_posts WHERE comment_id = ", found.id as i32).fetch_scalar(&st.db).await?;
+    if author == Some(user) {
+        set_note(st, &found, Some(&note)).await?;
+    }
+    Ok(())
+}
+
+/// Change the note under a post (`board`, `no`): `note_text`, empty to remove it.
+async fn note(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
+    let text = note_text(&body);
+    set_note(&st, &found, text.as_deref()).await?;
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, by, "board_post_note", "board_post", target(&t, found.no), json!({ "note": text })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": if text.is_some() { "The post has the note." } else { "The note is gone." } }), 200))
 }
 
 const GONE: &str = "This post doesn't exist any more.";
@@ -151,6 +198,7 @@ async fn author(st: AppState, req: Req) -> Res {
         "session": req.session_value(),
         "own": own,
         "post": post,
+        "ban_note": BAN_NOTE,
         "ban": ban,
         "others": others,
         "board": t.board.slug,
@@ -222,7 +270,12 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
         .execute(&st.db)
         .await?;
     }
-    crate::audit::log(&st, by, "board_ban_guest", "board_post", target(&t, found.no), json!({ "reason": reason, "duration": duration, "ip": with_ip })).await;
+    let note = note_of(&body);
+    if let Some(n) = &note {
+        set_note(&st, &found, Some(n)).await?;
+    }
+    let details = json!({ "reason": reason, "duration": duration, "ip": with_ip, "note": note });
+    crate::audit::log(&st, by, "board_ban_guest", "board_post", target(&t, found.no), details).await;
     Ok(json_resp(&json!({ "success": true, "msg": "Guest banned." }), 200))
 }
 

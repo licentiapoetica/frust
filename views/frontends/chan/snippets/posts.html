@@ -21,6 +21,7 @@
     </div>
     {% if not p.op %}{% for f in p.files %}{% include "frontends/chan/snippets/file.html" %}{% endfor %}{% endif %}
     <blockquote class="ch-msg">{{ p.html|safe }}</blockquote>
+    {% if p.ban_note %}<p class="ch-bannote">{{ p.ban_note }}</p>{% endif %}
   </article>
 </div>
 {% endfor %}

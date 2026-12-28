@@ -260,8 +260,8 @@ fn banned(req: &Req, reason: Option<&str>, until: Option<&str>) -> axum::respons
 
 fn banned_msg(reason: Option<&str>, until: Option<&str>) -> String {
     let mut m = "You are banned from posting".to_string();
-    if let Some(u) = until.filter(|u| u.len() >= 10) {
-        m += &format!(" until {}", &u[..10]);
+    if let Some(u) = until.and_then(|u| chrono::DateTime::parse_from_rfc3339(u).ok()) {
+        m += &format!(" for another {}", crate::routes::banned::left(u.with_timezone(&chrono::Utc), chrono::Utc::now()));
     }
     match reason.filter(|r| !r.is_empty()) {
         Some(r) => m + ": " + r,

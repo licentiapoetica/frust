@@ -471,6 +471,8 @@ async fn user_ban(st: AppState, mut req: Req) -> Res {
         .await;
         // Terminate all sessions of this user
         sql!(r#"delete from "user_sessions" where user_id = "#, user_id).execute(&st.db).await?;
+        // banned from a post on a board (views/mod/board-post.html)
+        crate::routes::boards::staff::note_after_ban(&st, &body, user_id).await?;
         Ok(Ok(()))
     }
     .await;

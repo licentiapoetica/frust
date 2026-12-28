@@ -29,6 +29,7 @@
   --ch-head-text: #000;
   --ch-bar: #d6daf0;
   --ch-cap-admin: #c00;
+  --ch-ban: #e00000;
   --ch-cap-mod: #800080;
   --ch-accent: #34345c;
   --ch-accent-hover: #d00;
@@ -138,6 +139,7 @@ html.scheme-dark {
   --ch-head-text: #c5c8c6;
   --ch-bar: #282a2e;
   --ch-cap-admin: #e06c6c;
+  --ch-ban: #ff4545;
   --ch-cap-mod: #b294bb;
   --ch-accent: #81a2be;
   --ch-accent-hover: #9dbbd3;
@@ -205,6 +207,7 @@ html.scheme-dark {
     --ch-head-text: #c5c8c6;
     --ch-bar: #282a2e;
     --ch-cap-admin: #e06c6c;
+    --ch-ban: #ff4545;
     --ch-cap-mod: #b294bb;
     --ch-accent: #81a2be;
     --ch-accent-hover: #9dbbd3;

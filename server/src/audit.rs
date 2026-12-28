@@ -119,6 +119,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("board_post_delete", "boards", "Deleted board post"),
     ("board_post_author", "boards", "Looked up a post's author"),
     ("board_ban_guest", "boards", "Banned guest"),
+    ("board_post_note", "boards", "Changed the note under a post"),
     ("board_unban_guest", "boards", "Unbanned guest"),
     ("admin_create_user", "users", "Created user"),
     ("admin_delete_user", "users", "Deleted user"),
