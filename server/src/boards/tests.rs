@@ -1734,3 +1734,59 @@ async fn a_ban_can_be_shown_on_the_post() {
     assert_ne!(p.status, 200);
     s.finish().await;
 }
+
+/// A guest deletes a post with its password from any browser, but nobody who is banned deletes anything.
+#[tokio::test]
+async fn deleting_with_a_password_and_while_banned() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.alice, "b", "op").await.to_string();
+    let p = s.send("frontend=chan", &[("thread", &no), ("com", "one"), ("password", "hunter2")], false).await;
+    let (me, one) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
+    let two = s.ok(&me, &[("thread", &no), ("com", "two"), ("password", "hunter2")], false).await;
+    let bare = s.ok(&me, &[("thread", &no), ("com", "without")], false).await;
+    let hers = s.ok(&s.alice, &[("thread", &no), ("com", "account"), ("password", "hunter2")], false).await;
+    let del = async |who: &str, no: i64, password: &str| {
+        s.t.post("/api/v2/boards/delete", &[CSRF, ("board", "b"), ("no", &no.to_string()), ("password", password)], who, true).await
+    };
+    let stored: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT password_hash FROM board_posts WHERE NOT is_op ORDER BY no").fetch_all(s.t.db()).await.unwrap();
+    assert!(stored[0].as_ref().is_some_and(|h| h.starts_with("$argon2")) && stored[2].is_none() && stored[3].is_none(), "{stored:?}");
+    let page = s.t.get(&format!("/b/thread/{no}"), Some("frontend=chan")).await.body;
+    assert!(page.matches("type=\"password\"").count() == 2 && !page.contains("argon2"), "{page}");
+
+    // from another browser
+    for (n, password) in [(one, ""), (one, "hunter3"), (bare, "hunter2"), (hers, "hunter2")] {
+        assert_eq!(del("frontend=chan", n, password).await.status, 403, "{n} {password}");
+    }
+    assert_eq!(del("frontend=chan", one, "hunter2").await.status, 200);
+    // logged in as somebody else: nothing a moderator did
+    let three = s.ok(&me, &[("thread", &no), ("com", "three"), ("password", "hunter2")], false).await;
+    assert_eq!(del(&s.bob, three, "hunter2").await.status, 200);
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'board_post_delete'").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(logged, 0);
+
+    // banned: neither with the cookie nor with the password; staff still can
+    let n = two.to_string();
+    assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &n), ("reason", "spam"), ("duration", "5m")]).await.status, 200);
+    let p = del(&me, two, "").await;
+    assert!(p.status == 403 && json_of(&p)["redirect"] == "/banned", "{} {}", p.status, p.body);
+    let p = s.t.post("/api/v2/boards/delete", &[CSRF, ("board", "b"), ("no", &n), ("back", "/b")], &me, false).await;
+    assert_eq!((p.status, p.location.as_deref()), (303, Some("/banned")), "the plain form");
+    for who in ["frontend=chan", s.bob.as_str()] {
+        let p = del(who, two, "hunter2").await;
+        assert!(p.status == 403 && p.body.contains("is banned"), "{} {}", p.status, p.body);
+    }
+    let kept: bool = sqlx::query_scalar("SELECT NOT is_deleted FROM comments WHERE id = $1").bind(s.cid(two).await).fetch_one(s.t.db()).await.unwrap();
+    assert!(kept);
+    s.sql("UPDATE board_bans SET expires_at = now() - interval '1 minute'").await;
+
+    // guessing ends soon; the browser it was posted with isn't affected
+    for _ in 0..20 {
+        del("frontend=chan", two, "guess").await;
+    }
+    let p = del("frontend=chan", two, "hunter2").await;
+    assert!(p.status == 403 && p.body.contains("Too many"), "{}", p.body);
+    assert_eq!(del(&me, two, "").await.status, 200);
+    s.finish().await;
+}

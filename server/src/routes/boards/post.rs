@@ -130,13 +130,8 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     };
     let ip = req.real_ip();
     if let Author::Guest(key) = &who {
-        // (accounts with a banned address never get here: app.rs)
-        if let Some(b) = crate::security::is_ip_banned(st, &ip).await {
-            return Ok(banned(req, b.str("reason"), b.str("expires")));
-        }
-        let ban = sql!("SELECT reason, expires_at FROM board_bans WHERE guest_key = ", key.clone(), " AND (expires_at IS NULL OR expires_at > now())");
-        if let Some(b) = ban.fetch_optional(&st.db).await? {
-            return Ok(banned(req, b.str("reason"), b.str("expires_at")));
+        if let Some(resp) = guest_banned(st, req, Some(key)).await? {
+            return Ok(resp);
         }
     }
 
@@ -226,6 +221,12 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         _ if board.names => trip::parse(st, &form.joined("name").unwrap_or_default()),
         _ => trip::Name::default(),
     };
+    // to delete the post with from any browser (accounts log in for that)
+    let password = form.text("password").filter(|p| session.is_none() && !p.is_empty() && p.len() <= PASSWORD_MAX);
+    let password_hash = match password {
+        Some(p) => Some(crate::util::hash_password(p.to_string()).await).filter(|h| !h.is_empty()),
+        None => None,
+    };
     let post = NewPost {
         content: numbers::stored(st, &board, &content).await?,
         sage: form.text("options").is_some_and(|o| o.to_lowercase().split_whitespace().any(|w| w == "sage")),
@@ -233,6 +234,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         capcode: session.filter(|s| form.truthy("capcode") && s.is_admin_or_mod()).map(|s| if s.admin { "Admin" } else { "Mod" }),
         file_ids: vec![],
         parent: None,
+        password_hash,
     };
     let spoiler = form.truthy("spoiler");
     let r = match &thread {
@@ -248,6 +250,21 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
 /// The account's own name, as it is now: later changes don't touch the posts there are.
 fn account_name(s: &Session) -> trip::Name {
     trip::Name { name: boards::account_name(s), ..Default::default() }
+}
+
+/// The answer for a guest whose address or key is banned. (Accounts with a banned address never get here: app.rs)
+pub(super) async fn guest_banned(st: &AppState, req: &Req, key: Option<&str>) -> anyhow::Result<Option<axum::response::Response>> {
+    if let Some(b) = crate::security::is_ip_banned(st, &req.real_ip()).await {
+        return Ok(Some(banned(req, b.str("reason"), b.str("expires"))));
+    }
+    let Some(key) = key else { return Ok(None) };
+    Ok(key_banned(st, key).await?.map(|b| banned(req, b.str("reason"), b.str("expires_at"))))
+}
+
+/// The ban of a guest's key, if there is one now.
+pub(super) async fn key_banned(st: &AppState, key: &str) -> anyhow::Result<Option<crate::db::Row>> {
+    let q = sql!("SELECT reason, expires_at FROM board_bans WHERE guest_key = ", key, " AND (expires_at IS NULL OR expires_at > now())");
+    q.fetch_optional(&st.db).await
 }
 
 /// A banned guest goes to `/banned`, which says why and until when; scripts are told to go there.
@@ -322,6 +339,9 @@ pub(crate) async fn thread_by_no(st: &AppState, board: &str, no: i64) -> anyhow:
     Ok(boards::thread_of(st, p.item_id).await?.map(|t| (t, p)))
 }
 
+/// Longest password for a post, in bytes.
+pub(super) const PASSWORD_MAX: usize = 200;
+
 pub(crate) struct NewPost {
     pub content: String,
     pub sage: bool,
@@ -330,6 +350,8 @@ pub(crate) struct NewPost {
     /// Files uploaded before (the other frontends' comment form)
     pub file_ids: Vec<i32>,
     pub parent: Option<i32>,
+    /// of the password that deletes it
+    pub password_hash: Option<String>,
 }
 
 /// `id`: the comment's; `no`: its number on the board.
@@ -466,7 +488,7 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
     .ok_or_else(|| anyhow::anyhow!("insert returned nothing"))?;
     // (the database gives it its board and number: boards::numbers)
     let no: Option<i32> = sql!(
-        "INSERT INTO board_posts (comment_id, item_id, is_op, author_id, guest_key, poster_id, name, tripcode, capcode, sage, ip) VALUES (",
+        "INSERT INTO board_posts (comment_id, item_id, is_op, author_id, guest_key, poster_id, name, tripcode, capcode, sage, ip, password_hash) VALUES (",
         id,
         ", ",
         item,
@@ -488,6 +510,8 @@ async fn insert_post(st: &AppState, req: &Req, who: &Author, b: &Board, item_id:
         p.sage,
         ", ",
         ip,
+        ", ",
+        p.password_hash.clone(),
         ") RETURNING no"
     )
     .fetch_scalar(&mut *tx)
@@ -627,7 +651,7 @@ pub(crate) async fn from_comment_form(
         }
     }
     let name = if t.board.account_names() { account_name(session) } else { trip::Name::default() };
-    let p = NewPost { content: content.to_string(), sage: false, name, capcode: None, file_ids: file_ids.to_vec(), parent: parent_id };
+    let p = NewPost { content: content.to_string(), sage: false, name, capcode: None, file_ids: file_ids.to_vec(), parent: parent_id, password_hash: None };
     let resp = reply(st, req, &who, &t, p, None).await?;
     let posted = http_body_util::BodyExt::collect(resp.into_body()).await.ok().and_then(|b| serde_json::from_slice::<Value>(&b.to_bytes()).ok());
     let id = posted.and_then(|v| v["id"].as_i64()).unwrap_or(0);

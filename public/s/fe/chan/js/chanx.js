@@ -820,6 +820,16 @@
     if (x.type && D.board.mimes?.length && !D.board.mimes.includes(x.type)) return `${x.name}: this board doesn't take ${x.type}.`;
     return '';
   };
+  // A guest's password to delete their posts with, kept in this browser and the same in every form
+  const passwords = () => $$('#ch-postform [name="password"], #ch-del [name="password"], #chx-qr [name="password"]');
+  // (as the default, so a form that is emptied after posting keeps it)
+  const fillPasswords = value => passwords().forEach(x => { x.defaultValue = value; x.value = value; });
+  document.addEventListener('change', e => {
+    if (!passwords().includes(e.target)) return;
+    store.set('password', e.target.value);
+    fillPasswords(e.target.value);
+  });
+  fillPasswords(store.get('password', ''));
   let QR = null;
   const buildQR = () => {
     if (QR || !canPost) return QR;
@@ -838,6 +848,7 @@
     const options = el('input', { type: 'text', name: 'options', placeholder: 'Options', maxlength: '40', 'aria-label': 'Options' });
     const sub = isReply ? null : el('input', { type: 'text', name: 'sub', placeholder: 'Subject', maxlength: '100', 'aria-label': 'Subject' });
     const com = el('textarea', { name: 'com', placeholder: 'Comment', 'aria-label': 'Comment' });
+    const password = form.elements.password ? el('input', { type: 'password', name: 'password', placeholder: 'Password to delete it (optional)', maxlength: '100', autocomplete: 'off', title: form.elements.password.title, 'aria-label': 'Password to delete the post' }) : null;
     const count = el('span', { class: 'chx-qr-count' });
     const file = el('input', { type: 'file', class: 'chx-hide', accept: form.elements.file.getAttribute('accept') || '' });
     const fname = btn('', () => file.click(), { class: 'chx-fname', title: 'Pick a file' });
@@ -859,11 +870,13 @@
     plus.setAttribute('aria-expanded', 'false');
     const f = el('form', {},
       el('div', { class: 'chx-qr-line' }, shownName, options), capLine, sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
+      password ? el('div', { class: 'chx-qr-line' }, password) : null,
       el('div', { class: 'chx-qr-text' }, com, count), captcha,
       el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click(), { class: 'ch-btn' }),
         el('div', { class: 'chx-qr-picked' }, fname, clear, pngs ? icon('pen-to-square', 'Draw (on the picked picture, if there is one)', () => draws()) : null,
           plus), send), more, warn, file);
     w.body.append(f);
+    if (password) password.value = password.defaultValue = form.elements.password.value;
 
     let picked = null; // the file
     let sending = null;
@@ -919,6 +932,7 @@
       data.set('com', p.com);
       if (spoiler.checked) data.set('spoiler', '1');
       if (cap?.checked) data.set('capcode', '1');
+      if (password) data.set('password', password.value);
       if (p.file) data.set('file', p.file, on('randomName') ? `${Date.now()}${Math.floor(Math.random() * 900 + 100)}${(p.file.name.match(/\.\w+$/) || [''])[0]}` : p.file.name);
       const token = $('input[name="cap-token"]', captcha)?.value;
       if (token) data.set('cap-token', token);
@@ -1477,7 +1491,7 @@
   const deletePosts = async (nos, fileOnly) => {
     if (!confirm(fileOnly ? 'Delete the file?' : nos.includes(threadNo) || (!inThread && nos.length === 1) ? 'Delete the post? (The first post takes its thread with it.)' : `Delete ${nos.length === 1 ? 'this post' : `${nos.length} posts`}?`)) return;
     try {
-      const d = await api('/api/v2/boards/delete', { board: D.board.slug, no: nos, file_only: fileOnly });
+      const d = await api('/api/v2/boards/delete', { board: D.board.slug, no: nos, file_only: fileOnly, password: $('#ch-del [name="password"]')?.value || undefined });
       flash(d.msg, 'success');
       if (d.deleted.includes(threadNo)) { location.href = base; return; }
       d.deleted.forEach(no => {

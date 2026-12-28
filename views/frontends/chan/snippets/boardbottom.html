@@ -8,7 +8,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="back" value="{{ ("/" ~ board.slug if ch_view != "thread" else ch_here_url) }}">
   <input type="hidden" name="board" value="{{ board.slug }}">
-  Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label> <button type="submit" class="ch-btn">Delete</button>
+  Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label>{% if not ch_staff %} <label>Password <input type="password" name="password" maxlength="100" autocomplete="off" title="For posts written with one. Not needed in the browser you posted with"></label>{% endif %} <button type="submit" class="ch-btn">Delete</button>
 </form>
 {% include "frontends/chan/snippets/style-select.html" %}
 </div>

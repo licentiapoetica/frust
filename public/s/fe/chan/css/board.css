@@ -163,6 +163,7 @@ body:not(.ch-page-shell, .ch-page-login) {
 }
 
 .ch-row > input[type="text"],
+.ch-row > input[type="password"],
 .ch-row > textarea {
   flex: 1;
   min-width: 0;
@@ -535,6 +536,10 @@ body:not(.ch-page-shell, .ch-page-login) {
 
 .ch-delform {
   margin: 0;
+}
+
+.ch-delform input[type="password"] {
+  width: 7rem;
 }
 
 .ch-pages {
@@ -941,7 +946,8 @@ body:not(.ch-page-shell, .ch-page-login) {
   gap: 2px;
 }
 
-.chx-qr-line input[type="text"] {
+.chx-qr-line input[type="text"],
+.chx-qr-line input[type="password"] {
   flex: 1;
   width: 0;
   min-width: 0;
