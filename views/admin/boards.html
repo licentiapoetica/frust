@@ -121,8 +121,8 @@
                             <input type="hidden" name="back" value="/admin/boards#boards">
                             <input type="hidden" name="id" value="{{ b.id }}">
                             <div class="adm-board-checks">
-                                <label><input type="radio" name="threads" value="keep" checked> Keep its threads as normal uploads</label>
-                                <label><input type="radio" name="threads" value="trash"> Put its threads in the trash</label>
+                                <label><input type="radio" name="threads" value="delete" checked> Delete its threads and all their files for good</label>
+                                <label><input type="radio" name="threads" value="keep"> Keep them, with their files, as normal uploads of the site</label>
                             </div>
                             <label class="adm-board-field"><span>Type {{ b.slug }} to confirm</span><input type="text" name="confirm" class="adm-text" autocomplete="off" required></label>
                             <button type="submit" class="adm-btn adm-btn-danger">Delete the board</button>

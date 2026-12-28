@@ -17,6 +17,11 @@ async fn refresh(st: &AppState) {
 }
 
 pub async fn is_hidden(st: &AppState, id: i64) -> bool {
+    // (the tests' databases are many in one process, with the same ids)
+    if cfg!(test) {
+        let q = crate::sql!("SELECT id FROM items WHERE NOT active AND id = ", id as i32);
+        return q.fetch_optional(&st.db).await.is_ok_and(|r| r.is_some());
+    }
     let fresh = CACHE.read().as_ref().map(|(t, _)| t.elapsed() < TTL).unwrap_or(false);
     if !fresh {
         refresh(st).await;

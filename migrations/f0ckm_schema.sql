@@ -663,7 +663,8 @@ CREATE TABLE public.boards (
     captcha character varying(8) DEFAULT 'site'::character varying NOT NULL,
     banners text[] DEFAULT '{}'::text[] NOT NULL,
     text_threads boolean DEFAULT false NOT NULL,
-    last_no integer DEFAULT 0 NOT NULL
+    last_no integer DEFAULT 0 NOT NULL,
+    deleted boolean DEFAULT false NOT NULL
 );
 
 

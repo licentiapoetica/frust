@@ -9,6 +9,8 @@
 //!   item's `expires_at`, so the purger of expiring uploads ([`crate::media::delete`]) does it and
 //!   every frontend shows the time that is left.
 //!
+//! A deleted board takes its threads along with every file ([`delete_board`]).
+//!
 //! [`spawn`] checks every minute; one server at a time (advisory lock), and again is harmless.
 
 use super::Board;
@@ -140,7 +142,8 @@ pub async fn sync_ratings(st: &AppState) -> anyhow::Result<u64> {
 /// The replies of purged threads: their files, then the comments (the item itself is gone already).
 pub async fn purge_replies(st: &AppState) -> anyhow::Result<u64> {
     let rows = sql!(
-        "SELECT c.id FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = t.item_id WHERE i.is_purged ORDER BY c.id LIMIT 1000"
+        // (not by the thread: its board can be gone)
+        "SELECT c.id FROM comments c JOIN board_posts p ON p.comment_id = c.id JOIN items i ON i.id = p.item_id WHERE i.is_purged ORDER BY c.id LIMIT 1000"
     )
     .fetch_all(&st.db)
     .await?;
@@ -155,7 +158,63 @@ pub async fn purge_replies(st: &AppState) -> anyhow::Result<u64> {
     Ok(n)
 }
 
+/// Delete a board with its threads. They are gone for everyone when this returns; the files are deleted
+/// by [`purge_deleted_boards`], which goes on after a restart. The address is free again.
+pub async fn delete_board(st: &AppState, b: &Board, by: Option<i32>) -> anyhow::Result<usize> {
+    let id = b.id as i32;
+    let mut tx = st.db.begin().await?;
+    sql!("UPDATE boards SET deleted = true, banners = '{}', slug = '~' || id WHERE id = ", id).execute(&mut *tx).await?;
+    let items: Vec<i32> =
+        sql!("UPDATE items SET is_deleted = true, active = false FROM board_threads t WHERE t.item_id = items.id AND t.board_id = ", id, " RETURNING items.id")
+            .fetch_scalar_list(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    crate::hidden_items::invalidate();
+    let n = items.len();
+    crate::routes::reports::resolve_for_deleted_items(st, items, by).await;
+    Ok(n)
+}
+
+/// The threads of deleted boards for good, whatever state they are in (also what was in the trash): their
+/// files, the replies with theirs, then the board. Safe to run twice.
+pub async fn purge_deleted_boards(st: &AppState) -> anyhow::Result<()> {
+    let threads = || async {
+        sql!("SELECT i.id, i.dest, i.is_purged FROM board_threads t JOIN boards b ON b.id = t.board_id JOIN items i ON i.id = t.item_id WHERE b.deleted ORDER BY i.id LIMIT 200")
+            .fetch_all(&st.db)
+            .await
+    };
+    let mut rows = threads().await?;
+    if !rows.is_empty() {
+        let mut reposts = crate::media::delete::Reposts::load(st).await?;
+        while !rows.is_empty() {
+            for r in &rows {
+                let id = r.i64("id").unwrap_or(0);
+                if !r.bool("is_purged") {
+                    crate::media::delete::purge_item_with(st, &mut reposts, id, &r.string("dest")).await?;
+                    sql!("UPDATE items SET is_deleted = true, is_purged = true, active = false WHERE id = ", id as i32).execute(&st.db).await?;
+                }
+                let posts: Vec<i32> =
+                    sql!("SELECT DISTINCT f.comment_id FROM comment_files f JOIN comments c ON c.id = f.comment_id WHERE c.item_id = ", id as i32)
+                        .fetch_scalar_list(&st.db)
+                        .await?;
+                for c in posts {
+                    crate::routes::comments::delete_files(st, c).await?;
+                }
+                sql!("DELETE FROM comments WHERE item_id = ", id as i32).execute(&st.db).await?;
+                sql!("DELETE FROM board_threads WHERE item_id = ", id as i32).execute(&st.db).await?;
+            }
+            rows = threads().await?;
+        }
+    }
+    let n = sql!("DELETE FROM boards b WHERE b.deleted AND NOT EXISTS (SELECT 1 FROM board_threads t WHERE t.board_id = b.id)").execute(&st.db).await?;
+    if n > 0 {
+        tracing::info!("[BOARDS] {n} deleted board(s): all threads and files are gone");
+    }
+    Ok(())
+}
+
 pub async fn run_once(st: &AppState) -> anyhow::Result<()> {
+    purge_deleted_boards(st).await?;
     for b in super::list(st).iter() {
         enforce(st, b).await?;
     }
