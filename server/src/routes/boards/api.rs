@@ -24,6 +24,19 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/api\/v2\/boards\/(?<board>[a-z0-9]{1,16})\/thread\/(?<no>\d{1,10})$", updates);
     r.get(r"^\/api\/v2\/boards\/(?<board>[a-z0-9]{1,16})\/post\/(?<no>\d{1,10})$", one);
     r.exact(Method::POST, "/api/v2/boards/delete", None, delete);
+    // what a page asks that was opened before every board had its own numbers
+    r.get(r"^\/api\/v2\/boards\/(?:thread|post)\/\d{1,10}$", before_an_update);
+}
+
+/// Not a 404, which such a page takes for a deleted thread.
+async fn before_an_update(_: AppState, _: Req) -> Res {
+    fail(409, "The site was updated. Please reload the page.")
+}
+
+/// `gone`: the thread is deleted, and it isn't the address that is unknown (the page and the server can be
+/// of different versions while the site is updated).
+fn thread_gone() -> Res {
+    Ok(json_resp(&json!({ "success": false, "gone": true, "msg": "This thread doesn't exist any more." }), 404))
 }
 
 async fn list(st: AppState, req: Req) -> Res {
@@ -43,11 +56,11 @@ fn posts_html(st: &AppState, req: &Req, v: &Viewer, board: &boards::Board, posts
 
 async fn updates(st: AppState, req: Req) -> Res {
     let (board, no) = asked(&req);
-    let Some((t, _)) = thread_by_no(&st, board, no).await?.filter(|(t, _)| t.live) else { return fail(404, "This thread doesn't exist any more.") };
+    let Some((t, _)) = thread_by_no(&st, board, no).await?.filter(|(t, _)| t.live) else { return thread_gone() };
     let v = Viewer::new(&st, &req);
     let rows = view::threads(&st, &v, None, Which::One(t.item_id), Order::Bump, "", None).await?;
     let info = view::threads_json(&st, &rows).into_iter().next().filter(|_| boards::may_view(&v.cfg, req.session(), &t.board));
-    let Some(mut info) = info else { return fail(404, "This thread doesn't exist any more.") };
+    let Some(mut info) = info else { return thread_gone() };
     let after = req.query("after").and_then(|a| a.parse::<i32>().ok()).unwrap_or(0);
     let mut posts = view::posts(&st, &v, t.item_id, after.into()).await?;
     view::add_backlinks(&mut posts);
