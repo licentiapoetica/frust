@@ -245,11 +245,13 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
   `teaser`, `sticky`, `locked`, `archived`, `archived_at`, `expires_at`, `replies`, `files`, `posters`,
   `last_no`, `bumped`, `bump_limit` / `image_limit` (reached), `page`; on the index also `op`, `last` (the
   last replies), `omitted`, `omitted_files`.
-- A post: `no` (the comment's id), `thread`, `item_id`, `board`, `op`, `subject`, `name`, `trip`,
+- Every board numbers its posts from 1: a number needs its board (server/src/boards/numbers.rs).
+- A post: `no` (its number on the board), `id` (the comment's, for reports and the anchor `#c<id>` the site's
+  own links lead to; the post's own is `#p<no>`), `thread` (its thread's number), `item_id`, `board`, `op`, `subject`, `name`, `trip`,
   `capcode`, `poster_id`, `time`, `iso`, `date`, `html`, `quotes`, `backlinks`, `you`, `url`, `files`
   (`url`, `thumb`, `name`, `ext`, `size`, `bytes`, `mime`, `kind`, `w`, `h`, `tw`, `th`, `hash`, `spoiler`). It never
-  says who wrote it: only staff find out, at `/mod/boards/post/<no>`.
-- Without JavaScript: `?quote=<no>` fills the form with `>>no`, `?report=<no>` is the post to report.
+  says who wrote it: only staff find out, at `/mod/boards/post/<board>/<no>`.
+- Without JavaScript: `?quote=<no>` fills the form with `>>no`, `?report=<no>` is the post to report. Forms send `board` with the number.
 
 **Boards next to the site** (`websrv.boards_everywhere`, `boards::apart`): with chan not the only
 frontend, the board pages always render as chan (`tpl::BoardsPage`), for everyone, and `/boards`

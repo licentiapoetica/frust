@@ -7,7 +7,7 @@
 //!   and `/boards` lists them.
 //! * `/api/v2/boards/…`: posting ([`post`]), deleting, new posts of threads ([`api`]).
 //! * `/admin/boards`: making and changing boards ([`admin`]).
-//! * `/mod/boards/post/<no>`: who wrote a post, bans ([`staff`]).
+//! * `/mod/boards/post/<board>/<no>`: who wrote a post, bans ([`staff`]).
 
 pub mod admin;
 pub mod api;

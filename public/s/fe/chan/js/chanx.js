@@ -4,7 +4,7 @@
 // index modes, keybinds and their settings. Loaded by snippets/footer.html after chan.js.
 //
 // The markup of posts is the server's alone (snippets/posts.html): new ones come from
-// /api/v2/boards/thread/<no>?after=<no>. Everything the visitor sets or hides stays in this browser
+// /api/v2/boards/<board>/thread/<no>?after=<no>. Everything the visitor sets or hides stays in this browser
 // (localStorage, keys chx.*). Looks: board.css; only positions are set from here (--chx-x / --chx-y).
 (() => {
   'use strict';
@@ -47,10 +47,14 @@
     set(key, value) {
       try { localStorage.setItem(`chx.${key}`, JSON.stringify(value)); } catch { /* storage blocked or full */ }
     },
-    // a map of thread number → value, the newest `max` kept
+    // a map of post (keyOf) → value; what was kept before boards had numbers of their own means nothing now
+    map(key) {
+      return Object.fromEntries(Object.entries(this.get(key, {})).filter(([k]) => k.includes('/')));
+    },
+    // the last `max` kept (a map keeps the order things were put in)
     trim(map, max) {
       const keys = Object.keys(map);
-      if (keys.length > max) keys.sort((a, b) => a - b).slice(0, keys.length - max).forEach(k => delete map[k]);
+      keys.slice(0, Math.max(0, keys.length - max)).forEach(k => delete map[k]);
       return map;
     },
   };
@@ -216,6 +220,9 @@
   const inCatalog = D.view === 'catalog';
   const threadNo = inThread ? D.thread.no : 0;
   const base = D.board ? `/${D.board.slug}` : '';
+  // every board has its own numbers: a post is `b/5` in all that is kept or asked for
+  const keyOf = (no, board = D.board?.slug) => `${board}/${no}`;
+  const threadKey = inThread ? keyOf(threadNo) : '';
   const pcOf = no => document.getElementById(`pc${no}`);
   const mainPosts = (r = document) => $$('.ch-thread .ch-pc', r).filter(pc => pc.id);
 
@@ -267,11 +274,11 @@
 
   // ── (You): the server marks the visitor's posts; the numbers are kept for quotes of posts that
   //    aren't on the page ──
-  const you = new Set(store.get('you', []));
-  const learnYou = nos => {
+  const you = new Set(store.get('you', []).filter(k => typeof k === 'string'));
+  const learnYou = keys => {
     const before = you.size;
-    nos.forEach(n => you.add(Number(n)));
-    if (you.size !== before) store.set('you', [...you].sort((a, b) => a - b).slice(-3000));
+    keys.forEach(k => you.add(k));
+    if (you.size !== before) store.set('you', [...you].slice(-3000));
   };
 
   // ── what a post is, for the filters and the menu ──
@@ -280,14 +287,14 @@
     if (!post) { // a card of the catalog
       const d = node.dataset;
       return {
-        no: Number(d.no), op: true, name: d.name || '', tripcode: d.trip || '', capcode: d.capcode || '', uniqueID: d.uid || '', subject: d.subject || '',
+        no: Number(d.no), key: keyOf(d.no), op: true, name: d.name || '', tripcode: d.trip || '', capcode: d.capcode || '', uniqueID: d.uid || '', subject: d.subject || '',
         comment: $('.ch-ct-teaser', node)?.textContent || '', files: d.hash || d.filename ? [{ name: d.filename || '', hash: d.hash || '', dims: d.dims || '', size: d.size || '' }] : [], you: 'you' in d, node,
       };
     }
     const d = post.dataset;
     const own = s => $$(s, post).filter(n => n.closest('.ch-post') === post);
     return {
-      no: Number(d.no), op: post.classList.contains('op'), name: d.name || '', tripcode: d.trip || '', capcode: d.capcode || '', uniqueID: d.uid || '',
+      no: Number(d.no), key: keyOf(d.no, d.board), op: post.classList.contains('op'), name: d.name || '', tripcode: d.trip || '', capcode: d.capcode || '', uniqueID: d.uid || '',
       subject: $('.ch-subject', post)?.textContent || '', comment: own('.ch-msg')[0]?.textContent || '',
       quotes: (d.quotes || '').split(' ').filter(Boolean).map(Number), you: 'you' in d, node,
       files: own('.ch-file').map(f => ({ node: f, name: f.dataset.name, hash: f.dataset.hash, dims: `${f.dataset.w}x${f.dataset.h}`, size: (($('.ch-filetext', f)?.textContent || '').match(/\(([\d.,]+ ?\w+)/) || [])[1] || '', url: f.dataset.url, kind: f.dataset.kind })),
@@ -332,9 +339,9 @@
     return out;
   };
 
-  // ── hiding: hidden[no] = 1 (hidden), 0 (shown though a filter hides it); kids: with its replies ──
-  const hidden = store.get('hidden', {});
-  const hiddenThreads = store.get('hiddenThreads', {});
+  // ── hiding: hidden[keyOf(no)] = 1 (hidden), 0 (shown though a filter hides it); kids: with its replies ──
+  const hidden = store.map('hidden');
+  const hiddenThreads = store.map('hiddenThreads');
   const saveHidden = () => { store.set('hidden', store.trim(hidden, 4000)); store.set('hiddenThreads', store.trim(hiddenThreads, 2000)); };
   const stubFor = (label, show) => el('div', { class: 'chx-stub' }, btn(`[+] ${label}`, show));
   const showPost = pc => { pc.classList.remove('chx-hidden', 'chx-nostub'); $(':scope > .chx-stub', pc)?.remove(); };
@@ -345,7 +352,7 @@
     const stub = why?.stub ? why.stub !== 'no' : on('stubs');
     if (!stub) { pc.classList.add('chx-nostub'); return; }
     pc.append(stubFor(`${p.name}${p.tripcode ? ` ${p.tripcode}` : ''} No.${p.no}${why ? ' (filtered)' : ''}`, () => {
-      if (why) hidden[p.no] = 0; else delete hidden[p.no];
+      if (why) hidden[p.key] = 0; else delete hidden[p.key];
       saveHidden();
       refreshHiding();
     }));
@@ -359,10 +366,10 @@
       const f = applyFilters(p);
       $('.ch-post', pc).classList.toggle('chx-filter-hl', f.hl);
       let why = f.hide;
-      let hide = hidden[p.no] === undefined ? Boolean(why) : hidden[p.no] > 0;
-      if (hidden[p.no] > 0) why = null;
-      if (!hide && hidden[p.no] === undefined && on('recursive') && p.quotes.some(q => gone.has(q)) && !p.you) hide = true;
-      if (hide && on('recursive') && hidden[p.no] !== 1) gone.add(p.no);
+      let hide = hidden[p.key] === undefined ? Boolean(why) : hidden[p.key] > 0;
+      if (hidden[p.key] > 0) why = null;
+      if (!hide && hidden[p.key] === undefined && on('recursive') && p.quotes.some(q => gone.has(q)) && !p.you) hide = true;
+      if (hide && on('recursive') && hidden[p.key] !== 1) gone.add(p.no);
       showPost(pc);
       if (hide) hidePost(pc, why);
     });
@@ -374,7 +381,7 @@
       const no = Number(t.dataset.no);
       const op = $('.ch-pc-op', t);
       const f = op ? applyFilters(info(op)) : { hide: null };
-      const hide = hiddenThreads[no] === undefined ? Boolean(f.hide) : hiddenThreads[no] > 0;
+      const hide = hiddenThreads[keyOf(no)] === undefined ? Boolean(f.hide) : hiddenThreads[keyOf(no)] > 0;
       t.classList.remove('chx-hidden', 'chx-nostub');
       $(':scope > .chx-stub', t)?.remove();
       if (!hide) return;
@@ -384,10 +391,10 @@
     });
     refreshCatalog();
   };
-  const toggleThread = (no, hide = !(hiddenThreads[no] > 0), filtered = false) => {
-    if (hide) hiddenThreads[no] = 1;
-    else if (filtered) hiddenThreads[no] = 0;
-    else delete hiddenThreads[no];
+  const toggleThread = (no, hide = !(hiddenThreads[keyOf(no)] > 0), filtered = false) => {
+    if (hide) hiddenThreads[keyOf(no)] = 1;
+    else if (filtered) hiddenThreads[keyOf(no)] = 0;
+    else delete hiddenThreads[keyOf(no)];
     saveHidden();
     refreshThreads();
   };
@@ -423,11 +430,13 @@
   const markQuotes = post => {
     $$('.ch-quote, .ch-dead', post).forEach(a => {
       a.querySelectorAll('.chx-mark').forEach(m => m.remove());
-      const no = Number(a.dataset.no);
-      if (on('markYou') && you.has(no)) a.append(el('span', { class: 'chx-mark' }, ' (You)'));
-      else if (on('markOp') && no === Number(post.dataset.thread)) a.append(el('span', { class: 'chx-mark' }, ' (OP)'));
+      const { no, board } = a.dataset; // (none: a quote of a post that never was)
+      if (!no) return;
+      const key = keyOf(no, board || post.dataset.board);
+      if (on('markYou') && you.has(key)) a.append(el('span', { class: 'chx-mark' }, ' (You)'));
+      else if (on('markOp') && key === keyOf(post.dataset.thread, post.dataset.board)) a.append(el('span', { class: 'chx-mark' }, ' (OP)'));
     });
-    post.classList.toggle('chx-quotesyou', !('you' in post.dataset) && (post.dataset.quotes || '').split(' ').some(q => q && you.has(Number(q))));
+    post.classList.toggle('chx-quotesyou', !('you' in post.dataset) && $$('.ch-msg .ch-quote, .ch-msg .ch-dead[data-no]', post).some(a => a.closest('.ch-post') === post && you.has(keyOf(a.dataset.no, a.dataset.board))));
   };
   const VIDEO_LINK = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/;
   // [name, address] of the picture searches in the settings
@@ -482,11 +491,11 @@
     const post = $('.ch-post', pc);
     if (!post || pc.dataset.chx) return;
     pc.dataset.chx = '1';
-    if ('you' in post.dataset) learnYou([post.dataset.no]);
+    if ('you' in post.dataset) learnYou([keyOf(post.dataset.no, post.dataset.board)]);
     pc.classList.toggle('chx-hasfile', Boolean($('.ch-file', post)));
     decorate(post);
     if (on('postHideButton') && post.classList.contains('reply')) {
-      pc.prepend(btn('−', () => { hidden[post.dataset.no] = on('recursive') ? 2 : 1; saveHidden(); refreshHiding(); }, { class: 'chx-hidebtn', title: 'Hide this post' }));
+      pc.prepend(btn('−', () => { hidden[keyOf(post.dataset.no)] = on('recursive') ? 2 : 1; saveHidden(); refreshHiding(); }, { class: 'chx-hidebtn', title: 'Hide this post' }));
     }
   };
   const addBacklinks = posts => {
@@ -496,7 +505,7 @@
       p.quotes?.forEach(q => {
         const box = $('.ch-backlinks', pcOf(q) || el('i'));
         if (!box || $(`[data-no="${p.no}"]`, box)) return;
-        box.append(el('a', { href: `#c${p.no}`, class: 'ch-quote ch-backlink', data: { no: p.no } }, `>>${p.no}`), ' ');
+        box.append(el('a', { href: `#p${p.no}`, class: 'ch-quote ch-backlink', data: { no: p.no } }, `>>${p.no}`), ' ');
       });
     });
   };
@@ -531,11 +540,16 @@
 
   // ── quotes: preview and in place ──
   const fetched = new Map();
-  const cloneOf = async no => {
-    let pc = pcOf(no);
+  // `a`: a link with the post's number and, from another board, that board
+  const boardOf = a => a.dataset.board || a.closest('.ch-post')?.dataset.board || D.board?.slug;
+  const here = a => (boardOf(a) === D.board?.slug ? pcOf(a.dataset.no) : null);
+  const cloneOf = async a => {
+    const { no } = a.dataset;
+    let pc = here(a);
     if (!pc) {
-      if (!fetched.has(no)) fetched.set(no, api(`/api/v2/boards/post/${no}`).then(d => nodes(d.html)[0]).catch(() => null));
-      pc = await fetched.get(no);
+      const key = keyOf(no, boardOf(a));
+      if (!fetched.has(key)) fetched.set(key, api(`/api/v2/boards/${boardOf(a)}/post/${no}`).then(d => nodes(d.html)[0]).catch(() => null));
+      pc = await fetched.get(key);
       if (!pc) return null;
     }
     const copy = pc.cloneNode(true);
@@ -557,13 +571,13 @@
     preview = previewFor = null;
     $$('.ch-post.ch-hl[data-chx-preview]').forEach(p => { p.classList.remove('ch-hl'); p.removeAttribute('data-chx-preview'); });
   };
-  const openPreview = async (a, no) => {
+  const openPreview = async (a, of = a) => {
     closePreview();
     previewFor = a;
-    const copy = await cloneOf(no);
+    const copy = await cloneOf(of);
     if (previewFor !== a || !copy) return;
-    const from = a.closest('.ch-post')?.dataset.no;
-    $$('.ch-quote', copy).forEach(q => { if (q.dataset.no === from) q.classList.add('chx-from'); });
+    const from = a.closest('.ch-post')?.dataset;
+    $$('.ch-quote', copy).forEach(q => { if (from && q.dataset.no === from.no && boardOf(q) === from.board) q.classList.add('chx-from'); });
     preview = el('div', { class: 'chx-preview' }, copy);
     document.body.append(preview);
     const r = a.getBoundingClientRect();
@@ -572,7 +586,7 @@
     const x = r.right + 8 + w <= innerWidth ? r.right + 8 : Math.max(4, Math.min(r.left, innerWidth - w - 4));
     const y = Math.max(barHeight() + 2, Math.min(r.top - h / 3, innerHeight - h - 4));
     place(preview, x, x > r.right ? y : (r.bottom + h + 4 <= innerHeight ? r.bottom + 4 : Math.max(0, r.top - h - 4)));
-    const original = pcOf(no);
+    const original = here(of);
     if (original && on('quoteHighlight')) {
       const p = $('.ch-post', original);
       if (!p.classList.contains('ch-hl')) { p.classList.add('ch-hl'); p.dataset.chxPreview = '1'; }
@@ -580,19 +594,19 @@
   };
   document.addEventListener('mouseover', e => {
     const a = e.target.closest?.('.ch-quote');
-    if (a && a !== previewFor && on('quotePreview')) openPreview(a, Number(a.dataset.no));
+    if (a && a !== previewFor && on('quotePreview')) openPreview(a);
     else if (!a && previewFor) closePreview();
   });
   const inline = async a => {
-    const no = Number(a.dataset.no);
+    const key = keyOf(a.dataset.no, boardOf(a));
     const post = a.closest('.ch-post');
-    const open = $$('.chx-inline', post).find(n => n.dataset.no === String(no) && n.chxFrom === a);
+    const open = $$('.chx-inline', post).find(n => n.chxFrom === a);
     if (open) { open.remove(); a.classList.remove('chx-inlined'); return; }
-    if (a.closest(`.chx-inline[data-no="${no}"]`)) return;
-    const copy = await cloneOf(no);
+    if (a.closest(`.chx-inline[data-key="${key}"]`)) return;
+    const copy = await cloneOf(a);
     if (!copy) { flash('This post doesn\'t exist any more.', 'error'); return; }
     closePreview();
-    const box = el('div', { class: 'chx-inline', data: { no } }, copy);
+    const box = el('div', { class: 'chx-inline', data: { key } }, copy);
     box.chxFrom = a;
     a.classList.add('chx-inlined');
     if (a.classList.contains('ch-backlink')) a.closest('.ch-info').after(box);
@@ -887,7 +901,8 @@
       if (!p.com.trim() && !p.sub.trim() && !p.file) { say('Write something or pick a file.'); return; }
       const data = new FormData();
       data.set('csrf_token', csrf());
-      if (isReply) data.set('thread', form.elements.thread.value); else data.set('board', form.elements.board.value);
+      data.set('board', form.elements.board.value);
+      if (isReply) data.set('thread', form.elements.thread.value);
       if (name) data.set('name', name.value);
       data.set('options', options.value);
       if (sub) data.set('sub', p.sub);
@@ -928,7 +943,7 @@
       if (on('rememberOptions')) store.set('options', options.value); else options.value = '';
       captcha.replaceChildren();
       if (!D.staff) cool(isReply ? D.board.reply_cooldown : D.board.thread_cooldown);
-      if (!res.pending) learnYou([res.no]);
+      if (!res.pending) learnYou([keyOf(res.no, res.board)]);
       com.value = '';
       if (sub) sub.value = '';
       spoiler.checked = false;
@@ -1051,19 +1066,20 @@
   };
 
   // ── thread watcher ──
-  let watched = store.get('watch', {});
+  let watched = store.map('watch');
   const saveWatch = () => { store.set('watch', watched); drawWatcher(); };
   let watcher = null;
   let watcherCount = null;
-  const isWatched = no => Boolean(watched[no]);
+  const isWatched = no => Boolean(watched[keyOf(no)]);
   const watch = t => {
     if (!on('watcher')) return;
-    const old = watched[t.no];
-    watched[t.no] = { board: t.board, title: t.title || t.teaser || `No.${t.no}`, url: t.url, last: Math.max(t.last_no || t.no, old?.last || 0), new: 0, quotes: 0 };
+    const key = keyOf(t.no, t.board);
+    const old = watched[key];
+    watched[key] = { board: t.board, title: t.title || t.teaser || `No.${t.no}`, url: t.url, last: Math.max(t.last_no || t.no, old?.last || 0), new: 0, quotes: 0 };
     saveWatch();
   };
-  const unwatch = no => { delete watched[no]; saveWatch(); };
-  const toggleWatch = t => (isWatched(t.no) ? unwatch(t.no) : watch(t));
+  const unwatch = key => { delete watched[key]; saveWatch(); };
+  const toggleWatch = t => (isWatched(t.no) ? unwatch(keyOf(t.no)) : watch(t));
   const threadInfo = node => {
     const no = Number(node.dataset.no);
     if (inThread) return { ...D.thread, last_no: lastNo() };
@@ -1071,7 +1087,7 @@
     return { no, board: D.board.slug, title: p.subject || p.comment.trim().slice(0, 80), url: `${base}/thread/${no}`, last_no: Number(node.dataset.last) || no };
   };
   const drawWatcher = () => {
-    const list = Object.entries(watched).sort((a, b) => a[1].board.localeCompare(b[1].board) || b[0] - a[0]);
+    const list = Object.entries(watched).sort((a, b) => a[1].board.localeCompare(b[1].board) || b[0].split('/')[1] - a[0].split('/')[1]);
     const unread = list.reduce((n, [, t]) => n + (t.new || 0), 0);
     const quotes = list.reduce((n, [, t]) => n + (t.quotes || 0), 0);
     if (watcherCount) {
@@ -1080,24 +1096,29 @@
     }
     $$('.chx-watchbtn').forEach(b => { const w = isWatched(b.dataset.no); b.classList.toggle('on', w); b.textContent = w ? '★' : '☆'; b.title = w ? 'Stop watching' : 'Watch this thread'; });
     if (!watcher) return;
-    watcher.body.replaceChildren(...(list.length ? list.map(([no, t]) => el('div', { class: `chx-w-row${Number(no) === threadNo ? ' here' : ''}${t.gone || t.archived ? ' dead' : ''}${on('watchQuotes') && t.quotes ? ' you' : ''}` },
-      btn('✕', () => unwatch(no), { 'aria-label': 'Stop watching' }),
+    watcher.body.replaceChildren(...(list.length ? list.map(([key, t]) => el('div', { class: `chx-w-row${key === threadKey ? ' here' : ''}${t.gone || t.archived ? ' dead' : ''}${on('watchQuotes') && t.quotes ? ' you' : ''}` },
+      btn('✕', () => unwatch(key), { 'aria-label': 'Stop watching' }),
       el('span', { class: 'chx-w-n' }, t.new ? `(${t.new})` : ''),
       el('a', { href: t.gone ? '#' : t.url, title: `${t.title}${t.gone ? ' (deleted)' : t.archived ? ' (archived)' : t.page ? ` (page ${t.page} of ${t.pages})` : ''}` }, `/${t.board}/ - ${t.title}`)))
       : [el('div', { class: 'chx-w-row' }, 'Nothing watched. The star of a thread puts it here.')]));
   };
   const refreshWatcher = async force => {
-    const list = Object.entries(watched).filter(([no, t]) => !t.gone && !t.archived && Number(no) !== threadNo);
+    const list = Object.entries(watched).filter(([key, t]) => !t.gone && !t.archived && key !== threadKey);
     // one tab asks, the others read the result from the storage
     if (!list.length || (!force && Date.now() - store.get('watchAt', 0) < 55000)) return;
     store.set('watchAt', Date.now());
     try {
       for (let i = 0; i < list.length; i += 50) {
         const part = list.slice(i, i + 50);
-        const d = await api(`/api/v2/boards/watch?t=${part.map(([no, t]) => `${no}:${t.last}`).join(',')}`);
-        watched = store.get('watch', watched);
-        for (const [no, r] of Object.entries(d.threads)) {
-          if (!watched[no]) continue;
+        const d = await api(`/api/v2/boards/watch?t=${part.map(([key, t]) => `${key}:${t.last}`).join(',')}`);
+        watched = store.map('watch');
+        for (const [asked, r] of Object.entries(d.threads)) {
+          if (!watched[asked]) continue;
+          const no = r.key || asked;
+          if (no !== asked) { // the thread was moved to another board
+            watched[no] = { ...watched[asked], last: r.last };
+            delete watched[asked];
+          }
           if (on('notify') && r.quotes > (watched[no].quotes || 0)) notifyDesktop(`Reply to you on /${r.board}/`, watched[no].title, r.url);
           if ((r.gone || r.archived) && on('watchPrune')) delete watched[no];
           else Object.assign(watched[no], r.gone ? { gone: true } : { new: r.new, quotes: r.quotes, archived: r.archived, page: r.page, pages: r.pages, url: r.url, board: r.board });
@@ -1132,6 +1153,12 @@
 
   // ── an open thread: new posts, what is read, the numbers ──
   const lastNo = () => Math.max(threadNo, ...mainPosts().map(p => Number(p.id.slice(2))));
+  const saveRead = () => {
+    const read = store.map('read');
+    delete read[threadKey]; // (put in again as the newest)
+    read[threadKey] = seen;
+    store.set('read', store.trim(read, 1000));
+  };
   let seen = 0; // the last number read here
   let unread = [];
   let dead = false;
@@ -1154,10 +1181,9 @@
     // read: everything whose end has been on the screen
     while (unread.length && (unread[0].classList.contains('chx-hidden') || unread[0].getBoundingClientRect().bottom <= innerHeight)) seen = Math.max(seen, Number(unread.shift().id.slice(2)));
     if (unread.length === before) return;
-    const read = store.get('read', {});
-    read[threadNo] = seen;
-    store.set('read', store.trim(read, 1000));
-    if (isWatched(threadNo)) { watched[threadNo].last = seen; watched[threadNo].new = unread.length; watched[threadNo].quotes = 0; saveWatch(); }
+    saveRead();
+    const w = watched[threadKey];
+    if (w) { w.last = seen; w.new = unread.length; w.quotes = 0; saveWatch(); }
     drawUnread();
   };
   const drawStats = t => {
@@ -1192,7 +1218,7 @@
     updating = (async () => {
       try {
         const atBottom = innerHeight + scrollY >= document.body.scrollHeight - 60;
-        const d = await api(`/api/v2/boards/thread/${threadNo}?after=${lastNo()}`);
+        const d = await api(`/api/v2/boards/${D.board.slug}/thread/${threadNo}?after=${lastNo()}`);
         const section = $('.ch-thread');
         const fresh = nodes(d.html).filter(n => n.id && !document.getElementById(n.id));
         if (fresh.length) {
@@ -1206,7 +1232,7 @@
           if (!hadLine) drawLine();
           const mine = news.filter(pc => $('.ch-post', pc).classList.contains('chx-quotesyou'));
           if (document.hidden && news.length && on('beep') && (!on('beepQuotesOnly') || mine.length)) beep();
-          if (document.hidden && on('notify')) mine.forEach(pc => notifyDesktop('Reply to you', info(pc).comment.slice(0, 120), `${D.thread.url}#c${pc.id.slice(2)}`));
+          if (document.hidden && on('notify')) mine.forEach(pc => notifyDesktop('Reply to you', info(pc).comment.slice(0, 120), `${D.thread.url}#p${pc.id.slice(2)}`));
           if (on('autoScroll') && atBottom) scrollTo(0, document.body.scrollHeight);
           prune();
           quiet = 0;
@@ -1312,7 +1338,7 @@
     const box = $('.ch-replies', t);
     if (t.chxShort) { box.replaceChildren(...t.chxShort); t.chxShort = null; $('.ch-omitted-n', t).hidden = false; return; }
     try {
-      const d = await api(`/api/v2/boards/thread/${t.dataset.no}?after=${t.dataset.no}`);
+      const d = await api(`/api/v2/boards/${D.board.slug}/thread/${t.dataset.no}?after=${t.dataset.no}`);
       t.chxShort = [...box.childNodes];
       const all = nodes(d.html);
       box.replaceChildren(...all);
@@ -1373,7 +1399,7 @@
   };
 
   // ── catalog: hidden and pinned threads, filters, search as one types ──
-  const pinned = store.get('pinned', {});
+  const pinned = store.map('pinned');
   let showHidden = false;
   const refreshCatalog = () => {
     if (!inCatalog) return;
@@ -1386,13 +1412,13 @@
       const no = Number(c.dataset.no);
       const p = info(c);
       const f = applyFilters(p);
-      const hide = hiddenThreads[no] === undefined ? Boolean(f.hide) : hiddenThreads[no] > 0;
+      const hide = hiddenThreads[keyOf(no)] === undefined ? Boolean(f.hide) : hiddenThreads[keyOf(no)] > 0;
       const found = !q || `${p.subject} ${p.comment} ${p.name} ${p.files[0]?.name || ''}`.toLowerCase().includes(q);
       if (hide) gone++;
       c.classList.toggle('chx-hidden', !found || (hide !== showHidden));
       c.classList.toggle('chx-filter-hl', f.hl);
-      c.classList.toggle('chx-pinned', Boolean(pinned[no]));
-      if (pinned[no] || f.top) top.push(c);
+      c.classList.toggle('chx-pinned', Boolean(pinned[keyOf(no)]));
+      if (pinned[keyOf(no)] || f.top) top.push(c);
     });
     if (top.length && !box.chxTop) { box.chxTop = true; box.prepend(...top); }
     const note = $('#chx-hiddennote');
@@ -1426,7 +1452,7 @@
   const deletePosts = async (nos, fileOnly) => {
     if (!confirm(fileOnly ? 'Delete the file?' : nos.includes(threadNo) || (!inThread && nos.length === 1) ? 'Delete the post? (The first post takes its thread with it.)' : `Delete ${nos.length === 1 ? 'this post' : `${nos.length} posts`}?`)) return;
     try {
-      const d = await api('/api/v2/boards/delete', { no: nos, file_only: fileOnly });
+      const d = await api('/api/v2/boards/delete', { board: D.board.slug, no: nos, file_only: fileOnly });
       flash(d.msg, 'success');
       if (d.deleted.includes(threadNo)) { location.href = base; return; }
       d.deleted.forEach(no => {
@@ -1439,7 +1465,7 @@
   };
   const threadAction = async (no, action) => {
     try {
-      const d = await api('/api/v2/boards/mod', { no, action });
+      const d = await api('/api/v2/boards/mod', { board: D.board.slug, no, action });
       flash(d.msg, 'success');
       if (inThread) await swap(['#ch-staff', '.ch-pc-op .ch-icons', '#ch-ctrl']); else refreshIndex();
       if (inThread) update();
@@ -1455,7 +1481,7 @@
     if (!dlg) return;
     dlg.id = `r${no}`;
     $('.ch-report-no', dlg).textContent = no;
-    $('input[name="comment_id"]', dlg).value = no;
+    $('input[name="comment_id"]', dlg).value = $('.ch-post', pcOf(no))?.dataset.id || '';
     location.hash = `r${no}`;
   };
   const postMenu = (a, no) => {
@@ -1469,18 +1495,18 @@
       ['Report', () => report(no)],
       mine && ['Delete', () => deletePosts([no], false)],
       mine && f && !p.op && ['Delete file', () => deletePosts([no], true)],
-      p.op ? !inThread && ['Hide thread', () => toggleThread(no)] : ['Hide only this', () => { hidden[no] = 1; saveHidden(); refreshHiding(); }],
-      !p.op && ['Hide with replies', () => { hidden[no] = 2; saveHidden(); refreshHiding(); }],
+      p.op ? !inThread && ['Hide thread', () => toggleThread(no)] : ['Hide only this', () => { hidden[keyOf(no)] = 1; saveHidden(); refreshHiding(); }],
+      !p.op && ['Hide with replies', () => { hidden[keyOf(no)] = 2; saveHidden(); refreshHiding(); }],
       on('watcher') && p.op && [isWatched(no) ? 'Stop watching' : 'Watch thread', () => toggleWatch(threadInfo(pc.closest('.ch-thread')))],
       f && ['Download file', () => el('a', { href: f.url, download: f.name || '' }).click()],
       ...(f ? sauces($('.ch-file', post).dataset).map(([text, href]) => [`Search on ${text}`, () => window.open(href, '_blank', 'noopener,noreferrer')]) : []),
       ['Copy text', () => copy($('.ch-msg', post).innerText)],
-      ['Copy link', () => copy(new URL(`/${post.dataset.board}/thread/${post.dataset.thread}#c${no}`, location.href).href)],
+      ['Copy link', () => copy(new URL(`/${post.dataset.board}/thread/${post.dataset.thread}#p${no}`, location.href).href)],
       p.name !== 'Anonymous' && ['Filter name', () => addFilter('name', p.name)],
       p.tripcode && ['Filter tripcode', () => addFilter('tripcode', p.tripcode)],
       p.uniqueID && ['Filter poster ID', () => addFilter('uniqueID', p.uniqueID)],
       f?.hash && ['Filter file', () => addFilter('MD5', f.hash)],
-      D.lookup && ['Who wrote it (logged)', `/mod/boards/post/${no}`],
+      D.lookup && ['Who wrote it (logged)', `/mod/boards/post/${post.dataset.board}/${no}`],
       ...(D.staff && p.op ? [['Pin', 'sticky'], ['Unpin', 'unsticky'], ['Close', 'lock'], ['Open', 'unlock'], ['Archive', 'archive']]
         .filter(([, act]) => act === 'archive' || !inThread || (act === 'sticky') === !D.thread.sticky && /sticky/.test(act) || /lock/.test(act) && (act === 'lock') === !D.thread.locked)
         .map(([l, act]) => [l, () => threadAction(no, act)]) : []),
@@ -1666,8 +1692,8 @@
     const no = Number(card.dataset.no);
     openMenu(e.pageX, e.pageY, [
       ['Open', `${base}/thread/${no}`],
-      [hiddenThreads[no] > 0 ? 'Show again' : 'Hide thread', () => toggleThread(no)],
-      [pinned[no] ? 'Unpin' : 'Pin to the front', () => { if (pinned[no]) delete pinned[no]; else pinned[no] = 1; store.set('pinned', store.trim(pinned, 200)); $('#ch-threads').chxTop = false; refreshCatalog(); }],
+      [hiddenThreads[keyOf(no)] > 0 ? 'Show again' : 'Hide thread', () => toggleThread(no)],
+      [pinned[keyOf(no)] ? 'Unpin' : 'Pin to the front', () => { if (pinned[keyOf(no)]) delete pinned[keyOf(no)]; else pinned[keyOf(no)] = 1; store.set('pinned', store.trim(pinned, 200)); $('#ch-threads').chxTop = false; refreshCatalog(); }],
       on('watcher') && [isWatched(no) ? 'Stop watching' : 'Watch thread', () => toggleWatch(threadInfo(card))],
       ['Report', () => { location.href = `${base}/thread/${no}?report=${no}#r${no}`; }],
       D.staff && ['Pin / unpin on the board', () => threadAction(no, 'sticky' in card.dataset ? 'unsticky' : 'sticky')],
@@ -1688,7 +1714,7 @@
           window.f0ckCapReset?.(f);
           throw new Error(res.msg);
         }
-        learnYou([res.no]);
+        learnYou([keyOf(res.no, res.board)]);
         f.reset();
         if (res.pending) flash(res.msg, 'success');
         else if (inThread) { formBox.open = false; update(); } else location.href = res.url;
@@ -1745,7 +1771,7 @@
       const a = e.target.closest?.('.ch-ct-img');
       clearTimeout(timer);
       if (!on('catalogHover')) return;
-      if (a) { if (a !== previewFor) timer = setTimeout(() => openPreview(a, Number(a.closest('.ch-ct').dataset.no)), 350); } else if (previewFor) closePreview();
+      if (a) { if (a !== previewFor) timer = setTimeout(() => openPreview(a, a.closest('.ch-ct')), 350); } else if (previewFor) closePreview();
     });
   }
 
@@ -1880,12 +1906,12 @@
   }
   if (inThread) {
     dead = D.thread.archived;
-    seen = store.get('read', {})[threadNo] || 0;
+    seen = store.map('read')[threadKey] || 0;
     const first = !seen;
     const pcs = mainPosts();
     if (first) seen = lastNo();
     unread = pcs.filter(pc => Number(pc.id.slice(2)) > seen && !('you' in $('.ch-post', pc).dataset) && !pc.classList.contains('chx-hidden'));
-    if (first) { const read = store.get('read', {}); read[threadNo] = seen; store.set('read', store.trim(read, 1000)); }
+    if (first) saveRead();
     drawLine();
     prune();
     if (on('threading')) setThreading(true);
@@ -1908,7 +1934,7 @@
   }
   if (on('relativeTime')) setInterval(() => { if (!document.hidden) mainPosts().forEach(pc => setTime($('.ch-post', pc))); }, 30000);
   addEventListener('storage', e => {
-    if (e.key === 'chx.watch') { watched = store.get('watch', {}); drawWatcher(); }
+    if (e.key === 'chx.watch') { watched = store.map('watch'); drawWatcher(); }
   });
 
   // ── live events (f0ck-frontend.js): new posts and threads without waiting for the next look ──

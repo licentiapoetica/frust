@@ -82,7 +82,10 @@ ALTER TABLE IF EXISTS ONLY public.comment_poll_votes DROP CONSTRAINT IF EXISTS c
 ALTER TABLE IF EXISTS ONLY public.comment_poll_options DROP CONSTRAINT IF EXISTS comment_poll_options_poll_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_board_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_moves DROP CONSTRAINT IF EXISTS board_moves_board_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_moves DROP CONSTRAINT IF EXISTS board_moves_comment_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_author_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_board_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_comment_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.board_bans DROP CONSTRAINT IF EXISTS board_bans_banned_by_fkey;
@@ -96,6 +99,8 @@ DROP TRIGGER IF EXISTS tags_bu ON public.tags;
 DROP TRIGGER IF EXISTS tags_bi ON public.tags;
 DROP TRIGGER IF EXISTS tags_assign_ad ON public.tags_assign;
 DROP TRIGGER IF EXISTS global_chat_notify ON public.global_chat;
+DROP TRIGGER IF EXISTS board_thread_moved ON public.board_threads;
+DROP TRIGGER IF EXISTS board_post_number ON public.board_posts;
 DROP INDEX IF EXISTS public.tags_assign_tag_id_idx;
 DROP INDEX IF EXISTS public.idx_tags_normalized;
 DROP INDEX IF EXISTS public.items_phash;
@@ -155,6 +160,8 @@ DROP INDEX IF EXISTS public.idx_board_posts_author;
 DROP INDEX IF EXISTS public.idx_board_posts_guest;
 DROP INDEX IF EXISTS public.idx_board_posts_item;
 DROP INDEX IF EXISTS public.idx_board_posts_op;
+DROP INDEX IF EXISTS public.idx_board_posts_no;
+DROP INDEX IF EXISTS public.idx_board_moves_comment;
 DROP INDEX IF EXISTS public.idx_comment_files_comment_id;
 DROP INDEX IF EXISTS public.idx_comment_files_checksum;
 DROP INDEX IF EXISTS public.idx_audit_log_user_id;
@@ -239,6 +246,7 @@ ALTER TABLE IF EXISTS ONLY public.boards DROP CONSTRAINT IF EXISTS boards_pkey;
 ALTER TABLE IF EXISTS ONLY public.boards DROP CONSTRAINT IF EXISTS boards_slug_key;
 ALTER TABLE IF EXISTS ONLY public.board_threads DROP CONSTRAINT IF EXISTS board_threads_pkey;
 ALTER TABLE IF EXISTS ONLY public.board_posts DROP CONSTRAINT IF EXISTS board_posts_pkey;
+ALTER TABLE IF EXISTS ONLY public.board_moves DROP CONSTRAINT IF EXISTS board_moves_pkey;
 ALTER TABLE IF EXISTS ONLY public.board_bans DROP CONSTRAINT IF EXISTS board_bans_pkey;
 ALTER TABLE IF EXISTS ONLY public.comment_files DROP CONSTRAINT IF EXISTS comment_files_pkey;
 ALTER TABLE IF EXISTS ONLY public.audit_log DROP CONSTRAINT IF EXISTS audit_log_pkey;
@@ -349,6 +357,7 @@ DROP SEQUENCE IF EXISTS public.comment_poll_options_id_seq;
 DROP TABLE IF EXISTS public.comment_poll_options;
 DROP SEQUENCE IF EXISTS public.boards_id_seq;
 DROP TABLE IF EXISTS public.board_bans;
+DROP TABLE IF EXISTS public.board_moves;
 DROP TABLE IF EXISTS public.board_posts;
 DROP TABLE IF EXISTS public.board_threads;
 DROP TABLE IF EXISTS public.boards;
@@ -366,6 +375,8 @@ DROP FUNCTION IF EXISTS public.notify_global_chat();
 DROP FUNCTION IF EXISTS public.notify_activity();
 DROP FUNCTION IF EXISTS public.fill_normalized();
 DROP FUNCTION IF EXISTS public.delete_unused_tags();
+DROP FUNCTION IF EXISTS public.board_thread_moved();
+DROP FUNCTION IF EXISTS public.board_post_number();
 DROP EXTENSION IF EXISTS unaccent;
 -- *not* dropping schema, since initdb creates it
 --
@@ -394,6 +405,45 @@ CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
 --
 
 COMMENT ON EXTENSION unaccent IS 'text search dictionary that removes accents';
+
+
+--
+-- Name: board_post_number(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.board_post_number() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    -- (the lock: the thread isn't moved to another board meanwhile)
+    SELECT t.board_id INTO NEW.board_id FROM public.board_threads t WHERE t.item_id = NEW.item_id FOR SHARE;
+    UPDATE public.boards SET last_no = last_no + 1 WHERE id = NEW.board_id RETURNING last_no INTO NEW.no;
+    RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: board_thread_moved(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.board_thread_moved() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    top integer;
+BEGIN
+    INSERT INTO public.board_moves (board_id, no, comment_id)
+        SELECT p.board_id, p.no, p.comment_id FROM public.board_posts p WHERE p.item_id = NEW.item_id AND p.board_id IS NOT NULL AND p.no IS NOT NULL
+        ON CONFLICT DO NOTHING;
+    UPDATE public.boards SET last_no = last_no + (SELECT count(*) FROM public.board_posts p WHERE p.item_id = NEW.item_id)
+        WHERE id = NEW.board_id RETURNING last_no INTO top;
+    UPDATE public.board_posts p SET board_id = NEW.board_id, no = top - x.after
+        FROM (SELECT q.comment_id, row_number() OVER (ORDER BY q.comment_id DESC) - 1 AS after FROM public.board_posts q WHERE q.item_id = NEW.item_id) x
+        WHERE p.comment_id = x.comment_id;
+    RETURN NEW;
+END;
+$$;
 
 
 --
@@ -612,7 +662,8 @@ CREATE TABLE public.boards (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     captcha character varying(8) DEFAULT 'site'::character varying NOT NULL,
     banners text[] DEFAULT '{}'::text[] NOT NULL,
-    text_threads boolean DEFAULT false NOT NULL
+    text_threads boolean DEFAULT false NOT NULL,
+    last_no integer DEFAULT 0 NOT NULL
 );
 
 
@@ -647,7 +698,20 @@ CREATE TABLE public.board_posts (
     capcode character varying(16),
     sage boolean DEFAULT false NOT NULL,
     ip character varying(128),
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    board_id integer,
+    no integer
+);
+
+
+--
+-- Name: board_moves; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_moves (
+    board_id integer NOT NULL,
+    no integer NOT NULL,
+    comment_id integer NOT NULL
 );
 
 
@@ -2308,6 +2372,14 @@ ALTER TABLE ONLY public.board_threads
 
 
 --
+-- Name: board_moves board_moves_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_moves
+    ADD CONSTRAINT board_moves_pkey PRIMARY KEY (board_id, no);
+
+
+--
 -- Name: board_posts board_posts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2979,6 +3051,20 @@ CREATE INDEX idx_board_posts_item ON public.board_posts USING btree (item_id);
 
 
 --
+-- Name: idx_board_moves_comment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_board_moves_comment ON public.board_moves USING btree (comment_id);
+
+
+--
+-- Name: idx_board_posts_no; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_board_posts_no ON public.board_posts USING btree (board_id, no);
+
+
+--
 -- Name: idx_board_posts_op; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3372,6 +3458,20 @@ CREATE INDEX idx_tags_normalized ON public.tags USING btree (normalized);
 
 
 --
+-- Name: board_posts board_post_number; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER board_post_number BEFORE INSERT ON public.board_posts FOR EACH ROW EXECUTE FUNCTION public.board_post_number();
+
+
+--
+-- Name: board_threads board_thread_moved; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER board_thread_moved AFTER UPDATE OF board_id ON public.board_threads FOR EACH ROW WHEN ((old.board_id IS DISTINCT FROM new.board_id)) EXECUTE FUNCTION public.board_thread_moved();
+
+
+--
 -- Name: global_chat global_chat_notify; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3435,6 +3535,30 @@ ALTER TABLE ONLY public.board_threads
 
 ALTER TABLE ONLY public.board_threads
     ADD CONSTRAINT board_threads_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_moves board_moves_board_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_moves
+    ADD CONSTRAINT board_moves_board_id_fkey FOREIGN KEY (board_id) REFERENCES public.boards(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_moves board_moves_comment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_moves
+    ADD CONSTRAINT board_moves_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.comments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: board_posts board_posts_board_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_posts
+    ADD CONSTRAINT board_posts_board_id_fkey FOREIGN KEY (board_id) REFERENCES public.boards(id) ON DELETE SET NULL;
 
 
 --

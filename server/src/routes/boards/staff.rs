@@ -1,8 +1,8 @@
 //! For moderators: a thread's state, and who wrote a post. Nobody sees an author but on
-//! `/mod/boards/post/<no>`, and opening it is written to the audit log.
+//! `/mod/boards/post/<board>/<no>`, and opening it is written to the audit log.
 
 use super::{fail, post::thread_by_no};
-use crate::boards::{self, lifetime};
+use crate::boards::{self, lifetime, numbers};
 use crate::db::RowExt;
 use crate::http::{Guard, Req, Res, Router, html, json_resp};
 use crate::perms::P;
@@ -13,7 +13,7 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 
 pub fn register(r: &mut Router) {
-    r.get_g(r"^\/mod\/boards\/post\/(?<no>\d{1,10})$", Guard::Perm(P::ModBan), author);
+    r.get_g(r"^\/mod\/boards\/post\/(?<board>[a-z0-9]{1,16})\/(?<no>\d{1,10})$", Guard::Perm(P::ModBan), author);
     r.post_g(r"^\/api\/v2\/boards\/mod$", Guard::Perm(P::ModComments), thread_state);
     r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_guest);
     r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_guest);
@@ -28,11 +28,23 @@ fn str_of(body: &Value, key: &str) -> String {
     }
 }
 
-/// `no` (the thread's), `action`: sticky, unsticky, lock, unlock, archive, unarchive, spoiler,
-/// unspoiler, move (`board`).
+/// The post a form is about: `board` and `no`.
+async fn post_of(st: &AppState, body: &Value) -> anyhow::Result<Option<(boards::Thread, numbers::Found)>> {
+    thread_by_no(st, &str_of(body, "board"), str_of(body, "no").parse().unwrap_or(0)).await
+}
+
+/// How the audit log names a post.
+fn target(t: &boards::Thread, no: i64) -> String {
+    format!("{}/{no}", t.board.slug)
+}
+
+const GONE: &str = "This post doesn't exist any more.";
+
+/// `board` and `no` (the thread's), `action`: sticky, unsticky, lock, unlock, archive, unarchive, spoiler,
+/// unspoiler, move (`to`: another board).
 async fn thread_state(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
-    let Some(t) = thread_by_no(&st, str_of(&body, "no").parse().unwrap_or(0)).await? else { return fail(404, "This thread doesn't exist any more.") };
+    let Some((t, _)) = post_of(&st, &body).await? else { return fail(404, "This thread doesn't exist any more.") };
     let item = t.item_id as i32;
     let by = req.session().map(|s| s.id).unwrap_or(0);
     let action = str_of(&body, "action");
@@ -66,31 +78,37 @@ async fn thread_state(st: AppState, mut req: Req) -> Res {
             if action == "spoiler" { "File marked as spoiler." } else { "File shown." }
         }
         "move" => {
-            let Some(to) = boards::find(&st, str_of(&body, "board").trim_matches('/')) else { return fail(404, "There is no such board.") };
+            let Some(to) = boards::find(&st, str_of(&body, "to").trim_matches('/')) else { return fail(404, "There is no such board.") };
             if to.id == t.board.id {
                 return fail(400, "The thread is on this board already.");
             }
             sql!("UPDATE board_threads SET board_id = ", to.id as i32, " WHERE item_id = ", item).execute(&st.db).await?;
             lifetime::sync_ratings(&st).await?;
             lifetime::enforce(&st, &to).await?;
-            url = to.thread_path(t.no);
-            crate::audit::log(&st, by, "board_thread_move", "board_post", t.no.to_string(), json!({ "from": t.board.slug, "to": to.slug })).await;
+            // (its posts have new numbers there)
+            if let Some(moved) = boards::thread_of(&st, t.item_id).await? {
+                url = moved.path();
+            }
+            crate::audit::log(&st, by, "board_thread_move", "board_post", target(&t, t.no), json!({ "from": t.board.slug, "to": to.slug })).await;
             "Thread moved."
         }
         _ => return fail(400, "Unknown action."),
     };
     if action != "move" {
-        crate::audit::log(&st, by, "board_thread_state", "board_post", t.no.to_string(), json!({ "board": t.board.slug, "state": action })).await;
+        crate::audit::log(&st, by, "board_thread_state", "board_post", target(&t, t.no), json!({ "board": t.board.slug, "state": action })).await;
     }
     Ok(json_resp(&json!({ "success": true, "msg": msg, "url": url }), 200))
 }
 
 async fn author(st: AppState, req: Req) -> Res {
-    let no = req.param("no").and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
-    let Some(post) = sql!(
+    let no = req.param("no").and_then(|n| n.parse().ok()).unwrap_or(0);
+    let Some((t, found)) = thread_by_no(&st, req.param("board").unwrap_or(""), no).await? else {
+        return Ok(error_page(&st, &req, "Not found", 404));
+    };
+    let Some(mut post) = sql!(
         r#"SELECT p.*, c.content, c.is_deleted, u."user" AS username, u.banned, u.ban_reason, (u.login LIKE 'anon\_%') AS anon_account
              FROM board_posts p JOIN comments c ON c.id = p.comment_id LEFT JOIN "user" u ON u.id = p.author_id WHERE p.comment_id = "#,
-        no
+        found.id as i32
     )
     .fetch_optional(&st.db)
     .await?
@@ -98,9 +116,9 @@ async fn author(st: AppState, req: Req) -> Res {
         return Ok(error_page(&st, &req, "Not found", 404));
     };
     let (user, key) = (post.i64("author_id").map(|i| i as i32), post.str("guest_key").map(str::to_string));
-    let others = sql!(
-        "SELECT p.comment_id AS no, p.is_op, p.created_at, left(c.content, 200) AS content, c.is_deleted, b.slug,
-                (SELECT o.comment_id FROM board_posts o WHERE o.item_id = p.item_id AND o.is_op) AS thread_no
+    let mut others = sql!(
+        "SELECT p.no, p.is_op, p.created_at, c.content, c.is_deleted, b.id AS board_id, b.slug,
+                (SELECT o.no FROM board_posts o WHERE o.item_id = p.item_id AND o.is_op) AS thread_no
            FROM board_posts p JOIN comments c ON c.id = p.comment_id JOIN board_threads t ON t.item_id = p.item_id JOIN boards b ON b.id = t.board_id
           WHERE p.author_id = ",
         user,
@@ -110,35 +128,47 @@ async fn author(st: AppState, req: Req) -> Res {
     )
     .fetch_all(&st.db)
     .await?;
+    // quotes with the numbers one reads on the board
+    let quotes = numbers::targets(&st, others.iter().chain([&post]).filter_map(|r| r.str("content"))).await?;
+    let text = |r: &crate::db::Row, b: &boards::Board, max: usize| {
+        Value::String(numbers::shown(r.str("content").unwrap_or(""), b, &quotes).chars().take(max).collect())
+    };
+    let content = text(&post, &t.board, usize::MAX);
+    post.insert("content".into(), content);
+    for o in &mut others {
+        let b = o.i64("board_id").and_then(|id| boards::by_id(&st, id));
+        let content = text(o, b.as_ref().unwrap_or(&t.board), 200);
+        o.insert("content".into(), content);
+    }
     let ban =
         sql!("SELECT b.reason, b.created_at, b.expires_at FROM board_bans b WHERE b.guest_key = ", key, " AND (b.expires_at IS NULL OR b.expires_at > now())")
             .fetch_optional(&st.db)
             .await?;
     let by = req.session().map(|s| s.id).unwrap_or(0);
     let own = user.is_some_and(|u| i64::from(u) == by) || post.str("guest_key").is_some_and(|k| boards::guest_of(&req).as_deref() == Some(k));
-    crate::audit::log(&st, by, "board_post_author", "board_post", no.to_string(), json!({})).await;
-    let thread = thread_by_no(&st, no.into()).await?;
+    crate::audit::log(&st, by, "board_post_author", "board_post", target(&t, found.no), json!({})).await;
     let data = json!({
         "session": req.session_value(),
         "own": own,
         "post": post,
         "ban": ban,
         "others": others,
-        "post_url": thread.map(|t| format!("{}#c{no}", t.path())),
+        "board": t.board.slug,
+        "post_url": t.board.post_path(t.no, found.no),
         "is_admin_viewer": req.session().is_some_and(|s| s.admin),
-        "page_meta": { "title": format!("Post No.{no}") },
+        "page_meta": { "title": format!("Post /{}/ No.{}", t.board.slug, found.no) },
         "tmp": null,
     });
     Ok(html(crate::tpl::render(&st, Some(&req), "mod/board-post", data)))
 }
 
-/// Ban the guest who wrote post `no` from the boards (their cookie, and with `ip` their address from
+/// Ban the guest who wrote a post (`board`, `no`) from the boards (their cookie, and with `ip` their address from
 /// the site). Accounts are banned like everywhere else.
 async fn ban_guest(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
-    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
-    let Some(p) = sql!("SELECT guest_key, ip FROM board_posts WHERE comment_id = ", no).fetch_optional(&st.db).await? else {
-        return fail(404, "This post doesn't exist any more.");
+    let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
+    let Some(p) = sql!("SELECT guest_key, ip FROM board_posts WHERE comment_id = ", found.id as i32).fetch_optional(&st.db).await? else {
+        return fail(404, GONE);
     };
     let Some(key) = p.str("guest_key") else { return fail(400, "This post was written with an account. Ban the account instead.") };
     if boards::guest_of(&req).as_deref() == Some(key) {
@@ -192,31 +222,32 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
         .execute(&st.db)
         .await?;
     }
-    crate::audit::log(&st, by, "board_ban_guest", "board_post", no.to_string(), json!({ "reason": reason, "duration": duration, "ip": with_ip })).await;
+    crate::audit::log(&st, by, "board_ban_guest", "board_post", target(&t, found.no), json!({ "reason": reason, "duration": duration, "ip": with_ip })).await;
     Ok(json_resp(&json!({ "success": true, "msg": "Guest banned." }), 200))
 }
 
 async fn unban_guest(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
-    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
-    let n = sql!("DELETE FROM board_bans WHERE guest_key = (SELECT guest_key FROM board_posts WHERE comment_id = ", no, ")").execute(&st.db).await?;
+    let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
+    let n =
+        sql!("DELETE FROM board_bans WHERE guest_key = (SELECT guest_key FROM board_posts WHERE comment_id = ", found.id as i32, ")").execute(&st.db).await?;
     if n == 0 {
         return fail(404, "This guest isn't banned.");
     }
     let by = req.session().map(|s| s.id).unwrap_or(0);
-    crate::audit::log(&st, by, "board_unban_guest", "board_post", no.to_string(), json!({})).await;
+    crate::audit::log(&st, by, "board_unban_guest", "board_post", target(&t, found.no), json!({})).await;
     Ok(json_resp(&json!({ "success": true, "msg": "Guest unbanned." }), 200))
 }
 
-/// Delete the posts of post `no`'s author on every board: a spammer's. `hours`: only the last ones.
+/// Delete the posts of a post's (`board`, `no`) author on every board: a spammer's. `hours`: only the last ones.
 async fn delete_by(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
-    let no = str_of(&body, "no").parse::<i32>().unwrap_or(0);
+    let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
     let hours = str_of(&body, "hours").parse::<i32>().unwrap_or(24).clamp(1, 24 * 365);
     let rows = sql!(
         "SELECT p.comment_id, p.item_id, p.is_op FROM board_posts p JOIN comments c ON c.id = p.comment_id, board_posts me
           WHERE me.comment_id = ",
-        no,
+        found.id as i32,
         " AND (p.author_id = me.author_id OR p.guest_key = me.guest_key) AND NOT COALESCE(c.is_deleted, false) AND p.created_at > now() - ",
         hours,
         " * interval '1 hour' ORDER BY p.comment_id LIMIT 500"
@@ -234,6 +265,14 @@ async fn delete_by(st: AppState, mut req: Req) -> Res {
             crate::social::helpers::notify(&st, "comments", &json!({ "type": "delete", "item_id": item, "comment_id": id.to_string() })).await;
         }
     }
-    crate::audit::log(&st, by, "board_post_delete", "board_post", no.to_string(), json!({ "by_author_of": no, "posts": rows.len(), "hours": hours })).await;
+    crate::audit::log(
+        &st,
+        by,
+        "board_post_delete",
+        "board_post",
+        target(&t, found.no),
+        json!({ "by_author_of": target(&t, found.no), "posts": rows.len(), "hours": hours }),
+    )
+    .await;
     Ok(json_resp(&json!({ "success": true, "msg": format!("{} post(s) deleted.", rows.len()) }), 200))
 }

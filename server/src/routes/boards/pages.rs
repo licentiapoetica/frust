@@ -118,16 +118,16 @@ fn board_captcha(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> bool {
 
 async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Res {
     let gone = || Ok(error_page(&st, &req, "This thread doesn't exist any more.", 404));
-    let Some(t) = super::post::thread_by_no(&st, no).await? else { return gone() };
+    let Some((t, post)) = super::post::thread_by_no(&st, &board.slug, no).await? else { return gone() };
     if !t.live {
         return gone();
     }
     if !chan {
-        return Ok(redirect(&format!("/{}#c{no}", t.item_id)));
+        return Ok(redirect(&format!("/{}#c{}", t.item_id, post.id)));
     }
     // a reply's number, or the thread was moved to another board
     if t.no != no || t.board.id != board.id {
-        return Ok(redirect_code(&if t.no == no { t.path() } else { format!("{}#c{no}", t.path()) }, 302));
+        return Ok(redirect_code(&if t.no == post.no { t.path() } else { t.board.post_path(t.no, post.no) }, 302));
     }
     let v = Viewer::new(&st, &req);
     if !boards::may_view(&v.cfg, req.session(), &board) {
