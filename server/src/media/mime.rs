@@ -116,6 +116,50 @@ pub fn implied_types(cfg: &Config) -> Vec<(String, String)> {
     out
 }
 
+/// The usual pictures, videos and audio files and the extension they are stored with (as the setting
+/// `mimes` has them by default).
+const MEDIA_TYPES: &[(&str, &str)] = &[
+    ("image/png", "png"),
+    ("image/gif", "gif"),
+    ("image/jpg", "jpg"),
+    ("image/jpeg", "jpeg"),
+    ("image/webp", "webp"),
+    ("video/webm", "webm"),
+    ("video/mp4", "mp4"),
+    ("video/quicktime", "mp4"),
+    ("video/x-m4v", "mp4"),
+    ("video/x-matroska", "mkv"),
+    ("video/mpeg", "mp4"),
+    ("audio/mpeg", "mp3"),
+    ("audio/mp3", "mp3"),
+    ("audio/ogg", "ogg"),
+    ("audio/opus", "opus"),
+    ("audio/flac", "flac"),
+    ("audio/x-flac", "flac"),
+    ("audio/mp4", "m4a"),
+    ("audio/x-m4a", "m4a"),
+    ("audio/aac", "m4a"),
+];
+
+/// The types of a kind (`image`, `video`, `audio`, `flash`, `pdf`) for a board that asks for it,
+/// whatever the site's uploads take: those the uploads take, else those the site knows (`mimes`), else
+/// the usual ones. Flash and PDF only when they are switched on for the site.
+pub fn kind_types(cfg: &Config, kind: &str) -> Vec<String> {
+    let allowed = allowed_mimes(cfg);
+    match kind {
+        "flash" if cfg.truthy("websrv.enable_swf") => return allowed.into_iter().filter(|m| is_flash(m)).collect(),
+        "pdf" if cfg.truthy("enable_pdf") => return allowed.into_iter().filter(|m| m == "application/pdf").collect(),
+        "image" | "video" | "audio" => {}
+        _ => return vec![],
+    }
+    let of = |all: Vec<String>| allowed_from(&all, Some(vec![kind.to_string()]));
+    [allowed, cfg.mimes().keys().cloned().collect(), MEDIA_TYPES.iter().map(|(m, _)| m.to_string()).collect()]
+        .into_iter()
+        .map(of)
+        .find(|t| !t.is_empty())
+        .unwrap_or_default()
+}
+
 pub fn allowed_from(mimes: &[String], cats: Option<Vec<String>>) -> Vec<String> {
     match cats {
         None => mimes.to_vec(),
@@ -189,6 +233,11 @@ pub fn needs_transcode(mime: &str) -> bool {
     mime == "video/mpeg"
 }
 
+/// The extension of a type the site doesn't know (a board may take it all the same: [`kind_types`]).
+pub fn usual_ext(mime: &str) -> &'static str {
+    MEDIA_TYPES.iter().find(|(m, _)| *m == mime).map_or("bin", |(_, e)| e)
+}
+
 /// Extension for a MIME type from `cfg.mimes`.
 pub fn ext_for(cfg: &Config, mime: &str) -> Option<String> {
     cfg.mimes().get(mime).and_then(|e| e.as_str()).map(str::to_string)
@@ -254,6 +303,22 @@ pub fn sniff_image(magic: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kinds_a_board_asks_for() {
+        let cfg = |y: &str| crate::media::test_cfg(y);
+        let png = "mimes: { image/png: png, image/gif: gif, video/mp4: mp4 }\n";
+        assert_eq!(kind_types(&cfg(&format!("{png}allowedMimes: [image/png]\n")), "image"), ["image/png"], "the uploads' own choice stays");
+        let mut known = kind_types(&cfg(&format!("{png}allowedMimes: [video]\n")), "image");
+        known.sort();
+        assert_eq!(known, ["image/gif", "image/png"]);
+        let video = cfg("mimes: { video/mp4: mp4 }\nallowedMimes: [video]\n");
+        assert!(kind_types(&video, "image").contains(&"image/webp".to_string()) && kind_types(&video, "audio").contains(&"audio/mpeg".to_string()));
+        assert!(kind_types(&video, "flash").is_empty() && kind_types(&video, "pdf").is_empty(), "switched off");
+        let on = cfg("mimes: { video/mp4: mp4 }\nallowedMimes: [video]\nenable_pdf: true\nwebsrv: { enable_swf: true }\n");
+        assert_eq!(kind_types(&on, "pdf"), ["application/pdf"]);
+        assert_eq!(kind_types(&on, "flash").len(), 2);
+    }
 
     #[test]
     fn pixel_limits() {

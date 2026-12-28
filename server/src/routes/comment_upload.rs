@@ -381,7 +381,8 @@ async fn process_file(st: &AppState, user_id: i64, file: &FilePart, mut mime: St
             }
         }
     }
-    let mut ext = crate::media::mime::stored_ext(&cfg, &tmp, &mime).await.filter(|e| !e.is_empty()).unwrap_or_else(|| "bin".into());
+    let mut ext =
+        crate::media::mime::stored_ext(&cfg, &tmp, &mime).await.filter(|e| !e.is_empty()).unwrap_or_else(|| crate::media::mime::usual_ext(&mime).into());
 
     // GIF → WebP (small) or WebM (large), when that is smaller
     let mut converted_gif = false;

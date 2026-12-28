@@ -797,8 +797,8 @@ async fn file_upload(
 
     let mut actual = mime::detect(&tmp.path).await?;
     let allowed = mime::allowed_mimes(cfg);
-    let text_only = ctx.board.is_some_and(|b| b.text_only);
-    if !allowed.contains(&actual) && !text_only {
+    // (a board has its own types: routes/boards/post.rs has checked them)
+    if !allowed.contains(&actual) && ctx.board.is_none() {
         return fail(400, &format!("Invalid file type detected: {actual}"));
     }
     if actual == "application/pdf" && !st.settings.enable_pdf() {
@@ -874,7 +874,7 @@ async fn file_upload(
             }
         }
     }
-    let ext = mime::stored_ext(cfg, &tmp.path, &actual).await.unwrap_or_else(|| "bin".into());
+    let ext = mime::stored_ext(cfg, &tmp.path, &actual).await.unwrap_or_else(|| mime::usual_ext(&actual).into());
     let filename = format!("{uuid}.{ext}");
     let dest_path = cfg.paths.pending.join("b").join(&filename);
 

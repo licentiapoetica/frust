@@ -41,7 +41,7 @@
         <label><input type="checkbox" name="text_threads" value="1"{% if b.text_threads %} checked{% endif %}> Threads can start without a file</label>
     </div>
     <fieldset class="adm-board-checks">
-        <legend>File types (none ticked: all the site takes)</legend>
+        <legend>File types (none ticked: what the site's uploads take). Ticked ones work here even if uploads don't take them; Flash and PDF have to be switched on in the site settings.</legend>
         {%- for ty in types %}
         <label><input type="checkbox" name="type_{{ ty[0] }}" value="1"{% if ty[0] in b.file_types %} checked{% endif %}> {{ ty[1] }}</label>
         {%- endfor %}

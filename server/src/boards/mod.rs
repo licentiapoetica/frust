@@ -134,10 +134,13 @@ impl Board {
         format!("/{}/thread/{no}", self.slug)
     }
 
-    /// The MIME types a post here may have, of the site's.
+    /// The MIME types a post here may have: what the site's uploads take, or the kinds picked for the
+    /// board, also those the uploads don't take.
     pub fn mimes(&self, cfg: &Config) -> Vec<String> {
-        let all = crate::media::mime::allowed_mimes(cfg);
-        if self.file_types.is_empty() { all } else { crate::media::mime::allowed_from(&all, Some(self.file_types.clone())) }
+        if self.file_types.is_empty() {
+            return crate::media::mime::allowed_mimes(cfg);
+        }
+        self.file_types.iter().flat_map(|k| crate::media::mime::kind_types(cfg, k)).collect()
     }
 }
 
