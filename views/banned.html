@@ -5,7 +5,7 @@
       
       <!-- BANNED VIEW -->
       <div id="banned-view" class="banned-container{% if not isBanned %} banned-page-hidden{% endif %}"{% if isBanned %} data-known{% endif %}>
-          <h1 class="banned-title">YOU ARE BANNED!</h1>
+          <h1 class="banned-title">You are banned</h1>
           <div class="banned-details">
               <p class="banned-detail">
                   <span class="banned-detail-label">Reason</span>
@@ -27,31 +27,26 @@
               </p>
           </div>
           <div>
-              {% if boards_only %}<a href="/" class="btn btn-outline-danger banned-leave-btn">Back to the boards</a>{% else %}<a href="{{ logout_url or "/logout" }}" class="btn btn-outline-danger banned-leave-btn">Leave</a>{% endif %}
+              {% if boards_only %}<a href="/" class="banned-leave-btn">Back to the boards</a>{% else %}<a href="{{ logout_url or "/logout" }}" class="banned-leave-btn">Leave</a>{% endif %}
           </div>
       </div>
 
       <!-- UNBANNED / GOOD STANDING VIEW -->
       <div id="unbanned-view" class="unbanned-container{% if isBanned %} banned-page-hidden{% endif %}">
-          <div class="banned-ok-badge">
-              <i class="fa-solid fa-shield-halved"></i>
-          </div>
-          <h1 class="banned-ok-title">YOU ARE NOT BANNED</h1>
+          <h1 class="banned-ok-title">You are not banned</h1>
           <p class="banned-ok-text">
-              Your account, connection, and device are in good standing. There are no active bans on this browser.
+              There is no ban on your account, your connection or this browser.
           </p>
           <div class="banned-details">
-              <div class="banned-ok-row">
-                  <span class="banned-ok-label">Status</span>
-                  <span class="banned-ok-status"><i class="fa-solid fa-circle"></i> Clear / Active</span>
-              </div>
-              <div class="banned-ok-row">
-                  <span class="banned-ok-label">IP Address</span>
-                  <code class="banned-ok-ip">{{ (clientIp or "127.0.0.1") }}</code>
-              </div>
+              {% if clientIp %}
+              <p class="banned-detail">
+                  <span class="banned-detail-label">Your IP address</span>
+                  <strong>{{ clientIp }}</strong>
+              </p>
+              {% endif %}
           </div>
           <div>
-              <a href="/" class="btn banned-home-btn">Return to Home</a>
+              <a href="/" class="banned-home-btn">Return to Home</a>
           </div>
       </div>
 
