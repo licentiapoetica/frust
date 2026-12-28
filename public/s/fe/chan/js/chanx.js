@@ -77,7 +77,7 @@
       ['threading', false, 'Quote threading', 'Replies under the post they answer.'],
     ],
     'Watcher': [
-      ['watcher', true, 'Thread watcher', 'Follow threads and see what is new in them.'],
+      ['watcher', true, 'Thread watcher', 'Follow threads and see what is new in them. Logged in, you get a notification for every reply.'],
       ['autoWatch', true, 'Watch my threads', 'Threads you start.', 'watcher'],
       ['autoWatchReply', true, 'Watch threads I reply to', '', 'watcher'],
       ['watchStar', false, 'Watch buttons', 'A star on each thread, not only in the first post\'s menu.', 'watcher'],
@@ -975,6 +975,7 @@
       draw();
       if (res.pending) { flash(res.msg, 'success'); closeQR(true); return; }
       if (isReply ? on('autoWatchReply') : on('autoWatch')) watch(isReply ? { ...D.thread, last_no: res.no } : { no: res.no, board: res.board, title: p.sub, teaser: p.com, url: res.url.split('#')[0], last_no: res.no });
+      else if (!isReply && on('watcher')) tellAccount(keyOf(res.no, res.board), false); // (the server follows one's own threads)
       if (!isReply) {
         if (on('qrOpenAfter')) { location.href = res.url; return; }
         flash('Thread posted.', 'success');
@@ -1095,14 +1096,61 @@
   let watcher = null;
   let watcherCount = null;
   const isWatched = no => Boolean(watched[keyOf(no)]);
+  // Logged in, the account follows the watched threads: it gets a notification for every reply, and the list
+  // is the same in every browser. `watchSync`: what each account was known to follow, which tells a thread
+  // that was added here from one that was dropped elsewhere.
+  const account = D.account || '';
+  const synced = change => {
+    const all = store.get('watchSync', {});
+    const set = new Set(all[account] || []);
+    change?.(set);
+    all[account] = [...set];
+    if (change) store.set('watchSync', all);
+    return set;
+  };
+  const tellAccount = async (key, yes) => {
+    if (!account) return;
+    // until it is said: a new one here, or one to drop (syncWatch tries again)
+    synced(s => (yes ? s.delete(key) : s.add(key)));
+    const [board, no] = key.split('/');
+    try {
+      await api('/api/v2/boards/subscribe', { board, no, watch: yes ? '1' : '0' });
+      synced(s => (yes ? s.add(key) : s.delete(key)));
+    } catch { /* next time */ }
+  };
+  const syncWatch = async () => {
+    if (!account) return;
+    const d = await api('/api/v2/boards/watched');
+    watched = store.map('watch');
+    const known = synced();
+    const read = store.map('read');
+    const there = new Map(d.threads.map(t => [keyOf(t.no, t.board), t]));
+    const drop = [];
+    const add = [];
+    there.forEach((t, key) => {
+      if (watched[key]) return;
+      if (known.has(key)) drop.push(key);
+      else watched[key] = { board: t.board, title: t.title || t.teaser || `No.${t.no}`, url: t.url, last: read[key] || t.last_no, new: 0, quotes: 0, by: account };
+    });
+    Object.entries(watched).forEach(([key, t]) => {
+      // (another account's on this browser aren't this one's)
+      if (there.has(key) || t.gone || t.archived || (t.by && t.by !== account)) return;
+      if (!known.has(key)) { t.by = account; add.push(key); } else if (key !== threadKey) delete watched[key];
+    });
+    synced(s => { s.clear(); there.forEach((_, key) => s.add(key)); });
+    saveWatch();
+    for (const key of drop) await tellAccount(key, false);
+    for (const key of add.slice(0, 30)) await tellAccount(key, true);
+  };
   const watch = t => {
     if (!on('watcher')) return;
     const key = keyOf(t.no, t.board);
     const old = watched[key];
-    watched[key] = { board: t.board, title: t.title || t.teaser || `No.${t.no}`, url: t.url, last: Math.max(t.last_no || t.no, old?.last || 0), new: 0, quotes: 0 };
+    watched[key] = { board: t.board, title: t.title || t.teaser || `No.${t.no}`, url: t.url, last: Math.max(t.last_no || t.no, old?.last || 0), new: 0, quotes: 0, by: account || undefined };
     saveWatch();
+    tellAccount(key, true);
   };
-  const unwatch = key => { delete watched[key]; saveWatch(); };
+  const unwatch = key => { delete watched[key]; saveWatch(); tellAccount(key, false); };
   const toggleWatch = t => (isWatched(t.no) ? unwatch(keyOf(t.no)) : watch(t));
   const threadInfo = node => {
     const no = Number(node.dataset.no);
@@ -1129,7 +1177,7 @@
   const refreshWatcher = async force => {
     const list = Object.entries(watched).filter(([key, t]) => !t.gone && !t.archived && key !== threadKey);
     // one tab asks, the others read the result from the storage
-    if (!list.length || (!force && Date.now() - store.get('watchAt', 0) < 55000)) return;
+    if ((!list.length && !account) || (!force && Date.now() - store.get('watchAt', 0) < 55000)) return;
     store.set('watchAt', Date.now());
     try {
       for (let i = 0; i < list.length; i += 50) {
@@ -1149,6 +1197,7 @@
         }
       }
       saveWatch();
+      await syncWatch();
     } catch { /* next time */ }
   };
   const toggleWatcher = () => {
@@ -2018,6 +2067,9 @@
   const wrap = (name, fn) => { const old = fe[name]; fe[name] = data => { old?.(data); fn(data); }; };
   if (inThread) {
     fe.itemId = D.thread.item_id;
+    // a reply that shows up in front of them needs no message about it
+    const told = fe.notify;
+    fe.notify = data => { if (document.hidden || Number(data?.item_id) !== Number(D.thread.item_id)) told?.(data); };
     wrap('comments', data => { if (Number(data?.item_id) === Number(D.thread.item_id) && on('updater') && on('autoUpdate')) { quiet = 0; update(); } });
     wrap('reconnected', () => { if (on('updater') && on('autoUpdate')) update(); });
   } else if (inIndex || inCatalog) {

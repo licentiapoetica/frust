@@ -22,7 +22,7 @@ pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/boards\/delete-by$", Guard::Perm(P::ModDeleteItems), delete_by);
 }
 
-fn str_of(body: &Value, key: &str) -> String {
+pub(super) fn str_of(body: &Value, key: &str) -> String {
     match &body[key] {
         Value::String(s) => s.trim().to_string(),
         Value::Number(n) => n.to_string(),

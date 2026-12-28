@@ -157,6 +157,10 @@ async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Re
     data["page_meta"] = json!({ "title": format!("/{}/ - {subject}", board.slug), "description": info["teaser"] });
     data["og_image"] = if board.is_nsfw() || info["text_only"] == true { Value::Null } else { json!(crate::thumbs::url(t.item_id)) };
     data["can_reply"] = json!(!t.archived && (!t.locked || v.staff) && data["post_problem"].is_null());
+    if let Some(s) = req.session() {
+        let row = crate::sql!("SELECT 1 FROM comment_subscriptions WHERE is_subscribed AND user_id = ", s.id as i32, " AND item_id = ", t.item_id as i32);
+        info["watched"] = json!(row.fetch_optional(&st.db).await?.is_some());
+    }
     data["thread"] = info;
     data["posts"] = json!(posts);
     data["ch_view"] = json!("thread");

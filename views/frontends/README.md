@@ -245,6 +245,9 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
   `teaser`, `sticky`, `locked`, `archived`, `archived_at`, `expires_at`, `replies`, `files`, `posters`,
   `last_no`, `bumped`, `bump_limit` / `image_limit` (reached), `page`; on the index also `op`, `last` (the
   last replies), `omitted`, `omitted_files`.
+- `thread.watched` (the thread's page, logged in): the account follows it. Watching a thread is a normal
+  subscription (`comment_subscriptions`, `POST /api/v2/boards/subscribe`), so replies send notifications;
+  chanx.js keeps its watcher the same as `GET /api/v2/boards/watched`.
 - Every board numbers its posts from 1: a number needs its board (server/src/boards/numbers.rs).
 - A post: `no` (its number on the board), `id` (the comment's, for reports and the anchor `#c<id>` the site's
   own links lead to; the post's own is `#p<no>`), `thread` (its thread's number), `item_id`, `board`, `op`, `subject`, `name`, `trip`,

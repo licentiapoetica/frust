@@ -109,7 +109,6 @@ const PERMS: &[P] = &[
     P::Tag,
     P::Rate,
     P::RateAny,
-    P::Subscribe,
     P::Lists,
     P::Meme,
     P::Chan,
