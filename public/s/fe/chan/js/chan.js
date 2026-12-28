@@ -143,7 +143,7 @@
     const form = e.target;
     if (!(form instanceof HTMLFormElement) || !form.classList.contains('ch-ajax')) return;
     e.preventDefault();
-    if (form.dataset.chConfirm && !confirm(form.dataset.chConfirm)) return;
+    if (form.dataset.chConfirm && !await window.f0ckAsk(form.dataset.chConfirm)) return;
     let body = formBody(form);
     // a file upload (a list's picture): the form as it is, without the no-JS return address
     if (form.enctype === 'multipart/form-data') {
@@ -366,7 +366,7 @@
     if (!btn) return;
     const tag = btn.closest('[data-tag]')?.dataset.tag;
     const id = document.getElementById('tags')?.dataset.itemId;
-    if (!tag || !id || !confirm(`Remove the tag "${tag}"?`)) return;
+    if (!tag || !id || !await window.f0ckAsk(`Remove the tag "${tag}"?`, { yes: 'Remove' })) return;
     btn.disabled = true;
     try {
       await send(`/api/v2/tags/${id}/${encodeURIComponent(tag)}`, {}, 'DELETE');

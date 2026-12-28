@@ -547,7 +547,7 @@ async fn deleting_posts() {
     // (a fresh install takes the permission from this setting)
     let Some(s) = site_with(|c| c["websrv"]["allow_comment_deletion"] = true.into()).await else { return };
     s.board("b", &[]).await;
-    let p = s.send("frontend=chan", &[("board", "b"), ("com", "guest thread")], true).await;
+    let p = s.send("frontend=chan", &[("board", "b"), ("com", "guest thread"), ("password", "pw")], true).await;
     let (me, no) = (guest(&p), json_of(&p)["no"].as_i64().unwrap());
     let del = async |who: &str, no: i64, more: &[(&str, &str)]| {
         let n = no.to_string();
@@ -558,7 +558,7 @@ async fn deleting_posts() {
     let gone =
         async |no: i64| sqlx::query_scalar::<_, bool>("SELECT is_deleted FROM comments WHERE id = $1").bind(s.cid(no).await).fetch_one(s.t.db()).await.unwrap();
 
-    let mine = s.ok(&me, &[("thread", &no.to_string()), ("com", "mine")], true).await;
+    let mine = s.ok(&me, &[("thread", &no.to_string()), ("com", "mine"), ("password", "pw")], true).await;
     let hers = s.reply(&s.alice, no, "hers").await;
     for (who, n) in [("frontend=chan", mine), (s.bob.as_str(), mine), (me.as_str(), hers), (s.alice.as_str(), mine)] {
         assert_eq!(del(who, n, &[]).await.status, 403, "{who}");
@@ -567,10 +567,11 @@ async fn deleting_posts() {
     // the file alone, then the post
     let files = async || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM comment_files").fetch_one(s.t.db()).await.unwrap();
     assert_eq!(files().await, 1);
-    assert_eq!(del(&me, mine, &[("file_only", "1")]).await.status, 200);
+    assert_eq!(del(&me, mine, &[("file_only", "1"), ("password", "pw")]).await.status, 200);
     assert_eq!((files().await, gone(mine).await), (0, false));
     assert_eq!(std::fs::read_dir(&s.t.st.cfg().paths.c).unwrap().count(), 0, "the file is gone too");
-    assert_eq!(del(&me, mine, &[]).await.status, 200);
+    assert_eq!(del(&me, mine, &[]).await.status, 403, "the cookie alone isn't enough");
+    assert_eq!(del(&me, mine, &[("password", "pw")]).await.status, 200);
     let p = del(&s.alice, hers, &[]).await;
     assert_eq!(p.status, 200, "{}", p.body);
     assert!(gone(mine).await && gone(hers).await);
@@ -582,8 +583,8 @@ async fn deleting_posts() {
     assert!(gone(other).await && n == 1);
 
     // the thread with its first post
-    assert_eq!(del(&me, no, &[("file_only", "1")]).await.status, 403);
-    assert_eq!(del(&me, no, &[]).await.status, 200);
+    assert_eq!(del(&me, no, &[("file_only", "1"), ("password", "pw")]).await.status, 403);
+    assert_eq!(del(&me, no, &[("password", "pw")]).await.status, 200);
     assert_eq!(s.t.get(&format!("/b/thread/{no}"), Some(&me)).await.status, 404);
     assert!(!s.t.get("/b", Some(&me)).await.body.contains("guest thread"));
     assert_eq!(s.send(&me, &[("thread", &no.to_string()), ("com", "x")], false).await.status, 404);
@@ -1760,6 +1761,18 @@ async fn deleting_with_a_password_and_while_banned() {
         assert_eq!(del("frontend=chan", n, password).await.status, 403, "{n} {password}");
     }
     assert_eq!(del("frontend=chan", one, "hunter2").await.status, 200);
+    // the browser it was posted with needs it too; without one nobody but staff deletes the post
+    let p = del(&me, two, "").await;
+    assert!(p.status == 403 && p.body.contains("Type the password"), "{}", p.body);
+    for password in ["", "hunter2"] {
+        let p = del(&me, bare, password).await;
+        assert!(p.status == 403 && p.body.contains("without a password"), "{}", p.body);
+    }
+    let page = async |who: &str| s.t.get(&format!("/b/thread/{no}"), Some(who)).await.body;
+    assert_eq!(page(&me).await.matches(" data-deletable").count(), 1, "the one with a password");
+    assert_eq!(page(&s.alice).await.matches(" data-deletable").count(), 2, "an account's own");
+    let ask = s.t.get(&format!("/b/thread/{no}?delete={two}"), Some(&me)).await.body;
+    assert!(ask.contains(&format!("id=\"d{two}\"")) && ask.matches("type=\"password\"").count() == 3, "{ask}");
     // logged in as somebody else: nothing a moderator did
     let three = s.ok(&me, &[("thread", &no), ("com", "three"), ("password", "hunter2")], false).await;
     assert_eq!(del(&s.bob, three, "hunter2").await.status, 200);
@@ -1781,13 +1794,13 @@ async fn deleting_with_a_password_and_while_banned() {
     assert!(kept);
     s.sql("UPDATE board_bans SET expires_at = now() - interval '1 minute'").await;
 
-    // guessing ends soon; the browser it was posted with isn't affected
+    // guessing ends soon
     for _ in 0..20 {
         del("frontend=chan", two, "guess").await;
     }
     let p = del("frontend=chan", two, "hunter2").await;
     assert!(p.status == 403 && p.body.contains("Too many"), "{}", p.body);
-    assert_eq!(del(&me, two, "").await.status, 200);
+    assert_eq!(del(&s.root, two, "").await.status, 200);
     s.finish().await;
 }
 

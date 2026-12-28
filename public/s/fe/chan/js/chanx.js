@@ -848,7 +848,7 @@
     const options = el('input', { type: 'text', name: 'options', placeholder: 'Options', maxlength: '40', 'aria-label': 'Options' });
     const sub = isReply ? null : el('input', { type: 'text', name: 'sub', placeholder: 'Subject', maxlength: '100', 'aria-label': 'Subject' });
     const com = el('textarea', { name: 'com', placeholder: 'Comment', 'aria-label': 'Comment' });
-    const password = form.elements.password ? el('input', { type: 'password', name: 'password', placeholder: 'Password to delete it (optional)', maxlength: '100', autocomplete: 'off', title: form.elements.password.title, 'aria-label': 'Password to delete the post' }) : null;
+    const password = form.elements.password ? el('input', { type: 'password', name: 'password', placeholder: 'Password, to delete the post later', maxlength: '100', autocomplete: 'off', title: form.elements.password.title, 'aria-label': 'Password to delete the post' }) : null;
     const count = el('span', { class: 'chx-qr-count' });
     const file = el('input', { type: 'file', class: 'chx-hide', accept: form.elements.file.getAttribute('accept') || '' });
     const fname = btn('', () => file.click(), { class: 'chx-fname', title: 'Pick a file' });
@@ -1045,7 +1045,7 @@
     paint();
     return new Promise(done => {
       const close = x => { closeSettings(); done(x); };
-      const cancel = () => { if (!strokes.length || confirm('Throw this drawing away?')) close(null); };
+      const cancel = async () => { if (!strokes.length || await window.f0ckAsk('Throw this drawing away?', { yes: 'Throw away' })) close(null); };
       const use = () => c.toBlob(b => close(b && new File([b], `${(under && on.name.replace(/\.\w+$/, '')) || 'drawing'}.png`, { type: 'image/png' })), 'image/png');
       dialog = el('div', { class: 'chx-overlay' }, el('div', { class: 'chx-dialog chx-draw', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Draw' },
         el('nav', {}, color, size, btn('Undo', () => { strokes.pop(); paint(); }), btn('Clear', () => { strokes.length = 0; paint(); }), btn('Use it', use), btn('✕', cancel, { class: 'chx-btn chx-close', title: 'Close', 'aria-label': 'Close' })),
@@ -1062,9 +1062,9 @@
     if (focus !== false) QR.com.focus();
     return QR;
   };
-  const closeQR = keep => {
+  const closeQR = async keep => {
     if (!QR?.open) return;
-    if (!keep && QR.com.value.trim() && on('leaveWarning') && !confirm('Throw this post away?')) return;
+    if (!keep && QR.com.value.trim() && on('leaveWarning') && !await window.f0ckAsk('Throw this post away?', { yes: 'Throw away' })) return;
     if (!keep) QR.com.value = '';
     QR.win.remove();
     QR.open = false;
@@ -1489,18 +1489,26 @@
   };
   const copy = async text => { try { await navigator.clipboard.writeText(text); flash('Copied.', 'success'); } catch { flash('Copying isn\'t allowed here.', 'error'); } };
   const deletePosts = async (nos, fileOnly) => {
-    if (!confirm(fileOnly ? 'Delete the file?' : nos.includes(threadNo) || (!inThread && nos.length === 1) ? 'Delete the post? (The first post takes its thread with it.)' : `Delete ${nos.length === 1 ? 'this post' : `${nos.length} posts`}?`)) return;
-    try {
-      const d = await api('/api/v2/boards/delete', { board: D.board.slug, no: nos, file_only: fileOnly, password: $('#ch-del [name="password"]')?.value || undefined });
-      flash(d.msg, 'success');
-      if (d.deleted.includes(threadNo)) { location.href = base; return; }
-      d.deleted.forEach(no => {
-        const pc = pcOf(no);
-        if (!pc) return;
-        if (fileOnly) $$('.ch-file', pc).forEach(f => f.replaceWith(el('div', { class: 'ch-filetext ch-dim' }, 'File deleted.')));
-        else if (pc.classList.contains('ch-pc-op')) { const t = pc.closest('.ch-thread'); t.nextElementSibling?.matches('hr') && t.nextElementSibling.remove(); t.remove(); } else pc.remove();
-      });
-    } catch (err) { flash(err.message, 'error'); }
+    const own = nos.every(no => 'deletable' in ($('.ch-post', pcOf(no))?.dataset || {}));
+    // guests: always with the password; accounts: only for posts they wrote as a guest
+    const field = $('#ch-del [name="password"]');
+    const ask = field && !(own && window.f0ckSession?.logged_in) ? field.value : null;
+    const text = fileOnly ? 'Delete the file?' : nos.includes(threadNo) || (!inThread && nos.length === 1) ? 'Delete the post? (The first post takes its thread with it.)' : `Delete ${nos.length === 1 ? 'this post' : `${nos.length} posts`}?`;
+    await window.f0ckAsk(text, {
+      yes: 'Delete',
+      password: ask,
+      run: async password => {
+        const d = await api('/api/v2/boards/delete', { board: D.board.slug, no: nos, file_only: fileOnly, password: password || undefined });
+        flash(d.msg, 'success');
+        if (d.deleted.includes(threadNo)) { location.href = base; return; }
+        d.deleted.forEach(no => {
+          const pc = pcOf(no);
+          if (!pc) return;
+          if (fileOnly) $$('.ch-file', pc).forEach(f => f.replaceWith(el('div', { class: 'ch-filetext ch-dim' }, 'File deleted.')));
+          else if (pc.classList.contains('ch-pc-op')) { const t = pc.closest('.ch-thread'); t.nextElementSibling?.matches('hr') && t.nextElementSibling.remove(); t.remove(); } else pc.remove();
+        });
+      },
+    });
   };
   const threadAction = async (no, action) => {
     try {
@@ -1527,7 +1535,7 @@
     const pc = a.closest('.ch-pc');
     const p = info(pc);
     const post = $('.ch-post', pc);
-    const mine = p.you || D.staff;
+    const mine = 'deletable' in post.dataset || D.staff;
     const f = p.files[0];
     const r = a.getBoundingClientRect();
     openMenu(r.left + scrollX, r.bottom + scrollY + 2, [
@@ -1567,7 +1575,7 @@
         el('p', {}, 'Kept in this browser only. ',
           btn('Export', () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ conf, watch: watched, hidden, hiddenThreads, pinned }, null, 2)], { type: 'application/json' })), download: 'board-settings.json' }); a.click(); URL.revokeObjectURL(a.href); }), ' · ',
           btn('Import', () => { const i = el('input', { type: 'file', accept: 'application/json,.json' }); i.addEventListener('change', async () => { try { const d = JSON.parse(await i.files[0].text()); if (!d.conf) throw new Error(); Object.entries(d).forEach(([k, v]) => { if (['conf', 'watch', 'hidden', 'hiddenThreads', 'pinned'].includes(k)) store.set(k, v); }); location.reload(); } catch { flash('This isn\'t a settings file.', 'error'); } }); i.click(); }), ' · ',
-          btn('Reset', () => { if (confirm('Set everything back?')) { store.set('conf', {}); location.reload(); } })),
+          btn('Reset', async () => { if (await window.f0ckAsk('Set everything back?', { yes: 'Reset' })) { store.set('conf', {}); location.reload(); } })),
         ...Object.entries(OPTIONS).map(([title, list]) => el('fieldset', {}, el('legend', {}, title), ...list.map(([k, , label, note, parent]) => el('label', { class: `chx-opt${parent ? ' chx-sub' : ''}` },
           el('input', { type: 'checkbox', checked: Boolean(conf[k]), onchange: e => { conf[k] = e.target.checked; if (k === 'notify' && conf[k]) Notification?.requestPermission?.(); changed(); } }), ` ${label}`, note ? el('small', {}, ` – ${note}`) : null)))),
         el('fieldset', {}, el('legend', {}, 'Numbers'), field('interval', 'Update every', 'seconds'), field('keepReplies', 'Reply pruning keeps', 'replies'), field('dateFormat', 'Date format', '%m/%d/%y(%a)%H:%M:%S when empty')),
@@ -1902,7 +1910,7 @@
   const onBoard = new Set(['settings', 'watcherToggle']); // the ones that work on every page
   document.addEventListener('keydown', e => {
     const c = combo(e);
-    if (!c) return;
+    if (!c || document.querySelector('dialog.f0ck-ask')) return;
     if (gallery) {
       const g = { ArrowLeft: () => gallery.show(gallery.at - 1), ArrowRight: () => gallery.show(gallery.at + 1), Enter: () => gallery.show(gallery.at + 1), p: () => gallery.pause(), 'Ctrl+ArrowRight': () => gallery.slideshow(), 'Shift+ArrowRight': () => gallery.rotate(90), 'Shift+ArrowLeft': () => gallery.rotate(-90), 'Shift+j': () => gallery.jump(), Escape: closeGallery }[c];
       if (g) { e.preventDefault(); e.stopImmediatePropagation(); g(); return; }

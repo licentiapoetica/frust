@@ -249,6 +249,62 @@ class ModAction {
 }
 window.ModAction = ModAction;
 
+/**
+ * Asks in the page instead of the browser's confirm(). Resolves to true (yes) or false.
+ *   yes       the button's text
+ *   password  a password field's first value (asks for one when it is a string)
+ *   run       async (password) => {...}: done before the dialog closes; what it throws is shown in it
+ */
+window.f0ckAsk = (text, { yes = 'Yes', no = 'Cancel', password = null, run = null } = {}) => new Promise(done => {
+  if (document.querySelector('dialog.f0ck-ask')) { done(false); return; }
+  const make = (tag, cls, content) => { const n = document.createElement(tag); n.className = cls; if (content) n.textContent = content; return n; };
+  const dlg = make('dialog', 'f0ck-ask');
+  const form = make('form', 'f0ck-ask-form');
+  const problem = make('p', 'f0ck-ask-problem');
+  problem.setAttribute('role', 'alert');
+  problem.hidden = true;
+  const field = make('input', 'f0ck-ask-field');
+  field.type = 'password';
+  field.maxLength = 100;
+  field.autocomplete = 'off';
+  field.required = true;
+  field.value = password || '';
+  const label = make('label', 'f0ck-ask-label', 'Password of the post');
+  label.append(field);
+  const buttons = make('div', 'f0ck-ask-buttons');
+  const cancel = make('button', 'f0ck-ask-no', no);
+  cancel.type = 'button';
+  const ok = make('button', 'f0ck-ask-yes', yes);
+  ok.type = 'submit';
+  buttons.append(cancel, ok);
+  form.append(make('p', 'f0ck-ask-text', text), ...(password === null ? [] : [label]), problem, buttons);
+  dlg.append(form);
+  const close = answer => { dlg.close(); dlg.remove(); done(answer); };
+  cancel.addEventListener('click', () => close(false));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(false); });
+  // (a click beside it lands on the dialog itself, its contents are the form)
+  dlg.addEventListener('mousedown', e => { if (e.target === dlg) close(false); });
+  // the page's own keys and form scripts don't see any of it
+  ['keydown', 'keyup', 'click'].forEach(t => dlg.addEventListener(t, e => e.stopPropagation()));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!run) { close(true); return; }
+    ok.disabled = true;
+    try {
+      await run(password === null ? null : field.value);
+      if (dlg.isConnected) close(true);
+    } catch (err) {
+      problem.textContent = err.message || 'Failed';
+      problem.hidden = false;
+      ok.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  (password === '' ? field : ok).focus();
+});
+
 // ── Live connection (/api/notifications/ws) ───────────────────────────────────────────────
 // One socket per tab. The server knows the tab by tabId (kept per tab in sessionStorage) and uses
 // the connection for notifications, DMs, presence and live page updates.

@@ -15,7 +15,11 @@
     var form = e.target.closest('form[data-post-form]');
     if (!form) return;
     e.preventDefault();
-    if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
+    if (!form.dataset.confirm) { send(form); return; }
+    window.f0ckAsk(form.dataset.confirm, { yes: 'Delete' }).then(function (yes) { if (yes) send(form); });
+  });
+
+  function send(form) {
     var button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     fetch(form.getAttribute('action'), {
@@ -43,5 +47,5 @@
       })
       .catch(function () { flash('Network error', 'error'); })
       .then(function () { if (button.isConnected) button.disabled = false; });
-  });
+  }
 })();
