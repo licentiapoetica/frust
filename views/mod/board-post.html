@@ -2,13 +2,24 @@
     Plain forms; /s/js/views/mod/board-post.js sends them with fetch. -#}
 {%- set here = "/mod/boards/post/" ~ board ~ "/" ~ post.no -%}
 {%- macro duration() %}
-<label class="adm-board-field"><span>For</span>
-    <select name="duration" class="adm-text adm-select">
-        {%- for d in [["1h", "1 hour"], ["12h", "12 hours"], ["24h", "1 day"], ["48h", "2 days"]] + ([["1w", "1 week"], ["1mo", "1 month"], ["1y", "1 year"], ["permanent", "Forever"]] if is_admin_viewer else []) %}
+<div class="adm-board-field"><span>For</span>
+    <select name="duration" class="adm-text adm-select" aria-label="Ban duration">
+        {%- for d in [["10m", "10 minutes"], ["30m", "30 minutes"], ["1h", "1 hour"], ["6h", "6 hours"], ["12h", "12 hours"], ["24h", "1 day"], ["48h", "2 days"]] + ([["1w", "1 week"], ["1mo", "1 month"], ["1y", "1 year"], ["permanent", "Forever"]] if is_admin_viewer else []) %}
         <option value="{{ d[0] }}"{% if d[0] == "24h" %} selected{% endif %}>{{ d[1] }}</option>
         {%- endfor %}
+        <option value="custom">Custom</option>
     </select>
-</label>
+    <input type="text" name="duration_custom" class="adm-text ban-duration-custom" placeholder="e.g. 5m, 90m, 36h, 1d 12h{% if is_admin_viewer %}, 2w, 3mo{% endif %}" aria-label="Custom ban duration" maxlength="32">
+    <small>Custom: m minutes, h hours, d days, w weeks, mo months, y years.{% if not is_admin_viewer %} At most 48 hours.{% endif %}</small>
+</div>
+{%- endmacro %}
+{%- macro note_fields() %}
+{% if not post.is_deleted %}
+<div class="adm-board-note-fields">
+    <label><input type="checkbox" name="note" value="1"> Show in red under the post:</label>
+    <input type="text" name="note_text" class="adm-text" value="{{ ban_note }}" maxlength="200" aria-label="Text under the post">
+</div>
+{% endif %}
 {%- endmacro %}
 {%- macro hidden() %}
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -62,6 +73,7 @@
                         {{ duration() }}
                     </div>
                     {% if post.ip %}<div class="adm-board-checks"><label><input type="checkbox" name="ip" value="1" checked> Also ban the IP address from the whole site</label></div>{% else %}<p class="adm-muted">No IP address is stored: a guest who clears their cookies can post again.</p>{% endif %}
+                    {{ note_fields() }}
                     <button type="submit" class="adm-btn adm-btn-danger">Ban this guest</button>
                 </form>
                 {% else %}
@@ -73,9 +85,24 @@
                         {{ duration() }}
                     </div>
                     <p class="adm-muted">Without their account they can still post as a guest on boards open to everyone. To stop that too, ban the IP address in the <a href="/admin/bans">ban list</a>.</p>
+                    {{ note_fields() }}
                     <button type="submit" class="adm-btn adm-btn-danger">Ban the account from the site</button>
+                    {% if not post.is_deleted %}<p class="adm-muted">The account's profile shows the ban too: with the text under the post, others could work out who wrote it.</p>{% endif %}
                 </form>
                 {% endif %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if not post.is_deleted and (post.ban_note or ban or post.banned) %}
+        <section class="adm-section">
+            <h2 class="adm-section-title">Text under the post</h2>
+            <div class="adm-panel">
+                <form method="post" action="/api/v2/boards/note" class="adm-board-form" data-post-form>
+                    {{ hidden() }}
+                    <label class="adm-board-field"><span>Everyone sees it, in red. Empty: none.</span><input type="text" name="note_text" class="adm-text" value="{{ (post.ban_note or "") }}" placeholder="{{ ban_note }}" maxlength="200"></label>
+                    <button type="submit" class="adm-btn">Save</button>
+                </form>
             </div>
         </section>
         {% endif %}

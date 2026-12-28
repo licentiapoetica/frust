@@ -85,7 +85,7 @@ fn local(t: DateTime<Utc>) -> String {
 }
 
 /// "3 days" until a ban is over.
-fn left(until: DateTime<Utc>, now: DateTime<Utc>) -> String {
+pub(crate) fn left(until: DateTime<Utc>, now: DateTime<Utc>) -> String {
     let m = ((until - now).num_seconds().max(0) + 59) / 60;
     let (n, unit) = match m {
         0..=119 => (m.max(1), "minute"),

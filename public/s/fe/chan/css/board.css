@@ -395,6 +395,13 @@ body:not(.ch-page-shell, .ch-page-login) {
   white-space: pre-wrap;
 }
 
+.ch-bannote {
+  margin: 0 2.5rem 1em;
+  color: var(--ch-ban);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .ch-msg:empty {
   margin: .2rem 0;
 }

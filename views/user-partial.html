@@ -210,6 +210,8 @@
             <div class="user-profile-mod-field user-profile-mod-field-last">
                 <label class="user-profile-mod-label">{{ t("profile.ban_modal_duration") }}</label>
                 <select id="ban-duration" class="user-profile-mod-input">
+                    <option value="10m">{{ t("profile.ban_10min") }}</option>
+                    <option value="30m">{{ t("profile.ban_30min") }}</option>
                     <option value="1">{{ t("profile.ban_1h") }}</option>
                     <option value="24">{{ t("profile.ban_1d") }}</option>
                     <option value="168">{{ t("profile.ban_1w") }}</option>

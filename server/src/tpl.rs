@@ -2258,7 +2258,7 @@ mod tests {
         };
         let post = |no: i64, op: bool, files: serde_json::Value, quotes: serde_json::Value, you: bool| {
             serde_json::json!({ "id": no + 900, "no": no, "thread": 100, "item_id": 7, "board": "a", "op": op, "subject": if op { "Cats <3" } else { "" }, "name": "Anonymous", "trip": if op { "!abc" } else { "" },
-                "capcode": if you { "Admin" } else { "" }, "poster_id": "AbCd1234", "time": 1_790_000_000, "iso": "2026-09-21T00:00:00Z", "date": "09/21/26(Mon)00:00:00", "html": "<span class=\"greentext\">&gt;hi</span>",
+                "capcode": if you { "Admin" } else { "" }, "ban_note": if op { "(Banned <3)" } else { "" }, "poster_id": "AbCd1234", "time": 1_790_000_000, "iso": "2026-09-21T00:00:00Z", "date": "09/21/26(Mon)00:00:00", "html": "<span class=\"greentext\">&gt;hi</span>",
                 "files": files, "quotes": quotes, "you": you, "url": format!("/a/thread/100#p{no}"), "backlinks": if op { serde_json::json!([101]) } else { serde_json::json!([]) } })
         };
         let op = post(100, true, serde_json::json!([file(false, "image")]), serde_json::json!([]), false);
