@@ -1281,7 +1281,7 @@
         const wasDead = dead;
         dead = d.thread.archived;
         drawStats(d.thread);
-        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); $('.ch-filereply')?.remove(); $('.ch-replylink')?.replaceChildren(); }
+        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); $('.ch-filereply')?.remove(); $('.ch-bottomreply')?.replaceChildren(); }
         markRead();
         drawUnread();
       } catch (err) {
@@ -1711,7 +1711,7 @@
       if (on('quoteInline') && !q.closest('.chx-preview')) { e.preventDefault(); inline(q); }
       return;
     }
-    if (canPost && t.closest?.('.ch-filereply a, .ch-replylink a')) { e.preventDefault(); openQR(); return; }
+    if (canPost && t.closest?.('.ch-filereply a, .ch-bottomreply a')) { e.preventDefault(); openQR(); return; }
     const no = t.closest?.('.ch-quote-no');
     if (no && canPost) {
       const post = no.closest('.ch-post');

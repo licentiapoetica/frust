@@ -25,7 +25,7 @@
 <hr>
 {% if thread.archived %}<p class="ch-closed">This thread is archived{% if thread.expires_at %} and will be deleted <time data-countdown="{{ thread.expires_at }}">{{ ((thread.expires_at * 1000)|locale_date) }}</time>{% endif %}.</p>{% endif %}
 <div class="ch-ctrl ch-ctrl-bottom"><span>{{ ch_links() }} [<a href="#ch-top">Top</a>] {{ ch_update() }}</span>
-  <span class="ch-replylink">{% if can_reply and not post_problem and not thread.archived %}[<a href="{{ thread.url }}?reply=1#ch-formbox" rel="nofollow">Post a Reply</a>]{% endif %}</span>
+  <span class="ch-bottomreply">{% if can_reply and not post_problem and not thread.archived %}[<a href="{{ thread.url }}?reply=1#ch-formbox" rel="nofollow">Post a Reply</a>]{% endif %}</span>
   {{ ch_stats() }}</div>
 <hr class="ch-mobile-hr">
 {% if ch_staff %}
