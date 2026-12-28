@@ -1522,3 +1522,139 @@ async fn a_deleted_board_takes_its_files_along() {
     assert_eq!(sqlx::query_as::<_, (i64, i64)>(q).fetch_one(s.t.db()).await.unwrap(), (0, 4));
     s.finish().await;
 }
+
+/// Deleting a thread takes the files of its replies out of the public folders too, restoring it brings
+/// them back, and purging it deletes them; other threads keep theirs.
+#[tokio::test]
+async fn a_deleted_thread_takes_its_replies_files_along() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let gone = s.thread(&s.alice, "b", "goes").await.to_string();
+    let one = s.ok(&s.bob, &[("thread", &gone), ("com", "one")], true).await;
+    let two = s.ok(&s.bob, &[("thread", &gone), ("com", "two")], true).await;
+    let other = s.thread(&s.alice, "b", "stays").await.to_string();
+    let kept = s.ok(&s.bob, &[("thread", &other), ("com", "kept")], true).await;
+    let dest = async |no: i64| -> String {
+        sqlx::query_scalar("SELECT dest FROM comment_files WHERE comment_id = $1").bind(s.cid(no).await).fetch_one(s.t.db()).await.unwrap()
+    };
+    let (a, b, k) = (dest(one).await, dest(two).await, dest(kept).await);
+    let item = s.item(gone.parse().unwrap()).await;
+    // older reposts are symlinks: the kept one to the first reply's file, the second reply's to the thread's own
+    let (c, up) = (s.t.st.cfg().paths.c.clone(), s.t.st.cfg().paths.b.clone());
+    let own: String = sqlx::query_scalar("SELECT dest FROM items WHERE id = $1").bind(item).fetch_one(s.t.db()).await.unwrap();
+    for (link, to) in [(&k, c.join(&a)), (&b, up.join(&own))] {
+        std::fs::remove_file(c.join(link)).unwrap();
+        std::os::unix::fs::symlink(to, c.join(link)).unwrap();
+    }
+    // a post of the thread names a file of it: that doesn't keep the file
+    s.reply(&s.bob, gone.parse().unwrap(), &format!("see /media/{a}")).await;
+
+    let status = async |path: String| s.t.get(&path, Some("frontend=chan")).await.status;
+    let paths = |d: &str| [format!("/media/{d}"), format!("/t/cf_{}.webp", d.split('.').next().unwrap())];
+    let all = async |want: u16, what: &str| {
+        for p in paths(&a).into_iter().chain(paths(&b)) {
+            assert_eq!(status(p.clone()).await, want, "{what}: {p}");
+        }
+        for p in paths(&k) {
+            assert_eq!(status(p.clone()).await, 200, "{what}: the other thread's {p}");
+        }
+    };
+    all(200, "before").await;
+    assert_eq!(s.staff("/api/v2/boards/delete", &[("no", &gone)]).await.status, 200);
+    all(404, "deleted").await;
+    assert_eq!(std::fs::read(c.join(&k)).unwrap(), PNG);
+    lifetime::trash_public_replies(&s.t.st).await.unwrap();
+    // the same file can be posted again meanwhile
+    s.ok(&s.bob, &[("thread", &other), ("com", "again")], true).await;
+
+    let id = item.to_string();
+    let p = s.staff("/mod/trash/restore", &[("id", &id)]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    all(200, "restored").await;
+    assert_eq!(std::fs::read(c.join(&b)).unwrap(), PNG);
+
+    // one that was deleted when the files still stayed public: put right at the next start
+    sqlx::query("UPDATE items SET is_deleted = true, active = false WHERE id = $1").bind(item).execute(s.t.db()).await.unwrap();
+    all(200, "deleted by an earlier version").await;
+    lifetime::trash_public_replies(&s.t.st).await.unwrap();
+    all(404, "put right").await;
+
+    let p = s.staff("/mod/trash/purge", &[("id", &id), ("reason", "x")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    all(404, "purged").await;
+    let trash = s.t.st.cfg().paths.deleted.clone();
+    assert_eq!(["b", "c", "t"].map(|d| std::fs::read_dir(trash.join(d)).unwrap().count()), [0, 0, 0], "nothing left in the trash");
+    s.finish().await;
+}
+
+/// `/admin/boards` lists the threads that deleted boards left, and deletes them for good.
+#[tokio::test]
+async fn threads_of_deleted_boards_can_be_cleaned_up() {
+    let Some(s) = site().await else { return };
+    let b = s.board("b", &[]).await;
+    s.board("c", &[]).await;
+    for text in ["kept one", "kept two", "in the trash"] {
+        let no = s.thread(&s.alice, "b", text).await.to_string();
+        s.ok(&s.bob, &[("thread", &no), ("com", text)], true).await;
+    }
+    s.thread(&s.alice, "c", "on a living board").await;
+    let ids = [s.item(1).await, s.item(3).await, s.item(5).await];
+    assert_eq!(s.staff("/api/v2/boards/delete", &[("no", "5")]).await.status, 200);
+    let page = async || s.t.get("/admin/boards", Some(&format!("session={}", s.root))).await.body;
+    assert!(!page().await.contains("Threads of deleted boards"));
+    let files: Vec<String> = sqlx::query_scalar("SELECT f.dest::text FROM comment_files f JOIN board_posts p ON p.comment_id = f.comment_id ORDER BY f.id")
+        .fetch_all(s.t.db())
+        .await
+        .unwrap();
+    let p = s.staff("/api/v2/admin/boards/delete", &[("id", &b.id.to_string()), ("confirm", "b"), ("threads", "keep")]).await;
+    assert_eq!(p.status, 200, "{}", p.body);
+    let html = page().await;
+    assert!(
+        html.contains("Threads of deleted boards")
+            && html.contains("3 threads stayed")
+            && html.contains("1 reply, 1 file in them")
+            && html.contains("kept two"),
+        "{html}"
+    );
+    assert!(!html.contains("on a living board"));
+
+    let url = "/api/v2/admin/boards/leftovers";
+    let living: i32 = sqlx::query_scalar("SELECT item_id FROM board_threads").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(s.staff(url, &[]).await.status, 400);
+    assert_eq!(s.staff(url, &[("ids", &living.to_string())]).await.status, 404, "not a thread of a living board");
+    assert_eq!(s.staff(url, &[("all", "1"), ("confirm", "")]).await.status, 400);
+    let p = s.t.post(url, &[CSRF, ("all", "1"), ("confirm", "delete")], &s.alice, true).await;
+    assert_ne!(p.status, 200, "admins only");
+    let status = async |d: &str| s.t.get(&format!("/media/{d}"), Some("frontend=chan")).await.status;
+    assert_eq!((status(&files[0]).await, status(&files[1]).await, status(&files[2]).await), (200, 200, 404));
+
+    // the ticked ones (a form sends the name once for each)
+    let p = s.staff(url, &[("ids", &ids[0].to_string()), ("ids", &ids[2].to_string())]).await;
+    assert!(p.status == 200 && p.body.contains("2 threads deleted, with all files"), "{}", p.body);
+    assert_eq!((status(&files[0]).await, status(&files[1]).await), (404, 200));
+    let p = s.staff(url, &[("all", "1"), ("confirm", "Delete")]).await;
+    assert!(p.body.contains("1 thread deleted"), "{}", p.body);
+    assert_eq!(status(&files[1]).await, 404);
+    assert!(!page().await.contains("Threads of deleted boards"));
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE NOT is_purged AND id = ANY($1)").bind(&ids[..]).fetch_one(s.t.db()).await.unwrap();
+    assert_eq!(left, 0);
+
+    // files an earlier version left when it purged a thread: `f0ckm clean-trash`
+    let no = s.ok(&s.alice, &[("board", "c"), ("thread", "1"), ("com", "see /media/named.png")], true).await;
+    assert_eq!(no, 2);
+    let c = s.t.st.cfg().paths.c.clone();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(48 * 3600);
+    for (name, aged) in [("stray.png", true), ("named.png", true), ("fresh.png", false)] {
+        std::fs::write(c.join(name), PNG).unwrap();
+        if aged {
+            std::fs::File::options().write(true).open(c.join(name)).unwrap().set_modified(old).unwrap();
+        }
+    }
+    let count = || std::fs::read_dir(&c).unwrap().count();
+    assert_eq!(count(), 4);
+    crate::cli::clean_trash_for_test(&s.t.st, &["--dry-run"]).await;
+    assert_eq!(count(), 4);
+    crate::cli::clean_trash_for_test(&s.t.st, &["--yes"]).await;
+    assert!(count() == 3 && !c.join("stray.png").exists());
+    s.finish().await;
+}

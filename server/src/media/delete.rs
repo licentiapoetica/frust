@@ -186,6 +186,59 @@ async fn item_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<ItemFi
     Ok(f)
 }
 
+/// The files of the replies in a board's thread (`c/`; the thread's own file is the item's) that go where
+/// the thread goes. Not one a living comment elsewhere names. (Comments under other uploads keep theirs.)
+async fn reply_files(st: &AppState, id: i64) -> anyhow::Result<Vec<(i32, String, String)>> {
+    let id = id as i32;
+    let rows = sql!(
+        "SELECT f.id, f.dest, f.checksum FROM comment_files f JOIN board_posts p ON p.comment_id = f.comment_id WHERE p.item_id = ",
+        id,
+        " AND NOT EXISTS (SELECT 1 FROM comments c JOIN items i ON i.id = c.item_id
+             WHERE strpos(c.content, f.dest) > 0 AND c.item_id <> ",
+        id,
+        " AND NOT i.is_deleted AND NOT COALESCE(c.is_deleted, false)) ORDER BY f.id"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    Ok(rows.iter().map(|r| (r.i64("id").unwrap_or(0) as i32, r.string("dest"), r.string("checksum"))).filter(|f| is_plain_name(&f.1)).collect())
+}
+
+/// `cf_<name>.webp`
+pub(crate) fn comment_thumb_name(dest: &str) -> String {
+    format!("cf_{}.webp", dest.split('.').next().unwrap_or(""))
+}
+
+/// Move the files of a thread's replies to the trash. Harmless when they are there already.
+pub async fn trash_replies(st: &AppState, id: i64) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    for (file, dest, checksum) in reply_files(st, id).await? {
+        let (src, dst) = (cfg.paths.c.join(&dest), cfg.paths.deleted.join("c").join(&dest));
+        let thumb = comment_thumb_name(&dest);
+        move_if_there(&cfg.paths.t.join(&thumb), &cfg.paths.deleted.join("t").join(&thumb)).await;
+        let Ok(meta) = tokio::fs::symlink_metadata(&src).await else { continue };
+        // the same file in other posts may only be a link to this one
+        for o in sql!("SELECT dest FROM comment_files WHERE checksum = ", checksum, " AND id <> ", file).fetch_all(&st.db).await? {
+            let o = o.string("dest");
+            if is_plain_name(&o) {
+                crate::routes::comments::take_over(&src, &cfg.paths.c.join(o)).await;
+            }
+        }
+        let r = if meta.file_type().is_symlink() {
+            // The data itself, what it links to can be deleted meanwhile
+            match tokio::fs::copy(&src, &dst).await {
+                Ok(_) => tokio::fs::remove_file(&src).await,
+                Err(e) => Err(e),
+            }
+        } else {
+            super::move_file(&src, &dst).await
+        };
+        if let Err(e) = r {
+            tracing::error!("[DELETE] Failed to move c/{dest} to deleted/, it is still public: {e}");
+        }
+    }
+    Ok(())
+}
+
 /// Move `src` if it exists.
 async fn move_if_there(src: &Path, dst: &Path) {
     if tokio::fs::symlink_metadata(src).await.is_ok() {
@@ -202,6 +255,8 @@ pub async fn trash_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<()
 pub async fn trash_item_with(st: &AppState, reposts: &mut Reposts, id: i64, dest: &str) -> anyhow::Result<()> {
     let cfg = st.cfg();
     let (pending, deleted) = (&cfg.paths.pending, &cfg.paths.deleted);
+    // First: a reply's file can be a link to the item's
+    trash_replies(st, id).await?;
     let f = item_files(st, id, dest).await?;
     for name in &f.media {
         move_if_there(&pending.join("b").join(name), &deleted.join("b").join(name)).await;
@@ -230,10 +285,16 @@ pub async fn publish_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<
             }
         }
     }
+    for (_, dest, _) in reply_files(st, id).await? {
+        let thumb = comment_thumb_name(&dest);
+        move_if_there(&cfg.paths.deleted.join("c").join(&dest), &cfg.paths.c.join(&dest)).await;
+        move_if_there(&cfg.paths.deleted.join("t").join(&thumb), &cfg.paths.t.join(&thumb)).await;
+    }
     Ok(())
 }
 
-/// Permanently delete all files of an item, wherever they are, and its album entries.
+/// Permanently delete all files of an item, wherever they are, and its album entries. Of a board's thread
+/// also the replies' files (their comments are deleted by the caller or [`crate::boards::lifetime`]).
 pub async fn purge_item(st: &AppState, id: i64, dest: &str) -> anyhow::Result<()> {
     purge_item_with(st, &mut Reposts::load(st).await?, id, dest).await
 }
@@ -256,6 +317,13 @@ pub async fn purge_item_with(st: &AppState, reposts: &mut Reposts, id: i64, dest
             }
         }
     }
+    let posts: Vec<i32> =
+        sql!("SELECT DISTINCT f.comment_id FROM comment_files f JOIN board_posts p ON p.comment_id = f.comment_id WHERE p.item_id = ", id as i32)
+            .fetch_scalar_list(&st.db)
+            .await?;
+    for c in posts {
+        crate::routes::comments::delete_files(st, c, Some(id as i32)).await?;
+    }
     sql!("DELETE FROM album_items WHERE item_id = ", id as i32).execute(&st.db).await?;
     Ok(())
 }
@@ -272,6 +340,9 @@ pub async fn public_files(st: &AppState, id: i64, dest: &str) -> anyhow::Result<
                 out.push(p);
             }
         }
+    }
+    for (_, dest, _) in reply_files(st, id).await? {
+        out.extend([cfg.paths.c.join(&dest), cfg.paths.t.join(comment_thumb_name(&dest))].into_iter().filter(|p| std::fs::symlink_metadata(p).is_ok()));
     }
     Ok(out)
 }

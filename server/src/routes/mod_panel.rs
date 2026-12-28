@@ -219,6 +219,12 @@ async fn move_item_files_to_public(st: &AppState, item: &Row, id: i64) {
 async fn purge_item(st: &AppState, item: &Row, id: i64) -> anyhow::Result<()> {
     mdelete::purge_item(st, id, &item.string("dest")).await?;
     sql!(r#"update "items" set is_purged = true where id = "#, id as i32).execute(&st.db).await?;
+    let posts: Vec<i32> = sql!("SELECT DISTINCT f.comment_id FROM comment_files f JOIN comments c ON c.id = f.comment_id WHERE c.item_id = ", id as i32)
+        .fetch_scalar_list(&st.db)
+        .await?;
+    for c in posts {
+        crate::routes::comments::delete_files(st, c, Some(id as i32)).await?;
+    }
     sql!("delete from comments where item_id = ", id as i32).execute(&st.db).await?;
     crate::private_items::reload_item(st, id).await;
     crate::burn::forget(id);

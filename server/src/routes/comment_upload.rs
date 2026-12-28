@@ -449,7 +449,8 @@ async fn process_file(st: &AppState, user_id: i64, file: &FilePart, mut mime: St
     if let Some(dest) =
         sql!("SELECT dest FROM comment_files WHERE checksum = ", checksum.as_str(), " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("dest"))
     {
-        if let Some(p) = existing_in(&cfg.paths.c, &dest) {
+        // (it can be in the trash)
+        if let Some(p) = existing_in(&cfg.paths.c, &dest).filter(|p| p.is_file()) {
             linked = link_to(&p, &dest_path).await;
         }
     }

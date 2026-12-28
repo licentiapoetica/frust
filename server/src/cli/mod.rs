@@ -51,6 +51,7 @@ Media:
   clean [--dry-run] [--yes]                 Find missing media and delete unreferenced files
   clean-trash [--dry-run] [--yes]           Files of deleted items that are still public (albums deleted
                                             before 2026-12): move them to the trash, delete purged items'
+                                            Also files in comments whose comment is gone
 
 Remote source (config.yaml `remote:`, a f0ck-rs site seen through your account there):
   remote-sync [--full] [--limit <n>] [--thumbs]

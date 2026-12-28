@@ -138,6 +138,38 @@
             <h2 class="adm-section-title">New board</h2>
             <div class="adm-panel" data-boards-live="new">{{ board_form(blank) }}</div>
         </section>
+
+        <div data-boards-live="leftovers">
+            {% if leftovers %}
+            <section class="adm-section" id="leftovers">
+                <h2 class="adm-section-title">Threads of deleted boards</h2>
+                <div class="adm-panel">
+                    <p class="adm-muted">Their board is gone, but {{ leftovers_total }} thread{{ "" if leftovers_total == 1 else "s" }} stayed: as uploads by Anonymous, or in the trash. Deleting them here deletes them for good, with the files of all replies.</p>
+                    <form method="post" action="/api/v2/admin/boards/leftovers" class="adm-board-form" data-board-leftovers>
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="back" value="/admin/boards#boards">
+                        <ul class="adm-board-leftovers">
+                            {% for l in leftovers %}
+                            <li><label><input type="checkbox" name="ids" value="{{ l.id }}"> <img src="{{ l.thumb }}" alt="" loading="lazy" width="48" height="48"> <span class="adm-board-excerpt">{{ l.title or "No text" }}</span></label>
+                                <small>{{ l.replies }} repl{{ "y" if l.replies == 1 else "ies" }}, {{ l.files }} file{{ "" if l.files == 1 else "s" }} in them, {% if l.trashed %}in the <a href="/mod/trash">trash</a>{% else %}<a href="/{{ l.id }}">upload {{ l.id }}</a>{% endif %}</small></li>
+                            {% endfor %}
+                        </ul>
+                        <button type="submit" class="adm-btn adm-btn-danger">Delete the ticked ones for good</button>
+                    </form>
+                    <details class="adm-board-delete">
+                        <summary>Delete all {{ leftovers_total }}</summary>
+                        <form method="post" action="/api/v2/admin/boards/leftovers" data-board-leftovers>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="back" value="/admin/boards#boards">
+                            <input type="hidden" name="all" value="1">
+                            <label class="adm-board-field"><span>Type delete to confirm</span><input type="text" name="confirm" class="adm-text" autocomplete="off" required></label>
+                            <button type="submit" class="adm-btn adm-btn-danger">Delete all of them for good</button>
+                        </form>
+                    </details>
+                </div>
+            </section>
+            {% endif %}
+        </div>
         <datalist id="board-categories">{% for c in boardsList|map(attribute="category")|unique %}{% if c %}<option value="{{ c }}">{% endif %}{% endfor %}</datalist>
     </div>
     {#- inside #main: in-page navigation swaps only that -#}
