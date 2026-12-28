@@ -403,84 +403,82 @@ async fn user_ips(st: AppState, req: Req) -> Res {
 async fn user_ban(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let session = req.session().cloned().unwrap_or_default();
-    let r: anyhow::Result<Result<(), &'static str>> = async {
-        let user_id = body_id(&body, "user_id").ok_or_else(|| anyhow::anyhow!("User not found"))? as i32;
-        let reason = body_str(&body, "reason");
-        if i64::from(user_id) == session.id {
-            return Ok(Err("You can't ban yourself."));
-        }
-        let duration = requested_duration(&body);
-        let Some(target) = sql!(r#"select admin, "user", login from "user" where id = "#, user_id, " limit 1").fetch_optional(&st.db).await? else {
-            anyhow::bail!("User not found");
-        };
-        if target.str("login").is_some_and(crate::boards::is_system_login) {
-            anyhow::bail!("This account is a protected system account and cannot be modified.");
-        }
-        if target.bool("admin") && !session.admin {
-            return Ok(Err("Moderators cannot ban administrators."));
-        }
-        if let Some(msg) = mod_duration_error(session.admin, duration.as_deref()) {
-            return Ok(Err(msg));
-        }
-        // A missing duration used to become an invalid date; treat it as an error, not a permanent ban.
-        if duration.as_deref().map(str::trim).unwrap_or("").is_empty() {
-            anyhow::bail!("Invalid duration");
-        }
-        let expires = ban_expiry(duration.as_deref())?;
-        let exp_bind: crate::db::Bind = expires.into();
-        sql!(r#"update "user" set banned = true, ban_reason = "#, reason.clone(), ", ban_expires = ", exp_bind, " where id = ", user_id)
-            .execute(&st.db)
-            .await?;
-
-        // Anonymous identities: cascade the ban to fingerprint and IPs
-        let fp = sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1")
-            .fetch_optional(&st.db)
-            .await?
-            .map(|r| r.string("fingerprint"));
-        if fp.is_some() || target.str("login").map(|l| l.starts_with("anon_")).unwrap_or(false) {
-            ban_anonymous_user(
-                &st,
-                AnonBan {
-                    user_id: Some(user_id as i64),
-                    fingerprint: fp,
-                    hw_fingerprint: None,
-                    banned_by: Some(session.id),
-                    reason: reason.clone().unwrap_or_default(),
-                    expires,
-                    ban_ips: true,
-                    ban_hardware: false,
-                },
-            )
-            .await?;
-        } else {
-            // Broadcast the ban to the user's live SSE sessions
-            let ips: Vec<String> = sql!("SELECT distinct ip FROM user_ips WHERE user_id = ", user_id).fetch_scalar_list(&st.db).await.unwrap_or_default();
-            let ips: Vec<String> = ips.into_iter().filter(|i| !i.is_empty()).collect();
-            let r = reason.clone().filter(|r| !r.is_empty()).unwrap_or_else(|| "Violation of community rules".into());
-            let payload = json!({ "userId": user_id, "reason": prefix(&r, 300), "expires": iso(expires), "ips": ips });
-            let _ = sql!("SELECT pg_notify('bans', ", payload.to_string(), ")").execute(&st.db).await;
-        }
-        crate::audit::log(
-            &st,
-            session.id,
-            "ban_user",
-            "user",
-            user_id.to_string(),
-            json!({ "reason": body.get("reason"), "duration": duration, "target_user": target.val("user") }),
-        )
-        .await;
-        // Terminate all sessions of this user
-        sql!(r#"delete from "user_sessions" where user_id = "#, user_id).execute(&st.db).await?;
-        // banned from a post on a board (views/mod/board-post.html)
-        crate::routes::boards::staff::note_after_ban(&st, &body, user_id).await?;
-        Ok(Ok(()))
-    }
-    .await;
-    Ok(match r {
+    let user_id = body_id(&body, "user_id").unwrap_or(0) as i32;
+    Ok(match ban_account(&st, &session, &body, user_id).await {
         Ok(Ok(())) => json_resp(&json!({ "success": true }), 200),
         Ok(Err(msg)) => json_resp(&json!({ "success": false, "msg": msg }), 403),
         Err(e) => json_resp(&json!({ "success": false, "msg": err_msg(&e) }), 200),
     })
+}
+
+/// Ban an account as the form (`reason`, `duration`, a board's post to show it on) says. The inner error: why
+/// this moderator may not.
+pub(crate) async fn ban_account(st: &AppState, session: &crate::session::Session, body: &Value, user_id: i32) -> anyhow::Result<Result<(), &'static str>> {
+    let reason = body_str(body, "reason");
+    if i64::from(user_id) == session.id {
+        return Ok(Err("You can't ban yourself."));
+    }
+    let duration = requested_duration(body);
+    let Some(target) = sql!(r#"select admin, "user", login from "user" where id = "#, user_id, " limit 1").fetch_optional(&st.db).await? else {
+        anyhow::bail!("User not found");
+    };
+    if target.str("login").is_some_and(crate::boards::is_system_login) {
+        anyhow::bail!("This account is a protected system account and cannot be modified.");
+    }
+    if target.bool("admin") && !session.admin {
+        return Ok(Err("Moderators cannot ban administrators."));
+    }
+    if let Some(msg) = mod_duration_error(session.admin, duration.as_deref()) {
+        return Ok(Err(msg));
+    }
+    // A missing duration used to become an invalid date; treat it as an error, not a permanent ban.
+    if duration.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        anyhow::bail!("Invalid duration");
+    }
+    let expires = ban_expiry(duration.as_deref())?;
+    let exp_bind: crate::db::Bind = expires.into();
+    sql!(r#"update "user" set banned = true, ban_reason = "#, reason.clone(), ", ban_expires = ", exp_bind, " where id = ", user_id).execute(&st.db).await?;
+
+    // Anonymous identities: cascade the ban to fingerprint and IPs
+    let fp =
+        sql!("SELECT fingerprint FROM anon_identities WHERE user_id = ", user_id, " LIMIT 1").fetch_optional(&st.db).await?.map(|r| r.string("fingerprint"));
+    if fp.is_some() || target.str("login").map(|l| l.starts_with("anon_")).unwrap_or(false) {
+        ban_anonymous_user(
+            st,
+            AnonBan {
+                user_id: Some(user_id as i64),
+                fingerprint: fp,
+                hw_fingerprint: None,
+                banned_by: Some(session.id),
+                reason: reason.clone().unwrap_or_default(),
+                expires,
+                ban_ips: true,
+                ban_hardware: false,
+            },
+        )
+        .await?;
+    } else {
+        // Broadcast the ban to the user's live SSE sessions
+        let ips: Vec<String> = sql!("SELECT distinct ip FROM user_ips WHERE user_id = ", user_id).fetch_scalar_list(&st.db).await.unwrap_or_default();
+        let ips: Vec<String> = ips.into_iter().filter(|i| !i.is_empty()).collect();
+        let r = reason.clone().filter(|r| !r.is_empty()).unwrap_or_else(|| "Violation of community rules".into());
+        let payload = json!({ "userId": user_id, "reason": prefix(&r, 300), "expires": iso(expires), "ips": ips });
+        let _ = sql!("SELECT pg_notify('bans', ", payload.to_string(), ")").execute(&st.db).await;
+    }
+    crate::audit::log(
+        st,
+        session.id,
+        "ban_user",
+        "user",
+        user_id.to_string(),
+        json!({ "reason": body.get("reason"), "duration": duration, "target_user": target.val("user") }),
+    )
+    .await;
+    // Terminate all sessions of this user
+    sql!(r#"delete from "user_sessions" where user_id = "#, user_id).execute(&st.db).await?;
+    // banned from a post on a board (views/mod/board-post.html)
+    crate::routes::boards::staff::note_after_ban(st, body, user_id).await?;
+    Ok(Ok(()))
 }
 
 async fn user_unban(st: AppState, mut req: Req) -> Res {

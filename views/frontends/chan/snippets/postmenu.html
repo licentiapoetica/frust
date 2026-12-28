@@ -9,6 +9,7 @@
     <a href="{{ p.url|replace("#p", "?report=" ~ p.no ~ "#r") }}" rel="nofollow">Report</a>
     {% if pm_mine %}<a href="{{ p.url|replace("#p", "?delete=" ~ p.no ~ "#d") }}" rel="nofollow">Delete</a>{% endif %}
     {% if pm_mine and p.files and not p.op %}<a href="{{ p.url|replace("#p", "?file=1&delete=" ~ p.no ~ "#d") }}" rel="nofollow">Delete file</a>{% endif %}
+    {% if (ch_lookup is defined and ch_lookup) and not p.you %}<a href="{{ p.url|replace("#p", "?ban=" ~ p.no ~ "#b") }}" rel="nofollow">Ban user</a>{% endif %}
     {% for f in p.files %}<a href="{{ f.url }}" download="{{ f.name }}">Download file</a>{% endfor %}
     <a href="{{ p.url }}">Link to this post</a>
     {% if (ch_lookup is defined and ch_lookup) %}<a href="/mod/boards/post/{{ p.board }}/{{ p.no }}" rel="nofollow">Who wrote it (logged)</a>{% endif %}

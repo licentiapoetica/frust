@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 pub fn register(r: &mut Router) {
     r.get_g(r"^\/mod\/boards\/post\/(?<board>[a-z0-9]{1,16})\/(?<no>\d{1,10})$", Guard::Perm(P::ModBan), author);
     r.post_g(r"^\/api\/v2\/boards\/mod$", Guard::Perm(P::ModComments), thread_state);
-    r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_guest);
+    r.post_g(r"^\/api\/v2\/boards\/ban$", Guard::Perm(P::ModBan), ban_poster);
     r.post_g(r"^\/api\/v2\/boards\/unban$", Guard::Perm(P::ModBan), unban_guest);
     r.post_g(r"^\/api\/v2\/boards\/note$", Guard::Perm(P::ModBan), note);
     r.post_g(r"^\/api\/v2\/boards\/delete-by$", Guard::Perm(P::ModDeleteItems), delete_by);
@@ -40,7 +40,7 @@ fn target(t: &boards::Thread, no: i64) -> String {
 }
 
 /// What a post says when its author was banned for it and nobody typed anything else.
-const BAN_NOTE: &str = "(User was banned for this post)";
+pub(super) const BAN_NOTE: &str = "(User was banned for this post)";
 
 /// The note a ban form asks for (`note`: a ticked box, `note_text`), if it does.
 fn note_of(body: &Value) -> Option<String> {
@@ -210,25 +210,29 @@ async fn author(st: AppState, req: Req) -> Res {
     Ok(html(crate::tpl::render(&st, Some(&req), "mod/board-post", data)))
 }
 
-/// Ban the guest who wrote a post (`board`, `no`) from the boards (their cookie, and with `ip` their address from
-/// the site). Accounts are banned like everywhere else.
-async fn ban_guest(st: AppState, mut req: Req) -> Res {
+/// Ban whoever wrote a post (`board`, `no`): a guest from the boards, an account from the whole site. `ip` bans
+/// the address too. The answer doesn't say which of them it was: that is only on the page that logs the look.
+async fn ban_poster(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let Some((t, found)) = post_of(&st, &body).await? else { return fail(404, GONE) };
-    let Some(p) = sql!("SELECT guest_key, ip FROM board_posts WHERE comment_id = ", found.id as i32).fetch_optional(&st.db).await? else {
+    let Some(p) = sql!("SELECT guest_key, author_id, ip FROM board_posts WHERE comment_id = ", found.id as i32).fetch_optional(&st.db).await? else {
         return fail(404, GONE);
     };
-    let Some(key) = p.str("guest_key") else { return fail(400, "This post was written with an account. Ban the account instead.") };
-    if boards::guest_of(&req).as_deref() == Some(key) {
+    let session = req.session().cloned().unwrap_or_default();
+    let account = p.i64("author_id").map(|a| a as i32);
+    let key = p.str("guest_key");
+    if account.is_some_and(|a| i64::from(a) == session.id) || key.is_some_and(|k| boards::guest_of(&req).as_deref() == Some(k)) {
         return fail(400, "This is your own post, you can't ban yourself.");
     }
-    let with_ip = !matches!(str_of(&body, "ip").as_str(), "" | "0") && p.str("ip").is_some();
-    if with_ip && p.str("ip").is_some_and(|ip| crate::security::is_own_ip(&st.cfg(), &req, ip)) {
-        return fail(400, "This post came from your own IP address. Untick the IP address to ban only the guest.");
+    let ip = p.str("ip").filter(|_| !matches!(str_of(&body, "ip").as_str(), "" | "0"));
+    if ip.is_some_and(|ip| crate::security::is_own_ip(&st.cfg(), &req, ip)) {
+        return fail(400, "This post came from your own IP address. Untick the IP address to ban without it.");
     }
-    let (by, admin) = req.session().map(|s| (s.id, s.admin)).unwrap_or_default();
     let duration = bans::requested_duration(&body);
-    if let Some(why) = bans::mod_duration_error(admin, duration.as_deref()) {
+    if duration.as_deref().unwrap_or("").is_empty() {
+        return fail(400, "Pick how long.");
+    }
+    if let Some(why) = bans::mod_duration_error(session.admin, duration.as_deref()) {
         return fail(403, why);
     }
     let expires = match bans::ban_expiry(duration.as_deref()) {
@@ -237,20 +241,37 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
     };
     let reason: String = str_of(&body, "reason").chars().take(300).collect();
     let until: crate::db::Bind = expires.into();
-    sql!(
-        "INSERT INTO board_bans (guest_key, reason, banned_by, expires_at) VALUES (",
-        key,
-        ", ",
-        reason.as_str(),
-        ", ",
-        by as i32,
-        ", ",
-        until.clone(),
-        ") ON CONFLICT (guest_key) DO UPDATE SET reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, expires_at = EXCLUDED.expires_at, created_at = now()"
-    )
-    .execute(&st.db)
-    .await?;
-    if let (true, Some(ip)) = (with_ip, p.str("ip")) {
+    match (account, key) {
+        (Some(user), _) => {
+            // (with its own entry in the audit log, and the note)
+            if bans::ban_account(&st, &session, &body, user).await?.is_err() {
+                return fail(403, "You can't ban the author of this post.");
+            }
+        }
+        (None, Some(key)) => {
+            sql!(
+                "INSERT INTO board_bans (guest_key, reason, banned_by, expires_at) VALUES (",
+                key,
+                ", ",
+                reason.as_str(),
+                ", ",
+                session.id as i32,
+                ", ",
+                until.clone(),
+                ") ON CONFLICT (guest_key) DO UPDATE SET reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, expires_at = EXCLUDED.expires_at, created_at = now()"
+            )
+            .execute(&st.db)
+            .await?;
+            let note = note_of(&body);
+            if let Some(n) = &note {
+                set_note(&st, &found, Some(n)).await?;
+            }
+            let details = json!({ "reason": reason, "duration": duration, "ip": ip.is_some(), "note": note });
+            crate::audit::log(&st, session.id, "board_ban_guest", "board_post", target(&t, found.no), details).await;
+        }
+        (None, None) => return fail(400, "The account that wrote this post is deleted."),
+    }
+    if let Some(ip) = ip {
         // as it was stored: an address, or its hash (bans.rs ip_ban)
         let hashed = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
         let hash = if hashed { ip.to_string() } else { crate::security::hash_ip(&st.cfg(), ip) };
@@ -260,7 +281,7 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
             ", ",
             hash,
             ", ",
-            by as i32,
+            session.id as i32,
             ", ",
             if reason.is_empty() { "Banned by moderator" } else { reason.as_str() },
             ", ",
@@ -270,13 +291,7 @@ async fn ban_guest(st: AppState, mut req: Req) -> Res {
         .execute(&st.db)
         .await?;
     }
-    let note = note_of(&body);
-    if let Some(n) = &note {
-        set_note(&st, &found, Some(n)).await?;
-    }
-    let details = json!({ "reason": reason, "duration": duration, "ip": with_ip, "note": note });
-    crate::audit::log(&st, by, "board_ban_guest", "board_post", target(&t, found.no), details).await;
-    Ok(json_resp(&json!({ "success": true, "msg": "Guest banned." }), 200))
+    Ok(json_resp(&json!({ "success": true, "msg": "Banned." }), 200))
 }
 
 async fn unban_guest(st: AppState, mut req: Req) -> Res {

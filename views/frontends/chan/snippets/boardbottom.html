@@ -31,10 +31,38 @@
   </form>
 </div>
 {% endif %}{% endfor %}{% endif %}
+{% if ch_lookup %}
+{%- set ch_ban = (url.qs.ban if (url and url.qs and url.qs.ban) else "") %}
+<div class="ch-modal" id="b{{ ch_ban }}" data-ch-ban role="dialog" aria-modal="true" aria-label="Ban a user">
+  <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
+  <form class="ch-modal-box" method="post" action="/api/v2/boards/ban" id="ch-banform">
+    <h2><span>Ban the author of No.<span class="ch-ban-no">{{ ch_ban }}</span></span></h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ ch_here_url }}">
+    <input type="hidden" name="board" value="{{ board.slug }}">
+    <input type="hidden" name="no" value="{{ ch_ban }}">
+    <label>Reason (they see it)<input type="text" name="reason" maxlength="300" autocomplete="off"></label>
+    <label>For
+      <select name="duration">
+        {%- for d in [["10m", "10 minutes"], ["30m", "30 minutes"], ["1h", "1 hour"], ["6h", "6 hours"], ["12h", "12 hours"], ["24h", "1 day"], ["48h", "2 days"]] + ([["1w", "1 week"], ["1mo", "1 month"], ["1y", "1 year"], ["permanent", "Forever"]] if session.admin else []) %}
+        <option value="{{ d[0] }}"{% if d[0] == "24h" %} selected{% endif %}>{{ d[1] }}</option>
+        {%- endfor %}
+        <option value="custom">Custom</option>
+      </select>
+      <input type="text" name="duration_custom" class="ban-duration-custom" placeholder="e.g. 5m, 90m, 36h, 1d 12h{% if session.admin %}, 2w, 3mo{% endif %}" aria-label="Custom ban duration" maxlength="32">
+    </label>
+    <div class="ch-ban-note"><label class="ch-inline-check"><input type="checkbox" name="note" value="1"> Show in red under the post</label>
+      <input type="text" name="note_text" value="{{ ban_note }}" maxlength="200" aria-label="Text under the post"></div>
+    <label class="ch-inline-check"><input type="checkbox" name="ip" value="1" checked> Also ban the IP address, if it is stored</label>
+    <p class="ch-ban-hint">A guest is banned from the boards, an account from the whole site.</p>
+    <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Ban</button></p>
+  </form>
+</div>
+{% endif %}
 <div class="ch-modal" id="r{{ ch_report }}" data-ch-report role="dialog" aria-modal="true" aria-label="Report a post">
   <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
   <form class="ch-modal-box" method="post" action="/api/v2/report" id="ch-reportform">
-    <h2>Report post No.<span class="ch-report-no">{{ ch_report }}</span></h2>
+    <h2><span>Report post No.<span class="ch-report-no">{{ ch_report }}</span></span></h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="{{ ch_here_url }}">
     <input type="hidden" name="comment_id" value="{% if posts is defined and posts is sequence %}{% for p in posts %}{% if p.no|string == ch_report %}{{ p.id }}{% endif %}{% endfor %}{% endif %}">

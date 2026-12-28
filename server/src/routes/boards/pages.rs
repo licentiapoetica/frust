@@ -95,6 +95,7 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
         "boards": boards::grouped(st, &v.cfg, req.session()),
         "ch_staff": v.staff,
         "ch_lookup": crate::perms::can(st, req.session(), crate::perms::P::ModBan),
+        "ban_note": super::staff::BAN_NOTE,
         "post_problem": boards::post_problem(st, &v.cfg, req.session(), board),
         "board_captcha": board_captcha(st, req, v, board),
         "page_meta": { "title": format!("/{}/ - {}", board.slug, board.name), "description": board.description },

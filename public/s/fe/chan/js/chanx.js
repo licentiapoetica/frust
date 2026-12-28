@@ -1281,7 +1281,7 @@
         const wasDead = dead;
         dead = d.thread.archived;
         drawStats(d.thread);
-        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); $('.ch-filereply')?.remove(); }
+        if (dead && !wasDead) { closeQR(true); $$('.ch-updater').forEach(b => b.replaceChildren()); $('.ch-filereply')?.remove(); $('.ch-replylink')?.replaceChildren(); }
         markRead();
         drawUnread();
       } catch (err) {
@@ -1531,6 +1531,15 @@
     $('input[name="comment_id"]', dlg).value = $('.ch-post', pcOf(no))?.dataset.id || '';
     location.hash = `r${no}`;
   };
+  const banUser = no => {
+    const dlg = $('[data-ch-ban]');
+    if (!dlg) return;
+    dlg.id = `b${no}`;
+    $('.ch-ban-no', dlg).textContent = no;
+    $('input[name="no"]', dlg).value = no;
+    location.hash = `b${no}`;
+    $('input[name="reason"]', dlg).focus();
+  };
   const postMenu = (a, no) => {
     const pc = a.closest('.ch-pc');
     const p = info(pc);
@@ -1542,6 +1551,7 @@
       ['Report', () => report(no)],
       mine && ['Delete', () => deletePosts([no], false)],
       mine && f && !p.op && ['Delete file', () => deletePosts([no], true)],
+      D.lookup && !p.you && ['Ban user', () => banUser(no)],
       p.op ? !inThread && ['Hide thread', () => toggleThread(no)] : ['Hide only this', () => { hidden[keyOf(no)] = 1; saveHidden(); refreshHiding(); }],
       !p.op && ['Hide with replies', () => { hidden[keyOf(no)] = 2; saveHidden(); refreshHiding(); }],
       on('watcher') && p.op && [isWatched(no) ? 'Stop watching' : 'Watch thread', () => toggleWatch(threadInfo(pc.closest('.ch-thread')))],
@@ -1693,7 +1703,7 @@
       if (on('quoteInline') && !q.closest('.chx-preview')) { e.preventDefault(); inline(q); }
       return;
     }
-    if (canPost && t.closest?.('.ch-filereply a')) { e.preventDefault(); openQR(); return; }
+    if (canPost && t.closest?.('.ch-filereply a, .ch-replylink a')) { e.preventDefault(); openQR(); return; }
     const no = t.closest?.('.ch-quote-no');
     if (no && canPost) {
       const post = no.closest('.ch-post');
@@ -1781,6 +1791,17 @@
         location.hash = '_';
       } catch (err) { flash(err.message, 'error'); }
       window.f0ckCapReset?.(f);
+    } else if (f.id === 'ch-banform') {
+      e.preventDefault();
+      const b = $('button[type="submit"]', f);
+      b.disabled = true;
+      try {
+        const r = await api('/api/v2/boards/ban', Object.fromEntries(new FormData(f)));
+        flash(r.msg, 'success');
+        f.reset();
+        location.hash = '_';
+        if (inThread) update(); else refreshIndex();
+      } catch (err) { flash(err.message, 'error'); } finally { b.disabled = false; }
     } else if (f.classList.contains('ch-modform')) {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(f, e.submitter));
