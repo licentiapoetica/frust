@@ -794,6 +794,7 @@ const CONTEXT_KEEP: &[&str] = &[
     "color_scheme",
     "ch_style",
     "ch_styles",
+    "ch_style_auto",
     "custom_favicon",
     "custom_brand_image",
     "chan_image",

@@ -1790,3 +1790,39 @@ async fn deleting_with_a_password_and_while_banned() {
     assert_eq!(del(&me, two, "").await.status, 200);
     s.finish().await;
 }
+
+/// A board's own rules, and the style it has for visitors who picked none.
+#[tokio::test]
+async fn a_board_has_rules_and_a_style() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[("rules", " Be nice <3\r\n\r\nNo dogs "), ("style", "outrun")]).await;
+    s.board("c", &[]).await;
+    let no = s.thread(&s.alice, "b", "op").await;
+    let page = async |path: &str, more: &str| s.t.get(path, Some(&format!("frontend=chan; {more}"))).await.body;
+    let style = |p: &str| p.split("data-style=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    for path in ["/b".to_string(), "/b/catalog".into(), "/b/archive".into(), format!("/b/thread/{no}")] {
+        let p = page(&path, "scheme=light").await;
+        assert!(p.contains("<ol><li>Be nice &lt;3</li><li>No dogs</li></ol>"), "{path}: {p}");
+        assert_eq!(style(&p), "outrun", "{path}");
+        assert!(p.contains("data-own selected>Each board's own"), "{path}");
+        // one's own pick is stronger
+        let p = page(&path, "ch_style=futaba").await;
+        assert!(style(&p) == "futaba" && !p.contains("selected>Each board's own"), "{path}");
+    }
+    let p = page("/c", "x=1").await;
+    assert!(style(&p) == "default" && !p.contains("ch-boardrules") && p.contains("selected>Each board's own"));
+    // back to the boards' own
+    let p = s.t.get("/scheme/chan?style=auto", Some("ch_style=futaba")).await;
+    assert!(p.status == 303 && p.cookies.iter().any(|c| c.starts_with("ch_style=;") && c.contains("1970")), "{:?}", p.cookies);
+
+    // the form shows them, an unknown theme is refused; a program that sends neither keeps them
+    let form = s.t.get("/admin/boards", Some(&s.root)).await.body;
+    assert!(form.contains("Be nice &lt;3\nNo dogs</textarea>") && form.contains("<option value=\"outrun\" selected>"), "{form}");
+    assert_eq!(s.save("b", &[("style", "nonsense")]).await.status, 400);
+    assert_eq!(s.save("b", &[("rules", &"x".repeat(5001))]).await.status, 400);
+    let b = s.board("b", &[]).await;
+    assert_eq!((b.rules.as_str(), b.style.as_str()), ("Be nice <3\nNo dogs", "outrun"));
+    let b = s.board("b", &[("rules", ""), ("style", "")]).await;
+    assert!(b.rules.is_empty() && b.style.is_empty() && !page("/b", "x=1").await.contains("Each board's own"));
+    s.finish().await;
+}

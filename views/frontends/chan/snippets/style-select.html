@@ -3,10 +3,14 @@
     and goes back), so it works without JavaScript; chan.js switches in place. -#}
 <form class="ch-styleform" method="get" action="/scheme/chan">
   <label>Style: <select name="style" data-ch-style>
+    {%- set ch_auto = (ch_style_auto if (ch_style_auto is defined and ch_style_auto) else none) %}
+    {%- if ch_auto %}
+    <option value="auto" data-style="{{ ch_auto.name }}" data-scheme="{{ ch_auto.scheme }}" data-bg="{{ ch_auto.bg }}"{% if ch_auto.own %} data-own{% endif %}{% if ch_auto.picked %} selected{% endif %}>Each board's own</option>
+    {%- endif %}
     {%- for g in [["Imageboard", false], ["Site themes", true]] %}
     <optgroup label="{{ g[0] }}">
       {%- for s in ch_styles %}{% if s.site == g[1] %}
-      <option value="{{ s.name }}" data-scheme="{{ s.scheme }}" data-bg="{{ s.bg }}"{% if s.own %} data-own{% endif %}{% if s.name == ch_style.name %} selected{% endif %}>{{ s.label }}</option>
+      <option value="{{ s.name }}" data-scheme="{{ s.scheme }}" data-bg="{{ s.bg }}"{% if s.own %} data-own{% endif %}{% if s.name == ch_style.name and not (ch_auto and ch_auto.picked) %} selected{% endif %}>{{ s.label }}</option>
       {%- endif %}{% endfor %}
     </optgroup>
     {%- endfor %}

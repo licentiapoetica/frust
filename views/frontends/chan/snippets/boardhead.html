@@ -5,6 +5,12 @@
   <h1 class="ch-board-title">/{{ board.slug }}/ - {{ board.name }}</h1>
   {% if board.description %}<p class="ch-board-sub">{{ board.description }}</p>{% endif %}
 </div>
+{% if board.rules %}
+<details class="ch-boardrules" id="ch-boardrules">
+  <summary>[<span class="ch-fakelink">Rules of /{{ board.slug }}/</span>]</summary>
+  <ol>{% for r in board.rules|split("\n") %}<li>{{ r }}</li>{% endfor %}</ol>
+</details>
+{% endif %}
 <hr>
 {% if ch_view != "archive" %}{% include "frontends/chan/snippets/postform.html" %}{% endif %}
 <hr>
