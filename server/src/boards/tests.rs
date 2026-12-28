@@ -670,7 +670,7 @@ async fn bans() {
 
     // an account's post: the account is banned instead, with the page's own form
     let hers = s.reply(&s.alice, no, "hers").await;
-    assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &hers.to_string())]).await.status, 400);
+    assert_eq!(s.staff("/api/v2/boards/ban", &[("no", &hers.to_string())]).await.status, 400, "no length");
     let page = s.t.get(&format!("/mod/boards/post/b/{hers}"), Some(&s.root)).await.body;
     assert!(page.contains("action=\"/api/v2/admin/ban\"") && page.contains("name=\"user_id\" value=\"10\""), "{page}");
     let p = s.staff("/api/v2/admin/ban", &[("user_id", "10"), ("reason", "r"), ("duration", "24h")]).await;
@@ -1837,5 +1837,40 @@ async fn a_board_has_rules_and_a_style() {
     assert_eq!((b.rules.as_str(), b.style.as_str()), ("Be nice <3\nNo dogs", "outrun"));
     let b = s.board("b", &[("rules", ""), ("style", "")]).await;
     assert!(b.rules.is_empty() && b.style.is_empty() && !page("/b", "x=1").await.contains("Each board's own"));
+    s.finish().await;
+}
+
+/// "Ban user" in a post's menu bans whoever wrote it, account or guest, and doesn't tell which it was.
+#[tokio::test]
+async fn banning_from_the_post_menu() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.alice, "b", "op").await.to_string();
+    let p = s.send("frontend=chan", &[("thread", &no), ("com", "guest")], false).await;
+    let by_guest = json_of(&p)["no"].to_string();
+    let mine = s.reply(&s.root, no.parse().unwrap(), "mine").await.to_string();
+    // the menu and the dialog, also without JavaScript
+    let page = s.t.get(&format!("/b/thread/{no}?ban={by_guest}"), Some(&s.root)).await.body;
+    assert!(page.contains(&format!("?ban={by_guest}#b{by_guest}")) && !page.contains(&format!("?ban={mine}#")), "{page}");
+    assert!(page.contains(&format!("id=\"b{by_guest}\" data-ch-ban")) && page.contains("value=\"(User was banned for this post)\""));
+    let page = s.t.get(&format!("/b/thread/{no}"), Some(&s.bob)).await.body;
+    assert!(!page.contains("data-ch-ban") && !page.contains("Ban user") && page.contains("?reply=1#ch-formbox"));
+    let page = s.t.get(&format!("/b/thread/{no}?reply=1"), Some(&s.bob)).await.body;
+    assert!(page.contains("id=\"ch-formbox\" open"), "the link at the bottom opens the form");
+
+    let ban = async |n: &str| s.staff("/api/v2/boards/ban", &[("no", n), ("reason", "spam"), ("duration", "10m"), ("note", "1")]).await;
+    assert_eq!(ban(&mine).await.status, 400);
+    let (a, g) = (ban(&no).await, ban(&by_guest).await);
+    assert_eq!((a.status, g.status, &a.body), (200, 200, &g.body), "the same answer");
+    let banned: Vec<i32> = sqlx::query_scalar(r#"SELECT id FROM "user" WHERE banned AND ban_reason = 'spam' AND ban_expires < now() + interval '11 minutes'"#)
+        .fetch_all(s.t.db())
+        .await
+        .unwrap();
+    let guests: i64 = sqlx::query_scalar("SELECT count(*) FROM board_bans").fetch_one(s.t.db()).await.unwrap();
+    assert_eq!((banned, guests), (vec![10], 1));
+    let page = s.t.get(&format!("/b/thread/{no}"), Some(&s.bob)).await.body;
+    assert_eq!(page.matches("class=\"ch-bannote\"").count(), 2);
+    let p = s.t.post("/api/v2/boards/ban", &[CSRF, ("board", "b"), ("no", &no), ("duration", "10m")], &s.bob, true).await;
+    assert_ne!(p.status, 200, "not for everyone");
     s.finish().await;
 }

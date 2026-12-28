@@ -238,7 +238,7 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
 - `board.html`: `ch_view` = `index` (`/<board>`, `/<board>/<page>`), `catalog` or `archive`; `board`
   (its settings, also `rules`, one per line, and `style`, the one without a pick; `nsfw`, the allowed `mimes`, `account_name`: the name this visitor's posts get when they don't type one, which only admins can there, or null), `boards`, `threads`, `page` / `pages`, `order` (`bump`,
   `last`, `created`, `replies`, `files`) and `search` (catalog), `ch_staff`, `post_problem` (why this
-  visitor can't post, or null), `ch_banner` (one of the board's `banners`, at random, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
+  visitor can't post, or null), `ch_lookup` (may ban: the ban dialog and the author's page), `ban_note` (the usual text under a banned post), `ch_banner` (one of the board's `banners`, at random, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
   `captcha_human` and `nojs_captcha_id`: moving letters), `page_meta`.
 - `board-thread.html`: the same with `ch_view` = `thread`, plus `thread`, `posts`, `can_reply` and `og_image`.
 - A thread: `no` (the opening post's number), `item_id`, `board`, `board_name`, `nsfw`, `url`, `title`,
