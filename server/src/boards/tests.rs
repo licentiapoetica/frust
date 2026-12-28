@@ -1031,6 +1031,36 @@ async fn the_heading_is_the_admins() {
     s.finish().await;
 }
 
+/// A board's file types are its own: pictures on a site whose uploads are videos only.
+#[tokio::test]
+async fn a_board_takes_what_the_uploads_dont() {
+    // the second one doesn't even know pictures any more
+    for known in [None, Some(json!({ "video/mp4": "mp4", "video/webm": "webm" }))] {
+        let set = |c: &mut Value| {
+            c["allowedMimes"] = json!(["video"]);
+            if let Some(k) = &known {
+                c["mimes"] = k.clone();
+            }
+        };
+        let Some(s) = site_with(set).await else { return };
+        // as it was: what the uploads take
+        s.board("b", &[]).await;
+        let r = s.send(&s.alice, &[("board", "b"), ("sub", "x")], true).await;
+        assert!(r.status == 400 && r.body.contains("doesn't take files of this type (image/png)"), "{}", r.body);
+        s.board("b", &[("type_image", "1"), ("type_flash", "1"), ("type_pdf", "1")]).await;
+        let no = s.ok(&s.alice, &[("board", "b"), ("sub", "a picture")], true).await;
+        s.ok(&s.bob, &[("thread", &no.to_string()), ("com", "another")], true).await;
+        let page = s.t.get(&format!("/b/thread/{no}"), Some(&s.bob)).await.body;
+        assert_eq!(page.matches("class=\"ch-thumb\"").count(), 2);
+        let dests: Vec<String> =
+            sqlx::query_scalar("SELECT dest FROM items WHERE title = 'a picture' UNION ALL SELECT dest FROM comment_files").fetch_all(s.t.db()).await.unwrap();
+        assert!(dests.len() == 2 && dests.iter().all(|d| d.ends_with(".png")), "{dests:?}");
+        // the site's uploads still don't
+        assert!(crate::media::mime::allowed_mimes(&s.t.st.cfg()).iter().all(|m| m.starts_with("video/")));
+        s.finish().await;
+    }
+}
+
 /// A board's banners: several pictures, one of them above its pages; without any the site's picture.
 #[tokio::test]
 async fn a_board_has_banners() {
