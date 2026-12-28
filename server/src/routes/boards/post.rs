@@ -218,7 +218,11 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     };
 
     let name = match session {
-        Some(s) if board.account_names() => account_name(s),
+        // (an admin's form has a field with the account's name in it, to write under any other)
+        Some(s) if board.account_names() => match form.joined("name") {
+            Some(n) if s.admin && Some(n.trim()) != boards::account_name(s).as_deref() => trip::parse(st, &n),
+            _ => account_name(s),
+        },
         _ if board.names => trip::parse(st, &form.joined("name").unwrap_or_default()),
         _ => trip::Name::default(),
     };

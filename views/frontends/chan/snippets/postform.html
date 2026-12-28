@@ -19,7 +19,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="{{ (url.pathname if url else "/") }}">
     <input type="hidden" name="board" value="{{ board.slug }}">{% if ch_reply %}<input type="hidden" name="thread" value="{{ thread.no }}">{% endif %}
-    {% if board.account_name %}<div class="ch-row"><span>Name</span><span class="ch-row-name" id="ch-account-name">{{ board.account_name }}</span></div>
+    {% if board.account_name and session and session.admin %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" value="{{ board.account_name }}" placeholder="Anonymous" autocomplete="off" title="Your account's name, or any other. Name#password makes a tripcode"></label>
+    {% elif board.account_name %}<div class="ch-row"><span>Name</span><span class="ch-row-name" id="ch-account-name">{{ board.account_name }}</span></div>
     {% elif board.names %}<label class="ch-row"><span>Name</span><input type="text" name="name" maxlength="150" placeholder="Anonymous" autocomplete="off" title="Name#password makes a tripcode"></label>{% endif %}
     <label class="ch-row"><span>Options</span><input type="text" name="options" maxlength="40" autocomplete="off" title="sage: reply without bumping the thread"></label>
     {% if not ch_reply %}<label class="ch-row"><span>Subject</span><input type="text" name="sub" maxlength="100" autocomplete="off"></label>{% endif %}
@@ -32,12 +33,12 @@
     </div></div>
     {% endif %}
     <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" data-max="{{ (board.max_file_mb * 1048576 if ch_own_max else max_file_size_bytes) }}" data-max-text="{{ ch_max }}" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply and not board.text_threads %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label> <span class="ch-filemax">Max {{ ch_max }}</span></div></div>
-    {% if ch_staff %}<div class="ch-row"><span>Staff</span><label class="ch-inline-check"><input type="checkbox" name="capcode" value="1"> Show capcode</label></div>{% endif %}
+    {% if ch_staff %}<div class="ch-row"><span>Staff</span><label class="ch-inline-check"><input type="checkbox" name="capcode" value="1"> Show <strong class="ch-cap-{{ ("admin" if session and session.admin else "mod") }}">## {{ ("Admin" if session and session.admin else "Mod") }}</strong> behind the name</label></div>{% endif %}
     <div class="ch-row"><span></span><button type="submit" class="ch-btn">Post</button></div>
     <ul class="ch-formrules">
       <li>Files: {% if board.file_types %}{{ board.file_types|join(", ") }}{% else %}what the site takes{% endif %}, up to {{ ch_max }}.{% if not ch_reply and board.text_threads %} A thread can start without one.{% endif %}</li>
       <li>{{ board.max_threads }} threads live at a time, {{ board.bump_limit }} replies bump a thread{% if board.archive_hours %}, {{ board.archive_hours }} hours without a bump archive it{% endif %}{% if board.purge_days %}, the archive keeps it for {{ board.purge_days }} days{% endif %}.</li>
-      <li>Please read the <a href="/rules">rules</a> before posting. {% if board.account_name and board.account_name != "Anonymous" %}Your posts here show the name of your account.{% else %}Nobody sees who you are; moderators can look it up when a rule is broken.{% endif %}</li>
+      <li>Please read the <a href="/rules">rules</a> before posting. {% if board.account_name and board.account_name != "Anonymous" %}{% if session and session.admin %}Your posts here show the name of your account unless you type another one.{% else %}Your posts here show the name of your account.{% endif %}{% else %}Nobody sees who you are; moderators can look it up when a rule is broken.{% endif %}</li>
     </ul>
   </form>
 </details>

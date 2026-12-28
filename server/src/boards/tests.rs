@@ -490,7 +490,7 @@ async fn names_and_tripcodes() {
     s.finish().await;
 }
 
-/// A board that needs an account shows its name, and nobody can write under another one.
+/// A board that needs an account shows its name, and nobody but an admin can write under another one.
 #[tokio::test]
 async fn account_boards_show_the_account() {
     let Some(s) = site().await else { return };
@@ -506,9 +506,16 @@ async fn account_boards_show_the_account() {
     assert_eq!((name(before).await.0, name(typed).await.0.as_deref()), (None, Some("Me")));
     for access in ["accounts", "members", "staff"] {
         s.board("b", &[("post_access", access)]).await;
-        let no = s.ok(&s.root, &[("board", "b"), ("com", "x"), ("name", "Somebody#else")], true).await;
-        let (n, trip) = name(no).await;
-        assert!(n.is_some_and(|n| n != "Somebody") && trip.is_none(), "{access}");
+        let no = s.ok(&s.root, &[("board", "b"), ("com", "x")], true).await;
+        let (own, trip) = name(no).await;
+        assert!(own.is_some() && trip.is_none(), "{access}");
+        // an admin's form has the account's name in it, to change
+        let page = s.t.get("/b", Some(&s.root)).await.body;
+        assert!(page.contains("name=\"name\"") && page.contains(&format!("value=\"{}\"", own.as_deref().unwrap())));
+        for (typed, want) in [(own.as_deref().unwrap(), own.as_deref()), ("Somebody", Some("Somebody")), ("", None)] {
+            let no = s.ok(&s.root, &[("board", "b"), ("com", "x"), ("name", typed)], true).await;
+            assert_eq!(name(no).await, (want.map(str::to_string), None), "{access}: {typed}");
+        }
     }
     s.board("b", &[("post_access", "accounts")]).await;
     let page = s.t.get("/b", Some(&s.alice)).await.body;

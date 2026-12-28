@@ -827,6 +827,11 @@
     const close = btn('✕', () => closeQR(), { title: 'Close', 'aria-label': 'Close' });
     const w = makeWindow('chx-qr', isReply ? `Reply to No.${threadNo}` : 'New thread', close);
     const name = form.elements.name ? el('input', { type: 'text', name: 'name', placeholder: 'Name', maxlength: '150', 'aria-label': 'Name' }) : null;
+    // An admin on a board that shows the account's name: it is in the field, another one is kept apart
+    // from the name used on the other boards
+    const ownName = form.elements.name?.defaultValue || '';
+    const nameKey = ownName ? 'nameAccount' : 'name';
+    if (name) name.value = ownName;
     // a board that shows the account's name: there to see, not to change
     const fixed = $('#ch-account-name', form)?.textContent;
     const shownName = fixed ? el('input', { type: 'text', value: fixed, disabled: '', title: 'Your posts here show the name of your account', 'aria-label': 'Name' }) : name;
@@ -838,17 +843,22 @@
     const fname = btn('', () => file.click(), { class: 'chx-fname', title: 'Pick a file' });
     const spoiler = el('input', { type: 'checkbox' });
     const cap = form.elements.capcode ? el('input', { type: 'checkbox' }) : null;
+    if (cap) {
+      cap.checked = store.get('capcode', false) === true;
+      cap.addEventListener('change', () => store.set('capcode', cap.checked));
+    }
     const clear = btn('✕', () => { picked = null; draw(); }, { title: 'Remove the file', 'aria-label': 'Remove the file' });
     const captcha = el('div', { class: 'chx-captcha' });
     const send = el('button', { type: 'submit', class: 'ch-btn' }, 'Submit');
     const warn = el('div', { class: 'chx-warn', role: 'status' });
     const pngs = !D.board.mimes?.length || D.board.mimes.includes('image/png');
     const draws = async () => { const x = await drawPad(picked); if (x) takeFile(x); };
-    const more = el('div', { class: 'chx-qr-more', hidden: true }, el('label', { class: 'ch-inline-check' }, spoiler, ' Spoiler'), cap ? el('label', { class: 'ch-inline-check' }, cap, ' Show capcode') : null);
+    const more = el('div', { class: 'chx-qr-more', hidden: true }, el('label', { class: 'ch-inline-check' }, spoiler, ' Spoiler'));
+    const capLine = cap ? el('label', { class: 'ch-inline-check chx-qr-cap' }, cap, ' Show ', $('strong', form.elements.capcode.parentElement).cloneNode(true)) : null;
     const plus = icon('square-plus', 'More: spoiler', () => { more.hidden = !more.hidden; plus.setAttribute('aria-expanded', String(!more.hidden)); });
     plus.setAttribute('aria-expanded', 'false');
     const f = el('form', {},
-      el('div', { class: 'chx-qr-line' }, shownName, options), sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
+      el('div', { class: 'chx-qr-line' }, shownName, options), capLine, sub ? el('div', { class: 'chx-qr-line' }, sub) : null,
       el('div', { class: 'chx-qr-text' }, com, count), captcha,
       el('div', { class: 'chx-qr-file' }, btn('Files', () => file.click(), { class: 'ch-btn' }),
         el('div', { class: 'chx-qr-picked' }, fname, clear, pngs ? icon('pen-to-square', 'Draw (on the picked picture, if there is one)', () => draws()) : null,
@@ -939,7 +949,7 @@
         say(res.msg || 'Posting failed.');
         return;
       }
-      if (name && on('rememberName')) store.set('name', name.value);
+      if (name && on('rememberName')) store.set(nameKey, name.value === ownName ? null : name.value);
       if (on('rememberOptions')) store.set('options', options.value); else options.value = '';
       captcha.replaceChildren();
       if (!D.staff) cool(isReply ? D.board.reply_cooldown : D.board.thread_cooldown);
@@ -972,7 +982,7 @@
       const pasted = e.clipboardData?.files[0];
       if (pasted) { e.preventDefault(); takeFile(pasted); }
     });
-    if (name && on('rememberName')) name.value = store.get('name', '');
+    if (name && on('rememberName')) name.value = store.get(nameKey, null) ?? ownName;
     if (on('rememberOptions')) options.value = store.get('options', '');
     if ($('.ch-row-cap cap-widget', form)) needCaptcha();
     addEventListener('beforeunload', e => { if (!leaving && on('leaveWarning') && QR.open && (com.value.trim() || picked)) e.preventDefault(); });
