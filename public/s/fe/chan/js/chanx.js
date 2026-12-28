@@ -1205,6 +1205,7 @@
   let nextAt = 0;
   let quiet = 0;
   let updating = null;
+  let stale = false;
   let again = false;
   const interval = () => {
     const s = Math.max(5, Number(conf.interval) || 30);
@@ -1251,11 +1252,15 @@
         markRead();
         drawUnread();
       } catch (err) {
-        if (err.status === 404) {
+        if (err.data?.gone) {
           dead = true;
           updaterSays('Thread deleted');
           drawUnread();
-        } else quiet++;
+        } else {
+          quiet++;
+          // the site was updated since this page was opened
+          if (err.status === 404 || err.status === 409) stale = true;
+        }
       } finally {
         updating = null;
         nextAt = Date.now() + interval() * 1000;
@@ -1266,6 +1271,7 @@
   };
   const tick = () => {
     if (!inThread || dead || updating) return;
+    if (stale) { updaterSays('The site was updated. Please reload the page.'); return; }
     if (!on('autoUpdate')) { updaterSays(''); return; }
     const s = Math.ceil((nextAt - Date.now()) / 1000);
     if (s <= 0) update(); else updaterSays(String(s));

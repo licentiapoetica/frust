@@ -1393,6 +1393,11 @@ async fn every_board_starts_at_one() {
     assert!(look.contains("/b/ No.5") && look.contains("&gt;&gt;2 &gt;&gt;4 &gt;&gt;99"), "{look}");
     let p = page("/b/thread/1?report=2").await;
     assert!(p.contains(&format!("name=\"comment_id\" value=\"{}\"", s.cid(2).await)), "{p}");
+    // a thread that isn't there says so; a page from before the numbers is told to reload
+    let p = s.t.get("/api/v2/boards/b/thread/77?after=0", Some("frontend=chan")).await;
+    assert_eq!((p.status, json_of(&p)["gone"].as_bool()), (404, Some(true)));
+    let p = s.t.get("/api/v2/boards/thread/501?after=501", Some("frontend=chan")).await;
+    assert!(p.status == 409 && p.body.contains("reload"), "{}", p.body);
     let v = json_of(&s.t.get("/api/v2/boards/c/post/1", Some("frontend=chan")).await);
     assert_eq!((v["board"].as_str(), v["url"].as_str()), (Some("c"), Some("/c/thread/1#p1")));
 
