@@ -300,7 +300,7 @@ impl TestDb {
             std::fs::create_dir_all(d).unwrap();
         }
         for base in [&p.pending, &p.deleted] {
-            for sub in ["b", "t", "ca"] {
+            for sub in ["b", "c", "t", "ca"] {
                 std::fs::create_dir_all(base.join(sub)).unwrap();
             }
         }

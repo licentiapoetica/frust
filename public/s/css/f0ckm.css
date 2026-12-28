@@ -41616,6 +41616,38 @@ body .item-layout-container.item-share-view .item-main-content {
   border-top: 1px solid var(--nav-border-color);
 }
 
+.adm-board-leftovers {
+  width: 100%;
+  max-height: 480px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.adm-board-leftovers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--nav-border-color);
+}
+
+.adm-board-leftovers label {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.adm-board-leftovers img {
+  flex: none;
+  object-fit: cover;
+}
+
 .adm-board-excerpt {
   flex: 1 1 240px;
   min-width: 0;

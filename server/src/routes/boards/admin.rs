@@ -15,6 +15,7 @@ pub fn register(r: &mut Router) {
     r.get_g(r"^\/admin\/boards\/?$", Guard::AdminAuth, page);
     r.post_g(r"^\/api\/v2\/admin\/boards$", Guard::AdminAuth, save);
     r.post_g(r"^\/api\/v2\/admin\/boards\/delete$", Guard::AdminAuth, delete);
+    r.post_g(r"^\/api\/v2\/admin\/boards\/leftovers$", Guard::AdminAuth, leftovers_delete);
     // multipart: checks the session and the form's token itself (profile_media::admin_upload)
     r.pre(Method::POST, r"^\/api\/v2\/admin\/boards\/banners$", None, banners_add);
     r.post_g(r"^\/api\/v2\/admin\/boards\/banners\/delete$", Guard::AdminAuth, banner_delete);
@@ -36,6 +37,9 @@ const NUMBERS: [(&str, &str, i64, i64, i64, &str); 11] = [
     ("reply_cooldown", "Seconds between replies", 15, 0, 86_400, "Per poster. Staff don't wait."),
     ("id", "", 0, 0, i32::MAX as i64, ""),
 ];
+
+/// So many of them are listed on the page, newest first.
+const LEFTOVERS_SHOWN: i64 = 100;
 
 async fn page(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
@@ -68,9 +72,15 @@ async fn page(st: AppState, req: Req) -> Res {
         .map(|(k, label, _, min, max, help)| json!({ "key": k, "label": label, "min": min, "max": max, "help": help }))
         .collect();
     let names = crate::tpl::frontend_names(&st, &cfg);
+    let left = lifetime::leftovers(&st, LEFTOVERS_SHOWN).await?;
     let data = json!({
         "session": req.session_value(),
         "boardsList": list,
+        "leftovers": left.iter().map(|r| json!({
+            "id": r.val("id"), "title": r.val("title"), "replies": r.i64("replies"), "files": r.i64("files"), "trashed": r.bool("is_deleted"),
+            "thumb": if r.bool("is_deleted") { format!("/mod/deleted/t/{}.webp", r.i64("id").unwrap_or(0)) } else { crate::thumbs::url(r.i64("id").unwrap_or(0)) },
+        })).collect::<Vec<_>>(),
+        "leftovers_total": left.first().and_then(|r| r.i64("total")).unwrap_or(0),
         "blank": blank,
         "numbers": numbers,
         "access": ACCESS.iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
@@ -352,21 +362,61 @@ async fn delete(st: AppState, mut req: Req) -> Res {
     }
     boards::changed(&st).await;
     crate::audit::log(&st, by, "board_delete", "board", b.slug.clone(), json!({ "threads": threads, "kept": keep })).await;
-    let mut msg = format!("/{} is gone.", b.slug);
-    if !keep {
-        // Usually done before the answer; a big board's files go on being deleted, by the lifetime job if need be
-        let job = tokio::spawn({
-            let st = st.clone();
-            async move { lifetime::purge_deleted_boards(&st).await }
-        });
-        msg = match tokio::time::timeout(std::time::Duration::from_secs(5), job).await {
-            Ok(Ok(Ok(()))) => format!("/{} is gone, with its threads and all their files.", b.slug),
-            Err(_) => format!("/{} is gone. Its files are still being deleted.", b.slug),
-            Ok(r) => {
-                tracing::error!("[BOARDS] Deleting the files of /{}/ failed, trying again within a minute: {r:?}", b.slug);
-                format!("/{} is gone. Some of its files couldn't be deleted yet; the site tries again every minute (see the errors).", b.slug)
-            }
-        };
+    if keep {
+        return Ok(json_resp(&json!({ "success": true, "msg": format!("/{} is gone.", b.slug) }), 200));
     }
+    let (gone, st2) = (format!("/{} is gone", b.slug), st.clone());
+    let msg = match finished(async move { lifetime::purge_deleted_boards(&st2).await }).await {
+        Some(true) => format!("{gone}, with its threads and all their files."),
+        Some(false) => format!("{gone}. Some of its files couldn't be deleted yet; the site tries again every minute (see the errors)."),
+        None => format!("{gone}. Its files are still being deleted."),
+    };
+    Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
+}
+
+/// Wait up to 5 seconds for a deletion, which goes on after that: whether it worked, `None` when it isn't done.
+async fn finished(job: impl Future<Output = anyhow::Result<()>> + Send + 'static) -> Option<bool> {
+    let job = tokio::spawn(async move {
+        let r = job.await;
+        if let Err(e) = &r {
+            tracing::error!("[BOARDS] Deleting files failed: {e:#}");
+        }
+        r.is_ok()
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), job).await.ok().map(|r| r.unwrap_or(false))
+}
+
+/// Delete threads that deleted boards left behind, for good: the picked ones (`ids`), or all of them
+/// (`all`, with "delete" typed as `confirm`).
+async fn leftovers_delete(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let only = if on(&body, "all") {
+        if !text(&body, "confirm").unwrap_or_default().eq_ignore_ascii_case("delete") {
+            return fail(400, "Type delete to confirm.");
+        }
+        None
+    } else {
+        let ids: Vec<i32> = match &body["ids"] {
+            Value::Array(a) => a.iter().filter_map(crate::config::as_int).filter_map(|n| n.try_into().ok()).collect(),
+            v => v.as_str().unwrap_or("").split(',').filter_map(|n| n.trim().parse().ok()).collect(),
+        };
+        if ids.is_empty() {
+            return fail(400, "Pick the threads to delete.");
+        }
+        Some(ids)
+    };
+    let by = req.session().map(|s| s.id).unwrap_or(0);
+    let ids = lifetime::hide_leftovers(&st, only, Some(by as i32)).await?;
+    if ids.is_empty() {
+        return fail(404, "These threads don't exist any more.");
+    }
+    let n = ids.len();
+    crate::audit::log(&st, by, "board_leftovers_delete", "board", String::new(), json!({ "threads": n })).await;
+    let (what, st2) = (format!("{n} thread{}", if n == 1 { "" } else { "s" }), st.clone());
+    let msg = match finished(async move { lifetime::purge_leftovers(&st2, ids).await }).await {
+        Some(true) => format!("{what} deleted, with all files."),
+        Some(false) => return fail(500, "Some files couldn't be deleted (see the errors). The threads are in the trash and stay in this list: try again."),
+        None => format!("{what} deleted. The files are still being deleted; what stays in this list can be deleted again."),
+    };
     Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
 }

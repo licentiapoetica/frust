@@ -113,6 +113,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("board_create", "boards", "Made board"),
     ("board_update", "boards", "Changed board"),
     ("board_delete", "boards", "Deleted board"),
+    ("board_leftovers_delete", "boards", "Deleted threads of deleted boards"),
     ("board_thread_state", "boards", "Changed thread"),
     ("board_thread_move", "boards", "Moved thread"),
     ("board_post_delete", "boards", "Deleted board post"),

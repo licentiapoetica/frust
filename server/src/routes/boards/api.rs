@@ -196,7 +196,7 @@ async fn delete(st: AppState, mut req: Req) -> Res {
         if is_op {
             delete_thread(&st, t.item_id, by).await?;
         } else {
-            crate::routes::comments::delete_files(&st, id).await?;
+            crate::routes::comments::delete_files(&st, id, None).await?;
             let empty = sql!("SELECT trim(content) = '' AS empty FROM comments WHERE id = ", id).fetch_optional(&st.db).await?.is_some_and(|r| r.bool("empty"));
             if !file_only || empty {
                 sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", id).execute(&st.db).await?;

@@ -452,6 +452,7 @@ async fn main() -> Result<()> {
         &cfg.paths.pending.join("t"),
         &cfg.paths.pending.join("ca"),
         &cfg.paths.deleted.join("b"),
+        &cfg.paths.deleted.join("c"),
         &cfg.paths.deleted.join("t"),
         &cfg.paths.deleted.join("ca"),
     ] {

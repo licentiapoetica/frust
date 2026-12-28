@@ -851,7 +851,7 @@ async fn subscribe_toggle(st: AppState, mut req: Req) -> Res {
 // ── POST /api/comments/:id/delete ───────────────────────────────────────────
 
 /// Before `file` is deleted: a repost that is a symlink to it (`link`) becomes a file of its own.
-async fn take_over(file: &std::path::Path, link: &std::path::Path) {
+pub(crate) async fn take_over(file: &std::path::Path, link: &std::path::Path) {
     if !tokio::fs::symlink_metadata(link).await.is_ok_and(|m| m.file_type().is_symlink()) {
         return;
     }
@@ -868,15 +868,19 @@ async fn take_over(file: &std::path::Path, link: &std::path::Path) {
     }
 }
 
-/// Delete a comment's uploads: rows, files and thumbnails; a file another comment uses stays.
-pub(crate) async fn delete_files(st: &AppState, comment_id: i32) -> anyhow::Result<()> {
+/// Delete a comment's uploads: rows, files and thumbnails; a file another comment uses stays
+/// (not for one under the item `with`, whose comments are all being deleted).
+pub(crate) async fn delete_files(st: &AppState, comment_id: i32, with: Option<i32>) -> anyhow::Result<()> {
     let cfg = st.cfg();
     let files = sql!("SELECT id, dest, checksum FROM comment_files WHERE comment_id = ", comment_id).fetch_all(&st.db).await?;
     for f in files {
         let fid = f.i64("id").unwrap_or(0) as i32;
         let dest = f.string("dest");
         let other = sql!("SELECT dest FROM comment_files WHERE checksum = ", f.string("checksum"), " AND id != ", fid).fetch_all(&st.db).await?;
-        let text_refs = sql!("SELECT id FROM comments WHERE content LIKE ", format!("%{dest}%"), " AND id != ", comment_id).fetch_all(&st.db).await?;
+        let text_refs =
+            sql!("SELECT id FROM comments WHERE content LIKE ", format!("%{dest}%"), " AND id != ", comment_id, " AND item_id IS DISTINCT FROM ", with)
+                .fetch_all(&st.db)
+                .await?;
         // (a comment elsewhere names the file itself: it stays)
         if text_refs.is_empty() {
             if let Some(fp) = crate::http::files::safe_join(&cfg.paths.c, &dest) {
@@ -887,8 +891,12 @@ pub(crate) async fn delete_files(st: &AppState, comment_id: i32) -> anyhow::Resu
                 }
                 let _ = tokio::fs::remove_file(fp).await;
             }
-            if let Some(tp) = crate::http::files::safe_join(&cfg.paths.t, &format!("cf_{}.webp", dest.split('.').next().unwrap_or(""))) {
-                let _ = tokio::fs::remove_file(tp).await;
+            // its thumbnail, and both in the trash (of a deleted thread on a board)
+            let thumb = crate::media::delete::comment_thumb_name(&dest);
+            for (dir, name) in [(cfg.paths.t.clone(), &thumb), (cfg.paths.deleted.join("t"), &thumb), (cfg.paths.deleted.join("c"), &dest)] {
+                if let Some(p) = crate::http::files::safe_join(&dir, name) {
+                    let _ = tokio::fs::remove_file(p).await;
+                }
             }
         }
         sql!("DELETE FROM comment_files WHERE id = ", fid).execute(&st.db).await?;
@@ -926,7 +934,7 @@ async fn delete_comment(st: AppState, mut req: Req) -> Res {
             log_anon_activity(&st, &req, "comment_delete", Some(comment_id as i64), Some(json!({ "item_id": comment.val("item_id") }))).await;
         }
 
-        delete_files(&st, comment_id).await?;
+        delete_files(&st, comment_id, None).await?;
         sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", comment_id).execute(&st.db).await?;
         // The old payload carried the id as the route string.
         notify(&st, "comments", &json!({ "type": "delete", "item_id": comment.val("item_id"), "comment_id": comment_id.to_string() })).await;

@@ -260,7 +260,7 @@ async fn delete_by(st: AppState, mut req: Req) -> Res {
         if r.bool("is_op") {
             super::api::delete_thread(&st, item, Some(by as i32)).await?;
         } else {
-            crate::routes::comments::delete_files(&st, id as i32).await?;
+            crate::routes::comments::delete_files(&st, id as i32, None).await?;
             sql!("UPDATE comments SET is_deleted = true, content = '[deleted]' WHERE id = ", id as i32).execute(&st.db).await?;
             crate::social::helpers::notify(&st, "comments", &json!({ "type": "delete", "item_id": item, "comment_id": id.to_string() })).await;
         }

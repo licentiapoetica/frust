@@ -113,10 +113,11 @@
       sendBanners(banners);
       return;
     }
-    var form = e.target.closest('form[data-board-form], form[data-board-delete]');
+    var form = e.target.closest('form[data-board-form], form[data-board-delete], form[data-board-leftovers]');
     if (!form) return;
     e.preventDefault();
-    var id = form.querySelector('input[name="id"]').value;
+    var field = form.querySelector('input[name="id"]');
+    var id = field ? field.value : '';
     var button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     fetch(form.getAttribute('action'), {

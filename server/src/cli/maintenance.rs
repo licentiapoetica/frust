@@ -351,7 +351,8 @@ pub async fn clean(st: &AppState, args: &Args) -> Result<i32> {
 
 /// Files of deleted items that are still in the public folders: deleting an album used to leave its
 /// entries' files there, and deleting all uploads of a user all of them. Soft-deleted items' files
-/// go to the trash (restoring brings them back), purged items' files are deleted.
+/// go to the trash (restoring brings them back), purged items' files are deleted. Also files in comments
+/// whose comment is gone: purging an upload used to leave them.
 pub async fn clean_trash(st: &AppState, args: &Args) -> Result<i32> {
     use crate::media::delete::{Reposts, public_files, purge_item_with, trash_item_with};
     let dry = args.flag(&["--dry-run"]);
@@ -372,6 +373,14 @@ pub async fn clean_trash(st: &AppState, args: &Args) -> Result<i32> {
         if purged { &mut purge } else { &mut trash }.push((id, r.string("dest")));
     }
     println!("deleted items with public files: {}, purged ones: {}", trash.len(), purge.len());
+    let stray = stray_comment_files(st).await?;
+    println!("files in comments that belong to no comment: {}", stray.len());
+    if !stray.is_empty() {
+        println!("(private messages are encrypted: a file only named in one is listed too)");
+    }
+    for f in &stray {
+        println!("  {}", f.display());
+    }
     if dry {
         return Ok(0);
     }
@@ -386,7 +395,44 @@ pub async fn clean_trash(st: &AppState, args: &Args) -> Result<i32> {
             purge_item_with(st, &mut reposts, *id, dest).await?;
         }
     }
+    if !stray.is_empty() && (yes || confirm(&format!("permanently delete {} file(s) that belong to no comment?", stray.len()))) {
+        for f in &stray {
+            let thumb = f.file_name().map(|n| crate::media::delete::comment_thumb_name(&n.to_string_lossy()));
+            let _ = std::fs::remove_file(f);
+            let _ = std::fs::remove_file(st.cfg().paths.t.join(thumb.unwrap_or_default()));
+        }
+    }
     Ok(0)
+}
+
+/// Files in `c/`, a day old or older, that have no row, that no text on the site names and nothing links to.
+async fn stray_comment_files(st: &AppState) -> Result<Vec<PathBuf>> {
+    let dir = st.cfg().paths.c.clone();
+    let day_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(24 * 3600);
+    let files = list_dir(&dir);
+    let mut used: HashSet<String> = sql!("SELECT dest FROM comment_files").fetch_scalar_list::<String, _>(&st.db).await?.into_iter().collect();
+    for f in &files {
+        if let Ok(target) = std::fs::read_link(dir.join(f)) {
+            used.extend(target.file_name().map(|n| n.to_string_lossy().into_owned()));
+        }
+    }
+    let mut left: Vec<String> = files.into_iter().filter(|f| !used.contains(f)).collect();
+    // (deleted without a trace of what named them: in doubt they stay)
+    let texts = [
+        "SELECT content FROM comments WHERE content ~ '/(c|media)/'",
+        "SELECT message FROM global_chat WHERE message ~ '/(c|media)/'",
+        "SELECT description FROM user_options WHERE description ~ '/(c|media)/'",
+    ];
+    for q in texts {
+        if left.is_empty() {
+            break;
+        }
+        let mut sql = sql!("");
+        sql.push(q);
+        let all: Vec<String> = sql.fetch_scalar_list(&st.db).await?;
+        left.retain(|f| !all.iter().any(|t| t.contains(f.as_str())));
+    }
+    Ok(left.into_iter().map(|f| dir.join(f)).filter(|p| std::fs::symlink_metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t < day_ago)).collect())
 }
 
 #[cfg(test)]
