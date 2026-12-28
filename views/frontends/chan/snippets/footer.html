@@ -8,8 +8,8 @@
   {#- (under a board's threads it is next to "Delete Post": boardbottom.html) -#}
   {% if not (ch_view is defined and ch_view in ["index", "thread"]) %}{% include "frontends/chan/snippets/style-select.html" %}{% endif %}
   {% if not share_view %}
-  <p class="ch-foot-links"><a href="/about">About</a> &bull; <a href="/rules">Rules</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a>{% if session %} &bull; <a href="/settings">Settings</a>{% endif %}</p>
-  <p class="ch-foot-note">All posts are the responsibility of the poster. Threads don't live forever.</p>
+  <p class="ch-foot-links"><a href="/about">About</a> &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a>{% if session %} &bull; <a href="/settings">Settings</a>{% endif %}</p>
+  <p class="ch-foot-note">All posts are the responsibility of the poster.</p>
   {% endif %}
 </footer>
 {#- what chan.js needs to know about the page (prev: the newer item, next: the older one) -#}
