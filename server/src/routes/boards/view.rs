@@ -58,6 +58,8 @@ pub enum Which {
     Live,
     Archived,
     One(i64),
+    /// The live ones an account follows
+    Watched(i64),
 }
 
 /// How the catalog and the index are ordered.
@@ -122,6 +124,12 @@ pub async fn threads(
         Which::Live => q.push(" AND t.archived_at IS NULL"),
         Which::Archived => q.push(" AND t.archived_at IS NOT NULL"),
         Which::One(item) => q.push(" AND t.item_id = ").bind(item as i32),
+        Which::Watched(user) => q
+            .push(
+                " AND t.archived_at IS NULL AND EXISTS (SELECT 1 FROM comment_subscriptions s WHERE s.item_id = t.item_id AND s.is_subscribed AND s.user_id = ",
+            )
+            .bind(user as i32)
+            .push(")"),
     };
     let search = search.trim();
     if !search.is_empty() {

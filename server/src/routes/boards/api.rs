@@ -5,6 +5,9 @@
 //!   thread's state
 //! * `GET /api/v2/boards/<board>/post/<no>`: one post, for the preview of a quote from another thread
 //! * `GET /api/v2/boards/watch?t=<board>/<no>:<last seen>,…`: what is new in watched threads
+//! * `GET /api/v2/boards/watched`: the live threads the account follows
+//! * `POST /api/v2/boards/subscribe`: `board`, `no`, `watch` (`1` / `0`): the account follows a thread, and gets a
+//!   notification for every reply in it, or doesn't any more
 //! * `POST /api/v2/boards/delete`: `board`, `no` (repeatable), `file_only`, `password`: an account's own posts, a
 //!   guest's with the password they were posted with, or anyone's for staff. Not while banned
 
@@ -25,6 +28,8 @@ pub fn register(r: &mut Router) {
     r.exact(Method::GET, "/api/v2/boards/watch", None, watch);
     r.get(r"^\/api\/v2\/boards\/(?<board>[a-z0-9]{1,16})\/thread\/(?<no>\d{1,10})$", updates);
     r.get(r"^\/api\/v2\/boards\/(?<board>[a-z0-9]{1,16})\/post\/(?<no>\d{1,10})$", one);
+    r.exact(Method::GET, "/api/v2/boards/watched", None, watched);
+    r.exact(Method::POST, "/api/v2/boards/subscribe", None, subscribe);
     r.exact(Method::POST, "/api/v2/boards/delete", None, delete);
     // what a page asks that was opened before every board had its own numbers
     r.get(r"^\/api\/v2\/boards\/(?:thread|post)\/\d{1,10}$", before_an_update);
@@ -144,6 +149,48 @@ async fn watch(st: AppState, req: Req) -> Res {
         );
     }
     Ok(json_resp(&json!({ "success": true, "threads": out }), 200))
+}
+
+async fn watched(st: AppState, req: Req) -> Res {
+    let Some(s) = req.session() else { return fail(401, "Please log in.") };
+    let v = Viewer::new(&st, &req);
+    let rows = view::threads(&st, &v, None, Which::Watched(s.id), Order::Bump, "", None).await?;
+    let threads: Vec<Value> = view::threads_json(&st, &rows)
+        .into_iter()
+        .map(|t| json!({ "board": t["board"], "no": t["no"], "url": t["url"], "title": t["title"], "teaser": t["teaser"], "last_no": t["last_no"] }))
+        .collect();
+    Ok(json_resp(&json!({ "success": true, "threads": threads }), 200))
+}
+
+async fn subscribe(st: AppState, mut req: Req) -> Res {
+    let body = req.post().await?.clone();
+    let Some(me) = req.session().map(|s| s.id as i32) else { return fail(401, "Please log in.") };
+    let text = |k: &str| super::staff::str_of(&body, k);
+    let on = text("watch") == "1";
+    let cfg = st.cfg();
+    let found = thread_by_no(&st, &text("board"), text("no").parse().unwrap_or(0)).await?;
+    // stopping works always, also for a thread one can't open any more
+    let Some((t, _)) = found.filter(|(t, _)| !on || (t.live && boards::may_view(&cfg, req.session(), &t.board))) else {
+        return fail(404, "This thread doesn't exist any more.");
+    };
+    if on {
+        if !perms::can(&st, req.session(), P::Subscribe) {
+            return Ok(perms::denied(P::Subscribe));
+        }
+        sql!(
+            "INSERT INTO comment_subscriptions (user_id, item_id, is_subscribed) VALUES (",
+            me,
+            ", ",
+            t.item_id as i32,
+            ", true) ON CONFLICT (user_id, item_id) DO UPDATE SET is_subscribed = true"
+        )
+        .execute(&st.db)
+        .await?;
+    } else {
+        sql!("UPDATE comment_subscriptions SET is_subscribed = false WHERE user_id = ", me, " AND item_id = ", t.item_id as i32).execute(&st.db).await?;
+    }
+    let msg = if on { "You get a notification for every reply in this thread." } else { "You don't watch this thread any more." };
+    Ok(json_resp(&json!({ "success": true, "watched": on, "msg": msg }), 200))
 }
 
 /// Trash a thread: gone for everyone, restorable from the moderators' trash like any upload.

@@ -44,6 +44,7 @@
     wasOpen = true;
   });
 
+  let readLater = false;
   window.F0ckLive.onMessage((msg) => {
     const data = msg.data || {};
     switch (msg.type) {
@@ -58,9 +59,15 @@
         // A comment notification for the item on screen is already read
         const itemId = fe().itemId;
         if (itemId && String(data.item_id) === String(itemId) && !SYSTEM_NOTIFS.includes(data.type)) {
-          fetch(`/api/notifications/item/${itemId}/read`, { method: 'POST', keepalive: true, headers: { 'X-CSRF-Token': window.getCsrfToken() } })
-            .catch(() => {})
-            .then(() => hook('notify', data));
+          const read = () => fetch(`/api/notifications/item/${itemId}/read`, { method: 'POST', keepalive: true, headers: { 'X-CSRF-Token': window.getCsrfToken() } }).catch(() => {});
+          // in a tab nobody looks at it stays unread until they do
+          if (document.hidden) {
+            if (!readLater) {
+              readLater = true;
+              document.addEventListener('visibilitychange', () => { readLater = false; read(); }, { once: true });
+            }
+            hook('notify', data);
+          } else read().then(() => hook('notify', data));
         } else {
           hook('notify', data);
         }

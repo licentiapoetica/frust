@@ -956,6 +956,44 @@ async fn quoted_authors_are_told() {
 }
 
 #[tokio::test]
+async fn watching_a_thread_notifies() {
+    let Some(s) = site().await else { return };
+    s.board("b", &[]).await;
+    let no = s.thread(&s.root, "b", "op").await;
+    let n = no.to_string();
+    let watch = async |who: &str, on: &str| s.t.post("/api/v2/boards/subscribe", &[CSRF, ("board", "b"), ("no", &n), ("watch", on)], who, true).await;
+    let notes = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = 11 AND type = 'subscription'").fetch_one(s.t.db()).await.unwrap()
+    };
+    let list = async || json_of(&s.t.get("/api/v2/boards/watched", Some(&s.bob)).await)["threads"].as_array().unwrap().len();
+    assert_eq!(watch("frontend=chan", "1").await.status, 401);
+    assert_eq!(s.t.get("/api/v2/boards/watched", Some("frontend=chan")).await.status, 401);
+    s.reply(&s.alice, no, "nobody told").await;
+    assert_eq!((notes().await, list().await), (0, 0));
+    // twice is once
+    for _ in 0..2 {
+        assert_eq!(watch(&s.bob, "1").await.status, 200);
+    }
+    assert_eq!(list().await, 1);
+    let page = async || s.t.get(&format!("/b/thread/{no}"), Some(&s.bob)).await.body;
+    assert!(page().await.contains(">Stop watching</button>"));
+    s.reply(&s.alice, no, "told").await;
+    s.reply(&s.bob, no, "not about oneself").await;
+    assert_eq!(notes().await, 1);
+    assert_eq!(watch(&s.bob, "0").await.status, 200);
+    s.reply(&s.alice, no, "not any more").await;
+    assert_eq!((notes().await, list().await), (1, 0));
+    assert!(page().await.contains(">Watch</button>"));
+    // without the permission: only stopping
+    watch(&s.bob, "1").await;
+    s.sql(r#"UPDATE "user" SET permissions = '{"subscribe": false}'::jsonb WHERE id = 11"#).await;
+    let bob = format!("frontend=chan; session={}", s.t.login(11).await);
+    assert_eq!((watch(&bob, "1").await.status, watch(&bob, "0").await.status), (403, 200));
+    assert_eq!(list().await, 0);
+    s.finish().await;
+}
+
+#[tokio::test]
 async fn threads_wait_for_approval() {
     let Some(s) = site().await else { return };
     s.board("b", &[]).await;
