@@ -354,6 +354,10 @@ body:not(.ch-page-shell, .ch-page-login) {
   white-space: nowrap;
 }
 
+.ch-time {
+  margin-right: .25em;
+}
+
 .ch-no a {
   color: inherit;
   text-decoration: none;
