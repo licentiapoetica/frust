@@ -35712,173 +35712,87 @@ body.preview-as-mod .btn-infobox-action {
 
 /* ==== Moved from inline styles: pages ==== */
 
-/* ---- banned.html ---- */
+/* ---- banned.html: a plain box with a title bar, like chan's (chan-shell.css) ---- */
 #main.banned-page-main {
-  padding: 40px 15px;
+  padding: 20px 15px;
   box-sizing: border-box;
-}
-
-.banned-page-center {
-  min-height: 70vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 #banned-view,
 #unbanned-view {
   display: block;
-  background: rgba(18, 18, 20, 0.95);
-  padding: 40px 30px;
-  margin: 0 auto;
-  text-align: center;
-  max-width: 520px;
   width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 0 14px;
   box-sizing: border-box;
+  border: 1px solid var(--nav-border-color);
+  background: var(--dropdown-bg);
+  color: var(--white);
+  text-align: left;
 }
 
-/* Hidden by the template; the inline script may still show #banned-view (style.display = 'block') */
 #banned-view.banned-page-hidden,
 #unbanned-view.banned-page-hidden {
   display: none;
 }
 
-#banned-view .banned-title {
-  color: #ff4757;
-  margin-bottom: 20px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+#banned-view .banned-title,
+#unbanned-view .banned-ok-title {
+  margin: 0;
+  padding: 8px 14px;
+  background: var(--badge-bg);
+  color: var(--white);
+  font-size: 1.1em;
+  font-weight: 700;
 }
 
 #banned-view .banned-details,
 #unbanned-view .banned-details {
-  background: rgba(0,0,0,0.45);
-  border: 1px solid rgba(255,255,255,0.08);
-  padding: 14px 18px;
-  margin-bottom: 25px;
-  text-align: left;
-}
-
-#unbanned-view .banned-details {
-  background: rgba(0,0,0,0.4);
-}
-
-#banned-view .banned-detail {
-  margin: 0;
-  font-size: 0.95em;
-  color: #ddd;
-}
-
-#banned-view .banned-detail + .banned-detail {
-  margin-top: 8px;
-}
-
-#banned-view .banned-detail-label {
-  color: #888;
-  font-size: 0.82em;
-  text-transform: uppercase;
-  display: block;
-  margin-bottom: 2px;
-}
-
-#banned-view #ban-reason-display {
-  color: #ff6b6b;
-  word-break: break-word;
-}
-
-#banned-view #ban-expires-display {
-  color: #bbb;
-}
-
-#banned-view .banned-leave-btn {
-  padding: 10px 24px;
-  border: 1px solid #e74c3c;
-  color: #e74c3c;
-  text-decoration: none;
-  font-weight: 600;
-}
-
-#unbanned-view {
-  border: 2px solid #2ecc71;
-  box-shadow: 0 10px 50px rgba(46, 204, 113, 0.25);
-}
-
-#unbanned-view .banned-ok-badge {
-  width: 80px;
-  height: 80px;
-  background: rgba(46, 204, 113, 0.15);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 20px auto;
-  border: 2px solid rgba(46, 204, 113, 0.4);
-}
-
-#unbanned-view .banned-ok-badge i {
-  font-size: 2.375rem;
-  color: #2ecc71;
-}
-
-#unbanned-view .banned-ok-title {
-  color: #2ecc71;
-  margin-bottom: 10px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  font-size: 1.7em;
+  padding: 14px;
 }
 
 #unbanned-view .banned-ok-text {
-  font-size: 1em;
-  color: #aaa;
-  margin-bottom: 22px;
-  line-height: 1.5;
+  margin: 0;
+  padding: 14px 14px 0;
 }
 
-#unbanned-view .banned-ok-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.banned-details .banned-detail {
+  margin: 0;
 }
 
-#unbanned-view .banned-ok-row:first-child {
-  margin-bottom: 8px;
+.banned-details .banned-detail + .banned-detail {
+  margin-top: 8px;
 }
 
-#unbanned-view .banned-ok-label {
-  color: #888;
-  font-size: 0.88em;
-  text-transform: uppercase;
+.banned-details .banned-detail-label {
+  display: block;
+  font-size: .85em;
+  opacity: .65;
 }
 
-#unbanned-view .banned-ok-status {
-  color: #2ecc71;
-  font-weight: 700;
-  font-size: 0.9em;
+.banned-details strong {
+  overflow-wrap: anywhere;
 }
 
-#unbanned-view .banned-ok-status i {
-  font-size: 0.6em;
-  vertical-align: middle;
-  margin-right: 4px;
+#banned-view #ban-reason-display {
+  color: #e05c5c;
 }
 
-#unbanned-view .banned-ok-ip {
-  color: #ddd;
-  font-family: monospace;
-  font-size: 0.9em;
-}
-
+#banned-view .banned-leave-btn,
 #unbanned-view .banned-home-btn {
-  background: #2ecc71;
-  border: 1px solid #27ae60;
-  color: #fff;
-  padding: 10px 28px;
-  font-size: 1em;
-  font-weight: 600;
-  text-decoration: none;
   display: inline-block;
+  margin: 0 14px;
+  padding: 5px 14px;
+  border: 1px solid var(--nav-border-color);
+  background: var(--badge-bg);
+  color: var(--white);
+  text-decoration: none;
+}
+
+#banned-view .banned-leave-btn:hover,
+#unbanned-view .banned-home-btn:hover {
+  border-color: var(--accent);
 }
 
 /* ---- login.html (standalone page, links f0ckm.css directly) ---- */

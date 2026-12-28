@@ -114,11 +114,6 @@ html.f0ck-shell[theme="light"] .f0ck-shell-page .adm-page-intro {
   padding: 1rem 0;
 }
 
-.f0ck-shell-page .banned-page-center {
-  display: block;
-  min-height: 0;
-}
-
 .f0ck-shell-page :is(#banned-view, #unbanned-view) {
   max-width: 47rem;
   padding: 0 0 .75rem;
@@ -126,10 +121,6 @@ html.f0ck-shell[theme="light"] .f0ck-shell-page .adm-page-intro {
   background: var(--ch-surface-2);
   color: var(--ch-text);
   text-align: left;
-}
-
-.f0ck-shell-page #unbanned-view {
-  box-shadow: none;
 }
 
 .f0ck-shell-page :is(#banned-view .banned-title, #unbanned-view .banned-ok-title) {
@@ -150,14 +141,15 @@ html.f0ck-shell[theme="light"] .f0ck-shell-page .adm-page-intro {
   background: none;
 }
 
-.f0ck-shell-page #banned-view .banned-detail,
-.f0ck-shell-page #unbanned-view :is(.banned-ok-text, .banned-ok-label, .banned-ok-ip) {
+.f0ck-shell-page .banned-details .banned-detail,
+.f0ck-shell-page #unbanned-view .banned-ok-text {
   color: var(--ch-text);
   font-size: .8125rem;
 }
 
-.f0ck-shell-page #banned-view .banned-detail-label {
+.f0ck-shell-page .banned-details .banned-detail-label {
   margin: 0;
+  opacity: 1;
   color: var(--ch-dim);
   font-size: .75rem;
   text-transform: none;
@@ -171,22 +163,9 @@ html.f0ck-shell[theme="light"] .f0ck-shell-page .adm-page-intro {
   color: var(--ch-danger);
 }
 
-.f0ck-shell-page #unbanned-view .banned-ok-badge {
-  display: none;
-}
-
 .f0ck-shell-page #unbanned-view .banned-ok-text {
   margin: 0;
   padding: .75rem .75rem 0;
-}
-
-.f0ck-shell-page #unbanned-view .banned-ok-row {
-  justify-content: flex-start;
-  gap: .5rem;
-}
-
-.f0ck-shell-page #unbanned-view .banned-ok-status {
-  color: var(--ch-ok-text);
 }
 
 .f0ck-shell-page :is(#banned-view .banned-leave-btn, #unbanned-view .banned-home-btn) {

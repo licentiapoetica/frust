@@ -5,8 +5,8 @@
         if (tombstone && tombstone.banned) {
             const bView = document.getElementById('banned-view');
             const uView = document.getElementById('unbanned-view');
-            if (bView) bView.style.display = 'block';
-            if (uView) uView.style.display = 'none';
+            if (bView) bView.classList.remove('banned-page-hidden');
+            if (uView) uView.classList.add('banned-page-hidden');
             const rEl = document.getElementById('ban-reason-display');
             const eEl = document.getElementById('ban-expires-display');
             // what the server knows about the ban is more exact
