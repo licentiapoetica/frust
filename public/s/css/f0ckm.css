@@ -41460,6 +41460,13 @@ body .item-layout-container.item-share-view .item-main-content {
   box-sizing: border-box;
 }
 
+.adm-boards .adm-board-field > textarea {
+  height: auto;
+  min-height: 6em;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
 .adm-board > summary,
 .adm-board-limits > summary,
 .adm-board-banners > summary,
