@@ -702,7 +702,8 @@ CREATE TABLE public.board_posts (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     board_id integer,
     no integer,
-    ban_note text
+    ban_note text,
+    password_hash text
 );
 
 

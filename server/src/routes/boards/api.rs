@@ -5,7 +5,8 @@
 //!   thread's state
 //! * `GET /api/v2/boards/<board>/post/<no>`: one post, for the preview of a quote from another thread
 //! * `GET /api/v2/boards/watch?t=<board>/<no>:<last seen>,…`: what is new in watched threads
-//! * `POST /api/v2/boards/delete`: `board`, `no` (repeatable), `file_only`: one's own posts, or anyone's for staff
+//! * `POST /api/v2/boards/delete`: `board`, `no` (repeatable), `file_only`, `password`: one's own posts, the ones
+//!   posted with that password, or anyone's for staff. Not while banned
 
 use super::view::{self, Order, Viewer, Which};
 use super::{fail, post::thread_by_no};
@@ -13,6 +14,7 @@ use crate::boards::{self, numbers};
 use crate::db::RowExt;
 use crate::http::{Req, Res, Router, json_resp};
 use crate::perms::{self, P};
+use crate::security::{self, Settle};
 use crate::sql;
 use crate::state::AppState;
 use axum::http::Method;
@@ -157,6 +159,22 @@ pub(crate) async fn delete_thread(st: &AppState, item_id: i64, by: Option<i32>) 
     Ok(())
 }
 
+/// Whether `password` is the one a post was written with. `None`: too many wrong ones from this address.
+async fn password_fits(st: &AppState, req: &Req, password: &str, hash: &str) -> Option<bool> {
+    const KIND: &str = "board_delete";
+    let ip = req.real_ip();
+    let attempt = security::begin_attempt(st, &ip, None, KIND).await;
+    if attempt.is_none() || security::is_rate_limited(st, &ip, None, KIND).await {
+        security::settle_attempt(st, attempt, Settle::Withdraw).await;
+        return None;
+    }
+    let fits = crate::util::verify_password(password.to_string(), hash.to_string()).await;
+    if fits {
+        security::settle_attempt(st, attempt, Settle::Withdraw).await;
+    }
+    Some(fits)
+}
+
 async fn delete(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let Some(board) = body["board"].as_str().and_then(|b| boards::find(&st, b)) else { return fail(404, "There is no such board.") };
@@ -171,8 +189,15 @@ async fn delete(st: AppState, mut req: Req) -> Res {
     let file_only = crate::config::truthy(&body["file_only"]) && crate::config::as_int(&body["file_only"]) != Some(0) && body["file_only"] != "false";
     let who = boards::Author::of(&req);
     let session = req.session();
+    if session.is_none() {
+        let key = boards::guest_of(&req);
+        if let Some(resp) = super::post::guest_banned(&st, &req, key.as_deref()).await? {
+            return Ok(resp);
+        }
+    }
+    let password = body["password"].as_str().filter(|p| !p.is_empty() && p.len() <= super::post::PASSWORD_MAX);
     let mut deleted = Vec::new();
-    let mut why = "You can only delete your own posts.";
+    let mut why = if password.is_some() { "Wrong password, or not your post." } else { "You can only delete your own posts, or with their password." };
     for no in numbers {
         let Some(post) = numbers::find(&st, &board, no.into()).await? else { continue };
         let id = post.id as i32;
@@ -183,8 +208,23 @@ async fn delete(st: AppState, mut req: Req) -> Res {
         }
         let Some(t) = boards::thread_of(&st, post.item_id).await? else { continue };
         let is_op = row.bool("is_op");
-        let own = who.as_ref().is_some_and(|w| w.wrote(&row));
+        let mut own = who.as_ref().is_some_and(|w| w.wrote(&row));
         let staff = perms::can(&st, session, if is_op { P::ModDeleteItems } else { P::ModComments });
+        if let (false, false, Some(p), Some(hash)) = (own, staff, password, row.str("password_hash")) {
+            match password_fits(&st, &req, p, hash).await {
+                Some(fits) => own = fits,
+                None => {
+                    why = "Too many wrong passwords. Try again later.";
+                    continue;
+                }
+            }
+            // (a banned guest without their cookie)
+            let key = row.str("guest_key").unwrap_or("");
+            if own && super::post::key_banned(&st, key).await?.is_some() {
+                own = false;
+                why = "Whoever wrote this post is banned.";
+            }
+        }
         if !own && !staff {
             continue;
         }
