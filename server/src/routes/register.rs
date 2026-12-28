@@ -643,13 +643,18 @@ async fn register_page(_st: AppState, req: Req) -> Res {
     if req.session().is_some() {
         return Ok(location(302, "/?already_logged_in=1"));
     }
+    Ok(to_modal(req.query("token")))
+}
+
+/// The front page with the register modal open.
+pub(crate) fn to_modal(token: Option<&str>) -> Response {
     // #register-modal: f0ckm.js opens the modal on it, and without JavaScript :target does. The
     // invite token goes in the query, so the template can fill it in for both.
-    let url = match req.query("token").filter(|t| !t.is_empty()) {
+    let url = match token.filter(|t| !t.is_empty()) {
         Some(t) => format!("/?invite={}#register-modal", crate::util::encode_uri_component(t)),
         None => "/#register-modal".to_string(),
     };
-    Ok(location(302, &url))
+    location(302, &url)
 }
 
 async fn activate(st: AppState, req: Req) -> Res {
