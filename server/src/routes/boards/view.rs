@@ -290,7 +290,7 @@ pub async fn ban_notes(st: &AppState, item_id: i64) -> anyhow::Result<Value> {
 /// comment that wasn't written as a post (none yet) has no `p`, so no number, and isn't shown.
 fn post_query() -> Sql {
     Sql::new(
-        "SELECT c.id, p.no, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode, p.ban_note,
+        "SELECT c.id, p.no, c.item_id, c.content, c.created_at, COALESCE(p.is_op, false) AS is_op, p.author_id, p.guest_key, p.poster_id, p.name, p.tripcode, p.capcode, p.ban_note, p.password_hash IS NOT NULL AS has_password,
             t.board_id, t.spoiler AS op_spoiler, t.text_only, i.title, i.dest, i.mime, i.size, i.width, i.height, i.original_filename, i.checksum,
             (SELECT o.no FROM board_posts o WHERE o.item_id = c.item_id AND o.is_op) AS thread_no
            FROM comments c JOIN board_threads t ON t.item_id = c.item_id JOIN items i ON i.id = c.item_id LEFT JOIN board_posts p ON p.comment_id = c.id",
@@ -361,6 +361,7 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
     // (a thread with only a subject keeps it as its first comment for the other frontends)
     let html = if op && content == title { String::new() } else { link_quotes(st, &crate::comment_render::render(content, &opts), &b, thread, quotes) };
     let (name, trip) = if b.names { (r.str("name"), r.str("tripcode")) } else { (None, None) };
+    let you = v.author.as_ref().is_some_and(|a| a.wrote(r));
     Some(json!({
         "id": id,
         "no": no,
@@ -381,7 +382,8 @@ fn post_json(st: &AppState, v: &Viewer, r: &Row, mut files: Vec<Value>, quotes: 
         // (those on this board: only their numbers mean something here)
         "quotes": quoted(content).iter().filter_map(|id| quotes.get(&i64::from(*id))).filter(|t| t.board.id == b.id).map(|t| t.no).collect::<Vec<_>>(),
         "files": files,
-        "you": v.author.as_ref().is_some_and(|a| a.wrote(r)),
+        "you": you,
+        "deletable": you && (matches!(v.author, Some(Author::User(_))) || r.bool("has_password")),
         "url": b.post_path(thread, no),
     }))
 }

@@ -1,6 +1,6 @@
 {#- Under the posts: delete the selected ones, the board's style, and the dialogs to report and to delete
     a post (:target, so they open without JavaScript: postmenu.html links to ?report=<no>#r<no> and
-    ?delete=<no>#d<no>; chanx.js asks by itself before it deletes). -#}
+    ?delete=<no>#d<no>; with it, chanx.js asks in a dialog of its own). -#}
 {%- set ch_here_url = (url.pathname if url else "/") -%}
 {%- set ch_report = (url.qs.report if (url and url.qs and url.qs.report) else "") -%}
 <div class="ch-bottomright">
@@ -8,11 +8,11 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="back" value="{{ ("/" ~ board.slug if ch_view != "thread" else ch_here_url) }}">
   <input type="hidden" name="board" value="{{ board.slug }}">
-  Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label>{% if not ch_staff %} <label>Password <input type="password" name="password" maxlength="100" autocomplete="off" title="For posts written with one. Not needed in the browser you posted with"></label>{% endif %} <button type="submit" class="ch-btn">Delete</button>
+  Delete Post: <label>[<input type="checkbox" name="file_only" value="1"> File Only]</label>{% if not ch_staff %} <label>Password <input type="password" name="password" maxlength="100" autocomplete="off" title="The one you wrote the post with. Accounts don't need it for their own posts"></label>{% endif %} <button type="submit" class="ch-btn">Delete</button>
 </form>
 {% include "frontends/chan/snippets/style-select.html" %}
 </div>
-{% if ch_view == "thread" and url and url.qs and url.qs.delete %}{% for p in posts %}{% if p.no|string == url.qs.delete and (p.you or ch_staff) %}
+{% if ch_view == "thread" and url and url.qs and url.qs.delete %}{% for p in posts %}{% if p.no|string == url.qs.delete and (p.deletable or ch_staff) %}
 <div class="ch-modal" id="d{{ p.no }}" role="dialog" aria-modal="true" aria-label="Delete a post">
   <a class="ch-modal-bg" href="#_" aria-label="Close"></a>
   <form class="ch-modal-box" method="post" action="/api/v2/boards/delete">
@@ -26,6 +26,7 @@
     {% elif p.files %}
     <label class="ch-inline-check ch-block"><input type="checkbox" name="file_only" value="1"{% if url.qs.file %} checked{% endif %}> Only its file</label>
     {% endif %}
+    {% if not session %}<label class="ch-block">Password of the post<input type="password" name="password" maxlength="100" autocomplete="off" required></label>{% endif %}
     <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Delete</button></p>
   </form>
 </div>

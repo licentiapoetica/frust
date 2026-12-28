@@ -33,7 +33,7 @@
     </div></div>
     {% endif %}
     <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" data-max="{{ (board.max_file_mb * 1048576 if ch_own_max else max_file_size_bytes) }}" data-max-text="{{ ch_max }}" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply and not board.text_threads %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label> <span class="ch-filemax">Max {{ ch_max }}</span></div></div>
-    {% if not session %}<label class="ch-row"><span>Password</span><input type="password" name="password" maxlength="100" autocomplete="off" placeholder="Optional, to delete the post" title="With it you can delete the post from another browser, or after clearing your cookies"></label>{% endif %}
+    {% if not session %}<label class="ch-row"><span>Password</span><input type="password" name="password" maxlength="100" autocomplete="off" placeholder="Only with one you can delete the post" title="Optional. Without a password only moderators can delete the post"></label>{% endif %}
     {% if ch_staff %}<div class="ch-row"><span>Staff</span><label class="ch-inline-check"><input type="checkbox" name="capcode" value="1"> Show <strong class="ch-cap-{{ ("admin" if session and session.admin else "mod") }}">## {{ ("Admin" if session and session.admin else "Mod") }}</strong> behind the name</label></div>{% endif %}
     <div class="ch-row"><span></span><button type="submit" class="ch-btn">Post</button></div>
     <ul class="ch-formrules">

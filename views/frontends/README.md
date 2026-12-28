@@ -248,7 +248,7 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
 - Every board numbers its posts from 1: a number needs its board (server/src/boards/numbers.rs).
 - A post: `no` (its number on the board), `id` (the comment's, for reports and the anchor `#c<id>` the site's
   own links lead to; the post's own is `#p<no>`), `thread` (its thread's number), `item_id`, `board`, `op`, `subject`, `name`, `trip`,
-  `capcode`, `ban_note` (what moderators wrote under it, or empty), `poster_id`, `time`, `iso`, `date`, `html`, `quotes`, `backlinks`, `you`, `url`, `files`
+  `capcode`, `ban_note` (what moderators wrote under it, or empty), `poster_id`, `time`, `iso`, `date`, `html`, `quotes`, `backlinks`, `you`, `deletable` (theirs, and an account's or with a password), `url`, `files`
   (`url`, `thumb`, `name`, `ext`, `size`, `bytes`, `mime`, `kind`, `w`, `h`, `tw`, `th`, `hash`, `spoiler`). It never
   says who wrote it: only staff find out, at `/mod/boards/post/<board>/<no>`.
 - Without JavaScript: `?quote=<no>` fills the form with `>>no`, `?report=<no>` is the post to report. Forms send `board` with the number.

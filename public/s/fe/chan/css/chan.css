@@ -2268,6 +2268,7 @@ video.ch-media-el {
 }
 
 .ch-modal-box textarea,
+.ch-modal-box input[type="password"],
 .ch-modal-box input[type="text"] {
   width: 100%;
   padding: .25rem .35rem;
@@ -3763,4 +3764,74 @@ html.gchat-skin-chan .gchat-reopen-label {
 /* the board's name over a listing, the message of the day (blotter) */
 .ch-main > .ch-board-title {
   margin-top: .5rem;
+}
+
+/* f0ckAsk (f0ck-core.js): a question in the page instead of the browser's own dialog */
+.f0ck-ask {
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 0;
+  border: 1px solid;
+}
+
+.f0ck-ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+}
+
+.f0ck-ask-form p {
+  margin: 0;
+}
+
+.f0ck-ask-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: .25rem;
+  padding: .3rem .4rem;
+  border: 1px solid;
+  font: inherit;
+}
+
+.f0ck-ask-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
+.f0ck-ask-buttons button {
+  padding: .25rem .9rem;
+  border: 1px solid;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ... in chan's colours */
+.f0ck-ask {
+  border-color: var(--ch-post-hl-line);
+  background: var(--ch-bg);
+  color: var(--ch-text);
+}
+
+.f0ck-ask::backdrop {
+  background: var(--ch-scrim);
+}
+
+.f0ck-ask input {
+  border-color: var(--ch-field-line);
+  background: var(--ch-field);
+  color: var(--ch-text);
+}
+
+.f0ck-ask button {
+  border-color: var(--ch-field-line);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-text);
+}
+
+.f0ck-ask-problem {
+  color: var(--ch-danger);
 }

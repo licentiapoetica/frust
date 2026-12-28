@@ -5,7 +5,7 @@
   {% if not p.op %}<div class="ch-arrows" aria-hidden="true">&gt;&gt;</div>{% endif %}
   {#- the site's links to a comment (notifications, reports) have its id -#}
   <span class="ch-anchor" id="c{{ p.id }}"></span>
-  <article id="p{{ p.no }}" class="ch-post {{ ("op" if p.op else "reply") }}{% if p.you %} ch-you{% endif %}{% if p.capcode %} ch-cap-{{ p.capcode|lower }}{% endif %}" data-no="{{ p.no }}" data-id="{{ p.id }}" data-thread="{{ p.thread }}" data-board="{{ p.board }}" data-time="{{ p.time }}" data-name="{{ p.name }}" data-trip="{{ p.trip }}" data-capcode="{{ p.capcode }}" data-uid="{{ p.poster_id }}" data-quotes="{{ p.quotes|join(" ") }}"{% if p.you %} data-you{% endif %}>
+  <article id="p{{ p.no }}" class="ch-post {{ ("op" if p.op else "reply") }}{% if p.you %} ch-you{% endif %}{% if p.capcode %} ch-cap-{{ p.capcode|lower }}{% endif %}" data-no="{{ p.no }}" data-id="{{ p.id }}" data-thread="{{ p.thread }}" data-board="{{ p.board }}" data-time="{{ p.time }}" data-name="{{ p.name }}" data-trip="{{ p.trip }}" data-capcode="{{ p.capcode }}" data-uid="{{ p.poster_id }}" data-quotes="{{ p.quotes|join(" ") }}"{% if p.you %} data-you{% endif %}{% if p.deletable %} data-deletable{% endif %}>
     {% if p.op %}{% for f in p.files %}{% include "frontends/chan/snippets/file.html" %}{% endfor %}{% endif %}
     <div class="ch-info">
       <input type="checkbox" name="no" value="{{ p.no }}" form="ch-del" aria-label="Select post {{ p.no }}" class="ch-check-post">

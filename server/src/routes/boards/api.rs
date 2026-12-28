@@ -5,8 +5,8 @@
 //!   thread's state
 //! * `GET /api/v2/boards/<board>/post/<no>`: one post, for the preview of a quote from another thread
 //! * `GET /api/v2/boards/watch?t=<board>/<no>:<last seen>,…`: what is new in watched threads
-//! * `POST /api/v2/boards/delete`: `board`, `no` (repeatable), `file_only`, `password`: one's own posts, the ones
-//!   posted with that password, or anyone's for staff. Not while banned
+//! * `POST /api/v2/boards/delete`: `board`, `no` (repeatable), `file_only`, `password`: an account's own posts, a
+//!   guest's with the password they were posted with, or anyone's for staff. Not while banned
 
 use super::view::{self, Order, Viewer, Which};
 use super::{fail, post::thread_by_no};
@@ -197,7 +197,7 @@ async fn delete(st: AppState, mut req: Req) -> Res {
     }
     let password = body["password"].as_str().filter(|p| !p.is_empty() && p.len() <= super::post::PASSWORD_MAX);
     let mut deleted = Vec::new();
-    let mut why = if password.is_some() { "Wrong password, or not your post." } else { "You can only delete your own posts, or with their password." };
+    let mut why = if password.is_some() { "Wrong password, or not your post." } else { "Type the password you wrote the post with." };
     for no in numbers {
         let Some(post) = numbers::find(&st, &board, no.into()).await? else { continue };
         let id = post.id as i32;
@@ -208,7 +208,9 @@ async fn delete(st: AppState, mut req: Req) -> Res {
         }
         let Some(t) = boards::thread_of(&st, post.item_id).await? else { continue };
         let is_op = row.bool("is_op");
-        let mut own = who.as_ref().is_some_and(|w| w.wrote(&row));
+        // (a guest's cookie alone isn't enough: only the password says that a post is theirs to delete)
+        let wrote = who.as_ref().is_some_and(|w| w.wrote(&row));
+        let mut own = wrote && session.is_some();
         let staff = perms::can(&st, session, if is_op { P::ModDeleteItems } else { P::ModComments });
         if let (false, false, Some(p), Some(hash)) = (own, staff, password, row.str("password_hash")) {
             match password_fits(&st, &req, p, hash).await {
@@ -226,6 +228,11 @@ async fn delete(st: AppState, mut req: Req) -> Res {
             }
         }
         if !own && !staff {
+            if wrote && row.str("password_hash").is_none() {
+                why = "This post was written without a password: only moderators can delete it.";
+            } else if session.is_some() && password.is_none() {
+                why = "You can only delete your own posts.";
+            }
             continue;
         }
         if !staff && (t.archived || !t.live) {
