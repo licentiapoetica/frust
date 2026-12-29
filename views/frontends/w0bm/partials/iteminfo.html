@@ -3,10 +3,10 @@
 {% if item.title %}<div>Title: {{ item.title }}</div>{% endif %}
 {#- the source is a link only when it is a URL of another site (a name like "w0bm" or this site: text) -#}
 {% if (item.src and item.src.long) %}<div>Source: {% if (item.src.short and (item.src.short|lower) != (domain|lower)) %}<a href="{{ item.src.long }}" rel="noopener noreferrer" target="_blank">{{ item.src.short }}</a>{% else %}{{ (item.src.short or item.src.long) }}{% endif %}</div>{% endif %}
-{% if item.original_filename %}<div>File: {{ item.original_filename }}</div>{% endif %}
+{% if item.original_filename %}<div>File: <span data-f0ck-file="name" data-item="{{ item.id }}">{{ item.original_filename }}</span></div>{% endif %}
 {#- the size downloads the file (the item bar has no download button) -#}
-<div>Type: {{ item.mime }}{% if item.mime != "video/youtube" %} (<a href="{{ item.dest }}" download title="Download">{{ item.size }}</a>){% endif %}</div>
-{% if (item.width and item.height) %}<div>Dimensions: {{ item.width }}×{{ item.height }}</div>{% endif %}
+<div>Type: <span data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</span>{% if item.mime != "video/youtube" %} (<a href="{{ item.dest }}" download title="Download" data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</a>){% endif %}</div>
+{% if (item.width and item.height) %}<div>Dimensions: <span data-f0ck-file="dims" data-item="{{ item.id }}">{{ item.width }}×{{ item.height }}</span></div>{% endif %}
 {% if (halls_enabled and item.halls and (item.halls|length)) %}<div>{{ ("List" if (item.halls|length) == 1 else "Lists") }}: {% for h in item.halls %}<a href="/list/{{ h.slug }}">{{ h.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 {% if item.expires_at %}<div>Self-destructs {{ item.expires_in }}</div>{% endif %}
 {% if item.burn_after_read %}<div title="Only the first person to open it sees it, then it's deleted">{{ ("Opened, self-destructing" if item.burn_claimed else "Self-destructs after the first view") }}</div>{% endif %}

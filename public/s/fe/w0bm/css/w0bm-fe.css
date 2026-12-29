@@ -522,6 +522,9 @@ html.w0bm-zoom-lock {
     color: #1fb2b0;
     background-color: #161618;
 }
+.w0bm-audio-cover > i[hidden] {
+    display: none;
+}
 .w0bm-audio-cover.has-cover {
     background-image: var(--cover);
     background-size: contain;
@@ -3457,6 +3460,9 @@ html[data-w0bm-theme="DARK"] .w0bm-mode-group > .btn.active {
 .w0bm-edit-hint {
     color: #888;
     font-size: 0.9em;
+}
+.w0bm-edit-tool > .f0ck-replace-text {
+    flex: 1 1 140px;
 }
 .w0bm-snap-preview {
     margin: 0 0 10px;

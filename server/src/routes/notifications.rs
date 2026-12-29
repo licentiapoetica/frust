@@ -794,7 +794,7 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
 
 // ── Postgres LISTEN ─────────────────────────────────────────────────────────
 
-const CHANNELS: [&str; 24] = [
+const CHANNELS: [&str; 25] = [
     "boards",
     "notifications",
     "features",
@@ -818,6 +818,7 @@ const CHANNELS: [&str; 24] = [
     "global_chat_delete",
     "global_chat_background",
     "rethumb",
+    "item_file",
     "global_chat_topic",
 ];
 
@@ -1190,6 +1191,19 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                 c.send(if known { &full } else { &bare });
             }
         }
+        "item_file" => {
+            // The access checks know a private item by its file's name: this process learns the new one
+            let id = &data["item_id"];
+            if let Some(id) = crate::config::as_int(id) {
+                crate::private_items::reload_item(st, id).await;
+            }
+            // Both addresses only go to those who may have the item's link
+            let Some(to) = Audience::load(st, id).await else { return };
+            let ev = json!({ "type": "item_file", "data": data });
+            for c in HUB.snapshot().iter().filter(|c| to.may_see(c) && (to.item.visibility == 0 || to.has_link(c))) {
+                c.send(&ev);
+            }
+        }
         // delete_item: only the item's number
         other => HUB.broadcast(&json!({ "type": other, "data": data })),
     }
@@ -1495,6 +1509,10 @@ mod tests {
         for (id, who) in [(2, &everyone[..]), (5, &["alice", "root"][..]), (6, &["alice", "root"][..])] {
             let g = got!("rethumb", json!({ "item_id": id, "has_coverart": false }));
             assert_eq!((names(&g), told(&g, id)), (everyone.to_vec(), who.to_vec()), "{id}");
+        }
+        // another file: only those who may have the link hear of it
+        for (id, who) in [(2, &everyone[..]), (5, &["alice", "root"][..]), (6, &["alice", "root"][..])] {
+            assert_eq!(names(&got!("item_file", json!({ "item_id": id, "old": "a.mp4", "file": "b.mp4" }))), who, "{id}");
         }
         for channel in ["comments", "favorites", "tags"] {
             let g = got!(channel, if channel == "favorites" { json!({ "item_id": 5, "user_id": 77, "favs": [] }) } else { comment(5) });

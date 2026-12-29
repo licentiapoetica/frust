@@ -148,10 +148,15 @@ fn required_matches(h: &[String; 3]) -> Sql {
 }
 
 pub async fn check_repost_phash(st: &AppState, hash: Option<&str>) -> Result<Option<i64>> {
+    check_repost_phash_except(st, hash, None).await
+}
+
+/// [`check_repost_phash`] among the items other than `except`.
+pub async fn check_repost_phash_except(st: &AppState, hash: Option<&str>, except: Option<i32>) -> Result<Option<i64>> {
     let Some(h) = hash.and_then(phash_parts) else { return Ok(None) };
     let q = sql!(
         "SELECT id FROM items WHERE is_deleted = false AND phash IS NOT NULL AND phash != '' AND phash != 'ERROR' AND phash != 'MISSING' AND phash NOT LIKE '00000000%' AND ",
-        @match_count(&h), " >= ", @required_matches(&h), " LIMIT 1"
+        @match_count(&h), " >= ", @required_matches(&h), " AND id IS DISTINCT FROM ", except, " LIMIT 1"
     );
     Ok(q.fetch_optional(&st.db).await?.and_then(|r| r.i64("id")))
 }

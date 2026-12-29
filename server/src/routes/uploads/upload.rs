@@ -1160,7 +1160,7 @@ pub(crate) async fn board_upload(st: &AppState, req: &Req, cfg: &Config, u: Boar
 }
 
 /// The refusal of a duplicate; names the existing item only to those who can open it.
-async fn already(st: &AppState, session: &Session, msg: &str, id: i64) -> Res {
+pub(super) async fn already(st: &AppState, session: &Session, msg: &str, id: i64) -> Res {
     match crate::f0cklib::openable_id(st, Some(session), id).await? {
         Some(id) => send(json!({ "success": false, "msg": msg, "repost": id }), 409),
         None => send(json!({ "success": false, "msg": msg }), 409),

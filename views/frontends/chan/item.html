@@ -67,7 +67,7 @@
   {% endif %}
   {#- the upload as the first post of a thread: the file's line, the file, who and when, what it is -#}
   <article class="ch-item-op">
-    <div class="ch-filetext">{% if item.mime == "video/youtube" %}Video: <a href="https://www.youtube.com/watch?v={{ item.dest.replace("yt:", "", 1) }}" target="_blank" rel="noopener noreferrer">YouTube</a>{% elif item.dest %}File: <a href="{{ item.dest }}" target="_blank">{{ item.dest.split("/")|last }}</a> ({{ item.size }}{% if (item.width and item.height) %}, {{ item.width }}x{{ item.height }}{% endif %}){% else %}File deleted.{% endif %}</div>
+    <div class="ch-filetext">{% if item.mime == "video/youtube" %}Video: <a href="https://www.youtube.com/watch?v={{ item.dest.replace("yt:", "", 1) }}" target="_blank" rel="noopener noreferrer">YouTube</a>{% elif item.dest %}File: <a href="{{ item.dest }}" target="_blank">{{ item.dest.split("/")|last }}</a> (<span data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</span>{% if (item.width and item.height) %}, <span data-f0ck-file="dims" data-item="{{ item.id }}">{{ item.width }}x{{ item.height }}</span>{% endif %}){% else %}File deleted.{% endif %}</div>
 
     {#- ch-player: a video, which chan.js hands to f0ckm's player (v0ck) -#}
     <div class="ch-media{% if (item.mime != "video/youtube" and item.mime.startswith("video")) %} ch-player{% endif %}">
@@ -77,7 +77,7 @@
       <video id="my-video" class="ch-media-el" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}
       <div class="ch-media-audio">
-        <img src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
+        <img data-f0ck-file="cover" data-item="{{ item.id }}" src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
         <audio id="my-video" class="ch-media-el" data-size="{{ item.size }}"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop src="{{ item.dest }}"></audio>
       </div>
       {% elif item.mime.startswith("image") %}
@@ -91,8 +91,8 @@
       <script src="/s/js/flash-embed.js?v={{ mtime("/public/s/js/flash-embed.js") }}"></script>
       {% elif item.dest %}
       <div class="ch-media-file">
-        <span>{{ (item.original_filename or item.dest.split("/")|last) }}</span>
-        <span class="ch-dim">{{ item.mime }} / {{ item.size }}</span>
+        <span data-f0ck-file="name" data-item="{{ item.id }}">{{ (item.original_filename or item.dest.split("/")|last) }}</span>
+        <span class="ch-dim"><span data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</span> / <span data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</span></span>
         <a class="ch-btn" href="{{ item.dest }}" download>Download</a>
       </div>
       {% else %}
@@ -157,7 +157,7 @@
     <dl class="ch-facts">
         <div><dt>Type</dt><dd>{{ share_file.type }} ({{ share_file.mime }})</dd></div>
         {% if share_file.size %}<div><dt>Size</dt><dd>{{ share_file.size }}</dd></div>{% endif %}
-        {% if share_file.dimensions %}<div><dt>Dimensions</dt><dd>{{ share_file.dimensions }}</dd></div>{% endif %}
+        {% if share_file.dimensions %}<div><dt>Dimensions</dt><dd data-f0ck-file="dims" data-item="{{ item.id }}">{{ share_file.dimensions }}</dd></div>{% endif %}
         {% if share_file.files %}<div><dt>Files</dt><dd>{{ share_file.files }}</dd></div>{% endif %}
         <div><dt>Expires</dt><dd>{{ (share_file.expires_in or "never") }}</dd></div>
         {% if share_file.views_left is number %}<div><dt>Views left</dt><dd>{{ share_file.views_left }}</dd></div>{% endif %}
@@ -348,8 +348,8 @@
       <h3>File</h3>
       <dl class="ch-panel-facts">
         <div><dt>ID</dt><dd>{{ item.id }}{% if item.slug %} &middot; {{ item.slug }}{% endif %}</dd></div>
-        <div><dt>Size</dt><dd>{{ item.size }}</dd></div>
-        {% if (item.width and item.height) %}<div><dt>Dimensions</dt><dd>{{ item.width }} &times; {{ item.height }} px</dd></div>{% endif %}
+        <div><dt>Size</dt><dd data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</dd></div>
+        {% if (item.width and item.height) %}<div><dt>Dimensions</dt><dd data-f0ck-file="dims" data-item="{{ item.id }}">{{ item.width }} &times; {{ item.height }} px</dd></div>{% endif %}
         <div><dt>MIME type</dt><dd>{{ item.mime }}</dd></div>
         <div><dt>Direct link</dt><dd><a href="{{ (item.external_thread_url or (("https://www.youtube.com/watch?v=" ~ item.dest.replace("yt:", "", 1)) if item.mime == "video/youtube" else item.dest)) }}" target="_blank" rel="noopener noreferrer">Open the file</a></dd></div>
         {% if (item.src and item.src.short) %}<div><dt>Source</dt><dd><a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a></dd></div>{% endif %}
@@ -372,6 +372,7 @@
         <button type="submit" class="ch-chip">New thumbnail</button>
         <span class="ch-dim">Make the thumbnail again from the file.</span>
       </form>
+      {% set rv = { "form": "ch-edit-row", "btn": "ch-chip", "hint": "ch-dim" } %}{% include "snippets/replace-file.html" %}
       {% if can_extract_meta %}
       <div class="ch-edit-row">
         <a class="ch-chip" href="{{ ch_meta_href }}#meta" data-ch-meta>Tag suggestions</a>

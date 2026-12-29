@@ -32811,6 +32811,25 @@ body.onara-modal-open #page-modal {
   gap: 8px;
 }
 
+/* "Replace file" (snippets/replace-file.html): beside the other tools, in a row of its own once it says something */
+#info-modal .infobox-modal-content .info-replace:has(.f0ck-replace-text:not(:empty)) {
+  flex-basis: 100%;
+}
+
+#info-modal .infobox-modal-content .info-replace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+#info-modal .infobox-modal-content .info-replace-hint {
+  flex: 1 1 14rem;
+  color: var(--im-muted);
+  font-size: 0.8em;
+}
+
 /* Footer */
 #info-modal .infobox-modal-content .infobox-modal-footer {
   display: flex;
@@ -40155,7 +40174,7 @@ html.no-js #subscribe-btn,
 html.no-js .report-item-btn,
 html.no-js #info-modal-close-icon,
 html.no-js #info-modal-close,
-html.no-js #info-modal :is(.infobox-action-btn:not(#info-set-expiry-btn), #info-section-tools),
+html.no-js #info-modal :is(.infobox-action-btn:not(#info-set-expiry-btn), #info-section-tools:not(:has(form)), .infobox-tools-row > button),
 html.no-js :is(#report-modal, #report-comment-modal) button.modal-x,
 html.no-js :is(#report-cancel, #report-comment-cancel),
 html.no-js :is(#report-submit, #report-comment-submit),

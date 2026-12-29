@@ -2075,17 +2075,20 @@ button.v2-linkbtn:hover {
 
 /* comment subscription bell and report: coloured like the fav heart in every theme */
 .iconset#a_subscribe,
-#a_report > .iconset {
+#a_report > .iconset,
+#a_replace > .iconset {
   fill: var(--accent);
 }
 
 html[theme="paper"] .iconset#a_subscribe,
-html[theme="paper"] #a_report > .iconset {
+html[theme="paper"] #a_report > .iconset,
+html[theme="paper"] #a_replace > .iconset {
   fill: var(--white);
 }
 
 html[theme="f0ck95"] .iconset#a_subscribe,
-html[theme="f0ck95"] #a_report > .iconset {
+html[theme="f0ck95"] #a_report > .iconset,
+html[theme="f0ck95"] #a_replace > .iconset {
   fill: var(--black);
 }
 
@@ -3454,4 +3457,17 @@ html[theme^="f0ck95"] {
 
 html[theme^="f0ck95"] {
   --f0ck-ac-accent: #000080;
+}
+
+/* replace file (snippets/replace-file.html) */
+.v2-replace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  text-align: left;
+}
+
+.v2-replace-hint {
+  flex: 1 1 200px;
 }

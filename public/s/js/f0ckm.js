@@ -865,6 +865,8 @@ window.cancelAnimFrame = (function () {
   const navbar = document.querySelector("nav.navbar");
   const gridCacheMap = new Map(); // Cache for detached grid nodes (URL -> {node, scroll})
   const itemCacheMap = new Map(); // Stale-while-revalidate cache for item AJAX HTML (cacheKey -> {html, ts})
+  // An item got another file (f0ck-core.js): kept pages still name the old one
+  document.addEventListener('f0ck:item_file', () => { itemCacheMap.clear(); gridCacheMap.clear(); });
   const ITEM_CACHE_MAX = 30; // Max entries; evict oldest on overflow
   window.activeMode = 0; // Default
   let audioCtx = null;

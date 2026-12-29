@@ -127,7 +127,10 @@ item's owner and the staff can do with it; a frontend's item page offers all of 
 (`/api/v2/item/visibility`: public / unlisted / private, 451 for staff only, `can_manage_item`,
 `is_mod_or_admin`), expiration (`/api/v2/items/:id/expiry`, presets and `custom` with
 `expiry_amount` + `expiry_unit`, if `enable_expiring_uploads`), the file's details and similar uploads
-(`item.show_repost_row`, `item.reposts`), a new thumbnail (`/api/v2/items/:id/rethumb`) and tag
+(`item.show_repost_row`, `item.reposts`), a new thumbnail (`/api/v2/items/:id/rethumb`), another
+file in place of its own (`can_replace_file`: set `rv` and include `snippets/replace-file.html`; mark the
+page's texts about the file with `data-f0ck-file="size|dims|mime|name|cover" data-item="<id>"`, f0ck-core.js keeps
+them and the player up to date) and tag
 suggestions from the file's metadata (`can_extract_meta`). For those the item page with `?meta=1`
 gets `meta_fields` (the texts, each one an add-tag form) or `meta_error` (`routes/index.rs`,
 `apiv2/index/meta.rs` `item_fields`), so they work without JavaScript; with it the frontend fetches

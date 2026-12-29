@@ -101,8 +101,8 @@
 <div class="embed-responsive embed-responsive-16by9 archive-download-view">
     <div class="archive-download-inner">
         <i class="fa-solid fa-file-zipper archive-download-icon"></i>
-        <div class="archive-download-filename">{{ (item.original_filename or (item.dest.split("/")).pop()) }}</div>
-        <div class="archive-download-size">{{ item.size }}</div>
+        <div class="archive-download-filename" data-f0ck-file="name" data-item="{{ item.id }}">{{ (item.original_filename or (item.dest.split("/")).pop()) }}</div>
+        <div class="archive-download-size" data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</div>
         <a class="archive-download-btn" href="{{ item.dest }}" download>
             <i class="fa-solid fa-download"></i> Download
         </a>

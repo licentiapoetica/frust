@@ -207,3 +207,64 @@ html.f0ck-bad-apple .cfx-badapple:focus-visible {
   word-break: normal;
   line-height: 1.15;
 }
+
+/* "Replace file" (snippets/replace-file.html): with JavaScript the button picks the file
+   (w0bm has a class of its own for "no JavaScript") */
+html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
+  display: none !important;
+}
+
+.f0ck-replace-form input[type="file"] {
+  max-width: 100%;
+}
+
+.f0ck-replace-text:empty {
+  display: none;
+}
+
+.f0ck-replace-text.is-error {
+  color: #e5484d !important;
+}
+
+/* f0ckAsk's dialog (f0ck-core.js) where the frontend has no look of its own for it. :where(): any
+   rule of a frontend wins. Coloured like the tag suggestions (tag_autocomplete) */
+:where(.f0ck-ask) {
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--f0ck-ac-line, #555);
+  background: var(--f0ck-ac-bg, #1b1b1b);
+  color: var(--f0ck-ac-fg, #eee);
+}
+
+:where(.f0ck-ask)::backdrop {
+  background: rgba(0, 0, 0, .7);
+}
+
+:where(.f0ck-ask-form) {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+}
+
+:where(.f0ck-ask-form p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+:where(.f0ck-ask-buttons) {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
+:where(.f0ck-ask-buttons button) {
+  padding: .25rem .9rem;
+  border: 1px solid var(--f0ck-ac-line, #555);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

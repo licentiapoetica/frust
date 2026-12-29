@@ -51,7 +51,7 @@
       {% elif item.mime.startswith("video") %}
       <video id="my-video" class="fy-media" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}
-      <img class="fy-audio-cover" src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
+      <img class="fy-audio-cover" data-f0ck-file="cover" data-item="{{ item.id }}" src="{{ (item.coverart or item.thumbnail or thumb_url(item.id)) }}" alt="">
       <audio id="my-video" class="fy-media fy-media-audio" data-size="{{ item.size }}"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop src="{{ item.dest }}"></audio>
       {% elif item.mime.startswith("image") %}
       <a href="{{ item.dest }}" target="_blank"><img id="f0ck-image" class="fy-media" src="{{ item.dest }}" alt="{{ fy_item_title }}" decoding="async"{% if item.width %} width="{{ item.width }}"{% endif %}{% if item.height %} height="{{ item.height }}"{% endif %}></a>
@@ -65,8 +65,8 @@
       {% elif item.dest %}
       <div class="fy-media-file">
         {{ fy.ico("file") }}
-        <span>{{ (item.original_filename or item.dest.split("/")|last) }}</span>
-        <span class="fy-dim">{{ item.mime }} / {{ item.size }}</span>
+        <span data-f0ck-file="name" data-item="{{ item.id }}">{{ (item.original_filename or item.dest.split("/")|last) }}</span>
+        <span class="fy-dim"><span data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</span> / <span data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</span></span>
         <a class="fy-btn" href="{{ item.dest }}" download>{{ fy.ico("download") }}<span>Download</span></a>
       </div>
       {% else %}
@@ -148,14 +148,14 @@
         {%- set fy_views = ((item.views or 0)|int) %}
         <b class="fy-views-count" data-views="{{ fy_views }}">{{ fy_views|locale_number }} view{{ ("" if fy_views == 1 else "s") }}</b>
         <b><time title="{{ item.timestamp.timefull }}">{{ item.timestamp.timeago }}</time></b>
-        <b>{{ item.mime }} &middot; {{ item.size }}</b>
+        <b><span data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</span> &middot; <span data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</span></b>
         {% for tag in (item.tags or []) %}{% if tag.normalized not in ["sfw", "nsfw", "nsfl"] and loop.index <= 6 %}<a class="fy-hashtag" href="/tag/{{ tag.normalized|encode_uri_component }}">#{{ tag.tag }}</a>{% endif %}{% endfor %}
         <span class="fy-desc-toggle"><span class="fy-desc-more">&hellip;more</span><span class="fy-desc-less">Show less</span></span>
       </summary>
       <dl class="fy-facts">
         {% if uploader %}<div><dt>Uploaded by</dt><dd>{% if is_anonymized %}{{ uploader }}{% else %}<a href="/user/{{ uploader|lower|encode_uri_component }}/uploads{% if tmp and tmp.mime %}/{{ tmp.mime }}{% endif %}">{{ uploader_name }}</a>{% endif %}</dd></div>{% endif %}
         <div><dt>Source</dt><dd>{% if (item.src and item.src.short and (item.src.short|lower) != (domain|lower)) %}<a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a>{% elif (item.src and item.src.long) %}{{ (item.src.short or item.src.long) }}{% else %}hidden{% endif %}</dd></div>
-        <div><dt>File</dt><dd><a href="{{ item.dest }}" target="_blank">{{ (item.original_filename or item.mime) }}</a></dd></div>
+        <div><dt>File</dt><dd><a href="{{ item.dest }}" target="_blank" data-f0ck-file="name" data-item="{{ item.id }}">{{ (item.original_filename or item.mime) }}</a></dd></div>
         {% if (user and (user.network or user.channel)) %}<div><dt>Channel</dt><dd>{{ user.network }} / {{ user.channel }}</dd></div>{% endif %}
         {% if (halls_enabled and item.primaryHall) %}<div><dt>Playlists</dt><dd><a href="/list/{{ item.primaryHall.slug }}">{{ item.primaryHall.name }}</a>{% for h in (item.otherHalls or []) %}, <a href="/list/{{ h.slug }}">{{ h.name }}</a>{% endfor %}</dd></div>{% endif %}
         {% if item.expires_in %}<div><dt>Expires</dt><dd title="{{ item.expires_at }}">{{ item.expires_in }}</dd></div>{% endif %}
@@ -409,8 +409,8 @@
       <h3>{{ fy.ico("file") }}<span>File</span></h3>
       <dl class="fy-facts">
         <div><dt>ID</dt><dd>{{ item.id }}{% if item.slug %} &middot; {{ item.slug }}{% endif %}</dd></div>
-        <div><dt>Size</dt><dd>{{ item.size }}</dd></div>
-        {% if (item.width and item.height) %}<div><dt>Dimensions</dt><dd>{{ item.width }} &times; {{ item.height }} px</dd></div>{% endif %}
+        <div><dt>Size</dt><dd data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</dd></div>
+        {% if (item.width and item.height) %}<div><dt>Dimensions</dt><dd data-f0ck-file="dims" data-item="{{ item.id }}">{{ item.width }} &times; {{ item.height }} px</dd></div>{% endif %}
         <div><dt>MIME type</dt><dd>{{ item.mime }}</dd></div>
         <div><dt>Direct link</dt><dd><a href="{{ (item.external_thread_url or (("https://www.youtube.com/watch?v=" ~ item.dest.replace("yt:", "", 1)) if item.mime == "video/youtube" else item.dest)) }}" target="_blank" rel="noopener noreferrer">Open the file</a></dd></div>
         {% if (item.src and item.src.short) %}<div><dt>Source</dt><dd><a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a></dd></div>{% endif %}
@@ -433,6 +433,7 @@
         <button type="submit" class="fy-pill">{{ fy.ico("image") }}<span>New thumbnail</span></button>
         <span class="fy-dim">Make the thumbnail again from the file.</span>
       </form>
+      {% set rv = { "form": "fy-edit-tool", "btn": "fy-pill", "hint": "fy-dim", "icon": fy.ico("file") } %}{% include "snippets/replace-file.html" %}
       {% if can_extract_meta %}
       <div class="fy-edit-tool">
         <a class="fy-pill" href="{{ fy_meta_href }}#meta" data-fy-meta>{{ fy.ico("hash") }}<span>Tag suggestions</span></a>

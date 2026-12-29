@@ -1,5 +1,6 @@
 {#- partials/frontendedit.blade.php: title (PATCH /api/v2/items/:id/title), sent by JavaScript; plus, like f0ckm's item tools:
     - a new thumbnail (POST /api/v2/items/:id/rethumb; a plain form without JavaScript),
+    - another file in place of its own (snippets/replace-file.html),
     - Flash: the current frame as the thumbnail (POST /api/v2/items/:id/thumbnail; JavaScript only),
     - metadata suggestions from the file (GET /api/v2/meta/extract/item/:id; a click adds one as a tag),
     - for staff: unavailable (451) on/off (POST /api/v2/item/visibility; a plain form),
@@ -32,6 +33,7 @@
                         <button type="submit" class="btn btn-primary"><i class="fa fa-refresh"></i> New thumbnail</button>
                         <span class="w0bm-edit-hint">Generate the thumbnail again from the file.</span>
                     </form>
+                    {% set rv = { "form": "w0bm-edit-tool", "btn": "btn btn-primary", "hint": "w0bm-edit-hint", "icon": '<i class="fa fa-exchange"></i>' } %}{% include "snippets/replace-file.html" %}
                     {% if ((item.mime == "application/x-shockwave-flash" or item.mime == "application/vnd.adobe.flash.movie") and enable_swf) %}
                     {#- Flash: the frame the player shows right now as the thumbnail (w0bm.js; Ruffle needs JavaScript anyway) -#}
                     <div class="w0bm-edit-tool w0bm-js-only">

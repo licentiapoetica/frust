@@ -912,6 +912,124 @@ window.F0ckLive.onMessage((d) => {
   urls.forEach((u) => { fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(() => {}); });
 });
 
+// ── Replaced files ──────────────────────────────────────────────────────────────────────────
+// An item got another file (POST /api/v2/items/:id/file, live event item_file). On every page that
+// has the old one: players and links go over to the new address, and the texts about the file marked
+//   <… data-f0ck-file="size|dims|mime|name" data-item="<item id>">
+// get the new values. `cover`: a song's picture, an <img> or an element with it in --cover (then
+// data-no-cover: the picture without one; else .has-cover and its icon tell). Then the document gets `f0ck:item_file` (detail: the event's data).
+const f0ckItemFile = (f) => {
+  const plain = (n) => /^[\w-]+\.\w+$/.test(n || '');
+  if (!f || !plain(f.old) || !plain(f.file) || f.old === f.file) return;
+  // pictures keep their address: past the cache
+  const fresh = (u) => `${u}?t=${Date.now()}`;
+  const cover = (el) => {
+    if (el instanceof HTMLImageElement) { el.src = fresh(f.cover || f.thumb); return; }
+    const url = f.cover ? fresh(f.cover) : el.dataset.noCover;
+    if (url) el.style.setProperty('--cover', `url('${url}')`);
+    else el.style.removeProperty('--cover');
+    if (el.dataset.noCover) return;
+    el.classList.toggle('has-cover', !!f.cover);
+    const icon = el.querySelector('i');
+    if (icon) icon.hidden = !!f.cover;
+  };
+  // (without a player the old file didn't run: the frontend has put a message there)
+  const flash = (el) => {
+    if (!window.customElements.get('f0ck-flash')) return;
+    let player = el.querySelector('f0ck-flash');
+    if (!player) el.replaceChildren(player = document.createElement('f0ck-flash'));
+    player.reload(el.dataset.swf).catch(() => {});
+  };
+  // (templates too: what w0bm's info popover shows is one)
+  const roots = [document, ...[...document.querySelectorAll('template')].map(t => t.content)];
+  const all = (sel) => roots.flatMap(r => [...r.querySelectorAll(sel)]);
+  for (const attr of ['src', 'href', 'data-preview', 'data-src', 'data-swf']) {
+    all(`[${attr}*="${f.old}"]`).forEach(el => {
+      const player = el instanceof HTMLMediaElement && attr === 'src';
+      const playing = player && !el.paused;
+      if (el.localName === 'a' && el.textContent.trim() === f.old) el.textContent = f.file;
+      el.setAttribute(attr, el.getAttribute(attr).replace(f.old, f.file));
+      if (attr === 'data-swf') flash(el);
+      if (attr === 'src' && el.hasAttribute('width') && !(el instanceof HTMLIFrameElement) && f.width) { el.width = f.width; el.height = f.height; }
+      if (!player) return;
+      if (el.dataset.size) el.dataset.size = f.size;
+      if (el.hasAttribute('poster')) f.cover ? el.setAttribute('poster', fresh(f.cover)) : el.removeAttribute('poster');
+      el.load();
+      if (playing) el.play().catch(() => {});
+    });
+  }
+  all(`[data-f0ck-file][data-item="${Number(f.item_id)}"]`).forEach(el => {
+    const kind = el.dataset.f0ckFile;
+    // "1280 × 720 px", "1280x720": only the numbers change
+    const dims = [f.width, f.height];
+    if (kind === 'cover') cover(el);
+    else if (kind === 'dims') el.textContent = el.textContent.replace(/\d+/g, n => dims.shift() ?? n);
+    else if (f[kind]) el.textContent = f[kind];
+  });
+  document.dispatchEvent(new CustomEvent('f0ck:item_file', { detail: f }));
+};
+window.F0ckLive.onMessage((d) => { if (d.type === 'item_file') f0ckItemFile(d.data); });
+
+// The form (snippets/replace-file.html): the button picks the file, the question comes before the
+// upload, and the text beside it tells how far it is.
+(() => {
+  const formOf = (el) => el?.closest?.('.f0ck-replace-form');
+  const say = (form, text, error = false, link) => {
+    const el = form.querySelector('.f0ck-replace-text');
+    window.f0ckFlashText(el, text, link);
+    el.classList.toggle('is-error', error);
+  };
+  const upload = (form) => new Promise((done, fail) => {
+    const body = new FormData(form);
+    body.delete('back');
+    const x = new XMLHttpRequest();
+    x.open('POST', form.getAttribute('action'));
+    x.setRequestHeader('Accept', 'application/json');
+    x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    x.setRequestHeader('X-CSRF-Token', form.elements.csrf_token.value);
+    x.upload.addEventListener('progress', e => {
+      if (e.lengthComputable && e.loaded < e.total) say(form, `Uploading ${Math.floor(e.loaded / e.total * 100)} %`);
+    });
+    x.upload.addEventListener('load', () => say(form, 'Checking the file…'));
+    x.addEventListener('load', () => {
+      let r = null;
+      try { r = JSON.parse(x.responseText); } catch { /* a proxy's error page */ }
+      if (r?.success) done(r);
+      else fail(Object.assign(new Error(r?.msg || `The upload failed (${x.status})`), { repost: r?.repost }));
+    });
+    x.addEventListener('error', () => fail(new Error('Network error')));
+    x.send(body);
+  });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('.f0ck-replace-form button[type="submit"]');
+    if (!btn) return;
+    e.preventDefault();
+    formOf(btn).elements.file.click();
+  });
+  document.addEventListener('change', async (e) => {
+    const form = formOf(e.target);
+    const file = form && e.target.name === 'file' && e.target.files[0];
+    if (!file) return;
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      if (Number(form.dataset.max) && file.size > Number(form.dataset.max)) throw new Error(`File too large (max ${form.dataset.maxText})`);
+      if (!await window.f0ckAsk(`Replace this file with "${file.name}"? The old file is deleted.`, { yes: 'Replace' })) return;
+      say(form, 'Uploading…');
+      const r = await upload(form);
+      f0ckItemFile(r.file);
+      say(form, '');
+      window.showFlash?.('File replaced', 'success');
+    } catch (err) {
+      say(form, err.message, true, err.repost ? { href: `/${err.repost}`, text: `#${err.repost}` } : undefined);
+    } finally {
+      btn.disabled = false;
+      e.target.value = '';
+    }
+  });
+})();
+
 // ── Navbar brand ──────────────────────────────────────────────────────────────────────────
 // The image and the text set in the admin panel (live event brand_image, admin.js after a save).
 // Every frontend that shows them marks them inside .navbar-brand: <img data-brand-img> and
