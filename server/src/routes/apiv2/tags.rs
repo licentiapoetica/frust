@@ -104,10 +104,10 @@ fn notify_items(st: &AppState, ids: Vec<i32>, blur: bool) {
 }
 
 /// Generate the item's blurred thumbnail if it does not exist yet.
-async fn ensure_blur(_st: &AppState, cfg: &crate::config::Config, id: i32) {
+async fn ensure_blur(st: &AppState, cfg: &crate::config::Config, id: i32) {
     let p = cfg.paths.t.join(crate::thumbs::blur_file(id));
     if tokio::fs::metadata(&p).await.is_err() {
-        crate::media::queue::gen_blurred_thumbnail(cfg, id as i64, false).await;
+        crate::remote::reblur(st, id as i64).await;
     }
 }
 

@@ -1397,6 +1397,23 @@ pub async fn fetch_thumb(st: &AppState, file: &str) -> bool {
     true
 }
 
+/// A new blurred thumbnail after an item was rated. Without the thumbnail itself there is nothing to
+/// blur: a mirrored item's is streamed (its blurred one is made when asked for, [`serve_thumb`]), any
+/// other item's is made from its file first.
+pub async fn reblur(st: &AppState, id: i64) {
+    let cfg = st.cfg();
+    if !cfg.paths.t.join(crate::thumbs::file(id)).is_file() {
+        if remote_of(st, id).await.is_some() {
+            return;
+        }
+        if !thumb_from_file(st, id).await {
+            tracing::warn!("[QUEUE] item {id} has no thumbnail to blur, and none could be made from its file");
+            return;
+        }
+    }
+    crate::media::queue::gen_blurred_thumbnail(&cfg, id, false).await;
+}
+
 /// The thumbnail of an item for building a picture from (tag and list mosaics): `t/<id>.webp`, or
 /// for a mirrored item without it the remote's. With `store_media` that is stored in t/ like on a
 /// view; else it is fetched into tmp/ and the returned [`crate::media::TempPath`] removes it again
@@ -1419,7 +1436,7 @@ pub async fn mosaic_thumb(st: &AppState, id: i64) -> Option<(PathBuf, Option<cra
     Some((tmp.path.clone(), Some(tmp)))
 }
 
-/// No thumbnail on the remote: fetch the file and make one here, like for an upload.
+/// No thumbnail here or on the remote: make one from the file (fetched when missing), like for an upload.
 async fn thumb_from_file(st: &AppState, id: i64) -> bool {
     let Ok(Some(r)) = sql!("SELECT dest, mime FROM items WHERE id = ", id as i32).fetch_optional(&st.db).await else { return false };
     let (dest, mime) = (r.string("dest"), r.string("mime"));
@@ -1909,6 +1926,34 @@ mod tests {
             w.next_gone(st, &rc, 1, 1).await.unwrap();
         }
         assert_eq!(shown().await, [2, 3, 13]);
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Rating an item without a thumbnail: its own is made from the file, a mirrored one's is left alone.
+    #[tokio::test]
+    async fn blur_without_a_thumbnail() {
+        if ["ffmpeg", "magick", "file"].iter().any(|c| std::process::Command::new(c).arg("--version").output().is_err()) {
+            return;
+        }
+        let Some(t) = crate::testdb::open(|c| c["remote"] = json!({ "enabled": true, "url": "http://127.0.0.1:9", "token": "t" })).await else { return };
+        let dir = t.scratch_storage();
+        let st = &t.st;
+        let mut cfg = (*st.cfg()).clone();
+        cfg.raw["remote"]["enabled"] = json!(true);
+        st.cfg.store(Arc::new(cfg));
+        let p = st.cfg().paths.clone();
+        std::fs::write(p.b.join("own.png"), include_bytes!("../tests/data/board.png")).unwrap();
+        sql!("UPDATE items SET dest = 'own.png', mime = 'image/png' WHERE id = 2").execute(&st.db).await.unwrap();
+        sql!("INSERT INTO remote_items (item_id, source, remote_id, remote_dest) VALUES (3, 'http://127.0.0.1:9', 103, 'x.png')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        for id in [2, 3] {
+            reblur(st, id).await;
+        }
+        assert!(p.t.join(crate::thumbs::file(2)).is_file() && p.t.join(crate::thumbs::blur_file(2)).is_file());
+        assert!(!p.t.join(crate::thumbs::file(3)).exists() && !p.t.join(crate::thumbs::blur_file(3)).exists());
         t.finish().await;
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -938,7 +938,7 @@ pub(crate) async fn set_item_rating(
         }
     }
     tx.commit().await?;
-    queue::gen_blurred_thumbnail(&cfg, itemid as i64, false).await;
+    crate::remote::reblur(st, itemid as i64).await;
 
     let label = |id: i32| -> Option<&'static str> {
         match id {
