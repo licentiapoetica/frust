@@ -49,6 +49,7 @@
     "drop_here": "Drop your file here",
     "admin_boost": "Admin Boost",
     "video_needs_sound": "Videos must have sound",
+    "encoding_help": "Video refused or not playing? Encoding help",
     "custom_thumbnail": "Custom Thumbnail",
     "custom_thumbnail_hint": "If not set will default back to the default Thumbnail",
     "rating": "Rating",

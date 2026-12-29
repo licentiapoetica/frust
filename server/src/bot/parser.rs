@@ -1219,7 +1219,9 @@ impl Upload {
         }
         if crate::media::broken_timestamps(&source, &mime).await {
             let _ = tokio::fs::remove_file(&source).await;
-            progress.say(crate::media::BROKEN_TIMESTAMPS_MSG).await;
+            // (a chat needs the whole address)
+            let msg = crate::media::BROKEN_TIMESTAMPS_MSG.replace("/encoding", &format!("{}/encoding", cfg.url_full().trim_end_matches('/')));
+            progress.say(&msg).await;
             return Ok(false);
         }
 

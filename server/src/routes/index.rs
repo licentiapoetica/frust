@@ -25,6 +25,7 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/(about)$", about);
     r.get(r"^\/(terms)$", terms);
     r.get(r"^\/privacy\/?$", privacy);
+    r.get(r"^\/encoding\/?$", encoding);
     r.get(r"^\/(rules)$", rules);
     r.get(r"^\/help\/?$", how_search_works);
     r.get(r"^\/api\/v2\/tos\/?$", tos_texts);
@@ -1046,6 +1047,17 @@ fn f0cklib_parse_int(v: &Value) -> Option<i64> {
         Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
         Value::Null => None,
     }
+}
+
+/// How to repair or encode a video with ffmpeg; `media::BROKEN_TIMESTAMPS_MSG` sends people here.
+async fn encoding(st: AppState, req: Req) -> Res {
+    let cfg = st.cfg();
+    let data = json!({
+        "tmp": null,
+        "session": member_session(&req),
+        "page_meta": page_meta(&cfg, "encoding", "Video encoding help: repair and convert videos with ffmpeg", "encoding"),
+    });
+    Ok(html(crate::tpl::render(&st, Some(&req), "encoding", data)))
 }
 
 async fn privacy(st: AppState, req: Req) -> Res {
