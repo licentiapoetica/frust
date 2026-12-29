@@ -17,6 +17,7 @@ pub mod recommend;
 pub mod search;
 
 pub use feed::{get_item_page, getf0cks};
+pub(crate) use item::NEAR_ONLY;
 pub use item::getf0ck;
 #[allow(unused_imports)] // get_random_pool: used by the API routes
 pub use random::{get_random, get_random_pool};
@@ -65,6 +66,8 @@ pub struct FeedOpts<'a> {
     pub bypass_filter: bool,
     /// getf0ck: a background prefetch (`Sec-Purpose: prefetch`), not a visit — no view is counted
     pub prefetch: bool,
+    /// getf0ck: only the item's neighbours in its feed (`near`, /ajax/near), after the same checks
+    pub near_only: bool,
     /// getf0ck: the request, for burn-after-read items (crate::burn: the claim cookie). Without
     /// it only their uploader and staff see them.
     pub req: Option<&'a crate::http::Req>,

@@ -3292,6 +3292,7 @@ window.cancelAnimFrame = (function () {
 
   const _preloadedMediaUrls = new Set();
   let _prefetchAbortController = null;
+  const _prefetchRunning = new Map(); // ajaxUrl -> promise, done when it is in itemCacheMap (or failed)
   let _prefetchDebounceTimer = null;
 
   const cancelPrefetch = () => {
@@ -3384,7 +3385,7 @@ window.cancelAnimFrame = (function () {
         return;
       }
       
-      fetch(ajaxUrl, {
+      const running = fetch(ajaxUrl, {
         credentials: 'include',
         priority: 'low',
         headers: {
@@ -3414,7 +3415,9 @@ window.cancelAnimFrame = (function () {
           if (err.name !== 'AbortError') {
             window.f0ckDebug('[prefetch] Prefetch error or cancelled:', err.message);
           }
-        });
+        })
+        .finally(() => { if (_prefetchRunning.get(ajaxUrl) === running) _prefetchRunning.delete(ajaxUrl); });
+      _prefetchRunning.set(ajaxUrl, running);
     });
   };
 
@@ -13917,6 +13920,9 @@ window.cancelAnimFrame = (function () {
     return { owns, prime, took };
   })();
 
+  // The next / prev step that is loading: { dropped, abort }. f0ckSkim (f0ck-core.js) drops it when the
+  // visitor presses on; a dropped step stops at its next await and changes nothing any more.
+  let itemStep = null;
   const loadItemAjax = async (url, inheritContext = true, options = {}) => {
 
     // Anything other than a next/prev step (random, thumbnail, back...) ends a queued burst
@@ -13924,7 +13930,11 @@ window.cancelAnimFrame = (function () {
     if (isNavigating) return;
     // Stepping back (prev) into an album opens it on its last slide (read by initAlbumGallery)
     window._albumEnterFromEnd = options.direction === 'prev';
-    cancelPrefetch();
+    // (a prefetch already on its way may be this very item: see _prefetchRunning below)
+    clearTimeout(_prefetchDebounceTimer);
+    _prefetchDebounceTimer = null;
+    const step = { dropped: false, abort: new AbortController() };
+    itemStep = options.direction ? step : null;
 
     // Immediately restore scrollability and hide modals
     if (window.resetGlobalScrollState) window.resetGlobalScrollState();
@@ -14062,12 +14072,25 @@ window.cancelAnimFrame = (function () {
         options.skipCache = true;
       }
       const _itemCacheKey = ajaxUrl;
+
+      // Allow slide-out or fade-out animation to visibly start before content swap (the cube has none:
+      // the old window stays until the new one turns in; skipping shows a thumbnail over it)
+      const _slidOut = !options.cube && !options.skim && (options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')
+        ? new Promise(r => setTimeout(r, 180)) : null;
+
+      // Its prefetch is on the way: take that one instead of asking again
+      if (!options.skipCache && !options.prefetchedData && !itemCacheMap.has(_itemCacheKey) && _prefetchRunning.has(_itemCacheKey)) {
+        await _prefetchRunning.get(_itemCacheKey);
+        if (step.dropped) return;
+      }
+      cancelPrefetch();
       const _cachedItem = !options.skipCache ? itemCacheMap.get(_itemCacheKey) : null;
 
       // Cache miss: send the request now, so it runs during the slide/fade-out below instead of after it
       const tStart = performance.now();
       let tHeaders = tStart;
       const _itemResponse = (_cachedItem || options.prefetchedData) ? null : fetch(ajaxUrl, {
+        signal: step.abort.signal,
         credentials: 'include',
         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
       }).then(response => {
@@ -14078,11 +14101,8 @@ window.cancelAnimFrame = (function () {
       // handled where it's awaited; this only keeps a failure during the wait from being reported as unhandled
       if (_itemResponse) _itemResponse.catch(() => {});
 
-      // Allow slide-out or fade-out animation to visibly start before content swap (the cube has none:
-      // the old window stays until the new one turns in)
-      if (!options.cube && (options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')) {
-        await new Promise(r => setTimeout(r, 180));
-      }
+      if (_slidOut) await _slidOut;
+      if (step.dropped) return;
 
       // ── CACHE HIT: render immediately, revalidate in background ────────────
       if (_cachedItem) {
@@ -14092,6 +14112,7 @@ window.cancelAnimFrame = (function () {
         const _html = _cachedItem.html;
         let _container;
         if (options.cube && !useOnara && !options.keepMedia) await itemCube.settle();
+        if (step.dropped) return;
         const _cube = options.cube && !useOnara && !options.keepMedia ? itemCube.capture() : null;
 
         if (useOnara) {
@@ -14278,7 +14299,7 @@ window.cancelAnimFrame = (function () {
           })
           .catch(() => {});
 
-        schedulePrefetch(600);
+        schedulePrefetch(150);
 
         return; // Done — served from cache
       }
@@ -14314,6 +14335,7 @@ window.cancelAnimFrame = (function () {
       } else {
         // ── Normal fetch path ────────────────────────────────────────────
         const rawText = await _itemResponse;
+        if (step.dropped) return;
         const tBody = performance.now();
 
         window.f0ckDebug(`[CLIENT_DEBUG] Fetch timing for ${ajaxUrl}:
@@ -14375,6 +14397,7 @@ window.cancelAnimFrame = (function () {
 
       let container;
       if (options.cube && !useOnara && !options.keepMedia) await itemCube.settle();
+      if (step.dropped) return;
       const cube = options.cube && !useOnara && !options.keepMedia ? itemCube.capture() : null;
 
       if (useOnara) {
@@ -14616,7 +14639,7 @@ window.cancelAnimFrame = (function () {
         console.error("updateStrictLinks error:", err);
       }
 
-      schedulePrefetch(600);
+      schedulePrefetch(150);
 
       // After comments have rendered (f0ck:contentLoaded above triggers synchronous render),
       // constrain the comments-list height via direct measurement (flex chain unreliable in AJAX).
@@ -14626,14 +14649,33 @@ window.cancelAnimFrame = (function () {
       // by simply ensuring f0ck:contentLoaded is fired (already done above).
 
     } catch (err) {
+      if (step.dropped) return;
       console.error("AJAX load failed:", err);
       navQueue = 0;
     } finally {
+      // dropped: another step may be loading by now
+      if (step.dropped) return;
+      if (itemStep === step) itemStep = null;
       isNavigating = false;
       if (navbar) navbar.classList.remove("pbwork");
       // Queued next/prev presses: take the next step right away, from the freshly loaded item's links
       if (navQueue) setTimeout(runNavQueue, 0);
+      else window.f0ckSkim?.ready();
     }
+  };
+
+  // Skipping fast with next / prev (f0ck-core.js): only the item stopped on is loaded
+  window.f0ckSkimHost = {
+    queues: true,
+    busy: () => isNavigating && !!itemStep,
+    cancel: () => {
+      itemStep.dropped = true;
+      itemStep.abort.abort();
+      itemStep = null;
+      isNavigating = false;
+      navQueue = 0;
+    },
+    go: (url, direction) => loadItemAjax(url, true, { direction, skim: true, transition: isOnaraActive() ? 'fade-zoom' : null }),
   };
 
   const changePage = (e, pbwork = true) => {

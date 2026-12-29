@@ -898,6 +898,285 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
   } catch (_) {}
 };
 
+// ── Skipping through items fast ──────────────────────────────────────────────────────────────
+// Next / prev pressed again while the next item is still loading doesn't wait for it: that load is
+// dropped and the item after it shows at once as its thumbnail, and so on with every press. Only the
+// item the visitor stops on is loaded. The items ahead come from /ajax/near (one small request for
+// 25 each way). Every frontend's prev / next links work: #prev / #next, .nav-prev / .nav-next (f0ckm)
+// or [data-step="prev|next"]; keys click the link. A frontend that swaps pages itself sets
+//   window.f0ckSkimHost = {    (at any time, also before this file)
+//     busy(),    a prev / next step is loading and can still be dropped
+//     cancel(),  drop it, the page stays as it is
+//     go(url, dir),  load the item; a promise, done when it is shown
+//     queues,    true: the frontend handles presses itself when the items ahead aren't known
+//   }
+// and calls f0ckSkim.ready() when an item page is shown. Without a host the links load pages.
+window.f0ckSkim = (() => {
+  const REST = 220; // ms without a press: the visitor stopped here
+  const AHEAD = 15; // fewer known items than this ahead: fetch more
+  const SIDE = 25; // items /ajax/near gives each way (NEAR_ONLY in server/src/f0cklib/item.rs)
+  const KEEP = 60000; // new uploads and changed filters: the list is asked for again
+  const LINK = { next: 'a#next, a.nav-next, a[data-step="next"]', prev: 'a#prev, a.nav-prev, a[data-step="prev"]' };
+  const MEDIA = '.media-object, .w0bm-media, .fy-player, .fg-media, .ch-media';
+
+  let list = null; // { items, id (which feed), at, ends: { next, prev } }
+  let loading = null; // the running /ajax/near request
+  let target = null; // key of the item a plain step is loading
+  let pos = null; // key of the item shown as a thumbnail while skipping
+  let waiting = 0; // presses that came before the list did: +1 next, -1 prev
+  let owed = 0; // presses past the end of the known items, while more are on their way (same signs)
+  let timer = null;
+  let run = 0;
+  let box = null;
+  let rect = null;
+  let leaving = false; // without a host: the browser is loading the next page
+
+  const pageHost = {
+    busy: () => leaving,
+    cancel: () => { leaving = false; window.stop(); }, // or that page would come up while skipping
+    go: (url) => { leaving = true; location.href = url; return new Promise(() => {}); },
+  };
+  const host = () => window.f0ckSkimHost || pageHost;
+
+  const stepLink = (dir) => [...document.querySelectorAll(LINK[dir])].find((a) => !/^#?$/.test(a.getAttribute('href') || '')) || null;
+  const cookie = (n) => (document.cookie.split('; ').find((c) => c.startsWith(`${n}=`)) || '').slice(n.length + 1);
+  // /tag/x/<key>?strict=1 → what goes around the key
+  const split = (href) => {
+    const u = new URL(href, location.href);
+    const m = /^(.*\/)([a-zA-Z0-9_-]{11}|\d+)\/?$/.exec(u.pathname);
+    return m && u.origin === location.origin && !m[1].endsWith('/p/') && !u.searchParams.get('page') ? { before: m[1], key: m[2], after: u.search } : null;
+  };
+  const feed = () => {
+    const a = stepLink('next') || stepLink('prev');
+    return a ? split(a.href) : null;
+  };
+  const feedId = (f) => [f.before, f.after, cookie('ratings'), cookie('mime'), cookie('mode'), cookie('random_mode'), window.activeMode ?? ''].join(' ');
+  const hereKey = () => split(location.href)?.key || null;
+  const find = (key) => (list && key ? list.items.findIndex((e) => e.key === key || String(e.id) === key) : -1);
+
+  // The feed an item address names, as /ajax/item takes it. null: one only this browser knows
+  const nearUrl = (f, key) => {
+    const q = new URLSearchParams();
+    const from = new URLSearchParams(f.after);
+    const parts = f.before.split('/').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+    if (parts[0] === '4' || parts[0] === 'favs') return null;
+    if (parts[0] === 'search') {
+      if (!from.get('q')) return null;
+      q.set('search', from.get('q'));
+      if (from.get('match') === 'all') q.set('match', 'all');
+    } else {
+      if (parts[0] === 'tag' && parts[1]) q.set('tag', parts[1]);
+      else if (parts[0] === 'list' && parts[1]) q.set('hall', parts[1]);
+      else if (parts[0] === 'user' && parts[2] === 'list' && parts[3]) { q.set('userHall', parts[3]); q.set('userHallOwner', parts[1]); }
+      else if (parts[0] === 'user' && parts[1]) { q.set('user', parts[1]); if (parts[2] === 'favs') q.set('fav', 'true'); }
+      let strict = from.get('strict') === '1' || !!window.f0ckSession?.strict_mode;
+      try { strict = strict || localStorage.getItem('search_strict') === 'true'; } catch { /* no storage */ }
+      if (strict) q.set('strict', '1');
+      if (from.get('random') === '1') q.set('random', '1');
+    }
+    if (window.activeMode !== undefined) q.set('mode', window.activeMode);
+    return `/ajax/near/${key}?${q}`;
+  };
+
+  const thumbOf = (e) => {
+    let blur = false;
+    try { blur = localStorage.getItem('blurNsfw') === 'true' || localStorage.getItem('blurNsfl') === 'true'; } catch { /* no storage */ }
+    return blur ? window.f0ckBlurThumb(e.thumb) : e.thumb;
+  };
+  const warmed = new Set();
+  const warm = (from, dir, n) => {
+    for (let i = 1; i <= n; i++) {
+      const e = list?.items[from + (dir === 'prev' ? -i : i)];
+      if (!e || !e.thumb || warmed.has(e.id)) continue;
+      warmed.add(e.id);
+      const img = new Image();
+      img.fetchPriority = 'low';
+      img.src = thumbOf(e);
+    }
+  };
+
+  // Gets the items around `key`, joined to the known ones when they overlap
+  const load = (key) => {
+    if (loading) return loading;
+    const f = feed();
+    const url = f && key ? nearUrl(f, key) : null;
+    if (!url) return Promise.resolve(false);
+    const id = feedId(f);
+    loading = fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const got = d && d.success && Array.isArray(d.near) ? d.near : [];
+        const at = got.findIndex((e) => e.key === key || String(e.id) === key);
+        if (at < 0) { if (pos === null) list = null; return false; }
+        // fewer than a full side: the feed ends there (a search's sides are cut at its pages)
+        const full = f.before === '/search/' ? 1 : SIDE;
+        const ends = { prev: at < full, next: got.length - 1 - at < full };
+        const mid = list && list.id === id ? list.items.findIndex((e) => e.id === got[at].id) : -1;
+        let items = got;
+        if (mid >= 0) {
+          // what lies further away on the side this answer doesn't reach stays
+          const has = new Set(got.map((e) => e.id));
+          const before = ends.prev ? [] : list.items.slice(0, mid).filter((e) => !has.has(e.id));
+          const after = ends.next ? [] : list.items.slice(mid + 1).filter((e) => !has.has(e.id));
+          if (before.length) ends.prev = list.ends.prev;
+          if (after.length) ends.next = list.ends.next;
+          items = [...before, ...got, ...after];
+        }
+        list = { items, id, before: f.before, after: f.after, at: Date.now(), ends };
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => { loading = null; });
+    return loading;
+  };
+
+  const hide = () => { box?.remove(); box = null; rect = null; };
+  const stop = () => {
+    clearTimeout(timer);
+    timer = null;
+    run++;
+    pos = null;
+    target = null;
+    waiting = 0;
+    owed = 0;
+    hide();
+  };
+
+  // Where the player is, taken before anything slides out
+  const measure = () => {
+    const seen = [...document.querySelectorAll(MEDIA)].map((m) => m.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 40);
+    if (seen.length) rect = seen[seen.length - 1];
+  };
+  const show = (e) => {
+    if (!rect) measure();
+    if (!box) {
+      if (!rect) return;
+      box = document.createElement('div');
+      box.className = 'f0ck-skim';
+      box.setAttribute('aria-hidden', 'true');
+      box.appendChild(document.createElement('img')).alt = '';
+      [['left', rect.left], ['top', rect.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--skim-${n}`, `${v}px`));
+      document.body.appendChild(box);
+    }
+    if (e.thumb) box.firstChild.src = thumbOf(e);
+  };
+
+  const land = async (dir) => {
+    timer = null;
+    if (owed && loading) { timer = setTimeout(() => land(dir), 60); return; } // not there yet
+    const mine = ++run;
+    const url = `${list.before}${encodeURIComponent(pos)}${list.after}`;
+    try { await host().go(url, dir); } catch (err) { console.error('[skim]', err); }
+    if (mine !== run) return; // pressed again meanwhile
+    stop();
+    ready();
+  };
+
+  // One item further from `from`. false: not known
+  const advance = (from, dir, by = 1) => {
+    const i = find(from);
+    if (i < 0) return false;
+    const to = Math.max(0, Math.min(list.items.length - 1, i + (dir === 'prev' ? -by : by)));
+    if (host().busy()) host().cancel();
+    clearTimeout(timer);
+    run++;
+    pos = list.items[to].key;
+    target = null;
+    show(list.items[to]);
+    warm(to, dir, 8);
+    timer = setTimeout(() => land(dir), REST);
+    const left = dir === 'prev' ? to : list.items.length - 1 - to;
+    if (left < AHEAD && !list.ends[dir]) {
+      owed += (by - Math.abs(to - i)) * (dir === 'prev' ? -1 : 1);
+      if (!loading) {
+        load(pos).then(() => {
+          const n = owed;
+          owed = 0;
+          if (n && pos !== null) advance(pos, n < 0 ? 'prev' : 'next', Math.abs(n));
+        });
+      }
+    }
+    return true;
+  };
+
+  // A press of next / prev. true: handled here, the link's own click must not happen
+  const press = (dir, link) => {
+    const f = feed();
+    if (pos === null && !host().busy()) {
+      stop();
+      measure();
+      target = split(link.href)?.key || null;
+      if (list && f && (list.id !== feedId(f) || Date.now() - list.at > KEEP)) list = null;
+      if (list) {
+        // the list must agree with the page about what comes next
+        const e = list.items[find(hereKey()) + (dir === 'prev' ? -1 : 1)];
+        if (find(hereKey()) < 0 || !e || e.key !== target) list = null;
+      }
+      if (!list) load(hereKey());
+      if (host() === pageHost) { leaving = true; setTimeout(() => { leaving = false; }, 8000); } // a load stopped with Esc
+      return false;
+    }
+    const from = pos ?? target;
+    if (from && !waiting && advance(from, dir)) return true;
+    if (!from || (!loading && host().queues)) return false;
+    // the list is on its way: the press counts when it is here
+    if (!loading) load(from);
+    if (!loading) return true;
+    waiting += dir === 'prev' ? -1 : 1;
+    if (Math.abs(waiting) === 1) {
+      const mine = run;
+      loading.then(() => {
+        const n = waiting;
+        waiting = 0;
+        if (!n || mine !== run) return;
+        const at = pos ?? target ?? hereKey();
+        if (list && at) advance(at, n < 0 ? 'prev' : 'next', Math.abs(n));
+      });
+    }
+    return true;
+  };
+
+  // An item page is shown: know what is around it before the visitor starts skipping
+  const ready = () => {
+    leaving = false;
+    // the next step is loading already (pressed while this page came in): it needs its target
+    if (pos !== null || host().busy()) return;
+    target = null;
+    const f = feed();
+    const key = hereKey();
+    if (!f || !key) return;
+    if (list && (list.id !== feedId(f) || Date.now() - list.at > KEEP)) list = null;
+    const i = find(key);
+    if (i >= 0 && (list.ends.next || list.items.length - 1 - i >= AHEAD) && (list.ends.prev || i >= AHEAD)) { warm(i, 'next', 3); return; }
+    load(key).then((ok) => { const at = find(hereKey()); if (ok && at >= 0) warm(at, 'next', 3); });
+  };
+
+  window.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    const dir = a.matches(LINK.next) ? 'next' : a.matches(LINK.prev) ? 'prev' : null;
+    if (!dir) { if (pos !== null) stop(); return; }
+    if (/^#?$/.test(a.getAttribute('href'))) {
+      // the last one's dead link, but skipping has gone on from there
+      if (pos !== null) { e.preventDefault(); e.stopImmediatePropagation(); press(dir, a); }
+      return;
+    }
+    if (!split(a.href)) return; // the pages of a grid
+    if (press(dir, a)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('popstate', stop);
+  // back from the browser's page cache
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { stop(); ready(); } });
+  document.addEventListener('f0ck:excludedTags', () => { if (pos !== null) stop(); list = null; });
+
+  const api = { ready, stop, active: () => pos !== null };
+  const start = () => setTimeout(ready, 300);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+  return api;
+})();
+
 // ── Regenerated thumbnails ────────────────────────────────────────────────────────────────
 // Thumbnails are cached for an hour under the same URL (app.rs THUMB_CACHE). On a rethumb, fetch
 // them past the cache once so the browser's copy is the new one: pages rendered later with the plain

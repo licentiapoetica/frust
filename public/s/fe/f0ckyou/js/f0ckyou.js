@@ -712,9 +712,9 @@
     if (!page.itemId) return;
     const media = getMedia();
     if ((key === 'ArrowLeft' || key === 'P') && page.prev) {
-      go(page.prev);
+      document.querySelector('a[data-step="prev"]')?.click();
     } else if ((key === 'ArrowRight' || key === 'N') && page.next) {
-      go(page.next);
+      document.querySelector('a[data-step="next"]')?.click();
     } else if (key === 'r') {
       go('/random');
     } else if (media && 'paused' in media && (key === 'k' || (key === ' ' && !e.target.closest?.('button, a, summary, label')))) {
@@ -1330,7 +1330,14 @@
     setupPage();
     window.f0ckCountViewFromPage?.();
     document.documentElement.classList.remove('fy-navigating');
+    window.f0ckSkim?.ready();
   }
+  // Skipping fast with next / prev (f0ck-core.js): only the item stopped on is loaded
+  window.f0ckSkimHost = {
+    busy: () => !!navigation,
+    cancel: () => { navigation.abort(); navigation = null; document.documentElement.classList.remove('fy-navigating'); },
+    go: (url) => go(url),
+  };
 
   // the masthead: see-through at the top of the page, its background once scrolled (f0ckyou.css)
   const markScrolled = () => document.documentElement.classList.toggle('fy-scrolled', window.scrollY > 0);

@@ -284,9 +284,9 @@
     }
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (page.itemId && e.key === 'ArrowLeft' && page.prev) {
-      location.href = page.prev;
+      document.querySelector('a[data-step="prev"]')?.click();
     } else if (page.itemId && e.key === 'ArrowRight' && page.next) {
-      location.href = page.next;
+      document.querySelector('a[data-step="next"]')?.click();
     }
   });
 

@@ -296,6 +296,16 @@ window.f0ckFrontend = {
 };
 ```
 
+**Skipping fast with next / prev** (`f0ckSkim`, f0ck-core.js). Next or prev pressed again while an item is
+still loading drops that load and shows the next item's thumbnail over the player at once; only the item
+the visitor stops on is loaded. The items ahead come from `/ajax/near/<item>`. For it the item page needs:
+
+- `#prev` / `#next`, `.nav-prev` / `.nav-next` or `data-step="prev"` / `data-step="next"` on its links. Keys
+  click the link, they don't load the address themselves.
+- the player in one of the boxes `MEDIA` in f0ck-core.js names (a new frontend adds its own).
+- a frontend that swaps pages in place: `window.f0ckSkimHost = { busy(), cancel(), go(url, dir) }` (what each
+  does: f0ck-core.js) and a call of `window.f0ckSkim?.ready()` once a page is shown.
+
 The DM badge: `messages.js` updates `#dm-badge` when the frontend has one.
 
 The navbar brand (image and text from the admin panel, templates get `custom_brand_image` and

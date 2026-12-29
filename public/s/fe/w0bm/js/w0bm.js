@@ -2916,6 +2916,16 @@
 
   let navSeq = 0;
   let navAbort = null;
+  let navDropable = false; // a page is loading and nothing of it is shown yet (f0ckSkim)
+  // Next / prev keys pressed while a page is swapped in, when the item's own key handler is gone for a
+  // moment: +1 next, -1 prev, pressed again once it is there. null: no swap going on
+  let missedSteps = null;
+  window.addEventListener('keydown', (e) => {
+    if (missedSteps === null || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (/^(input|textarea|select)$/i.test(e.target.nodeName) || e.target.isContentEditable) return;
+    if ([39, 68, 76].includes(e.keyCode)) missedSteps++;
+    else if ([37, 65, 72].includes(e.keyCode)) missedSteps--;
+  }, true); // before the page's handler: the key that starts a swap doesn't count again
   // opts: replace (no new history entry), pop (back/forward: no entry, scroll restored),
   // keepScroll (the same page again)
   async function navigate(url, opts = {}) {
@@ -2923,6 +2933,7 @@
     if (!swap) { location.assign(url); return; }
     const target = new URL(url, location.href);
     const seq = ++navSeq;
+    navDropable = !opts.pop && !opts.replace;
     navAbort?.abort();
     navAbort = new AbortController();
     loading(true);
@@ -2941,6 +2952,7 @@
     // the new page's stylesheets first (a shared page: f0ck-shell.css, w0bm-shell.css)
     const dropStyles = await swap.styles(doc, 'w0bm-flash');
     if (seq !== navSeq) return;
+    navDropable = false;
 
     // where the page we leave was scrolled to, for "back"
     if (!opts.pop) {
@@ -2950,14 +2962,18 @@
     const final = new URL(page.url);
     if (!final.hash && target.hash) final.hash = target.hash;
     leavePage();
+    missedSteps = 0;
     const scripts = swapBody(doc);
     dropStyles();
     if (opts.replace) history.replaceState({ w0bm: 1 }, '', final.href);
     else if (!opts.pop) history.pushState({ w0bm: 1 }, '', final.href);
     shownPath = pathKey(location.href);
     // the same order as a full load: the page's own scripts, then w0bm.js, then the footer
-    await swap.scripts(scripts);
-    boot();
+    try { await swap.scripts(scripts); boot(); } finally {
+      const again = missedSteps;
+      missedSteps = null;
+      for (let i = Math.abs(again); i > 0; i--) document.querySelector(again > 0 ? '#next' : '#prev')?.click();
+    }
     await swap.tail(doc, 'w0bm-flash');
     swap.shown();
     // a prefetched item page didn't mark its notifications read (the server skips that for prefetches)
@@ -2971,7 +2987,14 @@
     else if (final.hash.length > 1 && document.getElementById(decodeURIComponent(final.hash.slice(1)))) document.getElementById(decodeURIComponent(final.hash.slice(1))).scrollIntoView();
     else if (!opts.keepScroll) window.scrollTo(0, 0);
     document.dispatchEvent(new CustomEvent('w0bm:page', { detail: { url: location.href } }));
+    window.f0ckSkim?.ready();
   }
+  // Skipping fast with next / prev (f0ck-core.js): only the item stopped on is loaded
+  window.f0ckSkimHost = {
+    busy: () => navDropable,
+    cancel: () => { navSeq++; navDropable = false; navAbort?.abort(); loading(false); },
+    go: (url) => navigate(url),
+  };
   // the same page again (a filter changed)
   const reloadPage = () => navigate(location.href, { replace: true, keepScroll: true });
 

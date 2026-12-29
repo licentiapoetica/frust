@@ -272,6 +272,10 @@ pub async fn nav(st: &AppState, req: &Req, input: &str, strict: bool, item_id: i
     let before = idx.checked_sub(1).and_then(|i| window.get(i));
     let after = window.get(idx + 1);
     let near: Vec<Value> = window[idx.saturating_sub(7)..(idx + 8).min(window.len())].iter().map(|r| r["id"].clone()).collect();
+    // more of them, in the same order, for skipping through the results fast (/ajax/near)
+    let side = crate::f0cklib::NEAR_ONLY;
+    let near_items: Vec<Value> =
+        window[idx.saturating_sub(side)..(idx + side + 1).min(window.len())].iter().map(|r| json!({ "key": item_ref(Some(r)), "id": r["id"] })).collect();
     let suffix = item_query(input, strict);
     let tags: Vec<String> = match p.q.wanted_tags_sql() {
         Some(wanted) => {
@@ -291,6 +295,7 @@ pub async fn nav(st: &AppState, req: &Req, input: &str, strict: bool, item_id: i
             "page": page_id,
             "cheat": near,
         },
+        "near": near_items,
         "link": { "main": "/search/", "mainDisplay": "/search/", "path": "", "suffix": suffix },
         "search_ctx": {
             "q": input,

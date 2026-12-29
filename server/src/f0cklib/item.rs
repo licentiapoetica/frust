@@ -163,6 +163,48 @@ pub(super) async fn context_list(st: &AppState, q: Option<Sql>) -> anyhow::Resul
     Ok(Some(list))
 }
 
+/// How many items on each side `near_only` gives.
+pub(crate) const NEAR_ONLY: usize = 25;
+
+/// The items around `itemid` in its feed, newest first (the way next goes), itself among them: what
+/// skipping through a feed fast needs (f0ck-core.js f0ckSkim). Empty in random mode, which has no order.
+async fn near_list(
+    st: &AppState,
+    itemid: i64,
+    random: bool,
+    context: Option<&Vec<(i64, Value)>>,
+    neighbour: &impl Fn(Sql, Sql, i64) -> Sql,
+) -> anyhow::Result<Value> {
+    let slugs = crate::settings::enable_item_slugs(&st.cfg());
+    let entry = |id: i64, slug: Value| {
+        let mut r = Row::new();
+        r.insert("id".into(), json!(id));
+        r.insert("slug".into(), slug);
+        json!({ "key": nav_ref(Some(&r), slugs, Value::Null), "id": id })
+    };
+    let (above, below): (Vec<Value>, Vec<Value>) = if random {
+        return Ok(json!({ "success": true, "item": { "id": itemid }, "near": [] }));
+    } else if let Some(list) = context {
+        let from = list.partition_point(|e| e.0 < itemid);
+        let to = list.partition_point(|e| e.0 <= itemid);
+        (
+            list[to..].iter().take(NEAR_ONLY).map(|e| entry(e.0, e.1.clone())).collect(),
+            list[..from].iter().rev().take(NEAR_ONLY).map(|e| entry(e.0, e.1.clone())).collect(),
+        )
+    } else {
+        let id32 = itemid as i32;
+        let up = neighbour(sql!("and items.id > ", id32), Sql::new("order by items.id asc"), NEAR_ONLY as i64);
+        let down = neighbour(sql!("and items.id < ", id32), Sql::new("order by items.id desc"), NEAR_ONLY as i64);
+        let (up, down) = tokio::try_join!(up.fetch_all(&st.db), down.fetch_all(&st.db))?;
+        let refs = |rows: Vec<Row>| rows.iter().filter_map(|r| Some(entry(r.i64("id")?, r.val("slug").clone()))).collect();
+        (refs(up), refs(down))
+    };
+    let own = sql!("SELECT slug FROM items WHERE id = ", itemid as i32).fetch_optional(&st.db).await?;
+    let own = entry(itemid, own.map(|r| r.val("slug").clone()).unwrap_or(Value::Null));
+    let near: Vec<Value> = above.into_iter().rev().chain(std::iter::once(own)).chain(below).collect();
+    Ok(json!({ "success": true, "item": { "id": itemid }, "near": near }))
+}
+
 pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let cfg = st.cfg();
     // Someone's uploads as the context: the item opens without it
@@ -475,6 +517,9 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         m.insert("slug".into(), e.1.clone());
         m
     };
+    if o.near_only {
+        return near_list(st, itemid, o.random, context.as_deref(), &neighbour).await;
+    }
     let (next_item, prev_item, start_item, end_item, cheat_ids) = if let (true, Some(list)) = (o.random, &context) {
         // prev/next are a random pick from the cached context (ORDER BY random() sorted all of
         // it on every click); first/last stay its real ends

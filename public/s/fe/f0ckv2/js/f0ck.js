@@ -926,12 +926,14 @@ window.v2Page.onPage(() => {
 
   let seq = 0;
   let abort = null;
+  let dropable = false; // a page is loading and nothing of it is shown yet (f0ckSkim)
   // opts: replace (no new history entry), pop (back / forward: scroll restored), keepScroll
   const go = async (url, opts = {}) => {
     const swap = window.F0ckPageSwap;
     if(!swap) { location.assign(url); return; }
     const target = new URL(url, location.href);
     const mine = ++seq;
+    dropable = !opts.pop && !opts.replace;
     abort?.abort();
     abort = new AbortController();
     loading(true);
@@ -950,6 +952,7 @@ window.v2Page.onPage(() => {
     // the new page's stylesheets first (a shared page: f0ck-shell.css, f0ckv2-shell.css)
     const dropStyles = await swap.styles(doc, 'footer-data');
     if(mine !== seq) return;
+    dropable = false;
 
     if(!opts.pop) {
       try { history.replaceState({ ...(history.state || {}), v2Scroll: window.scrollY }, ''); } catch { /* ignore */ }
@@ -981,6 +984,13 @@ window.v2Page.onPage(() => {
     else if(hashEl) hashEl.scrollIntoView();
     else if(!opts.keepScroll) window.scrollTo(0, 0);
     document.dispatchEvent(new CustomEvent('v2:page', { detail: { url: location.href } }));
+    window.f0ckSkim?.ready();
+  };
+  // Skipping fast with next / prev (f0ck-core.js): only the item stopped on is loaded
+  window.f0ckSkimHost = {
+    busy: () => dropable,
+    cancel: () => { seq++; dropable = false; abort?.abort(); loading(false); },
+    go: url => go(url),
   };
 
   window.v2Nav = { go, reload: () => go(location.href, { replace: true, keepScroll: true }), navigable, prefetch,
