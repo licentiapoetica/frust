@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 pub fn register(r: &mut Router) {
     r.get(r"^\/ajax\/item\/random", item_random);
     r.get(r"^\/ajax\/item\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+)", item);
+    r.get(r"^\/ajax\/near\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+)$", item);
     r.exact(axum::http::Method::GET, "/ajax/lists", None, halls);
     r.get(r"^\/ajax\/items", items);
 }
@@ -371,10 +372,13 @@ async fn item_random(st: AppState, req: Req) -> Res {
     Ok(json_body(&out))
 }
 
-// ── /ajax/item/:itemid ──────────────────────────────────────────────────────
+// ── /ajax/item/:itemid, /ajax/near/:itemid ──────────────────────────────────
+// near: only the items around it in its feed (`near`: key, id, thumb; newest first), for skipping
+// through the feed faster than items load (f0ck-core.js f0ckSkim). Same feed, same checks; no view.
 
 async fn item(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
+    let near = req.path.starts_with("/ajax/near/");
     let session = req.session();
     let itemid = req.param("itemid").unwrap_or("").to_string();
     let tag = q_nonempty(&req, "tag");
@@ -443,7 +447,8 @@ async fn item(st: AppState, req: Req) -> Res {
         subf0ck: q_nonempty(&req, "subf0ck"),
         lang: Some(super::index::req_lang(&st, &req)),
         req: Some(&req),
-        prefetch: req.header("sec-purpose").is_some_and(|v| v.contains("prefetch")) || req.header("purpose") == Some("prefetch"),
+        near_only: near,
+        prefetch: near || req.header("sec-purpose").is_some_and(|v| v.contains("prefetch")) || req.header("purpose") == Some("prefetch"),
         ..base.clone()
     };
     let mut data = f0cklib::getf0ck(&st, &opts).await?;
@@ -458,6 +463,18 @@ async fn item(st: AppState, req: Req) -> Res {
     // A thread is read on its board: f0ckm.js opens the address itself then, which leads there
     if crate::boards::apart(&cfg) && crate::boards::thread_of(&st, data["item"]["id"].as_i64().unwrap_or(0)).await?.is_some() {
         return Ok(json_body(&json!({ "success": false, "message": "This is a thread on a board." })));
+    }
+    if near {
+        if let Some((sq, strict)) = &search {
+            super::index::apply_search_nav(&st, &req, &mut data, sq, *strict).await?;
+        }
+        let mut list = data["near"].take();
+        for e in list.as_array_mut().into_iter().flatten() {
+            if let Some(id) = e["id"].as_i64().and_then(|id| i32::try_from(id).ok()) {
+                e["thumb"] = json!(crate::thumbs::url(id));
+            }
+        }
+        return Ok(json_body(&json!({ "success": true, "near": list })));
     }
     prepare_item(&st, &req, &mut data, &itemid, &ctx).await;
     if let Some((sq, strict)) = &search {

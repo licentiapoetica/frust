@@ -1987,6 +1987,41 @@ mod tests {
         t.finish().await;
     }
 
+    /// /ajax/near (skipping through items fast, f0ck-core.js) names the same items in the same order as
+    /// pressing next on every single one, in every kind of feed.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn near_is_the_order_next_walks() {
+        let Some(t) = super::open(|_| {}).await else { return };
+        let bob = format!("session={}", t.login(11).await);
+        let json = |body: &str| serde_json::from_str::<serde_json::Value>(body).unwrap();
+        let next = regex::Regex::new(r#"class="nav-next" href="[^"]*/([A-Za-z0-9_-]+)(?:\?[^"]*)?""#).unwrap();
+        let mut walked = 0;
+        for who in [None, Some(bob.as_str())] {
+            for feed in ["mode=0", "mode=0&user=alice", "mode=0&tag=sfw", "mode=0&search=id:%3E0", "mode=3"] {
+                let near = json(&t.get(&format!("/ajax/near/2?{feed}"), who).await.body);
+                assert_eq!(near["success"], true, "{feed}: {near}");
+                let list = near["near"].as_array().unwrap().clone();
+                if list.is_empty() {
+                    continue; // the search doesn't find it
+                }
+                let own = list.iter().position(|e| e["id"] == 2).unwrap_or_else(|| panic!("{feed}: {near}"));
+                for pair in list[own..].windows(2) {
+                    let key = pair[0]["key"].as_str().unwrap();
+                    let item = json(&t.get(&format!("/ajax/item/{key}?{feed}"), who).await.body);
+                    let html = item["html"].as_str().unwrap_or_else(|| panic!("{feed} {key}: {item}"));
+                    assert_eq!(next.captures(html).map(|c| c[1].to_string()).as_deref(), pair[1]["key"].as_str(), "{feed} after {key}");
+                    assert!(pair[1]["thumb"].as_str().unwrap().starts_with("/t/"), "{near}");
+                    walked += 1;
+                }
+            }
+        }
+        assert!(walked > 5, "{walked}");
+        // no order to skip through in random mode; an item the visitor can't open tells nothing
+        assert_eq!(json(&t.get("/ajax/near/2?random=1", None).await.body)["near"], serde_json::json!([]));
+        assert!(json(&t.get("/ajax/near/5", None).await.body)["near"].is_null());
+        t.finish().await;
+    }
+
     /// With names hidden from guests, no page, API answer or frontend tells who uploaded, favourited,
     /// tagged or commented.
     #[tokio::test]

@@ -83,8 +83,8 @@
     {% if not fg_share %}
     <div class="fg-chips" data-fg-live="actions">
       {#- newest first, like f0ckm: previous is newer (pagination.next), next is older (pagination.prev) #}
-      {% if pagination.next %}<a class="fg-chip" id="fg-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">&lsaquo; Previous</a>{% endif %}
-      {% if pagination.prev %}<a class="fg-chip" id="fg-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)">Next &rsaquo;</a>{% endif %}
+      {% if pagination.next %}<a class="fg-chip" id="fg-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)" data-step="prev">&lsaquo; Previous</a>{% endif %}
+      {% if pagination.prev %}<a class="fg-chip" id="fg-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)" data-step="next">Next &rsaquo;</a>{% endif %}
       {% if fg_insearch %}<a class="fg-chip" href="{{ search_ctx.results }}" title="back to the results">Result {{ search_ctx.position }} of {{ search_ctx.total }}</a>{% endif %}
       <a class="fg-chip" href="/random" title="random (r)">I'm feeling f0cky</a>
       {% if session %}

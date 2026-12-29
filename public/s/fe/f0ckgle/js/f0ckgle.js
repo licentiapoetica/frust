@@ -287,9 +287,9 @@
       const q = document.querySelector('.fg-search input[name="tag"]');
       if (q) { e.preventDefault(); q.focus(); q.select(); }
     } else if (page.itemId && e.key === 'ArrowLeft' && page.prev) {
-      location.href = page.prev;
+      document.querySelector('a[data-step="prev"]')?.click();
     } else if (page.itemId && e.key === 'ArrowRight' && page.next) {
-      location.href = page.next;
+      document.querySelector('a[data-step="next"]')?.click();
     } else if (page.itemId && e.key === 'r') {
       location.href = '/random';
     }

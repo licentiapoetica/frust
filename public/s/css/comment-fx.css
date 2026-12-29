@@ -268,3 +268,25 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   font: inherit;
   cursor: pointer;
 }
+
+/* Skipping through items fast (f0ck-core.js f0ckSkim): the thumbnail of the item the visitor is at,
+   over the player, until they stop and the item itself loads. Here because every frontend loads this file. */
+.f0ck-skim {
+  position: fixed;
+  left: var(--skim-left);
+  top: var(--skim-top);
+  width: var(--skim-w);
+  height: var(--skim-h);
+  z-index: 900;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000;
+}
+.f0ck-skim > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
+}
+body.onara-modal-open > .f0ck-skim { z-index: 100000; }

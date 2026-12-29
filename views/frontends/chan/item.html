@@ -36,8 +36,8 @@
   {% if not ch_share %}
   <div class="ch-ctrl ch-item-ctrl" data-ch-live="actions">
     {#- newest first, like f0ckm: previous is newer (pagination.next), next is older (pagination.prev) #}
-    {% if pagination.next %}[<a id="ch-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)">Previous</a>]{% endif %}
-    {% if pagination.prev %}[<a id="ch-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)">Next</a>]{% endif %}
+    {% if pagination.next %}[<a id="ch-prev" href="{{ link.main }}{{ pagination.next }}{{ link.suffix }}" title="previous (&larr;)" data-step="prev">Previous</a>]{% endif %}
+    {% if pagination.prev %}[<a id="ch-next" href="{{ link.main }}{{ pagination.prev }}{{ link.suffix }}" title="next (&rarr;)" data-step="next">Next</a>]{% endif %}
     {% if ch_insearch %}[<a href="{{ search_ctx.results }}" title="back to the results">Result {{ search_ctx.position }} of {{ search_ctx.total }}</a>]{% endif %}
     {% if session %}
     <form method="post" action="/api/v2/togglefav" class="ch-inline ch-ajax" data-ch-refresh="actions panel">
