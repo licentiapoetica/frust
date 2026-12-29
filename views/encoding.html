@@ -1,7 +1,7 @@
 {% include (shell_header or "snippets/header.html") %}
 <div class="pagewrapper">
 <div id="main">
-  <div class="pv">
+  <div class="pv pv-help">
     <header class="pv-head">
       <h1>Video encoding help</h1>
       <p>How to repair a video that was refused, and how to make one that plays everywhere. Everything here uses <a href="https://ffmpeg.org/" target="_blank" rel="noopener">ffmpeg</a>, which is free and runs on your own computer.</p>
@@ -45,9 +45,35 @@
 
     <section class="pv-sec" id="recipes">
       <h2><i class="fa-solid fa-list-check"></i> Recipes</h2>
-      <h3>Make the file smaller</h3>
-      <p>{% if session and session.max_file_size %}You can upload files up to <strong>{{ session.max_file_size }}</strong>. {% endif %}Shrink the picture to 720p and lower the quality a little. Still too big? Raise <code>-crf</code>.</p>
-      <pre class="pv-code">ffmpeg -i input.mp4 -vf "scale=-2:720" -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart output.mp4</pre>
+      <h3 id="fit">Convert your video</h3>
+      <p>Get the command for the smallest file that still looks good.{% if session and session.max_file_size %} You can upload files up to <strong>{{ session.max_file_size }}</strong>.{% endif %}</p>
+      <form method="get" action="/encoding#fit" id="enc-fit" class="pv-fit" autocomplete="off">
+        <label class="pv-fit-file"><span>Your video <small>(only read by your browser, not uploaded)</small></span><input type="file" accept="video/*,.mkv" data-enc-file></label>
+        <label><span>Length</span><input type="text" name="len" value="{{ fit.len }}" placeholder="1:30" maxlength="12"></label>
+        <label><span>At most (MB)</span><input type="text" inputmode="decimal" name="size" value="{{ fit.size }}" placeholder="any size" maxlength="10"></label>
+        <label><span>Picture</span><select name="pic">
+          <option value="">best</option>
+          {% for p in ["1080", "720", "480", "360", "240"] %}<option value="{{ p }}"{% if fit.pic == p %} selected{% endif %}>{{ p }}p</option>{% endfor %}
+        </select></label>
+        <label class="pv-fit-check"><input type="checkbox" name="mute" value="1"{% if fit.mute %} checked{% endif %}><span>Without sound</span></label>
+        <input type="hidden" name="w" value=""><input type="hidden" name="h" value=""><input type="hidden" name="have" value="">
+        <button type="submit" class="pv-fit-go">Show the command</button>
+        <p class="pv-fit-note" data-enc-note role="status"></p>
+      </form>
+      <div id="enc-answer" aria-live="polite">
+        {% if fit.plan.error %}
+        <p class="pv-note"><i class="fa-solid fa-triangle-exclamation"></i><span>{{ fit.plan.error }}</span></p>
+        {% else %}
+        <pre class="pv-code">{{ fit.plan.commands|join("\n") }}</pre>
+        {% if fit.plan.tight %}
+        <p class="pv-small">{{ fit.plan.short }}p, with the best quality that fits into {{ fit.plan.under }}. Paste both lines together: the first looks at the video, the second makes the file.{% if fit.plan.rough %} This won't look good: a shorter part or a bigger size would.{% endif %}</p>
+        {% elif fit.plan.under %}
+        <p class="pv-small">Up to {{ fit.plan.short }}p. The file gets as small as it can while still looking good, and never bigger than {{ fit.plan.under }}. Want it smaller still? Raise <code>-crf</code>.</p>
+        {% else %}
+        <p class="pv-small">Up to {{ fit.plan.short }}p, as small as it can get while still looking good. Pick your video or type its length, and the command also keeps it under the upload limit.</p>
+        {% endif %}
+        {% endif %}
+      </div>
       <h3>Cut out a part</h3>
       <p>From second 5 to second 15:</p>
       <pre class="pv-code">ffmpeg -ss 00:00:05 -to 00:00:15 -i input.mp4 -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart output.mp4</pre>
@@ -82,6 +108,7 @@
       </ul>
     </section>
   </div>
+  <script src="/s/js/views/encoding.js?v={{ mtime("/public/s/js/views/encoding.js") }}"></script>
 </div>
 </div>
 {% include (shell_footer or "snippets/footer.html") %}

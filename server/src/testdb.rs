@@ -812,6 +812,22 @@ mod tests {
         t.finish().await;
     }
 
+    /// /encoding: opened plainly, asked by the form without JavaScript, and with text for a command.
+    #[tokio::test]
+    async fn encoding_help_fits_a_size() {
+        let Some(t) = open(|_| {}).await else { return };
+        let limit = crate::util::format_size_f(t.st.settings.max_file_size(&t.st.cfg()));
+        let page = t.get("/encoding", None).await.body;
+        assert!(page.contains("-crf 23") && page.contains("name=\"size\" value=\"\"") && !page.contains("-pass 1"));
+        let page = t.get("/encoding?len=0:28&have=11834788&w=1920&h=1080", None).await.body;
+        assert!(page.contains("-maxrate") && page.contains(&format!("never bigger than {limit}")), "the upload limit is the ceiling");
+        let page = t.get("/encoding?size=10&len=1:00&pic=&w=1080&h=1920", None).await.body;
+        assert!(page.contains("scale=720:-2") && page.contains("-pass 1 -an -f null -") && page.contains("value=\"1:00\""));
+        let page = t.get("/encoding?size=%22%3E%3Cb%3E&len=1", None).await.body;
+        assert!(!page.contains("\"><b>") && page.contains("Type the size in MB"));
+        t.finish().await;
+    }
+
     /// Retention days from the panel reach the cleanup job; 0 keeps forever, the DM expiry needs 1.
     #[tokio::test]
     async fn site_settings_retention() {

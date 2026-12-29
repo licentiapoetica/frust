@@ -4541,6 +4541,9 @@ mod tests {
                     "shell_header": shell("header"), "shell_footer": shell("footer"), "domain": "f0ck.test", "csrf_token": "tok", "frontend": fe,
                     "session": session, "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1, "anon_permissions_json": "{}", "captcha_scopes": [],
                     "url": { "pathname": "/encoding" },
+                    "fit": { "size": "10", "len": "0:27", "pic": "720", "mute": false, "plan": crate::media::fit::plan(&crate::media::fit::Ask {
+                        size: "10".into(), len: "0:27".into(), pic: "720".into(), width: 1920, height: 1080, ..Default::default()
+                    }) },
                 });
                 let html = env.get_template("encoding.html").unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe}: {e:#}"));
                 if let Ok(dir) = std::env::var("F0CKM_DUMP_ENCODING") {
@@ -4549,6 +4552,8 @@ mod tests {
                 let page = &html[html.find("id=\"broken-timestamps\"").unwrap()..html.find("id=\"basics\"").unwrap()];
                 assert!(page.contains("setpts=N/FRAME_RATE/TB") && !page.contains("style=") && !page.contains("<script"), "{fe}");
                 assert_eq!(page.contains("up to <strong>100 MB</strong>"), member, "{fe}");
+                assert!(page.contains("<form method=\"get\" action=\"/encoding#fit\"") && page.contains("-crf 23 -maxrate"), "{fe}");
+                assert!(page.contains("<option value=\"720\" selected>"), "{fe}");
             }
         }
     }
