@@ -3698,7 +3698,10 @@ class CommentSystem {
                         else this.lastData.push(newComment);
                     }
 
-                    if (parentId) {
+                    // The linear view is flat: a reply goes in the list like any other comment
+                    // (.comment-replies is hidden there, see .linear-view in f0ckm.css)
+                    const isLinear = this.displayMode === 1;
+                    if (parentId && !isLinear) {
                         const existingReply = document.getElementById('c' + newComment.id);
                         if (existingReply) {
                             const parent = existingReply.parentNode;
@@ -3742,7 +3745,7 @@ class CommentSystem {
                         const existingTop = document.getElementById('c' + newComment.id);
                         if (existingTop) {
                             const parent = existingTop.parentNode;
-                            const commentHtml = this.renderComment(existingInLastData || newComment, this.lastUserId, false);
+                            const commentHtml = this.renderComment(existingInLastData || newComment, this.lastUserId, false, isLinear);
                             const tmp = document.createElement('div');
                             tmp.innerHTML = commentHtml;
                             const newEl = tmp.firstElementChild;
@@ -3757,7 +3760,7 @@ class CommentSystem {
                         } else {
                             const list = this.container.querySelector('.comments-list');
                             if (list) {
-                                const commentHtml = this.renderComment(newComment, this.lastUserId, false);
+                                const commentHtml = this.renderComment(newComment, this.lastUserId, false, isLinear);
                                 const tmp = document.createElement('div');
                                 tmp.innerHTML = commentHtml;
                                 const commentEl = tmp.firstElementChild;
