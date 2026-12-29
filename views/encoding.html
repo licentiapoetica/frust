@@ -1,0 +1,87 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main">
+  <div class="pv">
+    <header class="pv-head">
+      <h1>Video encoding help</h1>
+      <p>How to repair a video that was refused, and how to make one that plays everywhere. Everything here uses <a href="https://ffmpeg.org/" target="_blank" rel="noopener">ffmpeg</a>, which is free and runs on your own computer.</p>
+    </header>
+
+    <section class="pv-sec" id="broken-timestamps">
+      <h2><i class="fa-solid fa-wrench"></i> “This video has broken timestamps”</h2>
+      <p>Every picture in a video has a time at which it is shown. In your file many pictures have the <strong>same</strong> time as another one, so browsers throw them away: the video stutters, or shows a still picture while the sound goes on. Some players hide this, so the file can look fine on your computer.</p>
+      <p>Run this, with your file's name in place of <code>input.mp4</code>, and upload the new <code>output.mp4</code>:</p>
+      <pre class="pv-code">ffmpeg -i input.mp4 -vf "setpts=N/FRAME_RATE/TB" -fps_mode passthrough -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a copy -movflags +faststart output.mp4</pre>
+      <p>It keeps every picture and spaces them evenly. If picture and sound drift apart afterwards (phone and screen recordings often have an uneven frame rate), use this one instead:</p>
+      <pre class="pv-code">ffmpeg -i input.mp4 -vf "fps=30" -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart output.mp4</pre>
+      <p class="pv-note"><i class="fa-solid fa-circle-info"></i><span>Copying with <code>-c copy</code>, or renaming the file, doesn't help: both keep the wrong times. The video has to be encoded again.</span></p>
+    </section>
+
+    <section class="pv-sec" id="install">
+      <h2><i class="fa-solid fa-download"></i> Getting ffmpeg</h2>
+      <ul class="pv-list">
+        <li><strong>Windows</strong>: <code>winget install ffmpeg</code> in a terminal, then open a new one.</li>
+        <li><strong>macOS</strong>: <code>brew install ffmpeg</code> (with <a href="https://brew.sh/" target="_blank" rel="noopener">Homebrew</a>).</li>
+        <li><strong>Linux</strong>: the package <code>ffmpeg</code>, e.g. <code>sudo apt install ffmpeg</code> or <code>sudo pacman -S ffmpeg</code>.</li>
+        <li><strong>Android</strong>: <code>pkg install ffmpeg</code> in Termux.</li>
+      </ul>
+      <p>Open the terminal in the folder with your video (Windows: type <code>cmd</code> into the folder's address bar). A name with spaces needs quotes: <code>"my video.mp4"</code>. If ffmpeg doesn't know <code>-fps_mode</code>, it is older than version 5.1: update it, or write <code>-vsync</code> instead.</p>
+      <p>Rather click than type? <a href="https://handbrake.fr/" target="_blank" rel="noopener">HandBrake</a> encodes videos too: choose MP4, H.264 and a constant frame rate.</p>
+    </section>
+
+    <section class="pv-sec" id="settings">
+      <h2><i class="fa-solid fa-film"></i> Settings that play everywhere</h2>
+      <p>H.264 video and AAC sound in an MP4 file. When in doubt, use this:</p>
+      <pre class="pv-code">ffmpeg -i input.mkv -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart output.mp4</pre>
+      <div class="pv-table">
+        <div class="pv-row pv-row-head"><span>Option</span><span>Try</span><span>What it does</span></div>
+        <div class="pv-row"><span><code>-crf</code></span><span>18 to 28</span><span>Quality. Lower looks better and makes a bigger file; 6 more is about half the size.</span></div>
+        <div class="pv-row"><span><code>-preset</code></span><span>medium, slow</span><span>Slower ones take longer and make a smaller file of about the same quality.</span></div>
+        <div class="pv-row"><span><code>-pix_fmt</code></span><span>yuv420p</span><span>The colour format every browser can play. Without it, some sources turn into a video that stays black.</span></div>
+        <div class="pv-row"><span><code>-movflags</code></span><span>+faststart</span><span>Puts the index at the start of the file, so it plays before it is fully loaded.</span></div>
+        <div class="pv-row"><span><code>-c:a copy</code></span><span></span><span>Keeps the sound as it is. For an MP4 that is fine when it is AAC or MP3 already.</span></div>
+      </div>
+    </section>
+
+    <section class="pv-sec" id="recipes">
+      <h2><i class="fa-solid fa-list-check"></i> Recipes</h2>
+      <h3>Make the file smaller</h3>
+      <p>{% if session and session.max_file_size %}You can upload files up to <strong>{{ session.max_file_size }}</strong>. {% endif %}Shrink the picture to 720p and lower the quality a little. Still too big? Raise <code>-crf</code>.</p>
+      <pre class="pv-code">ffmpeg -i input.mp4 -vf "scale=-2:720" -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart output.mp4</pre>
+      <h3>Cut out a part</h3>
+      <p>From second 5 to second 15:</p>
+      <pre class="pv-code">ffmpeg -ss 00:00:05 -to 00:00:15 -i input.mp4 -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart output.mp4</pre>
+      <h3>MKV to MP4 without quality loss</h3>
+      <p>Takes seconds, because nothing is encoded. Works when the video inside is H.264 and the sound AAC or MP3:</p>
+      <pre class="pv-code">ffmpeg -i input.mkv -c copy -movflags +faststart output.mp4</pre>
+      <h3>WebM</h3>
+      <p>VP9 and Opus: often smaller than H.264, but much slower to make.</p>
+      <pre class="pv-code">ffmpeg -i input.mp4 -c:v libvpx-vp9 -crf 32 -b:v 0 -row-mt 1 -c:a libopus -b:a 128k output.webm</pre>
+      <h3>“height not divisible by 2”</h3>
+      <p>H.264 needs an even width and height. This rounds them down:</p>
+      <pre class="pv-code">ffmpeg -i input.mp4 -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a copy output.mp4</pre>
+    </section>
+
+    <section class="pv-sec" id="check">
+      <h2><i class="fa-solid fa-magnifying-glass"></i> What is in my file?</h2>
+      <pre class="pv-code">ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,avg_frame_rate -of default=noprint_wrappers=1 input.mp4</pre>
+      <ul class="pv-list">
+        <li><strong><code>h264</code> with <code>yuv420p</code></strong>: plays everywhere.</li>
+        <li><strong><code>hevc</code></strong> (H.265, many phones): only plays in some browsers. Encode it with the settings above.</li>
+        <li><strong><code>yuv420p10le</code>, <code>yuv444p</code></strong>: with H.264, many browsers can't play it. <code>-pix_fmt yuv420p</code> fixes that.</li>
+      </ul>
+    </section>
+
+    <section class="pv-sec" id="basics">
+      <h2><i class="fa-solid fa-book"></i> Good to know</h2>
+      <ul class="pv-list">
+        <li><strong>MP4, MKV and WebM are boxes.</strong> The codec inside (H.264, VP9, ...) decides whether a browser can play it. Renaming <code>.mkv</code> to <code>.mp4</code> changes neither.</li>
+        <li><strong>Copying or encoding.</strong> <code>-c copy</code> moves the same pictures into another box: quick, without loss, and with their faults. Encoding makes them new, and every time costs a little quality, so start from the best file you have.</li>
+        <li><strong>Bigger numbers don't add detail.</strong> A small video scaled up, or encoded at a very low <code>-crf</code>, only gets bigger.</li>
+        <li><strong>Keep the original</strong> until you have watched the new file, best in a browser: drag it into a tab.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

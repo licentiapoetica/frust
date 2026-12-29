@@ -1,5 +1,6 @@
 /*
- * privacy.css: the privacy page (views/privacy.html, a shared page) and the same text in the
+ * privacy.css: the privacy page (views/privacy.html, a shared page), the encoding help
+ * (views/encoding.html, shared as well) and the same text in the
  * "login as anonymous" privacy consent dialog (snippets/anon-login.html). Part of bundle.css for the
  * default frontend (f0ckm build-css); the other frontends get it through f0ck-shell.css (shared pages)
  * and anon-login.html (the dialog). Colours follow --accent / --text-color / --text-muted, else the
@@ -240,4 +241,19 @@
   .pv-row-head {
     display: none;
   }
+}
+
+/* A command to copy: one click selects all of it */
+.pv-code {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  font-family: monospace;
+  font-size: 0.86em;
+  line-height: 1.5;
+  color: var(--pv-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  user-select: all;
 }

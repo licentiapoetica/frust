@@ -4525,6 +4525,34 @@ mod tests {
         }
     }
 
+    /// Set F0CKM_DUMP_ENCODING=<dir> to write the pages out.
+    #[test]
+    fn encoding_page_renders_in_every_shell() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        // the refusal and the script that links it name this page
+        assert!(crate::media::BROKEN_TIMESTAMPS_MSG.ends_with(" /encoding"));
+        assert!(std::fs::read_to_string(root.join("public/s/js/f0ck-core.js")).unwrap().contains("a.href = '/encoding'"));
+        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "chan", "w0bm", "f0ckv2"] {
+            let shell = |part: &str| (fe != "f0ckm").then(|| format!("frontends/{fe}/shell/{part}.html"));
+            for session in [serde_json::Value::Null, serde_json::json!({ "user": "bob", "login": "bob", "id": 1, "max_file_size": "100 MB" })] {
+                let member = !session.is_null();
+                let ctx = serde_json::json!({
+                    "shell_header": shell("header"), "shell_footer": shell("footer"), "domain": "f0ck.test", "csrf_token": "tok", "frontend": fe,
+                    "session": session, "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1, "anon_permissions_json": "{}", "captcha_scopes": [],
+                    "url": { "pathname": "/encoding" },
+                });
+                let html = env.get_template("encoding.html").unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe}: {e:#}"));
+                if let Ok(dir) = std::env::var("F0CKM_DUMP_ENCODING") {
+                    std::fs::write(format!("{dir}/encoding-{fe}{}.html", if member { "" } else { "-guest" }), &html).unwrap();
+                }
+                let page = &html[html.find("id=\"broken-timestamps\"").unwrap()..html.find("id=\"basics\"").unwrap()];
+                assert!(page.contains("setpts=N/FRAME_RATE/TB") && !page.contains("style=") && !page.contains("<script"), "{fe}");
+                assert_eq!(page.contains("up to <strong>100 MB</strong>"), member, "{fe}");
+            }
+        }
+    }
+
     #[test]
     fn settings_form_names_its_controls() {
         let s = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../views/settings.html")).unwrap();
