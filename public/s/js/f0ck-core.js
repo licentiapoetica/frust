@@ -1161,6 +1161,86 @@ window.f0ckSkim = (() => {
     else paint(box.firstChild, e);
   };
 
+  // The real file materializes: the thumbnail dissolves in fine grain from the middle outwards, every
+  // grain fading by itself, with a faint shimmer where it is just going. Only drawn over the loaded
+  // page: nothing waits for it, and the next press ends it (drop). Reduced motion: a plain fade.
+  const DISSOLVE = 480; // ms
+  const GRAIN = 4; // px
+  let leavingBox = null;
+  const drop = () => { leavingBox?.remove(); leavingBox = null; };
+  const reveal = (old, pic) => {
+    drop();
+    leavingBox = old;
+    const end = () => { if (leavingBox === old) leavingBox = null; old.remove(); };
+    const thumb = pic?.querySelector('.f0ck-skim-thumb');
+    const [w, h, side] = ['--pic-w', '--pic-h', '--pic-thumb'].map((n) => Math.round(parseFloat(pic?.style.getPropertyValue(n)) || 0));
+    const canvas = document.createElement('canvas');
+    const g = canvas.getContext('2d');
+    if (!g || !w || !h || !thumb?.complete || !thumb.naturalWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      old.classList.add('is-leaving');
+      setTimeout(end, FADE);
+      return;
+    }
+    const sharp = Math.min(window.devicePixelRatio || 1, 2);
+    const sized = (el) => { el.width = Math.round(w * sharp); el.height = Math.round(h * sharp); const x = el.getContext('2d'); x.scale(el.width / w, el.height / h); return x; };
+    // what the thumbnail looked like (the blur of its sides: a tiny copy drawn large)
+    const still = document.createElement('canvas');
+    const s = sized(still);
+    const tiny = document.createElement('canvas');
+    tiny.width = tiny.height = 12;
+    tiny.getContext('2d').drawImage(thumb, 0, 0, 12, 12);
+    s.imageSmoothingQuality = 'high';
+    s.drawImage(tiny, -w * 0.05, -h * 0.05, w * 1.1, h * 1.1);
+    s.drawImage(thumb, (w - side) / 2, (h - side) / 2, side, side);
+
+    canvas.className = 'f0ck-skim-fx';
+    ['--pic-w', '--pic-h', '--pic-top'].forEach((n) => { const v = pic.style.getPropertyValue(n); if (v) canvas.style.setProperty(n, v); });
+    sized(canvas);
+    // one pixel a grain: how much of the thumbnail is left, and the shimmer over it
+    const cols = Math.ceil(w / GRAIN);
+    const rows = Math.ceil(h / GRAIN);
+    const layer = () => { const el = document.createElement('canvas'); el.width = cols; el.height = rows; const x = el.getContext('2d'); return { el, x, px: x.createImageData(cols, rows) }; };
+    const left = layer();
+    const shine = layer();
+    const SOFT = 0.4; // how long one grain fades, as a part of DISSOLVE
+    const when = new Float32Array(cols * rows);
+    for (let y = 0, i = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++, i++) {
+        const away = Math.hypot((x + 0.5) / cols - 0.5, (y + 0.5) / rows - 0.5) / Math.SQRT1_2;
+        when[i] = (away * 0.65 + Math.random() * 0.35) * (1 - SOFT);
+        shine.px.data.set([205, 255, 240], i * 4);
+      }
+    }
+    const start = performance.now();
+    const draw = (now) => {
+      if (!canvas.isConnected) return;
+      const p = Math.max(0, (now - start) / DISSOLVE);
+      if (p >= 1) { end(); return; }
+      for (let i = 0; i < when.length; i++) {
+        const gone = Math.max(0, Math.min(1, (p - when[i]) / SOFT));
+        const eased = gone * gone * (3 - 2 * gone);
+        left.px.data[i * 4 + 3] = 255 * (1 - eased);
+        shine.px.data[i * 4 + 3] = 255 * 0.08 * 4 * eased * (1 - eased);
+      }
+      left.x.putImageData(left.px, 0, 0);
+      shine.x.putImageData(shine.px, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(left.el, 0, 0, cols * GRAIN, rows * GRAIN);
+      g.globalCompositeOperation = 'source-in';
+      g.drawImage(still, 0, 0, w, h);
+      g.globalCompositeOperation = 'source-over';
+      g.drawImage(shine.el, 0, 0, cols * GRAIN, rows * GRAIN);
+      requestAnimationFrame(draw);
+    };
+    draw(start);
+    old.classList.remove('is-cube');
+    old.replaceChildren(canvas);
+    requestAnimationFrame(draw);
+  };
+  // it stays where it was on the screen
+  window.addEventListener('scroll', () => drop(), { passive: true, capture: true });
+
   const land = async (dir) => {
     timer = null;
     if (owed && loading) { timer = setTimeout(() => land(dir), 60); return; } // not there yet
@@ -1172,14 +1252,11 @@ window.f0ckSkim = (() => {
     if (mine === run && rest > 0) await new Promise((r) => { setTimeout(r, rest); });
     if (mine === run) await mediaShown();
     if (mine !== run) return; // pressed again meanwhile
-    // the thumbnail fades out over the real thing
     const old = box;
+    const front = cube ? cube.faces.find((f) => f.classList.contains('is-front')).firstChild : old?.firstChild;
     box = null;
     stop();
-    if (old) {
-      old.classList.add('is-leaving');
-      setTimeout(() => old.remove(), FADE);
-    }
+    if (old) reveal(old, front);
     ready();
   };
 
@@ -1212,6 +1289,7 @@ window.f0ckSkim = (() => {
 
   // A press of next / prev. true: handled here, the link's own click must not happen
   const press = (dir, link) => {
+    drop();
     const f = feed();
     if (pos === null && !host().busy()) {
       stop();
@@ -1267,7 +1345,7 @@ window.f0ckSkim = (() => {
     const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
     if (!a) return;
     const dir = a.matches(LINK.next) ? 'next' : a.matches(LINK.prev) ? 'prev' : null;
-    if (!dir) { if (pos !== null) stop(); return; }
+    if (!dir) { drop(); if (pos !== null) stop(); return; }
     if (/^#?$/.test(a.getAttribute('href'))) {
       // the last one's dead link, but skipping has gone on from there
       if (pos !== null) { e.preventDefault(); e.stopImmediatePropagation(); press(dir, a); }
@@ -1276,7 +1354,7 @@ window.f0ckSkim = (() => {
     if (!split(a.href)) return; // the pages of a grid
     if (press(dir, a)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  window.addEventListener('popstate', stop);
+  window.addEventListener('popstate', () => { drop(); stop(); });
   // back from the browser's page cache
   window.addEventListener('pageshow', (e) => { if (e.persisted) { stop(); ready(); } });
   document.addEventListener('f0ck:excludedTags', () => { if (pos !== null) stop(); list = null; });
