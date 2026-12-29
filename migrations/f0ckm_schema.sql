@@ -22,6 +22,8 @@ ALTER TABLE IF EXISTS ONLY public.scraper_blocks DROP CONSTRAINT IF EXISTS scrap
 ALTER TABLE IF EXISTS ONLY public.scraper_blocks DROP CONSTRAINT IF EXISTS scraper_blocks_lifted_by_fkey;
 ALTER TABLE IF EXISTS ONLY public.scraper_activity DROP CONSTRAINT IF EXISTS scraper_activity_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.remote_users DROP CONSTRAINT IF EXISTS remote_users_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.remote_uploads DROP CONSTRAINT IF EXISTS remote_uploads_item_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.remote_tags DROP CONSTRAINT IF EXISTS remote_tags_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_token_fkey;
@@ -176,6 +178,8 @@ ALTER TABLE IF EXISTS ONLY public.webauthn_credentials DROP CONSTRAINT IF EXISTS
 ALTER TABLE IF EXISTS ONLY public.user_warnings DROP CONSTRAINT IF EXISTS user_warnings_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_video_views DROP CONSTRAINT IF EXISTS user_video_views_pkey;
 ALTER TABLE IF EXISTS ONLY public.remote_users DROP CONSTRAINT IF EXISTS remote_users_pkey;
+ALTER TABLE IF EXISTS ONLY public.remote_uploads DROP CONSTRAINT IF EXISTS remote_uploads_pkey;
+ALTER TABLE IF EXISTS ONLY public.remote_tags DROP CONSTRAINT IF EXISTS remote_tags_pkey;
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_source_remote_id_key;
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_pkey;
@@ -284,6 +288,8 @@ DROP SEQUENCE IF EXISTS public.user_warnings_id_seq;
 DROP TABLE IF EXISTS public.user_warnings;
 DROP TABLE IF EXISTS public.user_video_views;
 DROP TABLE IF EXISTS public.remote_users;
+DROP TABLE IF EXISTS public.remote_uploads;
+DROP TABLE IF EXISTS public.remote_tags;
 DROP TABLE IF EXISTS public.remote_items;
 DROP TABLE IF EXISTS public.item_view_marks;
 DROP TABLE IF EXISTS public.item_share_claims;
@@ -2034,7 +2040,32 @@ CREATE TABLE public.remote_items (
     remote_id integer NOT NULL,
     remote_dest character varying(255) NOT NULL,
     synced_at bigint DEFAULT 0 NOT NULL,
-    gone_at bigint
+    gone_at bigint,
+    uploaded boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: remote_tags; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.remote_tags (
+    item_id integer NOT NULL,
+    tag character varying(255) NOT NULL,
+    there boolean NOT NULL,
+    sent boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: remote_uploads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.remote_uploads (
+    item_id integer NOT NULL,
+    tries integer DEFAULT 0 NOT NULL,
+    next_try bigint,
+    note text DEFAULT ''::text NOT NULL
 );
 
 
@@ -2935,6 +2966,22 @@ ALTER TABLE ONLY public.remote_items
 
 ALTER TABLE ONLY public.remote_items
     ADD CONSTRAINT remote_items_source_remote_id_key UNIQUE (source, remote_id);
+
+
+--
+-- Name: remote_tags remote_tags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remote_tags
+    ADD CONSTRAINT remote_tags_pkey PRIMARY KEY (item_id, tag);
+
+
+--
+-- Name: remote_uploads remote_uploads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remote_uploads
+    ADD CONSTRAINT remote_uploads_pkey PRIMARY KEY (item_id);
 
 
 --
@@ -4069,6 +4116,22 @@ ALTER TABLE ONLY public.item_share_claims
 
 ALTER TABLE ONLY public.remote_items
     ADD CONSTRAINT remote_items_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: remote_tags remote_tags_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remote_tags
+    ADD CONSTRAINT remote_tags_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: remote_uploads remote_uploads_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remote_uploads
+    ADD CONSTRAINT remote_uploads_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
 
 
 --

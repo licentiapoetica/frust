@@ -88,6 +88,8 @@ const SETTINGS: &[&str] = &[
     "remote.redact_src",
     "remote.store_media",
     "remote.max_media_mb",
+    "remote.push_tags",
+    "remote.push_uploads",
 ];
 
 /// The same, except that the gate of a private society (shared by every frontend) shows them.
