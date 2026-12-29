@@ -1017,9 +1017,9 @@ async fn delete_items(st: &AppState, rows: &[crate::db::Row]) -> Result<()> {
                 let _ = tokio::fs::remove_file(dir.join(&dest)).await;
             }
         }
-        for (dir, sub, name) in
-            [(&cfg.paths.t, "t", crate::thumbs::file(id)), (&cfg.paths.t, "t", crate::thumbs::blur_file(id)), (&cfg.paths.ca, "ca", crate::thumbs::file(id))]
-        {
+        let mut pictures: Vec<_> = crate::thumbs::all_files(id).into_iter().map(|f| (&cfg.paths.t, "t", f)).collect();
+        pictures.push((&cfg.paths.ca, "ca", crate::thumbs::file(id)));
+        for (dir, sub, name) in pictures {
             let _ = tokio::fs::remove_file(dir.join(&name)).await;
             let _ = tokio::fs::remove_file(trash.join(sub).join(&name)).await;
         }
@@ -1526,53 +1526,79 @@ fn header_size(b: &[u8]) -> Option<(i32, i32)> {
     (w > 0 && h > 0).then_some((w, h))
 }
 
+/// Write the first `first` bytes of a remote file (and an MP4's index) to `path`, at their places: a
+/// file with a hole in it, good enough to read its size or first frame from. Returns the file's whole
+/// length, and the size if its header has it. `Ok(None)`: not there or not readable.
+async fn beginning(url: &str, first: u64, path: &Path) -> Result<Option<(u64, Option<(i32, i32)>)>> {
+    const INDEX_MAX: u64 = 32 * 1024 * 1024;
+    let Some((bytes, whole)) = part(url, 0, first).await? else { return Ok(None) };
+    let size = header_size(&bytes);
+    let mut parts = vec![(0, bytes)];
+    if bytes_are_mp4(&parts[0].1) {
+        let mut index = moov(&parts[0].1, 0);
+        if let Some((start, 0)) = index.filter(|i| i.0 < whole) {
+            let Some((b, _)) = part(url, start, (start + 64 * 1024).min(whole)).await? else { return Ok(None) };
+            index = moov(&b, start).filter(|i| i.1 > 0);
+            parts.push((start, b));
+        }
+        if let Some((start, end)) = index.filter(|i| i.1 <= whole && i.1 - i.0 <= INDEX_MAX) {
+            let (at, b) = parts.last().map(|(at, b)| (*at, b.len() as u64)).unwrap_or_default();
+            if end > at + b {
+                let from = start.max(at + b);
+                let Some((b, _)) = part(url, from, end).await? else { return Ok(None) };
+                parts.push((from, b));
+            }
+        }
+    }
+    let (path, holes) = (path.to_path_buf(), parts.len() > 1);
+    tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut f = std::fs::File::create(path)?;
+        for (at, b) in &parts {
+            f.seek(SeekFrom::Start(*at))?;
+            f.write_all(b)?;
+        }
+        if holes { f.set_len(whole) } else { Ok(()) }
+    })
+    .await??;
+    Ok(Some((whole, size)))
+}
+
+fn media_url(base: &str, remote_dest: &str) -> String {
+    format!("{base}/b/{}", crate::util::encode_uri_component(remote_dest))
+}
+
 /// Width and height of a mirrored item's file that isn't kept here, from its beginning (and an MP4's
 /// index) only. `Ok(None)`: not there or not readable; an error: the remote didn't answer as expected.
 pub async fn size_of_file(st: &AppState, base: &str, remote_dest: &str, mime: &str) -> Result<Option<(i32, i32)>> {
-    const INDEX_MAX: u64 = 32 * 1024 * 1024;
-    let url = format!("{base}/b/{}", crate::util::encode_uri_component(remote_dest));
+    let url = media_url(base, remote_dest);
     let tmp = crate::media::TempPath::new(st.cfg().paths.tmp.join(format!("{}.size", crate::media::queue::genuuid())));
     for first in [16 * 1024, 1024 * 1024] {
-        let Some((bytes, whole)) = part(&url, 0, first).await? else { return Ok(None) };
-        if let Some(size) = header_size(&bytes) {
-            return Ok(Some(size));
-        }
-        let mut parts = vec![(0, bytes)];
-        if bytes_are_mp4(&parts[0].1) {
-            let mut index = moov(&parts[0].1, 0);
-            if let Some((start, 0)) = index.filter(|i| i.0 < whole) {
-                let Some((b, _)) = part(&url, start, (start + 64 * 1024).min(whole)).await? else { return Ok(None) };
-                index = moov(&b, start).filter(|i| i.1 > 0);
-                parts.push((start, b));
-            }
-            if let Some((start, end)) = index.filter(|i| i.1 <= whole && i.1 - i.0 <= INDEX_MAX) {
-                let (at, b) = parts.last().map(|(at, b)| (*at, b.len() as u64)).unwrap_or_default();
-                if end > at + b {
-                    let from = start.max(at + b);
-                    let Some((b, _)) = part(&url, from, end).await? else { return Ok(None) };
-                    parts.push((from, b));
-                }
-            }
-        }
-        // the parts at their places, nothing in between: a file with holes takes no room
-        let path = tmp.path.clone();
-        let holes = parts.len() > 1;
-        tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-            use std::io::{Seek, SeekFrom, Write};
-            let mut f = std::fs::File::create(path)?;
-            for (at, b) in &parts {
-                f.seek(SeekFrom::Start(*at))?;
-                f.write_all(b)?;
-            }
-            if holes { f.set_len(whole) } else { Ok(()) }
-        })
-        .await??;
-        let size = crate::media::queue::dimensions(&tmp.path, mime).await;
+        let Some((whole, size)) = beginning(&url, first, &tmp.path).await? else { return Ok(None) };
+        let size = match size {
+            Some(s) => Some(s),
+            None => crate::media::queue::dimensions(&tmp.path, mime).await,
+        };
         if size.is_some() || whole <= first {
             return Ok(size);
         }
     }
     Ok(None)
+}
+
+/// A mirrored item's picture, or the beginning of its video, in tmp/ (gone when dropped): what its
+/// preview is made from.
+pub async fn file_for_preview(st: &AppState, id: i64, mime: &str) -> Result<Option<crate::media::TempPath>> {
+    let Some((rc, _, remote_dest)) = remote_of(st, id).await else { return Ok(None) };
+    let cfg = st.cfg();
+    tokio::fs::create_dir_all(&cfg.paths.tmp).await?;
+    let tmp = crate::media::TempPath::new(cfg.paths.tmp.join(format!("{}.preview", crate::media::queue::genuuid())));
+    let url = media_url(&rc.base, &remote_dest);
+    if mime.starts_with("image/") {
+        let max = rc.max_bytes.min(64 * 1024 * 1024);
+        return Ok(download(st, &[url], &tmp.path, max, false).await.then_some(tmp));
+    }
+    Ok(beginning(&url, 3 * 1024 * 1024, &tmp.path).await?.map(|_| tmp))
 }
 
 fn bytes_are_mp4(b: &[u8]) -> bool {

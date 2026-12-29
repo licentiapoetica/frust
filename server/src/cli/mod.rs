@@ -5,6 +5,7 @@
 pub mod build_css;
 mod import;
 mod maintenance;
+mod previews;
 mod regen;
 mod setup;
 mod sizes;
@@ -50,6 +51,10 @@ Media:
   sizes [--all] [--limit <n>] [--dry-run]   Fill in missing widths/heights of images and videos from their
                                             files; of mirrored items only the beginning is fetched
                                             (--all: also read the files here again that have a size)
+  previews [--mirrored] [--limit <n>] [--dry-run]
+                                            Make the missing small previews (whole picture, sharp and
+                                            blurred) of images and videos. --mirrored: also of items
+                                            whose file has to be fetched from the remote (all pictures!)
   find-duplicates                           List visual duplicates by perceptual hash
   autotag <from_id> [<to_id>] [--dry-run]   Rate untagged images sfw/nsfw via the configured NSFW APIs
   clean [--dry-run] [--yes]                 Find missing media and delete unreferenced files
@@ -150,6 +155,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "regen",
         "rehash",
         "sizes",
+        "previews",
         "find-duplicates",
         "autotag",
         "clean",
@@ -181,6 +187,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "import" => import::run(&st, args).await,
         "regen" => regen::run(&st, &Args::parse(args, &["--all", "--audio", "--pdf", "--youtube", "--blur", "--missing", "--resume"], &["--from"])?).await,
         "rehash" => maintenance::rehash(&st, &Args::parse(args, &["--phash", "--dry-run"], &[])?).await,
+        "previews" => previews::run(&st, &Args::parse(args, &["--mirrored", "--dry-run"], &["--limit"])?).await,
         "sizes" => sizes::run(&st, &Args::parse(args, &["--all", "--dry-run"], &["--limit"])?).await,
         "find-duplicates" => maintenance::find_duplicates(&st).await,
         "autotag" => maintenance::autotag(&st, &Args::parse(args, &["--dry-run"], &[])?).await,

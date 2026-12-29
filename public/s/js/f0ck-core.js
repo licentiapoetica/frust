@@ -980,20 +980,26 @@ window.f0ckSkim = (() => {
     return `/ajax/near/${key}?${q}`;
   };
 
-  const thumbOf = (e) => {
-    let blur = false;
-    try { blur = localStorage.getItem('blurNsfw') === 'true' || localStorage.getItem('blurNsfl') === 'true'; } catch { /* no storage */ }
-    return blur ? window.f0ckBlurThumb(e.thumb) : e.thumb;
+  // Blurred like the item page's player (f0ckm's settings, by rating)
+  const isBlurred = (e) => {
+    const setting = { sfw: 'blurSfw', nsfw: 'blurNsfw', nsfl: 'blurNsfl', untagged: 'blurUntagged' }[e.mode];
+    try { return !!setting && localStorage.getItem(setting) === 'true' && localStorage.getItem('blurDetail') !== 'false'; } catch { return false; }
   };
-  const warmed = new Set();
+  const thumbOf = (e, url = e.thumb) => (url && isBlurred(e) ? window.f0ckBlurThumb(url) : url);
+  const warmed = new Map(); // the pictures themselves, so they stay loaded
   const warm = (from, dir, n) => {
     for (let i = 1; i <= n; i++) {
       const e = list?.items[from + (dir === 'prev' ? -i : i)];
-      if (!e || !e.thumb || warmed.has(e.id)) continue;
-      warmed.add(e.id);
-      const img = new Image();
-      img.fetchPriority = 'low';
-      img.src = thumbOf(e);
+      if (!e) continue;
+      // a preview that has to be made first can take a moment: the thumbnail too
+      [thumbOf(e, e.preview), e.preview && e.made ? null : thumbOf(e)].forEach((url) => {
+        if (!url || warmed.has(url)) return;
+        const img = new Image();
+        img.fetchPriority = 'low';
+        img.src = url;
+        warmed.set(url, img);
+        if (warmed.size > 80) warmed.delete(warmed.keys().next().value);
+      });
     }
   };
 
@@ -1081,11 +1087,12 @@ window.f0ckSkim = (() => {
   };
   // The thumbnail is a square cut from the middle of the picture. With the item's size known it goes
   // exactly where it is in the whole picture as the player will show it, on a blurred stretched copy
-  // for the rest: nothing moves or changes its shape when the real file takes over.
+  // for the rest: nothing moves or changes its shape when the real file takes over. The item's preview
+  // (the whole picture, small) covers both once it is loaded.
   const picture = () => {
     const el = document.createElement('div');
     el.className = 'f0ck-skim-pic';
-    ['f0ck-skim-rest', 'f0ck-skim-thumb'].forEach((c) => {
+    ['f0ck-skim-rest', 'f0ck-skim-thumb', 'f0ck-skim-whole'].forEach((c) => {
       const img = document.createElement('img');
       img.alt = '';
       img.className = c;
@@ -1093,7 +1100,7 @@ window.f0ckSkim = (() => {
     });
     return el;
   };
-  const paint = (el, e) => {
+  const place = (el, e) => {
     let [w, h] = [1, 1];
     let scale = Math.min(rect.width, rect.height);
     const grows = e.image && document.querySelector('.fy-player, .fg-media, .ch-media');
@@ -1112,7 +1119,28 @@ window.f0ckSkim = (() => {
     el.style.setProperty('--pic-w', `${w * scale}px`);
     el.style.setProperty('--pic-h', `${h * scale}px`);
     el.style.setProperty('--pic-thumb', `${Math.min(w, h) * scale}px`);
-    if (e.thumb) el.querySelectorAll('img').forEach((img) => { img.src = thumbOf(e); });
+  };
+  const paint = (el, e) => {
+    place(el, e);
+    const [rest, thumb, whole] = el.children;
+    const square = () => { if (e.thumb) [rest, thumb].forEach((img) => { img.src = thumbOf(e); }); };
+    const there = () => {
+      // an item without a stored size has its preview's proportions (640 pixels: made smaller)
+      if (!(e.w > 0 && e.h > 0)) {
+        const real = Math.max(whole.naturalWidth, whole.naturalHeight) < 640 ? 1 : 100;
+        [e.w, e.h] = [whole.naturalWidth * real, whole.naturalHeight * real];
+        if (rect) place(el, e);
+      }
+      el.classList.add('is-whole');
+    };
+    el.classList.remove('is-whole');
+    const src = thumbOf(e, e.preview);
+    whole.onload = src ? there : null;
+    whole.onerror = src ? () => { e.preview = null; square(); } : null;
+    if (!src) { whole.removeAttribute('src'); square(); return; }
+    whole.src = src;
+    if (whole.complete && whole.naturalWidth) there();
+    else if (!e.made) square();
   };
   // The loaded page's picture or video can be shown (at most WAIT ms: a big file on a slow line)
   const WAIT = 1500;
@@ -1188,7 +1216,8 @@ window.f0ckSkim = (() => {
     drop();
     leavingBox = old;
     const end = () => { if (leavingBox === old) leavingBox = null; old.remove(); };
-    const thumb = pic?.querySelector('.f0ck-skim-thumb');
+    const whole = !!pic?.classList.contains('is-whole');
+    const thumb = pic?.querySelector(whole ? '.f0ck-skim-whole' : '.f0ck-skim-thumb');
     const [w, h, side] = ['--pic-w', '--pic-h', '--pic-thumb'].map((n) => Math.round(parseFloat(pic?.style.getPropertyValue(n)) || 0));
     const canvas = document.createElement('canvas');
     const g = canvas.getContext('2d');
@@ -1202,12 +1231,15 @@ window.f0ckSkim = (() => {
     // what the thumbnail looked like (the blur of its sides: a tiny copy drawn large)
     const still = document.createElement('canvas');
     const s = sized(still);
-    const tiny = document.createElement('canvas');
-    tiny.width = tiny.height = 12;
-    tiny.getContext('2d').drawImage(thumb, 0, 0, 12, 12);
-    s.imageSmoothingQuality = 'high';
-    s.drawImage(tiny, -w * 0.05, -h * 0.05, w * 1.1, h * 1.1);
-    s.drawImage(thumb, (w - side) / 2, (h - side) / 2, side, side);
+    if (whole) s.drawImage(thumb, 0, 0, w, h);
+    else {
+      const tiny = document.createElement('canvas');
+      tiny.width = tiny.height = 12;
+      tiny.getContext('2d').drawImage(thumb, 0, 0, 12, 12);
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(tiny, -w * 0.05, -h * 0.05, w * 1.1, h * 1.1);
+      s.drawImage(thumb, (w - side) / 2, (h - side) / 2, side, side);
+    }
 
     canvas.className = 'f0ck-skim-fx';
     ['--pic-w', '--pic-h', '--pic-top'].forEach((n) => { const v = pic.style.getPropertyValue(n); if (v) canvas.style.setProperty(n, v); });

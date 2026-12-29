@@ -62,8 +62,8 @@ fn target(path: &str) -> Option<Target> {
         if base.is_empty() || base.contains('/') || base.ends_with("_blur") {
             return None;
         }
-        // the uncut picture of a board's thread has its item's rating too
-        let base = base.strip_suffix("_board").map(str::to_string).unwrap_or(base);
+        // the uncut pictures (a board's thread, previews) have their item's rating too
+        let base = crate::thumbs::base_of(&base).to_string();
         return Some(Target::Thumb(crate::thumbs::id_of(&base), base));
     }
     let rest = path.strip_prefix("/ca/")?;
@@ -209,6 +209,8 @@ mod tests {
         assert_eq!(target(&crate::thumbs::url(123)), Some(Target::Thumb(Some(123), crate::thumbs::stem(123))));
         assert_eq!(target("/t/abcdef.webp"), Some(Target::Thumb(None, "abcdef".into())));
         assert_eq!(target(&format!("/t/{}", crate::thumbs::blur_file(123))), None);
+        assert_eq!(target(&format!("/t/{}", crate::thumbs::preview_file(123))), Some(Target::Thumb(Some(123), crate::thumbs::stem(123))));
+        assert_eq!(target(&format!("/t/{}", crate::thumbs::preview_blur_file(123))), None);
         assert_eq!(target(&format!("/ca/{}", crate::thumbs::file(42))), Some(Target::Item(42)));
         assert_eq!(target("/ca/nope.webp"), None);
         assert_eq!(target("/c/1.png"), None);

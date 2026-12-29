@@ -211,6 +211,15 @@ async fn thumb(st: AppState, req: Req) -> Res {
     if path.is_file() {
         return Ok(image(&req, &path, &file).await);
     }
+    // A preview that isn't there yet is made now
+    if file.ends_with("_pre.webp") || file.ends_with("_pre_blur.webp") {
+        let id = crate::thumbs::id_of(crate::thumbs::base_of(file.trim_end_matches(".webp")));
+        let made = match id {
+            Some(id) => crate::media::preview::ensure(&st, id).await && path.is_file(),
+            None => false,
+        };
+        return Ok(if made { image(&req, &path, &file).await } else { not_found_plain() });
+    }
     // The whole picture of a board's thread is missing: the square one
     if let Some(stem) = file.strip_suffix("_board.webp") {
         let square = cfg.paths.t.join(format!("{stem}.webp"));

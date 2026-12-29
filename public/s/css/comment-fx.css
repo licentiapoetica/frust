@@ -313,6 +313,14 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   width: var(--pic-thumb);
   height: var(--pic-thumb);
 }
+/* the preview: the whole picture, instead of the two */
+.f0ck-skim-pic > .f0ck-skim-whole {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.f0ck-skim-pic:not(.is-whole) > .f0ck-skim-whole,
+.f0ck-skim-pic.is-whole > :not(.f0ck-skim-whole) { visibility: hidden; }
 /* the thumbnail dissolving into the real file (a canvas in the picture's place) */
 .f0ck-skim-fx {
   position: absolute;
