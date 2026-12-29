@@ -101,6 +101,10 @@ async fn pipeline(st: &AppState, mut req: Req) -> Res {
         r.headers_mut().insert(header::LOCATION, HeaderValue::from_static("/s/img/404.gif"));
         return Ok(r);
     }
+    // Tor visitors, while the admin panel blocks them: before sessions, so nobody signs in either
+    if let Some(r) = crate::tor_exits::intercept(st, &req) {
+        return Ok(r);
+    }
     if let Some(r) = session_middleware(st, &mut req).await? {
         return Ok(r);
     }
@@ -421,9 +425,6 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
     // Media URLs: private/unavailable items and protect_files
     static MEDIA: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(media|c|t|ca|a|memes)/").unwrap());
     if !board_page && (MEDIA.is_match(&path) || path.starts_with("/s/emojis/")) {
-        if let Some(resp) = crate::tor_exits::intercept_media(st, req).await {
-            return Ok(Some(resp));
-        }
         // Maintenance mode: item media only for admins (emojis stay, the login page uses them)
         if MEDIA.is_match(&path) && st.settings.maintenance_on() && !cfg.truthy("websrv.private_society") {
             let admin = match req.cookie("session") {
@@ -883,11 +884,6 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 }
             }
         }
-    }
-
-    // Tor visitors, while the admin panel blocks them
-    if let Some(resp) = crate::tor_exits::intercept(st, req) {
-        return Ok(Some(resp));
     }
 
     // Maintenance mode: everyone but admins gets the maintenance page
