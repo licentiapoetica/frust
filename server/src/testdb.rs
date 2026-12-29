@@ -1765,6 +1765,42 @@ mod tests {
         t.finish().await;
     }
 
+    /// w0bm in a search: the tags it asked for lead back to the results (not the others, not negated
+    /// ones), and /random from there is another result, still in the search.
+    #[tokio::test]
+    async fn w0bm_random_stays_in_a_search() {
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("frontend=w0bm; session={}", t.login(10).await);
+        for (q, back) in [
+            ("cats", ">cats</a>"),
+            ("cat -lonely", ">cats</a>"),
+            ("CA*", ">cats</a>"),
+            ("lonely OR tag:cats", ">cats</a>"),
+            ("-lonely", ">-lonely</a>"),
+            ("sfw", ">sfw</a>"),
+        ] {
+            let q = crate::util::encode_uri_component(q);
+            let b = t.get(&format!("/search/edgeItem002?q={q}"), Some(&ck)).await.body;
+            assert!(b.contains("id=\"w0bm-context\" href=\"/random\""), "{q}");
+            let marked: Vec<&str> = b.split("w0bm-searched").skip(1).map(|r| r.split("</a>").next().unwrap()).collect();
+            assert_eq!(marked.len(), 1, "{q}");
+            assert!(marked[0].contains(&format!("href=\"/search?q={q}\"")) && format!("{}</a>", marked[0]).ends_with(back), "{q}: {}", marked[0]);
+        }
+        // not in a search: nothing is marked
+        assert!(!t.get("/tag/cats/edgeItem002", Some(&ck)).await.body.contains("w0bm-searched"));
+
+        let req = axum::http::Request::builder()
+            .uri("/random")
+            .header("user-agent", BROWSER_UA)
+            .header("cookie", &ck)
+            .header("referer", "http://localhost/search/edgeItem002?q=cats")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        assert_eq!(resp.headers()["location"], "/search/edgeItem003?q=cats");
+        t.finish().await;
+    }
+
     /// Unlisted items aren't in the ranking, and their number doesn't lead to their link.
     #[tokio::test]
     async fn unlisted_links_are_not_given_away() {

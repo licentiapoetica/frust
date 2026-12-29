@@ -1588,7 +1588,7 @@
       switch (e.keyCode) {
         case 39: case 68: case 76: goNext(); break; // → d l
         case 37: case 65: case 72: goPrev(); break; // ← a h
-        case 82: { const ctx = $('#w0bm-context'); if (ctx) ctx.click(); else navigate('/random'); } break; // r (in a search: no context link)
+        case 82: { const ctx = $('#w0bm-context'); if (ctx) ctx.click(); else navigate('/random'); } break; // r
         case 70: if (e.repeat) break; if (!(fForFullscreen() && toggleItemFullscreen())) $('#fav')?.click(); break; // f
         case 80: cycleRating(); break; // p
         case 73: if (openTagInput()) e.preventDefault(); break; // i (no "i" typed into the field)
@@ -1995,6 +1995,25 @@
     const canDelete = tagDisplay.dataset.canDelete === '1';
     tagDisplay.textContent = '';
     const ratings = ['sfw', 'nsfw', 'nsfl'];
+    // in a search: its tags are highlighted and lead back to the results, else the search itself
+    // does (like partials/tags.html)
+    const search = tagDisplay.dataset;
+    const hits = search.searchHref ? JSON.parse(search.searchTags || '[]') : [];
+    const backToResults = (span, a) => {
+      span.classList.add('w0bm-searched');
+      a.href = search.searchHref;
+      a.title = search.searchTitle;
+    };
+    if (search.searchHref && !(tags || []).some((t) => hits.includes(t.tag))) {
+      const span = document.createElement('span');
+      span.className = 'label label-default';
+      const a = document.createElement('a');
+      a.className = 'default-link';
+      a.textContent = search.search;
+      backToResults(span, a);
+      span.appendChild(a);
+      tagDisplay.append(span, ' ');
+    }
     // unrated: "?" in place of the rating tag (click or "p" to rate)
     if (!(tags || []).some((t) => ratings.includes(t.normalized || String(t.tag).toLowerCase()))) {
       const q = document.createElement('span');
@@ -2021,6 +2040,7 @@
       a.href = '/tag/' + encodeURIComponent(norm);
       a.className = 'default-link' + (ratings.includes(norm) ? ' w0bm-tag-' + norm : '');
       a.textContent = t.tag;
+      if (hits.includes(t.tag)) backToResults(span, a);
       span.appendChild(a);
       window.f0ckAddExcludeButton?.(span, t, { off: '<i class="fa fa-ban"></i>', on: '<i class="fa fa-check-circle"></i>' })?.querySelector('button')?.classList.add('default-link');
       if (canDelete && !ratings.includes(norm)) {

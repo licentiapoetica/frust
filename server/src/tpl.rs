@@ -4045,6 +4045,35 @@ mod tests {
         assert!(!std::fs::read_to_string(root.join("views/frontends/w0bm/settings-prefs.html")).unwrap().contains("\"image_expand\""));
     }
 
+    /// w0bm in a search: the middle link goes to a random result, the tag searched for is highlighted
+    /// and leads back to the results. A search for no tag of the f0ck is shown itself for that.
+    #[test]
+    fn w0bm_search_random_and_way_back() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let render = |q: &str, hits: serde_json::Value| {
+            let ctx = serde_json::json!({ "url": { "pathname": "/search/7", "search": "?q=x", "qs": { "q": q } }, "domain": "f0ck.test",
+                "session": { "user": "bob", "id": 1 }, "tmp": {},
+                "item": { "id": 7, "mime": "video/webm", "dest": "/media/x.webm", "favorites": [], "timestamp": { "timefull": "x", "timeago": "now" },
+                    "tags": [{ "id": 5, "tag": "Cat \"x\"", "normalized": "catx" }, { "id": 6, "tag": "dog", "normalized": "dog" }] },
+                "pagination": { "prev": 6, "next": 8 }, "link": { "main": "/search/", "path": "", "suffix": "?q=x" },
+                "search_ctx": { "q": q, "strict": false, "position": 2, "total": 9, "page": 1, "results": "/search?q=x", "tags": hits } });
+            env.get_template("frontends/w0bm/item.html").unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{e:#}"))
+        };
+        let html = render("cat", serde_json::json!(["Cat \"x\""]));
+        assert!(html.contains("<a id=\"w0bm-context\" href=\"/random\" title=\"random in cat\">cat</a>"));
+        assert!(html.contains("<a href=\"/search?q=x\" title=\"back to the results (2 of 9)\" class=\"default-link\">Cat &quot;x&quot;</a>"), "{html}");
+        assert!(html.contains("<a href=\"/tag/dog\" class=\"default-link\">dog</a>"));
+        assert_eq!(html.matches("w0bm-searched").count(), 1);
+        // the script's copy: JSON in an attribute, its quotes escaped
+        let data = html.split("data-search-tags='").nth(1).unwrap().split('\'').next().unwrap();
+        assert!(data.starts_with('[') && data.ends_with(']') && data.contains("Cat"), "{data}");
+
+        let html = render("type:video", serde_json::json!([]));
+        assert!(html.contains("<span class=\"label label-default w0bm-searched\"><a href=\"/search?q=x\""));
+        assert_eq!(html.matches("w0bm-searched").count(), 1);
+    }
+
     /// f0ckm's location bar in a search reads like the address (/search/<f0ck>?q=…), each part a
     /// link (the results, the f0ck), then where the f0ck is in the results.
     #[test]

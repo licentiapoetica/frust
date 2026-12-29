@@ -235,7 +235,8 @@ async fn run_search(st: &AppState, req: &Req, input: &str, strict: bool, page: i
 /// the order the search page shows them, like a tag or a user's uploads. `pagination.next` is the
 /// one before it on the search page and `prev` the one after (the item pages' newer/older), `end` /
 /// `start` the first / last result. Plus `search_ctx`: the search (`q`, `strict`), where the f0ck
-/// is in it (`position` of `total`) and the search page it is on (`results`). None when the search
+/// is in it (`position` of `total`), the search page it is on (`results`) and the f0ck's own tags the
+/// search asked for (`tags`, without the ratings). None when the search
 /// doesn't find this f0ck (any more), so the page stays a plain item page.
 pub async fn nav(st: &AppState, req: &Req, input: &str, strict: bool, item_id: i64, page_id: &Value) -> anyhow::Result<Option<Value>> {
     if input.trim().is_empty() {
@@ -272,6 +273,15 @@ pub async fn nav(st: &AppState, req: &Req, input: &str, strict: bool, item_id: i
     let after = window.get(idx + 1);
     let near: Vec<Value> = window[idx.saturating_sub(7)..(idx + 8).min(window.len())].iter().map(|r| r["id"].clone()).collect();
     let suffix = item_query(input, strict);
+    let tags: Vec<String> = match p.q.wanted_tags_sql() {
+        Some(wanted) => {
+            let mut sel = Sql::new("SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = ");
+            sel.bind(item_id as i32).push(" AND t.normalized NOT IN ('sfw', 'nsfw', 'nsfl') AND (").append(&wanted).push(") ORDER BY t.tag");
+            let rows: Vec<Row> = sel.fetch_all(&st.db).await?;
+            rows.iter().filter_map(|r| r.str("tag").map(str::to_string)).collect()
+        }
+        None => vec![],
+    };
     Ok(Some(json!({
         "pagination": {
             "start": item_ref(last.as_ref()),
@@ -289,6 +299,7 @@ pub async fn nav(st: &AppState, req: &Req, input: &str, strict: bool, item_id: i
             "total": total,
             "page": page,
             "results": page_url(input, strict, page),
+            "tags": tags,
         },
     })))
 }
