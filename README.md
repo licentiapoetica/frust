@@ -337,7 +337,8 @@ Admin → Site settings → Tor decides what visitors who open the normal addres
 everything, read only (look around and sign in, but not register, post or change anything), or
 nothing (a page that points to the `.onion` address if there is one). They are recognised by the
 Tor Project's public lists of exits, fetched every hour through `main.socks` while the setting isn't
-"Allow". Admins always pass. Your proxy has to pass on the visitor's address (`X-Real-IP`), as for bans.
+"Allow". Blocked means everyone: nobody can sign in through Tor, and admins need a browser without it.
+In read only admins can do everything. Your proxy has to pass on the visitor's address (`X-Real-IP`), as for bans.
 
 ### Automatic Onion-Location Header
 

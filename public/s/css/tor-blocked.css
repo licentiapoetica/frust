@@ -53,7 +53,7 @@ body.tb-body {
   overflow-wrap: anywhere;
 }
 
-.tb-login {
+.tb-back {
   color: var(--tb-muted);
   font-size: 0.8rem;
 }

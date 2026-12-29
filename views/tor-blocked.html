@@ -26,7 +26,7 @@
     {% else %}
     <p class="tb-text">Open it in a browser without Tor instead.</p>
     {% endif %}
-    <p class="tb-text">{% if read_only %}<a class="tb-login" href="/">Back to the site</a>{% else %}<a class="tb-login" href="/login?form">Sign in as admin</a>{% endif %}</p>
+    {% if read_only %}<p class="tb-text"><a class="tb-back" href="/">Back to the site</a></p>{% endif %}
   </main>
 </body>
 </html>

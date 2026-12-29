@@ -11,7 +11,8 @@
 //!   announced with `pg_notify`, so every server has the same one, also right after a restart. When
 //!   a source can't be read, the addresses known before stay.
 //! - **No list yet** (the first fetch failed): nobody is taken for a Tor visitor.
-//! - **Admins** always pass, and signing in stays possible, so nobody locks themselves out.
+//! - **Block** is for everyone, admins and the login included: whoever has to get in comes without
+//!   Tor. In **read only** signing in works, and admins can do everything.
 
 use crate::db::RowExt;
 use crate::http::{Req, json_raw, raw};
@@ -73,9 +74,10 @@ impl Exits {
     }
 }
 
-/// The request came through a Tor exit (never one to the .onion service).
+/// The request came through a Tor exit. By the address alone: visitors of the .onion service never
+/// have an exit's (Tor's own or their circuit's), and a Host header saying .onion can be made up.
 fn from_exit(st: &AppState, req: &Req) -> bool {
-    !req.is_onion() && st.tor_exits.load().has(&req.real_ip())
+    st.tor_exits.load().has(&req.real_ip())
 }
 
 // ── What Tor visitors get ───────────────────────────────────────────────────
@@ -97,41 +99,22 @@ fn is_reading(path: &str) -> bool {
     READING.is_match(path)
 }
 
-/// A Tor visitor while they are blocked, whoever it is.
-pub fn is_blocked(st: &AppState, req: &Req) -> bool {
-    mode(&st.cfg()) == Mode::Block && from_exit(st, req)
-}
-
-/// Setting "Block", once the session is known (app::session_middleware): the answer for a Tor
-/// visitor, `None` for everyone else. Guests of a private society keep getting its gate, which hides
-/// that there is a site at all.
+/// Setting "Block": the answer for a Tor visitor, `None` for everyone else. For everyone and
+/// everything, signing in and admins too, so it comes before the session is even looked at
+/// (app::pipeline). Only static files stay open, the page needs its CSS. A private society answers
+/// with its gate, which hides that there is a site at all.
 pub fn intercept(st: &AppState, req: &Req) -> Option<Response> {
     let cfg = st.cfg();
-    if !is_blocked(st, req) || is_admin(req) || crate::maintenance::is_open_path(&req.path) {
+    if mode(&cfg) != Mode::Block || !from_exit(st, req) {
         return None;
     }
-    let gate = cfg.truthy("websrv.private_society") && req.session.is_none() && !crate::share::is_share_path(&req.path);
-    if gate && is_get(req) {
+    if req.path.starts_with("/s/") && !crate::boards::is_page_path(st, &req.path) {
         return None;
-    }
-    Some(refuse(st, req, Mode::Block, false))
-}
-
-/// The same for a media file, where the session isn't loaded.
-pub async fn intercept_media(st: &AppState, req: &Req) -> Option<Response> {
-    let cfg = st.cfg();
-    if !is_blocked(st, req) {
-        return None;
-    }
-    if let Some(c) = req.cookie("session") {
-        if crate::app::media_user(st, c).await.is_some_and(|u| u.bool("admin") && !u.bool("banned")) {
-            return None;
-        }
     }
     if cfg.truthy("websrv.private_society") {
         return Some(crate::private_items::render_502(st, req));
     }
-    Some(no_store(raw(403, "Tor is not allowed here")))
+    Some(refuse(st, req, Mode::Block, false))
 }
 
 /// Setting "Read only": the answer for a Tor visitor who wants to change something (register, post,
@@ -420,18 +403,28 @@ mod tests {
             assert_eq!(ask(st, EXIT, "GET", "/media/x.mp4", who, None, false).await.0, 403);
             assert_eq!(ask(st, EXIT, "GET", "/api/v2/random", who, None, true).await.0, 403);
         }
-        // the login page itself, not the window on the (closed) homepage
-        assert_eq!(ask(st, EXIT, "GET", "/login", "", None, false).await.0, 200);
-        assert_eq!(ask(st, HOME, "GET", "/login", "", None, false).await.0, 307);
-        assert_eq!(ask(st, EXIT, "GET", "/2", &root, None, false).await.0, 200);
+        // nobody signs in, and an admin who is signed in doesn't get in either
+        for path in ["/login", "/login?form", "/", "/admin", "/robots.txt"] {
+            assert_eq!(ask(st, EXIT, "GET", path, &root, None, false).await.0, 403, "{path}");
+        }
+        for path in ["/login", "/api/v2/settings/passkeys/login/begin", "/api/v2/anon/session", "/register"] {
+            assert_eq!(ask(st, EXIT, "POST", path, "", Some("username=root&password=x"), true).await.0, 403, "{path}");
+        }
+        assert_eq!(ask(st, EXIT, "GET", "/s/css/tor-blocked.css", "", None, false).await.0, 200);
+        assert_eq!(ask(st, HOME, "GET", "/admin", &root, None, false).await.0, 200);
         assert_eq!(ask(st, HOME, "GET", "/2", "", None, false).await.0, 200);
-        assert_ne!(ask(st, EXIT, "GET", "/media/x.mp4", &root, None, false).await.0, 403);
+        assert_eq!(ask(st, EXIT, "GET", "/media/x.mp4", &root, None, false).await.0, 403);
+        // saying it's the .onion address doesn't help
+        let req = axum::http::Request::builder().uri("/2").header("x-real-ip", EXIT).header("x-forwarded-host", "abc.onion");
+        let r = crate::app::handle(State(st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req.body(axum::body::Body::empty()).unwrap()).await;
+        assert_eq!(r.status().as_u16(), 403);
 
         // a private society doesn't tell that it exists
         crate::site_config::save(st, &[("websrv.private_society", json!(true))]).await.unwrap();
-        let (_, b) = ask(st, EXIT, "GET", "/2", "", None, false).await;
-        assert!(!b.contains("Tor"), "{b}");
-        assert_eq!(ask(st, EXIT, "GET", "/2", &alice, None, false).await.0, 403);
+        for (method, path) in [("GET", "/2"), ("GET", "/login"), ("POST", "/login"), ("GET", "/media/x.mp4")] {
+            let (s, b) = ask(st, EXIT, method, path, "", None, false).await;
+            assert!(s == 502 && !b.contains("Tor"), "{method} {path}: {s} {b}");
+        }
         t.finish().await;
     }
 

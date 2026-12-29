@@ -988,7 +988,7 @@ pub const SETTINGS: &[Setting] = &[
         section: "tor",
         group: "",
         label: "Tor on the normal address",
-        description: "\"Read only\": Tor visitors can look around and sign in, but not register, post, comment, upload or change anything. \"Block\": they get a page saying that Tor isn't allowed, with the .onion address if there is one; they still reach the login. Admins always pass. The first list is fetched when you switch this on; the Scrapers page shows how many exits are known.",
+        description: "\"Read only\": Tor visitors can look around and sign in, but not register, post, comment, upload or change anything. \"Block\": they get a page saying that Tor isn't allowed, with the .onion address if there is one. Nobody can sign in through Tor then, and admins are blocked too: use a browser without Tor. The first list is fetched when you switch this on; the Scrapers page shows how many exits are known.",
         kind: Kind::Pick { options: crate::tor_exits::pick_modes, many: false },
         default: r#""allow""#,
         restart: false,
