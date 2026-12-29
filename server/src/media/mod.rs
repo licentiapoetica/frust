@@ -4,6 +4,7 @@
 pub mod autotagger;
 pub mod delete;
 pub mod duration;
+pub mod fit;
 pub mod mime;
 pub mod multipart;
 pub mod queue;

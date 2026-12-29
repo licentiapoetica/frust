@@ -1050,12 +1050,27 @@ fn f0cklib_parse_int(v: &Value) -> Option<i64> {
 }
 
 /// How to repair or encode a video with ffmpeg; `media::BROKEN_TIMESTAMPS_MSG` sends people here.
+/// Its form (`?size=<at most MB>&len=<m:ss>&…`, all optional) asks for the command for one video.
 async fn encoding(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
+    let text = |k: &str| req.query(k).unwrap_or_default().trim().chars().take(12).collect::<String>();
+    let limit = req.session().map(|s| s.max_file_size_bytes).filter(|m| *m > 0).map_or_else(|| st.settings.max_file_size(&cfg), |m| m as f64);
+    let ask = crate::media::fit::Ask {
+        size: text("size"),
+        len: text("len"),
+        pic: text("pic"),
+        mute: req.query("mute") == Some("1"),
+        width: text("w").parse().unwrap_or(0),
+        height: text("h").parse().unwrap_or(0),
+        have: text("have").parse().unwrap_or(0),
+        limit,
+    };
+    let plan = crate::media::fit::plan(&ask);
     let data = json!({
         "tmp": null,
         "session": member_session(&req),
         "page_meta": page_meta(&cfg, "encoding", "Video encoding help: repair and convert videos with ffmpeg", "encoding"),
+        "fit": { "size": ask.size, "len": ask.len, "pic": ask.pic, "mute": ask.mute, "plan": plan },
     });
     Ok(html(crate::tpl::render(&st, Some(&req), "encoding", data)))
 }
