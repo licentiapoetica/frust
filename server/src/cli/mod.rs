@@ -7,6 +7,7 @@ mod import;
 mod maintenance;
 mod regen;
 mod setup;
+mod sizes;
 mod users;
 
 #[cfg(test)]
@@ -46,6 +47,9 @@ Media:
         [--blur] [--missing] [--from <id>] [--resume]
                                             Regenerate thumbnails, cover art and blurred thumbnails
   rehash [--phash] [--dry-run]              Recompute checksums/sizes (--phash: fill missing perceptual hashes)
+  sizes [--all] [--limit <n>] [--dry-run]   Fill in missing widths/heights of images and videos from their
+                                            files; of mirrored items only the beginning is fetched
+                                            (--all: also read the files here again that have a size)
   find-duplicates                           List visual duplicates by perceptual hash
   autotag <from_id> [<to_id>] [--dry-run]   Rate untagged images sfw/nsfw via the configured NSFW APIs
   clean [--dry-run] [--yes]                 Find missing media and delete unreferenced files
@@ -80,6 +84,12 @@ Build / development:
 
 Passwords left out on the command line are read from stdin. Environment: STORAGE_DIR, DB_HOST,
 DB_PORT, DB_USER, DB_PASS, DB_NAME, F0CKM_BASE (project root, default: current directory).";
+
+#[cfg(test)]
+pub(crate) async fn sizes_for_test(st: &AppState, args: &[&str]) -> i32 {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    sizes::run(st, &Args::parse(&args, &["--all", "--dry-run"], &["--limit"]).unwrap()).await.unwrap()
+}
 
 #[cfg(test)]
 pub(crate) async fn clean_trash_for_test(st: &AppState, args: &[&str]) {
@@ -139,6 +149,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "import",
         "regen",
         "rehash",
+        "sizes",
         "find-duplicates",
         "autotag",
         "clean",
@@ -170,6 +181,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "import" => import::run(&st, args).await,
         "regen" => regen::run(&st, &Args::parse(args, &["--all", "--audio", "--pdf", "--youtube", "--blur", "--missing", "--resume"], &["--from"])?).await,
         "rehash" => maintenance::rehash(&st, &Args::parse(args, &["--phash", "--dry-run"], &[])?).await,
+        "sizes" => sizes::run(&st, &Args::parse(args, &["--all", "--dry-run"], &["--limit"])?).await,
         "find-duplicates" => maintenance::find_duplicates(&st).await,
         "autotag" => maintenance::autotag(&st, &Args::parse(args, &["--dry-run"], &[])?).await,
         "clean" => maintenance::clean(&st, &Args::parse(args, &["--dry-run", "--yes", "-y"], &[])?).await,

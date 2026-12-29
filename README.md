@@ -131,6 +131,7 @@ server does.
 | `f0ckm import [--user u] [--rating r] [--tags a,b] [--dir d] [--keep] …` | Bulk import from `f0ckm-data/import` (`import --help`) |
 | `f0ckm regen <ids> \| --all \| --audio \| --pdf \| --youtube [--blur] [--missing] [--from id] [--resume]` | Regenerate thumbnails, cover art, blurred thumbnails |
 | `f0ckm rehash [--phash] [--dry-run]` | Recompute checksums/sizes, or fill in missing perceptual hashes |
+| `f0ckm sizes [--all] [--limit n] [--dry-run]` | Fill in missing widths/heights of images and videos from their files (mirrored items: only the beginning is fetched) |
 | `f0ckm find-duplicates` | Visual duplicates by perceptual hash |
 | `f0ckm autotag <from_id> [<to_id>] [--dry-run]` | Rate untagged images with the configured NSFW APIs |
 | `f0ckm clean [--dry-run] [--yes]` | Report missing media, delete unreferenced files |

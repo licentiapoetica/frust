@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// Where an item's file lives: live, pending approval or in the trash.
-fn locate(st: &AppState, dest: &str) -> Option<PathBuf> {
+pub(super) fn locate(st: &AppState, dest: &str) -> Option<PathBuf> {
     if !crate::media::is_plain_name(dest) {
         return None;
     }
