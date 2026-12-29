@@ -1988,7 +1988,8 @@ mod tests {
                  (9101, 2, 11, E'>>9100 \n>ZqName\n>quote me\nbutton'),
                  (9102, 2, 11, E'>>9100\r\n>zqname\r\nedited'),
                  (9103, 2, 11, E'>>9101 \n>bob\n>>>9100 \n>>ZqName\n>>quote me\n>button\nnested'),
-                 (9104, 2, 11, E'>>9100 \n>just green\nkept');
+                 (9104, 2, 11, E'>>9100 \n>just green\nkept'),
+                 (9105, 2, 11, '@zqname and [@ZqName] me@example.com');
                INSERT INTO notifications (user_id, type, reference_id, item_id) SELECT 77, 'mention', id, item_id FROM comments WHERE id > 9100;"#,
         )
         .execute(t.db())
@@ -2038,6 +2039,7 @@ mod tests {
             "/api/comment/9101",
             "/api/comment/9102",
             "/api/comment/9103",
+            "/api/comment/9105",
             "/notifications",
             "/activity?json=true",
             "/api/comments/recent",
@@ -2086,7 +2088,13 @@ mod tests {
         // the quotes are there, without the name; whoever may see names still reads them
         let list = async |who: Option<&str>| t.get("/api/comments/2", who).await.body;
         let guest = list(None).await;
-        for part in [r">>9100 \n>anonymous\n>quote me\nbutton", r">>9100\r\n>anonymous\r\nedited", r">>>9100 \n>>anonymous\n>>quote me", r">just green\nkept"] {
+        for part in [
+            r">>9100 \n>anonymous\n>quote me\nbutton",
+            r">>9100\r\n>anonymous\r\nedited",
+            r">>>9100 \n>>anonymous\n>>quote me",
+            r">just green\nkept",
+            "@anonymous and [@anonymous] me@example.com",
+        ] {
             assert!(guest.contains(part), "{part}: {guest}");
         }
         assert!(list(Some(&format!("session={}", t.login(12).await))).await.contains(r">>9100 \n>ZqName\n>quote me"));

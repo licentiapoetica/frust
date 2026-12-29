@@ -83,9 +83,9 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
     )
 }
 
-async fn hide_quoted_names(st: &AppState, s: &Session, rows: &mut [Row]) {
+async fn hide_names(st: &AppState, s: &Session, rows: &mut [Row]) {
     if is_anonymize_session(&st.cfg(), Some(s)) {
-        crate::social::comments::hide_quoted_names_in(st, rows, "comment_content").await;
+        crate::social::comments::hide_names_in(st, rows, "comment_content").await;
     }
 }
 
@@ -192,7 +192,7 @@ async fn unread(st: AppState, req: Req) -> Res {
     let q = sql!(@select_head(nsfl), @unread_filter(s), " ORDER BY n.created_at DESC LIMIT 1000");
     match q.fetch_all(&st.db).await {
         Ok(mut rows) => {
-            hide_quoted_names(&st, s, &mut rows).await;
+            hide_names(&st, s, &mut rows).await;
             let list: Vec<Value> = rows.into_iter().map(|n| process(&st, s, n)).collect();
             j(json!({ "success": true, "notifications": list }), 200)
         }
@@ -260,7 +260,7 @@ async fn history(st: &AppState, s: &Session, page: i64, limit: i64, tab: Option<
     if has_more {
         rows.pop();
     }
-    hide_quoted_names(st, s, &mut rows).await;
+    hide_names(st, s, &mut rows).await;
     Ok((rows.into_iter().map(|n| process(st, s, n)).collect(), has_more))
 }
 
@@ -1295,7 +1295,7 @@ impl CommentEvent {
         }
         if let Some(m) = d.as_object_mut() {
             let texts = m.iter_mut().filter(|(k, _)| matches!(k.as_str(), "body" | "content")).map(|(_, v)| v);
-            crate::social::comments::hide_quoted_names(st, texts).await;
+            crate::social::comments::hide_names(st, texts).await;
         }
         let cfg = st.cfg();
         CommentEvent {
@@ -1500,7 +1500,7 @@ mod tests {
         assert!(!g[0].1.contains("carol") && g[2].1.contains("carol"), "guests see no names (guest_anonymize): {g:?}");
         for key in ["body", "content"] {
             let mut quoting = comment(2);
-            quoting[key] = json!(">>1 \n>Carol\n>hi\nyes");
+            quoting[key] = json!(">>1 \n>Carol\n>hi\nyes @Carol");
             for channel in ["comments", "activity"] {
                 let g = got!(channel, quoting.clone());
                 assert!(!g[0].1.contains("Carol") && g[2].1.contains("Carol"), "{channel} {key}, a quote: {g:?}");
