@@ -62,7 +62,8 @@ Remote source (config.yaml `remote:`, a f0ck-rs site seen through your account t
                                             Items deleted there go to the trash here
   remote-sync --watch [--every <seconds>]   Sync, then keep watching for new remote items and mirror
                                             them as they come (every remote.watch seconds, else 30;
-                                            Ctrl-C stops); also hides what is deleted there
+                                            Ctrl-C stops); also hides what is deleted
+                                            there and brings tags up to date
   remote-sync --purge [--yes]               Start over: delete every mirrored item, its files and the
                                             accounts made for remote users
   remote-sync --prune [--yes]               Delete mirrored items of kinds no longer in remote.types
@@ -293,9 +294,11 @@ async fn remote_watch(st: &crate::state::AppState, rc: &crate::remote::RemoteCfg
             Err(e) => eprintln!("[REMOTE] check failed: {e:#}"),
         }
         match watcher.check_gone(st, rc).await {
-            Ok(g) if g != crate::remote::Gone::default() => println!("[REMOTE] {} deleted there, {} restored there", g.hidden, g.restored),
+            Ok(g) if g != crate::remote::Gone::default() => {
+                println!("[REMOTE] {} deleted there, {} restored there, {} tagged there", g.hidden, g.restored, g.retagged)
+            }
             Ok(_) => {}
-            Err(e) => eprintln!("[REMOTE] looking for deleted items failed: {e:#}"),
+            Err(e) => eprintln!("[REMOTE] looking for changes failed: {e:#}"),
         }
     }
 }

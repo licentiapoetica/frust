@@ -16,9 +16,12 @@
 //! * Nothing that identifies chats or chat accounts is kept: channel and network become
 //!   `redacted`, Telegram sources (`tg://…`) are dropped, and uploads whose uploader is only a
 //!   numeric Telegram id go to one `redacted` account ([`redact_existing`] cleans older rows).
-//! * The remote wins on every sync: an item's tags are replaced by the remote's.
+//! * Tags follow the remote: those added or removed there are added or removed here, on every sync
+//!   for the newest items and in turns for all others while the server runs. Tags added here stay,
+//!   and are sent to the remote with `remote.push_tags`; `remote.push_uploads` sends new uploads
+//!   ([`push`]).
 //! * Items deleted on the remote go to the trash here, and come back when the remote restores them
-//!   (`remote_items.gone_at`): every sync asks for all of them, the watch for a few every minute
+//!   (`remote_items.gone_at`): every sync asks for all of them, the running server for a few a minute
 //!   ([`Watcher::check_gone`]).
 //! * `f0ckm remote-sync --purge` deletes every mirrored item and its files again.
 
@@ -38,6 +41,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+pub mod push;
+use push::Whose;
+
 /// Feed page size (the remote clamps `eps` to 10..=300).
 const FEED_EPS: usize = 300;
 /// Ids per `items/bulk` call (the remote takes at most 120).
@@ -53,8 +59,10 @@ const REDACTED: &str = "redacted";
 const ANNOUNCE_MAX: usize = 30;
 /// Feed page size of a watch check (`newer=`: oldest first).
 const WATCH_EPS: usize = 100;
-/// How often the watch looks for items deleted on the remote.
-const GONE_EVERY: Duration = Duration::from_secs(60);
+/// How often the running server (or the watch) looks for items deleted or tagged on the remote.
+const GONE_EVERY: Duration = Duration::from_secs(55);
+/// How often new tags and uploads are sent to the remote.
+const PUSH_EVERY: Duration = Duration::from_secs(55);
 /// `items/bulk` calls for older items per such look (the newest items are asked for every time).
 const GONE_OLDER_CALLS: usize = 2;
 /// Items taken off open pages live per round of hiding (more is a clean-up, a reload shows it).
@@ -89,6 +97,9 @@ pub struct RemoteCfg {
     /// Blank every mirrored item's source URL (`redact_src: true`; `admins` only hides it, see
     /// [`src_visible`]).
     pub redact_src: bool,
+    /// Whose tags are added on the remote too, and whose uploads.
+    pub push_tags: Whose,
+    pub push_uploads: Whose,
 }
 
 /// The remote source, when `remote.enabled` is on and a URL and login are set.
@@ -127,6 +138,8 @@ pub fn settings(cfg: &Config) -> Option<RemoteCfg> {
         store_media: cfg.truthy("remote.store_media"),
         types: media_types(cfg.get("remote.types")),
         redact_src: src_policy(cfg) == SrcPolicy::Drop,
+        push_tags: Whose::of(cfg.int("remote.push_tags")),
+        push_uploads: Whose::of(cfg.int("remote.push_uploads")),
         max_bytes: cfg.int("remote.max_media_mb").filter(|m| *m > 0).unwrap_or(1024) as u64 * 1024 * 1024,
     })
 }
@@ -160,7 +173,7 @@ pub fn src_policy(cfg: &Config) -> SrcPolicy {
 /// `redact_src: admins` (search, feeds).
 pub fn src_sql(cfg: &Config, admin: bool) -> &'static str {
     if !admin && src_policy(cfg) == SrcPolicy::Admins {
-        "(CASE WHEN items.id IN (SELECT item_id FROM remote_items) THEN '' ELSE items.src END)"
+        "(CASE WHEN items.id IN (SELECT item_id FROM remote_items WHERE NOT uploaded) THEN '' ELSE items.src END)"
     } else {
         "items.src"
     }
@@ -171,7 +184,7 @@ pub async fn src_visible(st: &AppState, id: i64, admin: bool) -> bool {
     if admin || src_policy(&st.cfg()) != SrcPolicy::Admins {
         return true;
     }
-    !matches!(sql!("SELECT 1 AS x FROM remote_items WHERE item_id = ", id as i32).fetch_optional(&st.db).await, Ok(Some(_)))
+    !matches!(sql!("SELECT 1 AS x FROM remote_items WHERE NOT uploaded AND item_id = ", id as i32).fetch_optional(&st.db).await, Ok(Some(_)))
 }
 
 /// The remote's media kinds (its feed filters by these): `video`, `image`, `audio`.
@@ -259,25 +272,32 @@ fn api_msg(body: &Value) -> String {
     body["msg"].as_str().or_else(|| body["error"].as_str()).unwrap_or("").to_string()
 }
 
-/// One API call with the login token (logging in again once when the remote says 401).
+/// One API call that has to succeed: POST with a body, else GET.
 async fn call(rc: &RemoteCfg, path: &str, body: Option<&Value>) -> Result<Value> {
+    let method = if body.is_some() { reqwest::Method::POST } else { reqwest::Method::GET };
+    let (status, v) = send(rc, method, path, body).await?;
+    if !status.is_success() || v["success"] == Value::Bool(false) {
+        bail!("{}{path}: HTTP {status} {}", rc.base, api_msg(&v));
+    }
+    Ok(v)
+}
+
+/// One API call with the login token (logging in again once when the remote says 401).
+async fn send(rc: &RemoteCfg, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<(reqwest::StatusCode, Value)> {
     for attempt in 0..2 {
         let token = token(rc, attempt > 0).await?;
         let url = format!("{}{path}", rc.base);
-        let req = match body {
-            Some(b) => client().post(&url).json(b),
-            None => client().get(&url),
-        };
-        let resp = req.bearer_auth(token).timeout(Duration::from_secs(120)).send().await.with_context(|| format!("GET {url}"))?;
+        let mut req = client().request(method.clone(), &url);
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        let resp = req.bearer_auth(token).timeout(Duration::from_secs(120)).send().await.with_context(|| format!("{method} {url}"))?;
         let status = resp.status();
         if status == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
             continue;
         }
-        let v: Value = resp.json().await.with_context(|| format!("{url}: no JSON (HTTP {status})"))?;
-        if !status.is_success() || v["success"] == Value::Bool(false) {
-            bail!("{url}: HTTP {status} {}", api_msg(&v));
-        }
-        return Ok(v);
+        let v = resp.json().await;
+        return Ok((status, if status.is_success() { v.with_context(|| format!("{url}: no JSON (HTTP {status})"))? } else { v.unwrap_or(Value::Null) }));
     }
     bail!("{}{path}: login not accepted", rc.base)
 }
@@ -590,40 +610,10 @@ async fn mirror_item(st: &AppState, rc: &RemoteCfg, entry: &Value, users: &mut U
         st.invalidate_upload_count_cache(&uploader);
     }
 
-    // Tags (the remote's set replaces ours). The rating comes twice: as a pseudo tag (id -1 sfw,
-    // -2 nsfw, no tagger) and, when someone rated it, as the real sfw/nsfw tag with its tagger.
-    let mut wanted: Vec<(i64, i64)> = Vec::new();
-    for t in entry["tags"].as_array().cloned().unwrap_or_default() {
-        let name = t["tag"].as_str().unwrap_or("").trim().to_string();
-        if name.is_empty() {
-            continue;
-        }
-        let tag_id = match t["normalized"].as_str().unwrap_or(&name) {
-            "sfw" => Some(1),
-            "nsfw" => Some(2),
-            _ if t["id"].as_i64().unwrap_or(0) < 0 => None,
-            _ => ensure_tag(st, &clip(&name, 255)).await?,
-        };
-        let Some(tag_id) = tag_id else { continue };
-        let tagger = t["user"].as_str().filter(|u| !u.is_empty());
-        let by = match tagger {
-            Some(u) => {
-                let (uid, _) = users.get(st, None, u).await?;
-                users.avatar_from_profile(st, rc, uid, u).await?;
-                uid
-            }
-            None => uploader_id,
-        };
-        match wanted.iter_mut().find(|(id, _)| *id == tag_id) {
-            Some(w) if tagger.is_some() => w.1 = by,
-            Some(_) => {}
-            None => wanted.push((tag_id, by)),
-        }
-    }
-    let keep: Vec<i32> = wanted.iter().map(|(t, _)| *t as i32).collect();
-    sql!("DELETE FROM tags_assign WHERE item_id = ", item_id as i32, " AND NOT (tag_id = ANY(", keep, "))").execute(&st.db).await?;
-    for (tag_id, by) in wanted {
-        assign_tag(st, item_id, tag_id, by).await?;
+    let tags = entry["tags"].as_array().cloned().unwrap_or_default();
+    let changed = push::merge_tags(st, rc, item_id, uploader_id, &tags, users).await?;
+    if changed && !added {
+        push::announce_tags(st, item_id).await;
     }
 
     for f in entry["favorites"].as_array().cloned().unwrap_or_default() {
@@ -653,7 +643,7 @@ fn is_chat_id_uploader(network: &str, name: &str) -> bool {
 /// the mirror created for Telegram ids (password `!`, numeric login, no items left) are deleted.
 async fn redact_existing(st: &AppState, rc: &RemoteCfg) -> Result<()> {
     let leftover =
-        sql!("SELECT COUNT(*)::bigint FROM items WHERE id IN (SELECT item_id FROM remote_items) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'")
+        sql!("SELECT COUNT(*)::bigint FROM items WHERE id IN (SELECT item_id FROM remote_items WHERE NOT uploaded) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'")
             .fetch_scalar::<i64, _>(&st.db)
             .await?
             .unwrap_or(0);
@@ -662,7 +652,7 @@ async fn redact_existing(st: &AppState, rc: &RemoteCfg) -> Result<()> {
         sql!(
             "UPDATE items SET username = ",
             name,
-            " WHERE id IN (SELECT item_id FROM remote_items) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'"
+            " WHERE id IN (SELECT item_id FROM remote_items WHERE NOT uploaded) AND usernetwork ILIKE 'telegram' AND username ~ '^-?[0-9]+$'"
         )
         .execute(&st.db)
         .await?;
@@ -673,7 +663,7 @@ async fn redact_existing(st: &AppState, rc: &RemoteCfg) -> Result<()> {
         ", usernetwork = ",
         REDACTED,
         ", src = CASE WHEN src ILIKE 'tg://%' THEN '' ELSE src END",
-        " WHERE id IN (SELECT item_id FROM remote_items) AND (userchannel <> ",
+        " WHERE id IN (SELECT item_id FROM remote_items WHERE NOT uploaded) AND (userchannel <> ",
         REDACTED,
         " OR usernetwork <> ",
         REDACTED,
@@ -682,9 +672,13 @@ async fn redact_existing(st: &AppState, rc: &RemoteCfg) -> Result<()> {
     .execute(&st.db)
     .await?;
     if rc.redact_src {
-        n += sql!("UPDATE items SET src = '' WHERE id IN (SELECT item_id FROM remote_items WHERE source = ", rc.base.clone(), ") AND src <> ''")
-            .execute(&st.db)
-            .await?;
+        n += sql!(
+            "UPDATE items SET src = '' WHERE id IN (SELECT item_id FROM remote_items WHERE NOT uploaded AND source = ",
+            rc.base.clone(),
+            ") AND src <> ''"
+        )
+        .execute(&st.db)
+        .await?;
     }
     let gone = sql!(
         r#"DELETE FROM "user" u WHERE u.id IN (SELECT user_id FROM remote_users) AND u.password = '!' AND u.login ~ '^-?[0-9]+$'
@@ -813,6 +807,8 @@ async fn announce(st: &AppState, item_id: i64) {
 pub struct Gone {
     pub hidden: usize,
     pub restored: usize,
+    /// Items whose tags changed there (only looked at by the watch and [`Watcher::check_gone`]).
+    pub retagged: usize,
 }
 
 /// A mirrored item to ask the remote about.
@@ -845,39 +841,60 @@ async fn mirrored(st: &AppState, rc: &RemoteCfg, below: Option<i64>, limit: Opti
 /// Ask for every mirrored item.
 async fn sync_gone(st: &AppState, rc: &RemoteCfg) -> Result<Gone> {
     let items = mirrored(st, rc, None, None).await?;
-    compare(st, rc, &items).await
+    compare(st, rc, &items, false).await
 }
 
-/// Ask the remote for `items`; hide those it doesn't have any more, show those again it has back.
+/// An item that is on the remote for sure, for [`ask`].
+async fn newest_there(rc: &RemoteCfg) -> Result<i64> {
+    let page = call(rc, "/api/v3/feed?mode=3&eps=10", None).await?;
+    let max = page["items"].as_array().and_then(|a| a.iter().filter_map(|i| i["id"].as_i64()).max());
+    max.ok_or_else(|| anyhow::anyhow!("{} shows no items at all, nothing changed here", rc.base))
+}
+
+/// The remote's entries of up to `BULK_MAX - 1` items by id; one that is missing doesn't exist there.
 ///
 /// Always in mode 3 (all), whatever `remote.mode` is: an item that was only rated differently still
 /// exists. The remote answers a login it doesn't accept like a visitor's, with the SFW items only,
 /// and no error. So every call also asks for an item that is there for sure, and counts only when
 /// something came back with an uploader's `login`, which only logged-in accounts get.
-async fn compare(st: &AppState, rc: &RemoteCfg, items: &[Mirrored]) -> Result<Gone> {
+async fn ask(rc: &RemoteCfg, mut ids: Vec<i64>, there: i64, tags: bool) -> Result<HashMap<i64, Value>> {
+    if !ids.contains(&there) {
+        ids.push(there);
+    }
+    let mut bulk = call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": ids, "include_tags": tags, "include_favorites": false, "mode": 3 }))).await?;
+    let Value::Array(found) = bulk["items"].take() else { bail!("{}: an answer without items", rc.base) };
+    if !found.iter().any(|e| e["item"]["login"].is_string()) {
+        bail!("{} didn't answer as for a logged-in account, nothing changed here", rc.base);
+    }
+    Ok(found.into_iter().filter_map(|e| Some((e["item"]["id"].as_i64()?, e))).collect())
+}
+
+/// Ask the remote for `items`; hide those it doesn't have any more, show those again it has back.
+/// With `tags` theirs are brought up to date too (much more work for the remote).
+async fn compare(st: &AppState, rc: &RemoteCfg, items: &[Mirrored], tags: bool) -> Result<Gone> {
     let mut done = Gone::default();
     if items.is_empty() {
         return Ok(done);
     }
-    let page = call(rc, "/api/v3/feed?mode=3&eps=10", None).await?;
-    let Some(there) = page["items"].as_array().and_then(|a| a.iter().filter_map(|i| i["id"].as_i64()).max()) else {
-        bail!("{} shows no items at all, nothing hidden here", rc.base);
-    };
+    let there = newest_there(rc).await?;
+    let mut users = Users::new(rc);
     let mut announced = 0;
     for chunk in items.chunks(BULK_MAX - 1) {
-        let mut ids: Vec<i64> = chunk.iter().map(|m| m.remote_id).collect();
-        if !ids.contains(&there) {
-            ids.push(there);
-        }
-        let bulk = call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": ids, "include_tags": false, "include_favorites": false, "mode": 3 }))).await?;
-        let found = bulk["items"].as_array().map(Vec::as_slice).unwrap_or_default();
-        if !found.iter().any(|e| e["item"]["login"].is_string()) {
-            bail!("{} didn't answer as for a logged-in account, nothing hidden here", rc.base);
-        }
-        let found: HashSet<i64> = found.iter().filter_map(|e| e["item"]["id"].as_i64()).collect();
-        let (present, absent): (Vec<&Mirrored>, Vec<&Mirrored>) = chunk.iter().partition(|m| found.contains(&m.remote_id));
+        let found = ask(rc, chunk.iter().map(|m| m.remote_id).collect(), there, tags).await?;
+        let (present, absent): (Vec<&Mirrored>, Vec<&Mirrored>) = chunk.iter().partition(|m| found.contains_key(&m.remote_id));
         done.hidden += hide(st, absent.iter().filter(|m| !m.gone).map(|m| m.item_id).collect(), &mut announced).await?;
         done.restored += restore(st, present.iter().map(|m| m.item_id).collect()).await?;
+        if !tags {
+            continue;
+        }
+        for m in present {
+            let theirs = found[&m.remote_id]["tags"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let item = m.item_id as i64;
+            if push::merge_tags(st, rc, item, push::uploader_of(st, item).await?, theirs, &mut users).await? {
+                done.retagged += 1;
+                push::announce_tags(st, item).await;
+            }
+        }
     }
     if done != Gone::default() {
         st.caches.feed_count.clear();
@@ -950,7 +967,7 @@ async fn restore(st: &AppState, ids: Vec<i32>) -> Result<usize> {
 /// `!` without passkey or anonymous identity, not the ghost), as long as nothing outside the
 /// mirrored items belongs to them (items, comments, tags; favs and avatars go with the account).
 pub async fn purge_accounts(st: &AppState, base: &str) -> Result<Vec<(i64, String)>> {
-    let mirrored = || sql!("SELECT item_id FROM remote_items WHERE source = ", base.to_string());
+    let mirrored = || sql!("SELECT item_id FROM remote_items WHERE NOT uploaded AND source = ", base.to_string());
     let mut q = sql!(r#"SELECT u.id, u."user" FROM "user" u WHERE (u.id IN (SELECT user_id FROM remote_users WHERE source = "#, base.to_string());
     q.push(
         r#") OR (u.id NOT IN (SELECT user_id FROM remote_users) AND u.password = '!' AND u.login NOT IN ('deleted_user', 'board_anonymous')
@@ -966,15 +983,19 @@ pub async fn purge_accounts(st: &AppState, base: &str) -> Result<Vec<(i64, Strin
 
 /// The number of items mirrored from `base`.
 pub async fn mirrored_count(st: &AppState, base: &str) -> Result<i64> {
-    Ok(sql!("SELECT COUNT(*)::bigint FROM remote_items WHERE source = ", base.to_string()).fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
+    Ok(sql!("SELECT COUNT(*)::bigint FROM remote_items WHERE NOT uploaded AND source = ", base.to_string()).fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
 }
 
 /// Start over: delete every mirrored item of `base` (rows cascade) and its files, then the
 /// accounts from [`purge_accounts`] with their avatar files. (items, accounts) deleted.
 pub async fn purge(st: &AppState, base: &str) -> Result<(usize, usize)> {
     let accounts = purge_accounts(st, base).await?;
-    let rows = sql!("SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE r.source = ", base.to_string()).fetch_all(&st.db).await?;
+    let rows = sql!("SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE NOT r.uploaded AND r.source = ", base.to_string())
+        .fetch_all(&st.db)
+        .await?;
     delete_items(st, &rows).await?;
+    // Uploads from here stay, without their link to the remote
+    sql!("DELETE FROM remote_items WHERE source = ", base.to_string()).execute(&st.db).await?;
     delete_accounts(st, &accounts.iter().map(|(id, _)| *id as i32).collect::<Vec<_>>()).await?;
     st.caches.feed_count.clear();
     Ok((rows.len(), accounts.len()))
@@ -1011,7 +1032,7 @@ async fn off_type_items(st: &AppState, rc: &RemoteCfg) -> Result<Vec<crate::db::
         return Ok(vec![]);
     }
     sql!(
-        "SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE r.source = ",
+        "SELECT i.id, i.dest FROM items i JOIN remote_items r ON r.item_id = i.id WHERE NOT r.uploaded AND r.source = ",
         rc.base.clone(),
         " AND NOT (split_part(i.mime, '/', 1) = ANY(",
         rc.types.clone(),
@@ -1107,7 +1128,9 @@ impl Watcher {
         let mut seen = match self.seen {
             Some(s) => s,
             None => {
-                let max = sql!("SELECT MAX(remote_id)::bigint FROM remote_items WHERE source = ", rc.base.clone()).fetch_scalar::<i64, _>(&st.db).await?;
+                let max = sql!("SELECT MAX(remote_id)::bigint FROM remote_items WHERE NOT uploaded AND source = ", rc.base.clone())
+                    .fetch_scalar::<i64, _>(&st.db)
+                    .await?;
                 match max {
                     Some(m) => m,
                     // Nothing mirrored yet (that's `remote-sync`'s job): only what comes from now on
@@ -1164,7 +1187,7 @@ impl Watcher {
         Ok(added)
     }
 
-    /// Look for items deleted (or restored) on the remote, at most every [`GONE_EVERY`]: the
+    /// Look for items deleted, restored or tagged on the remote, at most every [`GONE_EVERY`]: the
     /// newest ones each time, and the older ones in turns.
     pub async fn check_gone(&mut self, st: &AppState, rc: &RemoteCfg) -> Result<Gone> {
         if self.gone_asked.is_some_and(|t| t.elapsed() < GONE_EVERY) {
@@ -1180,7 +1203,7 @@ impl Watcher {
         let rest = mirrored(st, rc, Some(self.gone_below.map_or(top, |b| b.min(top))), Some(older)).await?;
         let next = if rest.len() < older { None } else { rest.last().map(|m| m.remote_id) };
         items.extend(rest);
-        let done = compare(st, rc, &items).await?;
+        let done = compare(st, rc, &items, true).await?;
         self.gone_below = next;
         Ok(done)
     }
@@ -1196,6 +1219,7 @@ pub fn spawn_sync(st: &AppState) {
         let mut last_sync: Option<Instant> = None;
         let mut last_watch: Option<Instant> = None;
         let mut watcher = Watcher::default();
+        let mut last_push: Option<Instant> = None;
         loop {
             let mut tick = 60;
             if let Some(rc) = settings(&st.cfg()) {
@@ -1222,10 +1246,25 @@ pub fn spawn_sync(st: &AppState) {
                         Ok(n) => tracing::info!("[REMOTE] {}: {n} new", rc.base),
                         Err(e) => tracing::warn!("[REMOTE] watching {} failed: {e:#}", rc.base),
                     }
+                }
+                if rc.interval + rc.watch > 0 {
                     match watcher.check_gone(&st, &rc).await {
-                        Ok(g) if g != Gone::default() => tracing::info!("[REMOTE] {}: {} deleted there, {} restored there", rc.base, g.hidden, g.restored),
+                        Ok(g) if g != Gone::default() => {
+                            tracing::info!("[REMOTE] {}: {} deleted there, {} restored there, {} tagged there", rc.base, g.hidden, g.restored, g.retagged)
+                        }
                         Ok(_) => {}
-                        Err(e) => tracing::warn!("[REMOTE] looking for deleted items on {} failed: {e:#}", rc.base),
+                        Err(e) => tracing::warn!("[REMOTE] looking for changes on {} failed: {e:#}", rc.base),
+                    }
+                }
+                // Also with sending off: what is added meanwhile stays here
+                if last_push.is_none_or(|l| l.elapsed() >= PUSH_EVERY) {
+                    last_push = Some(Instant::now());
+                    match push::round(&st, &rc).await {
+                        Ok(s) if s != push::Sent::default() => {
+                            tracing::info!("[REMOTE] sent to {}: {} file(s), {} tag(s), {} tag(s) removed", rc.base, s.files, s.tags, s.untagged)
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!("[REMOTE] sending to {} failed, tried again: {e:#}", rc.base),
                     }
                 }
                 if rc.watch > 0 {
@@ -1830,7 +1869,7 @@ mod tests {
         let dest = sql!("SELECT dest FROM items WHERE id = 2").fetch_scalar::<String, _>(&st.db).await.unwrap().unwrap();
         let paths = st.cfg().paths.clone();
         std::fs::write(paths.b.join(&dest), "x").unwrap();
-        let g = |hidden, restored| Gone { hidden, restored };
+        let g = |hidden, restored| Gone { hidden, restored, retagged: 0 };
 
         // Everything there, 103 and 113 not SFW: nothing changes, whatever remote.mode says
         there(&[(101, true), (102, true), (103, false), (113, false), (900, true)]);
