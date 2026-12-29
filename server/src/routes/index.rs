@@ -734,10 +734,10 @@ pub(crate) fn item_template_flags(st: &AppState, data: &mut Value, session: Opti
     data["is_mod_or_admin"] = json!(is_mod_or_admin);
     data["can_manage_item"] = json!(can_manage);
     data["can_rate_item"] = json!(can_rate);
-    // "Replace video / image / …" in the item's tools (snippets/replace-file.html)
+    // "Replace video / image / …" (admins) in the item's tools (snippets/replace-file.html)
     let flag = |k: &str| crate::config::truthy(&data["item"][k]);
     let kind = crate::routes::uploads::replace::replaceable(cfg, &mime, flag("is_album"), flag("burn_after_read"));
-    data["can_replace_file"] = json!(kind.filter(|_| crate::routes::uploads::replace::may_replace(st, session, owns_as)));
+    data["can_replace_file"] = json!(kind.filter(|_| crate::routes::uploads::replace::may_replace(session)));
     data["can_extract_meta"] = json!(!mime.is_empty() && !mime.contains("flash") && !is_archive);
     let favs = data["item"]["favorites"].as_array().cloned().unwrap_or_default();
     data["user_has_favorited"] = json!(crate::util::user_has_favorited(session, &favs));

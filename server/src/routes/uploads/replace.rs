@@ -1,4 +1,4 @@
-//! `POST /api/v2/items/:id/file` (`file`): another file in place of an upload's own, e.g. a repaired
+//! `POST /api/v2/items/:id/file` (`file`, admins only): another file in place of an upload's own, e.g. a repaired
 //! video. The item keeps its number, comments, tags, favs and title; what depends on the file (type,
 //! size, checksums, dimensions, play time, pictures) is made again.
 //!
@@ -18,8 +18,6 @@ use crate::sql;
 use crate::state::AppState;
 use axum::body::Body;
 use serde_json::json;
-
-const NOT_CHECKED: &str = "Your uploads are looked at before they go online, so a file can't be swapped afterwards. Please upload it as a new one.";
 
 /// What an item's page shows a file as. A file is only replaced by one of the same kind, so the
 /// player on open pages stays the right one. `None`: no file of ours (YouTube), or an unknown type.
@@ -42,9 +40,9 @@ pub(crate) fn replaceable(cfg: &Config, mime: &str, is_album: bool, burn: bool) 
     kind(cfg, mime).filter(|_| !is_album && !burn)
 }
 
-/// Whoever may change the item's details, as long as they may upload.
-pub(crate) fn may_replace(st: &AppState, s: Option<&Session>, is_owner: bool) -> bool {
-    s.is_some_and(|s| !s.is_anon) && perms::may_edit_item(st, s, is_owner) && perms::can(st, s, P::Upload)
+/// Admins only: not the uploader, not moderators.
+pub(crate) fn may_replace(s: Option<&Session>) -> bool {
+    s.is_some_and(|s| s.admin && !s.is_anon)
 }
 
 pub async fn handle_replace(st: AppState, mut req: Req) -> Res {
@@ -54,8 +52,8 @@ pub async fn handle_replace(st: AppState, mut req: Req) -> Res {
     if by_script && !csrf_header_ok(&req, &session) {
         return fail(403, "Invalid CSRF token");
     }
-    if session.is_anon || !perms::can(&st, Some(&session), P::Upload) {
-        return Ok(perms::denied(P::Upload));
+    if !may_replace(Some(&session)) {
+        return fail(403, "Only admins can replace files");
     }
     let cfg = st.cfg();
     let max = st.settings.upload_limit(&cfg, perms::can(&st, Some(&session), P::UploadLarge));
@@ -85,7 +83,7 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
     let cfg = st.cfg();
     let id = req.param("id").and_then(|i| i.parse::<i32>().ok()).unwrap_or(-1);
     let Some(item) = sql!(
-        "SELECT id, dest, mime, size, username, checksum, COALESCE(is_album, false) AS is_album, COALESCE(burn_after_read, false) AS burn, COALESCE(visibility, 0) AS visibility FROM items WHERE id = ",
+        "SELECT id, dest, mime, size, checksum, COALESCE(is_album, false) AS is_album, COALESCE(burn_after_read, false) AS burn FROM items WHERE id = ",
         id,
         " AND active = true AND is_deleted = false LIMIT 1"
     )
@@ -94,20 +92,6 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
     else {
         return fail(404, "Item not found");
     };
-    let owner = crate::settings::session_owner_name(Some(session)).unwrap_or_default();
-    let is_owner = !owner.is_empty() && owner.to_lowercase() == item.string("username").to_lowercase();
-    if !may_replace(st, Some(session), is_owner) {
-        return fail(403, "Insufficient permissions");
-    }
-    if !perms::can(st, Some(session), P::ModEditItems) {
-        // taken down: not a way around it for the uploader
-        if item.i64("visibility") == Some(3) {
-            return fail(403, "This item was made unavailable by a moderator");
-        }
-        if super::needs_approval(st, session, &owner).await {
-            return fail(403, NOT_CHECKED);
-        }
-    }
     let old = item.string("dest");
     let old_mime = item.string("mime");
     let Some(kind_now) = replaceable(&cfg, &old_mime, item.bool("is_album"), item.bool("burn")).filter(|_| media::is_plain_name(&old)) else {
