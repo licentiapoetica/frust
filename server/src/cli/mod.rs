@@ -58,10 +58,11 @@ Remote source (config.yaml `remote:`, a f0ck-rs site seen through your account t
                                             Mirror its items, tags, uploaders and favs (no media:
                                             streamed when viewed, or kept with remote.store_media;
                                             --thumbs: with store_media, fetch thumbnails now;
-                                            --full: refresh every mirrored item, not only new ones)
+                                            --full: refresh every mirrored item, not only new ones).
+                                            Items deleted there go to the trash here
   remote-sync --watch [--every <seconds>]   Sync, then keep watching for new remote items and mirror
                                             them as they come (every remote.watch seconds, else 30;
-                                            Ctrl-C stops)
+                                            Ctrl-C stops); also hides what is deleted there
   remote-sync --purge [--yes]               Start over: delete every mirrored item, its files and the
                                             accounts made for remote users
   remote-sync --prune [--yes]               Delete mirrored items of kinds no longer in remote.types
@@ -265,6 +266,9 @@ async fn remote_sync(st: &crate::state::AppState, a: &Args) -> Result<i32> {
     let opts = crate::remote::SyncOpts { full: a.flag(&["--full"]), limit, thumbs: a.flag(&["--thumbs"]), announce: false, verbose: true };
     let r = crate::remote::sync(st, &rc, &opts).await?;
     println!("Done: {} new, {} updated, {} failed (remote total {}).", r.added, r.updated, r.failed, r.remote_total);
+    if r.gone + r.back > 0 {
+        println!("Deleted there, now in the trash here: {}. Restored there, shown here again: {}.", r.gone, r.back);
+    }
     if a.flag(&["--watch"]) {
         return remote_watch(st, &rc, a).await;
     }
@@ -287,6 +291,11 @@ async fn remote_watch(st: &crate::state::AppState, rc: &crate::remote::RemoteCfg
             Ok(0) => {}
             Ok(n) => println!("[REMOTE] {n} new"),
             Err(e) => eprintln!("[REMOTE] check failed: {e:#}"),
+        }
+        match watcher.check_gone(st, rc).await {
+            Ok(g) if g != crate::remote::Gone::default() => println!("[REMOTE] {} deleted there, {} restored there", g.hidden, g.restored),
+            Ok(_) => {}
+            Err(e) => eprintln!("[REMOTE] looking for deleted items failed: {e:#}"),
         }
     }
 }
