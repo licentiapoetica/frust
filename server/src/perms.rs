@@ -2,7 +2,8 @@
 //! too).
 //!
 //! Who has a permission, first match wins:
-//! 1. admins: every permission, always;
+//! 1. admins: every permission, always, except those they switch on themselves
+//!    ([`Perm::admins_choose`]), which go on with 4;
 //! 2. a moderator power ([`Perm::mod_power`]) never for anyone who isn't a moderator;
 //! 3. anonymous accounts: nothing while `enable_anonymous_access` is off;
 //! 4. the user's own override (`"user".permissions`, admin panel → User Manager): allow or deny;
@@ -83,14 +84,21 @@ pub struct Perm {
     pub user: bool,
     pub anon: bool,
     pub moderator: bool,
+    /// Admins don't have it by being admin: it is set for them like for anyone else
+    pub admins_choose: bool,
 }
 
 const fn perm(p: P, key: &'static str, section: &'static str, label: &'static str, desc: &'static str, user: bool, anon: bool, moderator: bool) -> Perm {
-    Perm { p, key, section, label, desc, mod_power: false, user, anon, moderator }
+    Perm { p, key, section, label, desc, mod_power: false, user, anon, moderator, admins_choose: false }
 }
 
 const fn mod_power(p: P, key: &'static str, label: &'static str, desc: &'static str) -> Perm {
-    Perm { p, key, section: "Moderation", label, desc, mod_power: true, user: false, anon: false, moderator: true }
+    Perm { p, key, section: "Moderation", label, desc, mod_power: true, user: false, anon: false, moderator: true, admins_choose: false }
+}
+
+/// A permission nobody has until it is given to them, admins included.
+const fn chosen(p: P, key: &'static str, section: &'static str, label: &'static str, desc: &'static str) -> Perm {
+    Perm { p, key, section, label, desc, mod_power: false, user: false, anon: false, moderator: false, admins_choose: true }
 }
 
 /// Every permission, in the admin panel's order. The built-in defaults (users, anonymous
@@ -149,15 +157,12 @@ pub const PERMS: &[Perm] = &[
     ),
     perm(P::Comment, "comment", "Comments", "Comment", "Write comments and replies.", true, true, true),
     perm(P::CommentFiles, "comment_files", "Comments", "Files in comments", "Attach files to comments (when comment uploads are on).", true, false, true),
-    perm(
+    chosen(
         P::CommentFilesAlways,
         "comment_files_always",
         "Comments",
         "Files in comments, always",
-        "Attach files to comments even while comment uploads are off for the site. The size, number and type limits still apply.",
-        false,
-        false,
-        false,
+        "Attach files to comments even while comment uploads are off for the site. The size, number and type limits still apply. Admins don't have it by themselves either: set it for them in the User Manager.",
     ),
     perm(P::CommentPoll, "comment_poll", "Comments", "Start polls", "Add polls to their comments (when comment polls are on).", true, true, true),
     perm(P::PollVote, "poll_vote", "Comments", "Vote in polls", "Vote in comment polls.", true, true, true),
@@ -372,7 +377,7 @@ pub fn resolve(cfg: &Config, pc: &PermConfig, s: &Session, p: P) -> bool {
 }
 
 fn resolve_perm(cfg: &Config, pc: &PermConfig, s: &Session, perm: &Perm) -> bool {
-    if s.admin {
+    if s.admin && !perm.admins_choose {
         return true;
     }
     if s.user.is_empty() {
@@ -479,7 +484,7 @@ pub fn features_off_json(st: &crate::state::AppState) -> Value {
 pub fn catalog_json() -> Value {
     let mut sections: Vec<(&str, Vec<Value>)> = Vec::new();
     for perm in PERMS {
-        let entry = json!({ "key": perm.key, "label": perm.label, "desc": perm.desc, "mod_power": perm.mod_power });
+        let entry = json!({ "key": perm.key, "label": perm.label, "desc": perm.desc, "mod_power": perm.mod_power, "admins_choose": perm.admins_choose });
         match sections.iter_mut().find(|(name, _)| *name == perm.section) {
             Some((_, list)) => list.push(entry),
             None => sections.push((perm.section, vec![entry])),
@@ -563,6 +568,10 @@ mod tests {
         // admins have everything
         s.admin = true;
         assert!(resolve(&c, &pc, &s, P::ModBan));
+        // but what they switch on themselves
+        assert!(!resolve(&c, &pc, &s, P::CommentFilesAlways));
+        s.permissions.insert("comment_files_always".into(), true);
+        assert!(resolve(&c, &pc, &s, P::CommentFilesAlways));
         // no account: nothing
         assert!(!resolve(&c, &pc, &Session::default(), P::Comment));
     }

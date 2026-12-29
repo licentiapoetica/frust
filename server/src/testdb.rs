@@ -1121,14 +1121,14 @@ mod tests {
         t.finish().await;
     }
 
-    /// Files in comments: the site's switch is for everyone, `comment_files_always` (admins have it)
-    /// works while it is off; the upload, the comment form and the page data agree.
+    /// Files in comments: the site's switch is for everyone, `comment_files_always` (admins
+    /// need it set as well) works while it is off; the upload, the comment form and the page data agree.
     #[tokio::test]
     async fn comment_files_always_beats_the_switch() {
         for on in [false, true] {
             let Some(t) = open(|c| c["websrv"]["allow_fileupload_comments"] = on.into()).await else { return };
             sqlx::raw_sql(r#"UPDATE "user" SET permissions = '{"comment_files_always": true}'::jsonb WHERE id = 11"#).execute(t.db()).await.unwrap();
-            for (id, may) in [(10, on), (11, true), (12, true)] {
+            for (id, may) in [(10, on), (11, true), (12, on)] {
                 let ck = format!("session={}", t.login(id).await);
                 // let through, the file is turned down for its type (400), else 403 before that
                 let p = t.multipart("/api/v2/comments/upload", &[("csrf_token", "testcsrf")], Some(("file", "x.bin", b"x")), &ck, true).await;
@@ -1139,6 +1139,20 @@ mod tests {
                 let p = t.get("/2", Some(&ck)).await;
                 assert_eq!(p.body.contains("comment-attach-btn"), may, "switch {on}, user {id}: the button");
                 assert_eq!(p.body.contains("\"allow_fileupload_comments\":  true "), may, "switch {on}, user {id}: the page data");
+            }
+            // an admin sets it for themselves in the User Manager; their other overrides stay
+            sqlx::raw_sql(r#"UPDATE "user" SET permissions = '{"fav": false}'::jsonb WHERE id = 12"#).execute(t.db()).await.unwrap();
+            let root = format!("session={}", t.login(12).await);
+            let page = t.get("/admin/users?q=root", Some(&root)).await.body;
+            assert!(page.contains("name=\"perm_comment_files_always\"") && !page.contains("name=\"perm_upload_large\""), "{page}");
+            for (value, may) in [("allow", true), ("inherit", on)] {
+                let f = [("csrf_token", "testcsrf"), ("user_id", "12"), ("perm_comment_files_always", value)];
+                let p = t.post("/api/v2/admin/users/set-permissions", &f, &root, true).await;
+                assert!(p.status == 200 && p.body.contains(&format!("\"comment_files_always\":{}", value == "allow")), "{}", p.body);
+                let p = t.multipart("/api/v2/comments/upload", &[("csrf_token", "testcsrf")], Some(("file", "x.bin", b"x")), &root, true).await;
+                assert_eq!(p.status, if may { 400 } else { 403 }, "switch {on}, {value}: {}", p.body);
+                let kept: bool = sqlx::query_scalar(r#"SELECT permissions->>'fav' = 'false' FROM "user" WHERE id = 12"#).fetch_one(t.db()).await.unwrap();
+                assert!(kept);
             }
             // the switch on, the permission for it taken away: only comment_files_always is left
             if on {
