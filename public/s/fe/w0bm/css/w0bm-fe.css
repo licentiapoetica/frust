@@ -796,6 +796,15 @@ body {
 .comment-poll .poll-delete-btn {
     font-size: inherit;
 }
+/* In a search: the tag it asked for (or the search itself), the link back to the results */
+#tag-display .w0bm-searched {
+    outline: 1px solid #1fb2b0;
+    background: rgba(31, 178, 176, 0.3) !important;
+}
+#tag-display .w0bm-searched > a:first-child {
+    color: #fff;
+}
+
 /* ── Exclude-tag button next to each tag (form .f0ck-exclude-form, f0ck-core.js) ─────────── */
 #tag-display .f0ck-exclude-form {
     display: inline;

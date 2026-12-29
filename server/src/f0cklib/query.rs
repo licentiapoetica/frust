@@ -152,6 +152,21 @@ impl Query {
             .collect()
     }
 
+    /// Which tags (`t`) the search asked for: the ones a wanted tag term matches. None when it asks
+    /// for no tag (`type:video`).
+    pub fn wanted_tags_sql(&self) -> Option<Sql> {
+        let mut cond: Option<Sql> = None;
+        for m in self.groups.iter().flatten().filter(|a| !a.neg).filter_map(|a| tag_match(&a.term)) {
+            match &mut cond {
+                Some(c) => {
+                    c.push(" OR ").append(&m);
+                }
+                None => cond = Some(m),
+            }
+        }
+        cond
+    }
+
     pub fn is_empty(&self) -> bool {
         self.groups.is_empty() && self.sort.is_none() && self.related.is_none()
     }
