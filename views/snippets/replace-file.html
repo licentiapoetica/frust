@@ -4,7 +4,7 @@
     Set before the include:
       rv.form / rv.btn / rv.hint   the frontend's classes for the row, the button and the status beside it
       rv.icon                      the button's icon (HTML), optional
-    Nothing unless `can_replace_file` (the kind: video, image, audio, flash, pdf, archive). -#}
+    Nothing unless `can_replace_file` (admins only; the kind: video, image, audio, flash, pdf, archive). -#}
 {% if can_replace_file %}
 <form method="post" action="/api/v2/items/{{ item.id }}/file" enctype="multipart/form-data" class="f0ck-replace-form {{ rv.form }}" data-max="{{ max_file_size_bytes }}" data-max-text="{{ max_file_size }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
