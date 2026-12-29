@@ -326,7 +326,7 @@ pub const SETTINGS: &[Setting] = &[
         "websrv.allow_fileupload_comments",
         "Comments & social",
         "Files in comments",
-        "Comments can have file attachments. Admins and anyone with the permission \"Files in comments, always\" can attach files even while this is off.",
+        "Comments can have file attachments. Anyone with the permission \"Files in comments, always\" can attach files even while this is off (admins need it too).",
         false,
     ),
     sw("websrv.enable_comment_polls", "Comments & social", "Polls", "Polls in comments.", false),

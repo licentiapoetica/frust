@@ -255,7 +255,10 @@ async fn users_page(st: AppState, req: Req) -> Res {
                     ..Default::default()
                 };
                 u.insert("perms_effective".into(), json!(crate::perms::all(&cfg, &pc, &who)));
-                u.insert("permissions".into(), json!(overrides));
+                // an admin's row offers only the permissions admins don't have by themselves
+                let shown: std::collections::BTreeMap<_, _> =
+                    overrides.into_iter().filter(|(k, _)| !who.admin || crate::perms::by_key(k).is_some_and(|p| p.admins_choose)).collect();
+                u.insert("permissions".into(), json!(shown));
             }
             Value::Object(u)
         })
@@ -385,7 +388,10 @@ async fn set_password(st: AppState, mut req: Req) -> Res {
 }
 
 async fn target_user(st: &AppState, uid: i32) -> anyhow::Result<Row> {
-    sql!(r#"SELECT id, login, "user" FROM "user" WHERE id = "#, uid, " LIMIT 1").fetch_optional(&st.db).await?.ok_or_else(|| anyhow::anyhow!("User not found."))
+    sql!(r#"SELECT id, login, "user", admin FROM "user" WHERE id = "#, uid, " LIMIT 1")
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("User not found."))
 }
 
 async fn set_role(st: AppState, mut req: Req) -> Res {
@@ -450,15 +456,19 @@ async fn set_groups(st: AppState, mut req: Req) -> Res {
 
 /// `POST /api/v2/admin/users/set-permissions`: the account's own permission overrides,
 /// `perm_<key>` = `allow` / `deny` / anything else (inherit: groups and role default);
-/// `clear=1` drops them all. Answers with what the account may do now (`effective`).
+/// `clear=1` drops them all. For an admin only the permissions admins don't have by themselves
+/// ([`crate::perms::Perm::admins_choose`]) are changed; their other overrides stay as they are.
+/// Answers with what the account may do now (`effective`).
 async fn set_permissions(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
         let uid = require_id(&body, "user_id")?;
         let target = target_user(&st, uid).await?;
         let clear = body_str(&body, "clear").is_some_and(|v| v.rsplit(',').next() == Some("1"));
+        let admin = target.bool("admin");
+        let offered = || crate::perms::PERMS.iter().filter(move |p| !admin || p.admins_choose);
         let mut overrides = serde_json::Map::new();
-        for perm in crate::perms::PERMS.iter().filter(|_| !clear) {
+        for perm in offered().filter(|_| !clear) {
             match body_str(&body, &format!("perm_{}", perm.key)).as_deref().map(|v| v.rsplit(',').next().unwrap_or("")) {
                 Some("allow") => overrides.insert(perm.key.to_string(), json!(true)),
                 Some("deny") => overrides.insert(perm.key.to_string(), json!(false)),
@@ -466,7 +476,18 @@ async fn set_permissions(st: AppState, mut req: Req) -> Res {
             };
         }
         let value = Value::Object(overrides);
-        sql!(r#"UPDATE "user" SET permissions = "#, value.clone(), " WHERE id = ", uid).execute(&st.db).await?;
+        let keys: Vec<String> = offered().map(|p| p.key.to_string()).collect();
+        if admin {
+            sql!(r#"UPDATE "user" SET permissions = (COALESCE(permissions, '{}'::jsonb) - "#, keys, "::text[]) || ", value.clone(), "::jsonb WHERE id = ", uid)
+                .execute(&st.db)
+                .await?;
+        } else {
+            sql!(r#"UPDATE "user" SET permissions = "#, value.clone(), " WHERE id = ", uid).execute(&st.db).await?;
+        }
+        // their open sessions act on it at once
+        for r in sql!("SELECT session FROM user_sessions WHERE user_id = ", uid).fetch_all(&st.db).await? {
+            st.invalidate_session_cache(&r.string("session"));
+        }
         let login = target.string("login");
         crate::audit::log(&st, sid(&req), "admin_set_permissions", "user", uid.to_string(), json!({ "target_login": login, "permissions": value })).await;
         let n = value.as_object().map(|m| m.len()).unwrap_or(0);

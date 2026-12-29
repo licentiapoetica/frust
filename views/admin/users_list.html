@@ -173,7 +173,7 @@
                 <button type="submit" class="adm-btn">Save groups</button>
             </form>
             {% if u.admin %}
-            <p class="adm-user-hint">Admins have every permission.</p>
+            <p class="adm-user-hint">Admins have every permission{% if perm_catalog is defined %}, except the few to set <a href="#user-perms-{{ rid }}">below</a>{% endif %}.</p>
             {% elif perm_catalog is defined %}
             <p class="adm-user-hint">Single actions: <a href="#user-perms-{{ rid }}">permission overrides</a> below.</p>
             {% endif %}
@@ -247,14 +247,14 @@
         {% endif %}
         {#- Own permission overrides: every action with Inherit / Allow / Deny (radio switches; users.js
             saves a click at once, the button is for no JavaScript). ✓/✗ is what the account may do now. -#}
-        {% if u.id and not is_system and not u.admin and perm_catalog is defined %}
+        {% if u.id and not is_system and perm_catalog is defined %}
         {%- set ov = (u.permissions if (u.permissions is defined and u.permissions) else {}) -%}
         {%- set eff = (u.perms_effective if (u.perms_effective is defined and u.perms_effective) else {}) -%}
         <details class="adm-user-group adm-user-perms" id="user-perms-{{ rid }}" data-keep-open>
             <summary class="adm-user-perms-head">
                 <h3>Permission overrides</h3>
                 <span class="adm-user-chip{% if ov %} is-on{% endif %}" data-perm-count>{{ ov|length }} override{{ ("s" if ov|length != 1 else "") }}</span>
-                <span class="adm-user-hint">Inherit = from their groups and role. ✓/✗ = what they can do now. Greyed out = turned off on this site{% if in_chan %}, or not used in chan{% endif %}.</span>
+                <span class="adm-user-hint">{% if u.admin %}Admins don't have these by themselves. {% endif %}Inherit = from their groups and role. ✓/✗ = what they can do now. Greyed out = turned off on this site{% if in_chan %}, or not used in chan{% endif %}.</span>
                 <i class="fa fa-chevron-down adm-user-perms-toggle" aria-hidden="true"></i>
             </summary>
             <form class="adm-user-form adm-user-perms-form" method="post" action="/api/v2/admin/users/set-permissions">
@@ -262,10 +262,12 @@
                 <input type="hidden" name="user_id" value="{{ u.id }}">
                 <div class="adm-user-perms-grid">
                     {% for sec in perm_catalog %}
-                    {% if u.is_moderator or sec.name != "Moderation" %}
+                    {#- An admin: only what admins don't have by themselves -#}
+                    {% set sec_perms = (sec.perms|selectattr("admins_choose")|list if u.admin else sec.perms) %}
+                    {% if sec_perms and (u.admin or u.is_moderator or sec.name != "Moderation") %}
                     <fieldset class="adm-user-perm-sec">
                         <legend>{{ sec.name }}</legend>
-                        {% for p in sec.perms %}
+                        {% for p in sec_perms %}
                         {% set o = (ov[p.key] if p.key in ov else none) %}
                         {#- A feature that is off on the whole site: greyed out, nobody can use it -#}
                         {% set off = (perm_off[p.key] if (perm_off is defined and p.key in perm_off) else none) %}

@@ -4954,7 +4954,8 @@ mod tests {
         assert!(yo.contains("name=\"clear\" value=\"1\"") && yo.contains("id=\"user-perms-2\""));
         assert!(yo.contains("not allowed now") && !yo.contains("perm_mod_ban"), "mod powers only for moderators");
         assert!(row("4").contains("perm_mod_ban"));
-        assert!(me.contains("Admins have every permission") && !me.contains("set-permissions"));
+        assert!(me.contains("Admins have every permission"));
+        assert!(me.contains("name=\"perm_comment_files_always\"") && !me.contains("perm_comment\"") && !me.contains("<legend>Uploads</legend>"));
         // a feature that is off on the site: greyed out, no ✓/✗
         assert!(yo.contains("class=\"adm-user-perm is-off\" title=\"Off on this site (websrv.enable_global_chat). ") && !yo.contains("data-perm-now=\"chat\""));
         // warnings: a form for everyone but yourself

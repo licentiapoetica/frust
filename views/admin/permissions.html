@@ -5,7 +5,7 @@
     {#- Plain forms (they post back here without JavaScript); permissions.js saves them in place -#}
     <div class="container adm adm-perms" id="perm-page" data-csrf="{{ csrf_token }}">
         <h2>Permissions</h2>
-        <p class="adm-page-intro">What users may do, action by action. Admins always have every permission. For everyone else the first match wins: their own overrides (<a href="/admin/users">User Manager</a>), then their groups (a group that says no beats one that says yes), then the default of their role below. Moderation powers only ever apply to moderators.</p>
+        <p class="adm-page-intro">What users may do, action by action. Admins always have every permission, except "Files in comments, always", which has to be set for them too. For everyone else the first match wins: their own overrides (<a href="/admin/users">User Manager</a>), then their groups (a group that says no beats one that says yes), then the default of their role below. Moderation powers only ever apply to moderators.</p>
         <span id="perm-status" class="adm-status adm-status-row" role="status"></span>
 
         {% include "snippets/adm-unused-note.html" %}
