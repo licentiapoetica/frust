@@ -865,12 +865,18 @@ async fn file_upload(
     if media::sound_required(cfg, &actual) && media::video_has_no_sound(&tmp.path).await {
         return fail(400, media::NO_SOUND_MSG);
     }
-    // Album files after the first: one silent video rejects the whole upload, before anything is stored
-    if ctx.is_album && cfg.truthy("websrv.require_video_sound") {
+    if media::broken_timestamps(&tmp.path, &actual).await {
+        return fail(400, media::BROKEN_TIMESTAMPS_MSG);
+    }
+    // Album files after the first: one silent or broken video rejects the whole upload, before anything is stored
+    if ctx.is_album {
         for (i, sub) in raw_files.iter().enumerate().skip(1) {
             let detected = mime::detect(&sub.path).await.unwrap_or_default();
             if media::sound_required(cfg, &detected) && media::video_has_no_sound(&sub.path).await {
                 return fail(400, &format!("Album item #{}: {}", i + 1, media::NO_SOUND_MSG));
+            }
+            if media::broken_timestamps(&sub.path, &detected).await {
+                return fail(400, &format!("Album item #{}: {}", i + 1, media::BROKEN_TIMESTAMPS_MSG));
             }
         }
     }

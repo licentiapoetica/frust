@@ -533,6 +533,9 @@ async fn rehost_inner(st: &AppState, body: &Value, source: &chan_http::RehostSou
     if media::sound_required(&cfg, &mime_type) && media::video_has_no_sound(&tmp.path).await {
         return Ok(fail(400, media::NO_SOUND_MSG));
     }
+    if media::broken_timestamps(&tmp.path, &mime_type).await {
+        return Ok(fail(400, media::BROKEN_TIMESTAMPS_MSG));
+    }
     let final_tmp = TempPath::new(cfg.paths.tmp.join(format!("{uuid}.{ext}")));
     tokio::fs::rename(&tmp.path, &final_tmp.path).await?;
     drop(tmp);

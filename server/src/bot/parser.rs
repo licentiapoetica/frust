@@ -1217,6 +1217,11 @@ impl Upload {
             progress.say("this video has no sound").await;
             return Ok(false);
         }
+        if crate::media::broken_timestamps(&source, &mime).await {
+            let _ = tokio::fs::remove_file(&source).await;
+            progress.say(crate::media::BROKEN_TIMESTAMPS_MSG).await;
+            return Ok(false);
+        }
 
         // A compressed tar keeps its full extension (.tar.gz)
         if let Some(ext) = crate::media::mime::stored_ext(cfg, &source, &mime).await.filter(|e| e.starts_with("tar.")) {

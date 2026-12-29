@@ -315,6 +315,47 @@ pub async fn video_has_no_sound(path: &Path) -> bool {
     }
 }
 
+/// Upload error for a video with [`broken_timestamps`].
+pub const BROKEN_TIMESTAMPS_MSG: &str = "This video has broken timestamps and would freeze or stutter. Re-encode it and upload it again.";
+
+/// From this share of frames on that are shown at the same time as another one, a video is refused.
+/// Of 1496 ordinary MP4s none had more than 0.2 %; the file that froze Firefox had 18 %.
+const MAX_SHARED_TIMES: f64 = 0.01;
+
+/// True when an MP4/MOV shows several frames at the same moment (wrong `ctts` table): browsers drop
+/// them, and Firefox can show a still picture for seconds. Only these containers: in WebM, VP8/VP9
+/// have hidden frames that share a time on purpose. Reads the packets of the first two minutes,
+/// decodes nothing. When ffprobe can't tell, the file is let through.
+pub async fn broken_timestamps(path: &Path, mime: &str) -> bool {
+    use crate::proc::{Opts, spawn_with};
+    if !matches!(mime, "video/mp4" | "video/quicktime") {
+        return false;
+    }
+    let p = path.to_string_lossy().into_owned();
+    let args = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%+120", "-show_entries", "packet=pts,flags", "-of", "csv=p=0", &p];
+    match spawn_with("ffprobe", &args, Opts { quiet: true, timeout: std::time::Duration::from_secs(20), ..Default::default() }).await {
+        Ok(o) => times_are_shared(&o.stdout_str()),
+        Err(_) => false,
+    }
+}
+
+/// Whether too many of ffprobe's `pts,flags` lines have the same time. A few are always fine.
+fn times_are_shared(packets: &str) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let (mut frames, mut shared) = (0u32, 0u32);
+    for line in packets.lines() {
+        let (pts, flags) = line.trim().split_once(',').unwrap_or((line.trim(), ""));
+        // (D: not shown, cut off by an edit list)
+        let Ok(pts) = pts.parse::<i64>() else { continue };
+        if flags.contains('D') {
+            continue;
+        }
+        frames += 1;
+        shared += u32::from(!seen.insert(pts));
+    }
+    shared >= 3 && f64::from(shared) > f64::from(frames) * MAX_SHARED_TIMES
+}
+
 /// Peak level from ffmpeg's `volumedetect` output (`max_volume: -91.0 dB`; `-inf` for no samples).
 fn max_volume_db(stderr: &str) -> Option<f64> {
     let v = stderr.lines().rev().find_map(|l| l.split("max_volume:").nth(1))?.trim().trim_end_matches("dB").trim();
@@ -482,6 +523,32 @@ mod tests {
         assert!(!sound_required(&on, "image/gif"));
         assert!(!sound_required(&on, "audio/mpeg"));
         assert!(!sound_required(&cfg("websrv: {}"), "video/mp4"));
+    }
+
+    #[test]
+    fn shared_frame_times() {
+        // every keyframe's successor has the keyframe's time (a real upload looked like this)
+        let broken: String = (0..200).map(|i| format!("{},{}\n", if i % 5 == 1 { i - 1 } else { i } * 3000, if i % 5 == 0 { "K__" } else { "___" })).collect();
+        assert!(times_are_shared(&broken));
+        // B-frames: out of order, but every time once
+        let good: String = (0..200).map(|i| format!("{},___\n", (i ^ 1) * 3000)).collect();
+        assert!(!times_are_shared(&good));
+        // a single slip in a long video, hidden packets, no times at all
+        assert!(!times_are_shared(&format!("{good}0,___\n3000,___\n")));
+        assert!(!times_are_shared(&"0,_D_\n".repeat(50)));
+        assert!(!times_are_shared(&"N/A,K__\n".repeat(50)));
+        assert!(!times_are_shared(""));
+    }
+
+    /// Set F0CKM_TEST_BROKEN_VIDEO / F0CKM_TEST_GOOD_VIDEO to check real files.
+    #[tokio::test]
+    async fn real_videos_timestamps() {
+        for (var, broken) in [("F0CKM_TEST_BROKEN_VIDEO", true), ("F0CKM_TEST_GOOD_VIDEO", false)] {
+            if let Ok(f) = std::env::var(var) {
+                assert_eq!(broken_timestamps(Path::new(&f), "video/mp4").await, broken, "{f}");
+                assert!(!broken_timestamps(Path::new(&f), "video/webm").await);
+            }
+        }
     }
 
     #[test]
