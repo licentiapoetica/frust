@@ -2,8 +2,9 @@
 # Edits apply after: docker compose restart anubis
 #
 # Browsers (a user agent with "Mozilla" or "Opera") solve a proof of work once, then a cookie lets
-# them in for 7 days (COOKIE_EXPIRATION_TIME). The cookie only works from the IP that solved it, so a
-# bot on rotating IPs pays again for every IP. The check needs JavaScript: without it the clearnet site
+# them in for 7 days (COOKIE_EXPIRATION_TIME). The cookie only works with the user agent that solved
+# it (docker-compose.anubis.yml; ANUBIS_PASS_HEADER=X-Real-IP in .env ties it to the IP instead: a bot
+# on rotating IPs pays for each, but so do visitors changing between IPv4 and IPv6). The check needs JavaScript: without it the clearnet site
 # can't be reached; the .onion address goes straight to f0ckm and keeps working.
 # Clients that don't claim to be a browser (API tools, feed readers, webhooks) pass unchecked.
 #

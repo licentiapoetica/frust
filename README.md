@@ -195,7 +195,7 @@ Leave it out to run your own reverse proxy in front of `127.0.0.1:1337`; see
 
 [Anubis](https://anubis.techaro.lol) can sit between the proxy and f0ckm. Every client that calls itself a
 browser solves a small proof of work once (well under a second, no clicking); a cookie then lets it in
-for 7 days, only from the IP that solved it. Scraper swarms on rotating IPs pay again for every IP.
+for 7 days, as long as the browser (its user agent) stays the same.
 **It needs JavaScript:** without it the clearnet site can't be reached. The `.onion` address goes
 straight to f0ckm and keeps working without JavaScript.
 
@@ -235,8 +235,11 @@ the check page, which carries the page's Open Graph tags, so their previews stil
 picture. Known AI crawlers and `HeadlessChrome` are turned away. A swarm with one fixed user agent
 can be blocked outright with a rule (example in the file).
 
-A visitor whose IP changes (a phone switching between Wi-Fi and mobile data) is checked again; an
-open tab's requests fail until it is reloaded. Logs: `docker compose logs -f anubis`.
+The pass doesn't depend on the visitor's IP: browsers change between IPv4 and IPv6 whenever they
+connect anew (after a restart of the proxy, for example) and phones change networks, and each change
+would mean another check. The price: a scraper can take one pass along to other IPs. While a swarm does
+that, `ANUBIS_PASS_HEADER=X-Real-IP` in `.env` ties the pass to the IP (Anubis' own default). Changing
+it checks everyone once more. After a browser update the check comes once too. Logs: `docker compose logs -f anubis`.
 
 **The look.** The check page can be black with white text
 ([public/s/css/anubis.css](public/s/css/anubis.css)) and show a jackal-headed keeper in a temple
