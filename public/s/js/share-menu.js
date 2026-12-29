@@ -23,29 +23,51 @@
   };
 
   const close = () => {
+    resetCopied();
     const m = modal();
     if (m) m.classList.remove('sm-open');
     document.body.classList.remove('sm-modal-open');
     if (location.hash === '#share-modal') history.replaceState(history.state, '', location.pathname + location.search);
   };
 
-  const flashButton = (btn) => {
+  // The copy button whose link is in the clipboard says so itself: a check mark, plus "Copied" where
+  // it has a text. It stays until something else is copied or the menu closes; copying the same
+  // link again shows the button's own content for a blink, so the click is seen.
+  let copied = null; // { btn, nodes, timer }
+  const resetCopied = () => {
+    if (!copied) return;
+    clearTimeout(copied.timer);
+    copied.btn.replaceChildren(...copied.nodes);
+    copied.btn.classList.remove('sm-copied');
+    copied = null;
+  };
+  const markCopied = (btn) => {
+    const again = !!copied && copied.btn === btn;
+    resetCopied();
     if (!btn) return;
-    btn.classList.add('sm-copied');
-    setTimeout(() => btn.classList.remove('sm-copied'), 1500);
+    const show = () => {
+      const check = document.createElement('i');
+      check.className = 'fa-solid fa-check';
+      const hasText = btn.textContent.trim() !== '';
+      btn.replaceChildren(check, ...(hasText ? [' Copied'] : []));
+      btn.classList.add('sm-copied');
+    };
+    copied = { btn, nodes: [...btn.childNodes], timer: 0 };
+    if (again) copied.timer = setTimeout(show, 150);
+    else show();
   };
 
   const copyText = async (text, btn, input) => {
     try {
       await navigator.clipboard.writeText(text);
-      flashButton(btn);
+      markCopied(btn);
       return true;
     } catch (_) {
       if (input) {
         input.select();
         try {
           if (document.execCommand('copy')) {
-            flashButton(btn);
+            markCopied(btn);
             return true;
           }
         } catch (_) { /* nothing left to try */ }
