@@ -2423,8 +2423,7 @@ class CommentSystem {
         const counter = (maxLen !== null && maxLen !== undefined)
             ? `<span class="char-counter" data-max="${maxLen}">0 / ${maxLen}</span>`
             : '';
-        const anonAttachmentsDisabled = session.is_anon && session.anon_permissions?.comment_attachments === false;
-        const fileUploadEnabled = session.logged_in && session.allow_fileupload_comments && !anonAttachmentsDisabled;
+        const fileUploadEnabled = session.logged_in && session.allow_fileupload_comments;
         const multiFile = session.fileupload_comments_multifile;
         const attachBtn = fileUploadEnabled
             ? `<button class="comment-attach-btn" title="${attachLabel}" type="button"><i class="fa-solid fa-paperclip"></i></button><input type="file" class="comment-file-input" accept="image/*,video/*,audio/*" ${multiFile ? 'multiple' : ''} style="display:none;">`

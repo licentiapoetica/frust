@@ -32,6 +32,7 @@ pub enum P {
     EditOwnItems,
     Comment,
     CommentFiles,
+    CommentFilesAlways,
     CommentPoll,
     PollVote,
     CommentDelete,
@@ -148,6 +149,16 @@ pub const PERMS: &[Perm] = &[
     ),
     perm(P::Comment, "comment", "Comments", "Comment", "Write comments and replies.", true, true, true),
     perm(P::CommentFiles, "comment_files", "Comments", "Files in comments", "Attach files to comments (when comment uploads are on).", true, false, true),
+    perm(
+        P::CommentFilesAlways,
+        "comment_files_always",
+        "Comments",
+        "Files in comments, always",
+        "Attach files to comments even while comment uploads are off for the site. The size, number and type limits still apply.",
+        false,
+        false,
+        false,
+    ),
     perm(P::CommentPoll, "comment_poll", "Comments", "Start polls", "Add polls to their comments (when comment polls are on).", true, true, true),
     perm(P::PollVote, "poll_vote", "Comments", "Vote in polls", "Vote in comment polls.", true, true, true),
     perm(P::CommentDelete, "comment_delete", "Comments", "Delete own comments", "Delete their own comments.", true, true, true),
@@ -396,6 +407,12 @@ pub fn can(st: &crate::state::AppState, s: Option<&Session>, p: P) -> bool {
     }
 }
 
+/// May attach files to comments: with `comment_files` while the site has comment uploads on, with
+/// `comment_files_always` regardless of that switch.
+pub fn may_attach_to_comments(st: &crate::state::AppState, s: Option<&Session>) -> bool {
+    can(st, s, P::CommentFilesAlways) || (st.cfg().truthy("websrv.allow_fileupload_comments") && can(st, s, P::CommentFiles))
+}
+
 /// May change an item's details (title, OC mark, visibility, expiry, thumbnail): its uploader
 /// with `edit_own_items`, anyone with `mod_edit_items`.
 pub fn may_edit_item(st: &crate::state::AppState, s: Option<&Session>, is_owner: bool) -> bool {
@@ -437,7 +454,7 @@ pub fn feature_off(st: &crate::state::AppState, p: P) -> Option<&'static str> {
     let off = |cond: bool, why: &'static str| cond.then_some(why);
     match p {
         P::UploadUrl => off(!cfg.truthy("websrv.web_url_upload"), "websrv.web_url_upload"),
-        P::Comment | P::CommentDelete => off(comments_off, "enable_comments"),
+        P::Comment | P::CommentFilesAlways | P::CommentDelete => off(comments_off, "enable_comments"),
         P::CommentFiles => off(comments_off, "enable_comments").or(off(!cfg.truthy("websrv.allow_fileupload_comments"), "websrv.allow_fileupload_comments")),
         P::CommentPoll | P::PollVote => off(comments_off, "enable_comments").or(off(!cfg.truthy("websrv.enable_comment_polls"), "websrv.enable_comment_polls")),
         P::Lists => off(cfg.is_false("websrv.userhalls_enabled"), "websrv.userhalls_enabled"),

@@ -1025,7 +1025,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("allowed_comment_images", allowed_comment_images);
     put("paths_images", json!(cfg.str_or("websrv.paths.images", "/media")));
     put("default_comment_display_mode", if crate::config::truthy(&w("default_comment_display_mode")) { w("default_comment_display_mode") } else { json!(0) });
-    put("allow_fileupload_comments", if crate::config::truthy(&w("allow_fileupload_comments")) { w("allow_fileupload_comments") } else { json!(false) });
     put(
         "fileupload_comments_multifile",
         if crate::config::truthy(&w("fileupload_comments_multifile")) { w("fileupload_comments_multifile") } else { json!(false) },
@@ -1123,6 +1122,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     // The visitor may delete their own comments: the comment_delete permission (the frontends'
     // delete buttons, their scripts via the page data)
     ctx.insert("allow_comment_deletion".into(), json!(session.is_some_and(|s| crate::perms::can(st, Some(s), crate::perms::P::CommentDelete))));
+    // The visitor may attach files to comments (the site's switch and their permissions)
+    ctx.insert("allow_fileupload_comments".into(), json!(crate::perms::may_attach_to_comments(st, session)));
     // The visitor picks their uploads' visibility (upload form, their default in the settings):
     // admins always, members while the site lets them
     ctx.insert("allow_user_upload_visibility".into(), json!(crate::settings::may_choose_upload_visibility(&cfg, session)));

@@ -1677,8 +1677,8 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         // moderators may write in a locked thread (as the server lets them)
         "can_post": can_comment && (!locked || can_mod),
         "can_mod": can_mod,
-        // files with a comment: switched on and allowed for this viewer
-        "can_attach": can_comment && (!locked || can_mod) && cfg.truthy("websrv.allow_fileupload_comments") && perms::can(st, session, P::CommentFiles),
+        // files with a comment: allowed for this viewer (the site's switch or their permission)
+        "can_attach": can_comment && (!locked || can_mod) && perms::may_attach_to_comments(st, session),
         "signed_in": session.is_some(),
         "back": r.back,
     })

@@ -102,6 +102,7 @@ const PERMS: &[P] = &[
     P::EditOwnItems,
     P::Comment,
     P::CommentFiles,
+    P::CommentFilesAlways,
     P::CommentPoll,
     P::PollVote,
     P::CommentDelete,

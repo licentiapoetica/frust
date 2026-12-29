@@ -138,13 +138,14 @@ async fn upload(st: AppState, mut req: Req) -> Res {
         return send(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "comment" }), 403);
     }
     let cfg = st.cfg();
-    for p in [P::Comment, P::CommentFiles] {
-        if !perms::can(&st, Some(&session), p) {
-            return Ok(perms::denied(p));
-        }
+    if !perms::can(&st, Some(&session), P::Comment) {
+        return Ok(perms::denied(P::Comment));
     }
-    if !cfg.truthy("websrv.allow_fileupload_comments") {
-        return fail(403, "Comment file uploads are disabled");
+    if !perms::may_attach_to_comments(&st, Some(&session)) {
+        if !cfg.truthy("websrv.allow_fileupload_comments") {
+            return fail(403, "Comment file uploads are disabled");
+        }
+        return Ok(perms::denied(P::CommentFiles));
     }
     let ct = req.content_type().to_string();
     let Some(boundary) = multipart::boundary(&ct).filter(|_| ct.contains("multipart/form-data")) else {

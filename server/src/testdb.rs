@@ -280,6 +280,9 @@ impl TestDb {
             .header("accept", if json { "application/json" } else { "text/html" });
         if json {
             b = b.header("x-requested-with", "XMLHttpRequest");
+            if let Some((_, token)) = fields.iter().find(|(k, _)| *k == "csrf_token") {
+                b = b.header("x-csrf-token", *token);
+            }
         }
         let resp =
             crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), b.body(axum::body::Body::from(body)).unwrap()).await;
@@ -1116,6 +1119,36 @@ mod tests {
         let p = t.get("/api/comments/2/html", Some(&root)).await;
         assert!(p.body.contains("id=\"comment-form\""), "moderators still can");
         t.finish().await;
+    }
+
+    /// Files in comments: the site's switch is for everyone, `comment_files_always` (admins have it)
+    /// works while it is off; the upload, the comment form and the page data agree.
+    #[tokio::test]
+    async fn comment_files_always_beats_the_switch() {
+        for on in [false, true] {
+            let Some(t) = open(|c| c["websrv"]["allow_fileupload_comments"] = on.into()).await else { return };
+            sqlx::raw_sql(r#"UPDATE "user" SET permissions = '{"comment_files_always": true}'::jsonb WHERE id = 11"#).execute(t.db()).await.unwrap();
+            for (id, may) in [(10, on), (11, true), (12, true)] {
+                let ck = format!("session={}", t.login(id).await);
+                // let through, the file is turned down for its type (400), else 403 before that
+                let p = t.multipart("/api/v2/comments/upload", &[("csrf_token", "testcsrf")], Some(("file", "x.bin", b"x")), &ck, true).await;
+                assert_eq!(p.status, if may { 400 } else { 403 }, "switch {on}, user {id}: {}", p.body);
+                assert!(p.body.contains(if may { "Invalid file type" } else { "uploads are disabled" }), "{}", p.body);
+                let p = t.get("/api/comments/2/html?back=/2", Some(&ck)).await;
+                assert_eq!(p.body.contains("cm-attach"), may, "switch {on}, user {id}: {}", p.body);
+                let p = t.get("/2", Some(&ck)).await;
+                assert_eq!(p.body.contains("comment-attach-btn"), may, "switch {on}, user {id}: the button");
+                assert_eq!(p.body.contains("\"allow_fileupload_comments\":  true "), may, "switch {on}, user {id}: the page data");
+            }
+            // the switch on, the permission for it taken away: only comment_files_always is left
+            if on {
+                sqlx::raw_sql(r#"UPDATE "user" SET permissions = '{"comment_files": false}'::jsonb WHERE id = 10"#).execute(t.db()).await.unwrap();
+                let ck = format!("session={}", t.login(10).await);
+                let p = t.multipart("/api/v2/comments/upload", &[("csrf_token", "testcsrf")], Some(("file", "x.bin", b"x")), &ck, true).await;
+                assert!(p.status == 403 && p.body.contains("\"permission\":\"comment_files\""), "{}", p.body);
+            }
+            t.finish().await;
+        }
     }
 
     /// Admin notifications without an item are read once the admin opens their page.
