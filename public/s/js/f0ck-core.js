@@ -1050,6 +1050,20 @@ window.f0ckSkim = (() => {
     hide();
   };
 
+  // The item being left stops playing as soon as its place shows the thumbnails, and nothing starts
+  // behind them until the item stopped on loads (landing)
+  const PLAYERS = ':is(.media-object, .item-cube-stage, .w0bm-media, .fy-player, .fg-media, .ch-media)';
+  let landing = false;
+  const quiet = () => {
+    document.querySelectorAll(`${PLAYERS} :is(video, audio, f0ck-flash)`).forEach((m) => { try { m.pause(); } catch { /* not loaded */ } });
+    document.querySelectorAll(`${PLAYERS} iframe[src*="youtube"][src*="enablejsapi=1"]`).forEach((f) => {
+      f.contentWindow?.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+    });
+  };
+  document.addEventListener('play', (e) => {
+    if (box && !landing && e.target instanceof Element && e.target.closest(PLAYERS)) e.target.pause();
+  }, true);
+
   // Where the player is, taken before anything slides out
   const measure = () => {
     const place = (m) => {
@@ -1159,6 +1173,8 @@ window.f0ckSkim = (() => {
     }
     if (cube) turnCube(e, dir);
     else paint(box.firstChild, e);
+    landing = false;
+    quiet();
   };
 
   // The real file materializes: the thumbnail dissolves in fine grain from the middle outwards, every
@@ -1245,6 +1261,7 @@ window.f0ckSkim = (() => {
     timer = null;
     if (owed && loading) { timer = setTimeout(() => land(dir), 60); return; } // not there yet
     const mine = ++run;
+    landing = true;
     const url = `${list.before}${encodeURIComponent(pos)}${list.after}`;
     try { await host().go(url, dir); } catch (err) { console.error('[skim]', err); }
     // the item is there under the cube: let it finish its turn

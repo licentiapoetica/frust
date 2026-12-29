@@ -47,7 +47,7 @@
   <div class="fy-watch-main">
     <div class="fy-player{% if item.mime.startswith("image") %} fy-player-image{% elif item.mime.startswith("audio") %} fy-player-audio{% endif %}">
       {% if item.mime == "video/youtube" %}
-      <iframe class="fy-media-frame" width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ item.dest.replace("yt:", "", 1) }}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      <iframe class="fy-media-frame" width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ item.dest.replace("yt:", "", 1) }}?enablejsapi=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
       {% elif item.mime.startswith("video") %}
       <video id="my-video" class="fy-media" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}

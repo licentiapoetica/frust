@@ -72,7 +72,7 @@
     {#- ch-player: a video, which chan.js hands to f0ckm's player (v0ck) -#}
     <div class="ch-media{% if (item.mime != "video/youtube" and item.mime.startswith("video")) %} ch-player{% endif %}">
       {% if item.mime == "video/youtube" %}
-      <iframe class="ch-media-frame" width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ item.dest.replace("yt:", "", 1) }}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      <iframe class="ch-media-frame" width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ item.dest.replace("yt:", "", 1) }}?enablejsapi=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
       {% elif item.mime.startswith("video") %}
       <video id="my-video" class="ch-media-el" width="{{ (item.width or 640) }}" height="{{ (item.height or 360) }}" src="{{ item.dest }}" data-size="{{ item.size }}" preload="auto"{% if not (session and session.disable_autoplay) %} autoplay{% endif %} controls loop playsinline></video>
       {% elif item.mime.startswith("audio") %}
