@@ -25,6 +25,10 @@ services:
       # ${A:-${B}} default here: docker-compose v1 can't parse it and leaves a "}" in the value.
       - REDIRECT_DOMAINS=${ANUBIS_DOMAINS:-localhost}
       - COOKIE_EXPIRATION_TIME=${ANUBIS_COOKIE_TIME:-168h}
+      # What the pass is tied to: this header has to stay the same. Anubis' default, X-Real-IP, asks
+      # again whenever a browser changes between IPv4 and IPv6 (after every restart of the proxy, when
+      # it connects anew) or a phone changes networks.
+      - JWT_RESTRICTION_HEADER=${ANUBIS_PASS_HEADER:-User-Agent}
       # nginx-proxy: route the domain here
       - VIRTUAL_HOST=${VIRTUAL_HOST:-}
       - VIRTUAL_PORT=8923
@@ -54,7 +58,7 @@ services:
       - ./config/anubis/nginx-proxy-look.conf:/etc/nginx/vhost.d/default:ro
       # nginx-proxy's proxy headers plus Accept-Encoding "" (for the rewrite in nginx-proxy-look.conf)
       - ./config/anubis/nginx-proxy.conf:/etc/nginx/proxy.conf:ro
-      # Behind Cloudflare: the visitor's IP instead of Cloudflare's changing ones (Anubis ties its pass to it)
+      # Behind Cloudflare: the visitor's IP instead of Cloudflare's changing ones (f0ckm's rate limits and bans go by it)
       - ./config/nginx/cloudflare-realip.conf:/etc/nginx/conf.d/cloudflare-realip.conf:ro
       - ./public/s/css:/f0ckm-anubis/css:ro
       - ./config/anubis/img:/f0ckm-anubis/img:ro
