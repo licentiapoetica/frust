@@ -201,6 +201,9 @@ async fn upload(st: AppState, mut req: Req) -> Res {
         if crate::media::mime::too_many_pixels(&f.path, &m).await {
             return fail(400, crate::media::mime::TOO_MANY_PIXELS);
         }
+        if crate::media::broken_timestamps(&f.path, &m).await {
+            return fail(400, crate::media::BROKEN_TIMESTAMPS_MSG);
+        }
         detected.push(m);
     }
     // Files waiting to be attached count against a per-user quota until a comment uses them (or

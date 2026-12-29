@@ -312,6 +312,10 @@ async fn check_file(
     if mime::too_many_pixels(&f.path, &m).await {
         return Ok(Err(mime::TOO_MANY_PIXELS.into()));
     }
+    // (a new thread's file goes through the upload, which checks it)
+    if thread.is_some() && crate::media::broken_timestamps(&f.path, &m).await {
+        return Ok(Err(crate::media::BROKEN_TIMESTAMPS_MSG.into()));
+    }
     if let (Some(item), false) = (thread, staff) {
         if file_count(st, item).await? >= b.image_limit {
             return Ok(Err("This thread has reached its file limit.".into()));

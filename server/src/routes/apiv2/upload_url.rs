@@ -912,6 +912,10 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
         let _ = tokio::fs::remove_file(&source).await;
         return Err(CmdErr::plain(media::NO_SOUND_MSG));
     }
+    if media::broken_timestamps(&source, &mime_t).await {
+        let _ = tokio::fs::remove_file(&source).await;
+        return Err(CmdErr::plain(media::BROKEN_TIMESTAMPS_MSG));
+    }
 
     let checksum = queue::sha256_file(&source).await?;
     let bypass = st.settings.bypass_duplicate_check();
