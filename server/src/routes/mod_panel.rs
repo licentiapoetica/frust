@@ -364,6 +364,10 @@ async fn approve_queue(st: AppState, req: Req) -> Res {
 /// The newest audit entry of an action that moves an item to Soft Deleted tells who removed it and
 /// why (same action list as in `trash_page`).
 async fn delete_reason(st: &AppState, id: i32) -> anyhow::Result<Option<String>> {
+    // Hidden by the mirror (remote.rs), nobody here deleted it
+    if sql!("select 1 as x from remote_items where gone_at is not null and item_id = ", id).fetch_optional(&st.db).await?.is_some() {
+        return Ok(Some("Deleted on the remote site".into()));
+    }
     let reason: Option<String> = sql!(
         "select details->>'reason' as reason from audit_log where target_type = 'item' and target_id = ",
         id.to_string(),
@@ -384,7 +388,8 @@ async fn trash_page(st: AppState, req: Req) -> Res {
         r#"select i.id, i.mime, i.username, i.dest, i.title, i.stamp, i.size, i.width, i.height,
             i.original_filename, i.is_album, i.album_count,
             json_agg(json_build_object('tag', t.tag, 'normalized', t.normalized)) as tags,
-            d.reason as delete_reason, d.deleted_by, d.deleted_at
+            coalesce(case when r.gone_at is not null then 'Deleted on the remote site' end, d.reason) as delete_reason,
+            case when r.gone_at is null then d.deleted_by end as deleted_by, coalesce(r.gone_at, d.deleted_at) as deleted_at
         from "items" i
         left join "tags_assign" ta on ta.item_id = i.id
         left join "tags" t on t.id = ta.tag_id
@@ -397,8 +402,9 @@ async fn trash_page(st: AppState, req: Req) -> Res {
             order by a.created_at desc
             limit 1
         ) d on true
+        left join remote_items r on r.item_id = i.id
         where i.active = false and i.is_deleted = true and i.is_purged = false
-        group by i.id, d.reason, d.deleted_by, d.deleted_at
+        group by i.id, d.reason, d.deleted_by, d.deleted_at, r.gone_at
         order by i.id desc
         limit "#,
         QUEUE_PAGE_SIZE,

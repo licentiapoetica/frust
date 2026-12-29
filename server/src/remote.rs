@@ -17,6 +17,9 @@
 //!   `redacted`, Telegram sources (`tg://…`) are dropped, and uploads whose uploader is only a
 //!   numeric Telegram id go to one `redacted` account ([`redact_existing`] cleans older rows).
 //! * The remote wins on every sync: an item's tags are replaced by the remote's.
+//! * Items deleted on the remote go to the trash here, and come back when the remote restores them
+//!   (`remote_items.gone_at`): every sync asks for all of them, the watch for a few every minute
+//!   ([`Watcher::check_gone`]).
 //! * `f0ckm remote-sync --purge` deletes every mirrored item and its files again.
 
 use crate::config::Config;
@@ -50,6 +53,12 @@ const REDACTED: &str = "redacted";
 const ANNOUNCE_MAX: usize = 30;
 /// Feed page size of a watch check (`newer=`: oldest first).
 const WATCH_EPS: usize = 100;
+/// How often the watch looks for items deleted on the remote.
+const GONE_EVERY: Duration = Duration::from_secs(60);
+/// `items/bulk` calls for older items per such look (the newest items are asked for every time).
+const GONE_OLDER_CALLS: usize = 2;
+/// Items taken off open pages live per round of hiding (more is a clean-up, a reload shows it).
+const GONE_ANNOUNCE_MAX: usize = 100;
 /// Fewest seconds between two watch checks.
 pub const WATCH_MIN_SECS: u64 = 10;
 
@@ -294,6 +303,10 @@ pub struct SyncReport {
     pub added: usize,
     pub updated: usize,
     pub failed: usize,
+    /// Deleted on the remote, hidden here.
+    pub gone: usize,
+    /// Restored on the remote, shown here again.
+    pub back: usize,
     pub remote_total: i64,
 }
 
@@ -447,6 +460,13 @@ pub async fn sync(st: &AppState, rc: &RemoteCfg, opts: &SyncOpts) -> Result<Sync
     for lane in lanes {
         if sync_lane(st, rc, opts, lane, &mut run).await? {
             break; // --limit reached
+        }
+    }
+    if opts.limit.is_none() {
+        // A failure here doesn't undo the sync, the next one looks again
+        match sync_gone(st, rc).await {
+            Ok(g) => (run.report.gone, run.report.back) = (g.hidden, g.restored),
+            Err(e) => eprintln!("[REMOTE] looking for deleted items: {e:#}"),
         }
     }
     st.caches.feed_count.clear();
@@ -786,6 +806,145 @@ async fn announce(st: &AppState, item_id: i64) {
     let _ = sql!("SELECT pg_notify('new_item', ", payload.to_string(), ")").execute(&st.db).await;
 }
 
+// ── Items deleted on the remote ─────────────────────────────────────────────
+
+/// What a look for deleted items changed here.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Gone {
+    pub hidden: usize,
+    pub restored: usize,
+}
+
+/// A mirrored item to ask the remote about.
+struct Mirrored {
+    item_id: i32,
+    remote_id: i64,
+    /// In the trash because the remote didn't have it any more.
+    gone: bool,
+}
+
+/// Mirrored items of `rc.base`, newest first: the shown ones and those hidden by [`hide`]. What a
+/// moderator here deleted isn't among them and stays deleted.
+async fn mirrored(st: &AppState, rc: &RemoteCfg, below: Option<i64>, limit: Option<usize>) -> Result<Vec<Mirrored>> {
+    let mut q = sql!(
+        "SELECT r.item_id, r.remote_id, i.is_deleted IS TRUE AS gone FROM remote_items r JOIN items i ON i.id = r.item_id
+         WHERE i.is_purged IS NOT TRUE AND ((i.active AND i.is_deleted IS NOT TRUE) OR (i.is_deleted AND r.gone_at IS NOT NULL)) AND r.source = ",
+        rc.base.clone()
+    );
+    if let Some(b) = below {
+        q.push(" AND r.remote_id < ").bind(b);
+    }
+    q.push(" ORDER BY r.remote_id DESC");
+    if let Some(l) = limit {
+        q.push(" LIMIT ").bind(l as i64);
+    }
+    let rows = q.fetch_all(&st.db).await?;
+    Ok(rows.iter().filter_map(|r| Some(Mirrored { item_id: r.i64("item_id")? as i32, remote_id: r.i64("remote_id")?, gone: r.bool("gone") })).collect())
+}
+
+/// Ask for every mirrored item.
+async fn sync_gone(st: &AppState, rc: &RemoteCfg) -> Result<Gone> {
+    let items = mirrored(st, rc, None, None).await?;
+    compare(st, rc, &items).await
+}
+
+/// Ask the remote for `items`; hide those it doesn't have any more, show those again it has back.
+///
+/// Always in mode 3 (all), whatever `remote.mode` is: an item that was only rated differently still
+/// exists. The remote answers a login it doesn't accept like a visitor's, with the SFW items only,
+/// and no error. So every call also asks for an item that is there for sure, and counts only when
+/// something came back with an uploader's `login`, which only logged-in accounts get.
+async fn compare(st: &AppState, rc: &RemoteCfg, items: &[Mirrored]) -> Result<Gone> {
+    let mut done = Gone::default();
+    if items.is_empty() {
+        return Ok(done);
+    }
+    let page = call(rc, "/api/v3/feed?mode=3&eps=10", None).await?;
+    let Some(there) = page["items"].as_array().and_then(|a| a.iter().filter_map(|i| i["id"].as_i64()).max()) else {
+        bail!("{} shows no items at all, nothing hidden here", rc.base);
+    };
+    let mut announced = 0;
+    for chunk in items.chunks(BULK_MAX - 1) {
+        let mut ids: Vec<i64> = chunk.iter().map(|m| m.remote_id).collect();
+        if !ids.contains(&there) {
+            ids.push(there);
+        }
+        let bulk = call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": ids, "include_tags": false, "include_favorites": false, "mode": 3 }))).await?;
+        let found = bulk["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+        if !found.iter().any(|e| e["item"]["login"].is_string()) {
+            bail!("{} didn't answer as for a logged-in account, nothing hidden here", rc.base);
+        }
+        let found: HashSet<i64> = found.iter().filter_map(|e| e["item"]["id"].as_i64()).collect();
+        let (present, absent): (Vec<&Mirrored>, Vec<&Mirrored>) = chunk.iter().partition(|m| found.contains(&m.remote_id));
+        done.hidden += hide(st, absent.iter().filter(|m| !m.gone).map(|m| m.item_id).collect(), &mut announced).await?;
+        done.restored += restore(st, present.iter().map(|m| m.item_id).collect()).await?;
+    }
+    if done != Gone::default() {
+        st.caches.feed_count.clear();
+    }
+    Ok(done)
+}
+
+/// Items the remote doesn't have any more: to the trash, like a moderator's delete (comments, favs
+/// and list entries stay, for [`restore`]).
+async fn hide(st: &AppState, ids: Vec<i32>, announced: &mut usize) -> Result<usize> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let rows = sql!(
+        "WITH hidden AS (UPDATE items SET active = false, is_deleted = true WHERE active AND is_deleted IS NOT TRUE AND id = ANY(",
+        ids,
+        ") RETURNING id, dest, username), marked AS (UPDATE remote_items r SET gone_at = ",
+        crate::util::now_secs(),
+        " FROM hidden WHERE r.item_id = hidden.id) SELECT id, dest, username FROM hidden ORDER BY id"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    crate::hidden_items::invalidate();
+    crate::routes::reports::resolve_for_deleted_items(st, rows.iter().filter_map(|r| r.i64("id")).map(|i| i as i32).collect(), None).await;
+    let mut reposts = crate::media::delete::Reposts::load(st).await?;
+    for r in &rows {
+        let id = r.i64("id").unwrap_or(0);
+        if let Err(e) = crate::media::delete::trash_item_with(st, &mut reposts, id, &r.string("dest")).await {
+            tracing::error!("[REMOTE] moving the files of item {id} to the trash: {e:#}");
+        }
+        st.invalidate_upload_count_cache(&r.string("username"));
+        if *announced < GONE_ANNOUNCE_MAX {
+            *announced += 1;
+            crate::social::helpers::notify(st, "delete_item", &json!({ "id": id })).await;
+        }
+    }
+    Ok(rows.len())
+}
+
+/// Items the remote has: those [`hide`] put in the trash are shown again.
+async fn restore(st: &AppState, ids: Vec<i32>) -> Result<usize> {
+    let rows = sql!(
+        "WITH back AS (UPDATE remote_items SET gone_at = NULL WHERE gone_at IS NOT NULL AND item_id = ANY(",
+        ids,
+        ") RETURNING item_id)
+        UPDATE items SET active = true, is_deleted = false FROM back WHERE items.id = back.item_id AND is_deleted AND is_purged IS NOT TRUE
+        RETURNING items.id, items.dest, items.username"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    if !rows.is_empty() {
+        crate::hidden_items::invalidate();
+    }
+    for r in &rows {
+        let id = r.i64("id").unwrap_or(0);
+        crate::private_items::reload_item(st, id).await;
+        if let Err(e) = crate::media::delete::publish_item(st, id, &r.string("dest")).await {
+            tracing::error!("[REMOTE] moving the files of item {id} back from the trash: {e:#}");
+        }
+        st.invalidate_upload_count_cache(&r.string("username"));
+    }
+    Ok(rows.len())
+}
+
 /// The accounts a purge of `base` deletes (id, name): the ones the mirror made for it
 /// (`remote_users`), and accounts from before that table that can only be the mirror's (password
 /// `!` without passkey or anonymous identity, not the ghost), as long as nothing outside the
@@ -827,11 +986,18 @@ async fn delete_items(st: &AppState, rows: &[crate::db::Row]) -> Result<()> {
     for r in rows {
         let id = r.i64("id").unwrap_or(0);
         let dest = r.string("dest");
+        // (the ones deleted on the remote have theirs in the trash)
+        let trash = &cfg.paths.deleted;
         if crate::media::is_plain_name(&dest) {
-            let _ = tokio::fs::remove_file(cfg.paths.b.join(&dest)).await;
+            for dir in [&cfg.paths.b, &trash.join("b")] {
+                let _ = tokio::fs::remove_file(dir.join(&dest)).await;
+            }
         }
-        for (dir, name) in [(&cfg.paths.t, crate::thumbs::file(id)), (&cfg.paths.t, crate::thumbs::blur_file(id)), (&cfg.paths.ca, crate::thumbs::file(id))] {
-            let _ = tokio::fs::remove_file(dir.join(name)).await;
+        for (dir, sub, name) in
+            [(&cfg.paths.t, "t", crate::thumbs::file(id)), (&cfg.paths.t, "t", crate::thumbs::blur_file(id)), (&cfg.paths.ca, "ca", crate::thumbs::file(id))]
+        {
+            let _ = tokio::fs::remove_file(dir.join(&name)).await;
+            let _ = tokio::fs::remove_file(trash.join(sub).join(&name)).await;
         }
     }
     let ids: Vec<i32> = rows.iter().filter_map(|r| r.i64("id")).map(|i| i as i32).collect();
@@ -920,6 +1086,11 @@ pub struct Watcher {
     source: String,
     /// The newest remote id seen; None: read again from `remote_items`.
     seen: Option<i64>,
+    /// When [`Watcher::check_gone`] last asked.
+    gone_asked: Option<Instant>,
+    /// Older items are asked for in turns: the next ones are below this remote id. None: from the
+    /// top again.
+    gone_below: Option<i64>,
 }
 
 impl Watcher {
@@ -931,7 +1102,7 @@ impl Watcher {
     /// One check: the number of items mirrored.
     pub async fn check(&mut self, st: &AppState, rc: &RemoteCfg, verbose: bool) -> Result<usize> {
         if self.source != rc.base {
-            *self = Watcher { source: rc.base.clone(), seen: None };
+            *self = Watcher { source: rc.base.clone(), ..Default::default() };
         }
         let mut seen = match self.seen {
             Some(s) => s,
@@ -992,6 +1163,27 @@ impl Watcher {
         }
         Ok(added)
     }
+
+    /// Look for items deleted (or restored) on the remote, at most every [`GONE_EVERY`]: the
+    /// newest ones each time, and the older ones in turns.
+    pub async fn check_gone(&mut self, st: &AppState, rc: &RemoteCfg) -> Result<Gone> {
+        if self.gone_asked.is_some_and(|t| t.elapsed() < GONE_EVERY) {
+            return Ok(Gone::default());
+        }
+        self.gone_asked = Some(Instant::now());
+        self.next_gone(st, rc, BULK_MAX - 1, GONE_OLDER_CALLS * (BULK_MAX - 1)).await
+    }
+
+    async fn next_gone(&mut self, st: &AppState, rc: &RemoteCfg, newest: usize, older: usize) -> Result<Gone> {
+        let mut items = mirrored(st, rc, None, Some(newest)).await?;
+        let Some(top) = items.last().map(|m| m.remote_id) else { return Ok(Gone::default()) };
+        let rest = mirrored(st, rc, Some(self.gone_below.map_or(top, |b| b.min(top))), Some(older)).await?;
+        let next = if rest.len() < older { None } else { rest.last().map(|m| m.remote_id) };
+        items.extend(rest);
+        let done = compare(st, rc, &items).await?;
+        self.gone_below = next;
+        Ok(done)
+    }
 }
 
 /// The remote work while the server runs: the periodic sync (`remote.interval` minutes) and the
@@ -1010,7 +1202,15 @@ pub fn spawn_sync(st: &AppState) {
                 if rc.interval > 0 && last_sync.is_none_or(|l| l.elapsed() >= Duration::from_secs(rc.interval * 60)) {
                     last_sync = Some(Instant::now());
                     match sync(&st, &rc, &SyncOpts { announce: true, ..Default::default() }).await {
-                        Ok(r) if r.added + r.failed > 0 => tracing::info!("[REMOTE] {}: {} new, {} updated, {} failed", rc.base, r.added, r.updated, r.failed),
+                        Ok(r) if r.added + r.failed + r.gone + r.back > 0 => tracing::info!(
+                            "[REMOTE] {}: {} new, {} updated, {} failed, {} deleted there, {} restored there",
+                            rc.base,
+                            r.added,
+                            r.updated,
+                            r.failed,
+                            r.gone,
+                            r.back
+                        ),
                         Ok(_) => {}
                         Err(e) => tracing::warn!("[REMOTE] sync with {} failed: {e:#}", rc.base),
                     }
@@ -1021,6 +1221,11 @@ pub fn spawn_sync(st: &AppState) {
                         Ok(0) => {}
                         Ok(n) => tracing::info!("[REMOTE] {}: {n} new", rc.base),
                         Err(e) => tracing::warn!("[REMOTE] watching {} failed: {e:#}", rc.base),
+                    }
+                    match watcher.check_gone(&st, &rc).await {
+                        Ok(g) if g != Gone::default() => tracing::info!("[REMOTE] {}: {} deleted there, {} restored there", rc.base, g.hidden, g.restored),
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!("[REMOTE] looking for deleted items on {} failed: {e:#}", rc.base),
                     }
                 }
                 if rc.watch > 0 {
@@ -1111,10 +1316,13 @@ async fn fetch_to(st: &AppState, url: &str, target: &Path, max_bytes: u64, image
     Ok(())
 }
 
-/// The remote's id and base URL for a mirrored item, while the remote is enabled.
+/// The remote's id and base URL for a mirrored item, while the remote is enabled and has it.
 async fn remote_of(st: &AppState, item_id: i64) -> Option<(RemoteCfg, i64, String)> {
     let rc = settings(&st.cfg())?;
-    let r = sql!("SELECT remote_id, remote_dest, source FROM remote_items WHERE item_id = ", item_id as i32).fetch_optional(&st.db).await.ok()??;
+    let r = sql!("SELECT remote_id, remote_dest, source FROM remote_items WHERE gone_at IS NULL AND item_id = ", item_id as i32)
+        .fetch_optional(&st.db)
+        .await
+        .ok()??;
     // Files of another (earlier) source come from there
     let rc = RemoteCfg { base: r.string("source"), ..rc };
     Some((rc, r.i64("remote_id")?, r.string("remote_dest")))
@@ -1560,5 +1768,116 @@ mod tests {
         assert_eq!(rc.base, "https://x.y");
         assert_eq!(rc.mode, 3);
         assert!(rc.keep_ids);
+    }
+
+    /// Items deleted on the remote are hidden here and come back with it; a refused login, items
+    /// rated differently and local deletes change nothing.
+    #[tokio::test]
+    async fn deleted_there_is_hidden_here() {
+        use axum::extract::State;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        #[derive(Clone, Default)]
+        struct Fake {
+            /// what exists there: id, SFW
+            items: Arc<Mutex<Vec<(i64, bool)>>>,
+            /// the login isn't accepted: answers as for a visitor
+            refused: Arc<AtomicBool>,
+        }
+        impl Fake {
+            fn seen(&self) -> Vec<i64> {
+                let anon = self.refused.load(Ordering::SeqCst);
+                self.items.lock().unwrap().iter().filter(|(_, sfw)| *sfw || !anon).map(|(id, _)| *id).collect()
+            }
+        }
+        async fn feed(State(f): State<Fake>) -> axum::Json<Value> {
+            axum::Json(json!({ "success": true, "items": f.seen().iter().map(|i| json!({ "id": i })).collect::<Vec<_>>() }))
+        }
+        async fn bulk(State(f): State<Fake>, axum::Json(b): axum::Json<Value>) -> axum::Json<Value> {
+            assert_eq!(b["mode"], 3);
+            let ids: Vec<i64> = b["ids"].as_array().unwrap().iter().filter_map(Value::as_i64).collect();
+            assert!(ids.len() <= BULK_MAX);
+            let anon = f.refused.load(Ordering::SeqCst);
+            let entry = |i: &i64| if anon { json!({ "item": { "id": i } }) } else { json!({ "item": { "id": i, "login": "x" } }) };
+            axum::Json(json!({ "success": true, "items": f.seen().iter().filter(|i| ids.contains(i)).map(entry).collect::<Vec<_>>() }))
+        }
+
+        let Some(t) = crate::testdb::open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let st = &t.st;
+        let fake = Fake::default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app =
+            axum::Router::new().route("/api/v3/feed", axum::routing::get(feed)).route("/api/v3/items/bulk", axum::routing::post(bulk)).with_state(fake.clone());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let mut cfg = (*st.cfg()).clone();
+        cfg.raw["remote"] = json!({ "enabled": true, "url": base, "token": "t", "mode": 0 });
+        let rc = settings(&cfg).expect("remote settings");
+        st.cfg.store(Arc::new(cfg));
+
+        // Items 1 (deleted here by a moderator), 2, 3 and 13 are mirrored as 101, 102, 103 and 113; 900 isn't mirrored
+        for id in [1, 2, 3, 13] {
+            sql!("INSERT INTO remote_items (item_id, source, remote_id, remote_dest) VALUES (", id, ", ", rc.base.clone(), ", ", id + 100, ", 'x.png')")
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
+        sql!("UPDATE items SET active = false, is_deleted = true WHERE id = 1").execute(&st.db).await.unwrap();
+        let there = |ids: &[(i64, bool)]| *fake.items.lock().unwrap() = ids.to_vec();
+        let shown = async || {
+            sql!("SELECT id FROM items WHERE id IN (1, 2, 3, 13) AND active AND NOT is_deleted ORDER BY id").fetch_scalar_list::<i32, _>(&st.db).await.unwrap()
+        };
+        let dest = sql!("SELECT dest FROM items WHERE id = 2").fetch_scalar::<String, _>(&st.db).await.unwrap().unwrap();
+        let paths = st.cfg().paths.clone();
+        std::fs::write(paths.b.join(&dest), "x").unwrap();
+        let g = |hidden, restored| Gone { hidden, restored };
+
+        // Everything there, 103 and 113 not SFW: nothing changes, whatever remote.mode says
+        there(&[(101, true), (102, true), (103, false), (113, false), (900, true)]);
+        assert_eq!(sync_gone(st, &rc).await.unwrap(), g(0, 0));
+        assert_eq!(shown().await, [2, 3, 13]);
+        // The login isn't accepted: an error, nothing is hidden
+        fake.refused.store(true, Ordering::SeqCst);
+        assert!(sync_gone(st, &rc).await.is_err());
+        assert_eq!(shown().await, [2, 3, 13]);
+        fake.refused.store(false, Ordering::SeqCst);
+        // So is a remote without any item
+        there(&[]);
+        assert!(sync_gone(st, &rc).await.is_err());
+        assert_eq!(shown().await, [2, 3, 13]);
+
+        // 102 deleted there: in the trash here, its file too, its page and media gone
+        assert_eq!(t.get("/2", None).await.status, 200);
+        there(&[(101, true), (103, false), (113, false), (900, true)]);
+        assert_eq!(sync_gone(st, &rc).await.unwrap(), g(1, 0));
+        assert_eq!(sync_gone(st, &rc).await.unwrap(), g(0, 0));
+        assert_eq!(shown().await, [3, 13]);
+        assert!(!paths.b.join(&dest).exists() && paths.deleted.join("b").join(&dest).exists());
+        assert_eq!(t.get("/2", None).await.status, 404);
+        assert!(remote_of(st, 2).await.is_none() && remote_of(st, 3).await.is_some());
+        let root = format!("session={}", t.login(12).await);
+        assert!(t.get("/mod/trash", Some(&root)).await.body.contains("Deleted on the remote site"));
+
+        // Restored there: back here; the moderator's delete of 101 stays
+        there(&[(101, true), (102, true), (103, false), (113, false), (900, true)]);
+        assert_eq!(sync_gone(st, &rc).await.unwrap(), g(0, 1));
+        assert_eq!(shown().await, [2, 3, 13]);
+        assert!(paths.b.join(&dest).exists());
+        assert!(remote_of(st, 2).await.is_some());
+
+        // The watch: the newest item every time, one older one per turn, then from the top again
+        there(&[(101, true), (900, true)]);
+        let mut w = Watcher::default();
+        assert_eq!(w.next_gone(st, &rc, 1, 1).await.unwrap(), g(2, 0));
+        assert_eq!(shown().await, [2]);
+        assert_eq!(w.next_gone(st, &rc, 1, 1).await.unwrap(), g(1, 0));
+        assert!(shown().await.is_empty());
+        there(&[(101, true), (102, true), (103, true), (113, true)]);
+        for _ in 0..3 {
+            w.next_gone(st, &rc, 1, 1).await.unwrap();
+        }
+        assert_eq!(shown().await, [2, 3, 13]);
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

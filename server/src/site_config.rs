@@ -1136,7 +1136,14 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     // Remote site
-    toggle("remote.enabled", "remote", "", "Mirror", "Items of the remote site are mirrored here (needs its address and a login in config.yaml).", false),
+    toggle(
+        "remote.enabled",
+        "remote",
+        "",
+        "Mirror",
+        "Items of the remote site are mirrored here (needs its address and a login in config.yaml). Items deleted there go to the trash here.",
+        false,
+    ),
     Setting {
         key: "remote.mode",
         section: "remote",
@@ -1170,7 +1177,7 @@ pub const SETTINGS: &[Setting] = &[
         section: "remote",
         group: "When",
         label: "Sync every",
-        description: "Minutes between syncs while the server runs. 0: only f0ckm remote-sync.",
+        description: "Minutes between syncs while the server runs; each also hides what was deleted there. 0: only f0ckm remote-sync.",
         kind: Kind::Int { min: 0, max: 10080 },
         default: r#"0"#,
         restart: false,
@@ -1180,7 +1187,7 @@ pub const SETTINGS: &[Setting] = &[
         section: "remote",
         group: "When",
         label: "Look for new items every",
-        description: "Seconds between checks for new remote items, which are mirrored and shown at once. 0: off, else at least 10.",
+        description: "Seconds between checks for new remote items, which are mirrored and shown at once. Also looks for deleted ones, a few hundred items a minute, the newest every time. 0: off, else at least 10.",
         kind: Kind::Int { min: 0, max: 86400 },
         default: r#"0"#,
         restart: false,

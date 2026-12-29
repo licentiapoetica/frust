@@ -2033,7 +2033,8 @@ CREATE TABLE public.remote_items (
     source character varying(255) NOT NULL,
     remote_id integer NOT NULL,
     remote_dest character varying(255) NOT NULL,
-    synced_at bigint DEFAULT 0 NOT NULL
+    synced_at bigint DEFAULT 0 NOT NULL,
+    gone_at bigint
 );
 
 
