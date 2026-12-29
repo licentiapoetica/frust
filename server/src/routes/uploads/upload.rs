@@ -1088,6 +1088,12 @@ async fn file_upload(
                 media::move_safe(&p.join("ca").join(crate::thumbs::file(item_id)), &cfg.paths.ca.join(crate::thumbs::file(item_id))).await;
             }
             media::move_safe(&p.join("t").join(crate::thumbs::blur_file(item_id)), &cfg.paths.t.join(crate::thumbs::blur_file(item_id))).await;
+            for name in [crate::thumbs::preview_blur_file(item_id), crate::thumbs::preview_file(item_id)] {
+                let from = p.join("t").join(&name);
+                if from.is_file() {
+                    media::move_safe(&from, &cfg.paths.t.join(&name)).await;
+                }
+            }
         }
     }
 

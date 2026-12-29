@@ -297,7 +297,7 @@ window.f0ckFrontend = {
 ```
 
 **Skipping fast with next / prev** (`f0ckSkim`, f0ck-core.js). Next or prev pressed again while an item is
-still loading drops that load and shows the next item's thumbnail over the player at once; only the item
+still loading drops that load and shows the next item's preview (the whole picture, small; its thumbnail until there is one) over the player at once; only the item
 the visitor stops on is loaded. The items ahead come from `/ajax/near/<item>`. For it the item page needs:
 
 - `#prev` / `#next`, `.nav-prev` / `.nav-next` or `data-step="prev"` / `data-step="next"` on its links. Keys

@@ -465,22 +465,44 @@ async fn item(st: AppState, req: Req) -> Res {
         return Ok(json_body(&json!({ "success": false, "message": "This is a thread on a board." })));
     }
     if near {
+        use crate::db::RowExt;
         if let Some((sq, strict)) = &search {
             super::index::apply_search_nav(&st, &req, &mut data, sq, *strict).await?;
         }
         let mut list = data["near"].take();
         let ids: Vec<i32> = list.as_array().into_iter().flatten().filter_map(|e| i32::try_from(e["id"].as_i64()?).ok()).collect();
-        // the sizes: a thumbnail is a square cut from the middle, the page shows it where it belongs
-        let sizes =
-            crate::sql!("SELECT id, mime, width, height FROM items WHERE width > 0 AND height > 0 AND id = ANY(", ids, "::int[])").fetch_all(&st.db).await?;
+        // The size (a thumbnail is a square cut from the middle, the page shows it where it belongs), the
+        // rating (what to blur) and the preview of the whole picture; `made`: it is there already
+        let rated = |tag: i64| crate::sql!("EXISTS (SELECT 1 FROM tags_assign a WHERE a.item_id = i.id AND a.tag_id = ", tag as i32, ")");
+        let mut q = crate::sql!("SELECT i.id, i.mime, i.width, i.height, ");
+        q.append(&rated(1)).push(" AS sfw, ").append(&rated(2)).push(" AS nsfw, ").append(&rated(cfg.nsfl_tag_id()));
+        q.push(" AS nsfl FROM items i WHERE i.id = ANY(").bind(ids.clone()).push("::int[])");
+        let t = cfg.paths.t.clone();
+        let (rows, made) = tokio::join!(
+            q.fetch_all(&st.db),
+            tokio::task::spawn_blocking(move || {
+                let when = |id: i32| std::fs::metadata(t.join(crate::thumbs::preview_file(id))).ok()?.modified().ok();
+                let secs = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                ids.into_iter().filter_map(|id| Some((id, secs(when(id)?)))).collect::<std::collections::HashMap<i32, u64>>()
+            })
+        );
+        let (rows, made) = (rows?, made?);
         for e in list.as_array_mut().into_iter().flatten() {
-            if let Some(id) = e["id"].as_i64().and_then(|id| i32::try_from(id).ok()) {
-                e["thumb"] = json!(crate::thumbs::url(id));
-                if let Some(s) = sizes.iter().find(|s| s["id"] == id) {
-                    e["w"] = s["width"].clone();
-                    e["h"] = s["height"].clone();
-                    e["image"] = json!(s["mime"].as_str().is_some_and(|m| m.starts_with("image/")));
-                }
+            let Some(id) = e["id"].as_i64().and_then(|id| i32::try_from(id).ok()) else { continue };
+            e["thumb"] = json!(crate::thumbs::url(id));
+            let Some(r) = rows.iter().find(|r| r.i64("id") == Some(id.into())) else { continue };
+            let mime = r.string("mime");
+            if let (Some(w @ 1..), Some(h @ 1..)) = (r.i64("width"), r.i64("height")) {
+                e["w"] = json!(w);
+                e["h"] = json!(h);
+            }
+            e["image"] = json!(mime.starts_with("image/"));
+            e["mode"] = json!(["nsfl", "nsfw", "sfw"].into_iter().find(|m| r.bool(m)).unwrap_or("untagged"));
+            if crate::media::preview::has_one(&mime) {
+                let file = crate::thumbs::preview_file(id);
+                // (with its time: a replaced file's preview has the same name)
+                e["preview"] = json!(made.get(&id).map_or(format!("/t/{file}"), |t| format!("/t/{file}?v={t}")));
+                e["made"] = json!(made.contains_key(&id));
             }
         }
         return Ok(json_body(&json!({ "success": true, "near": list })));

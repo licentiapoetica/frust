@@ -7,6 +7,7 @@ pub mod duration;
 pub mod fit;
 pub mod mime;
 pub mod multipart;
+pub mod preview;
 pub mod queue;
 pub mod transcode;
 

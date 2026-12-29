@@ -64,7 +64,7 @@ pub fn dhash(buf: &[u8]) -> String {
     out
 }
 
-async fn probe_duration(path: &Path) -> Option<f64> {
+pub async fn probe_duration(path: &Path) -> Option<f64> {
     let p = s(path);
     let out = proc::spawn_with("ffprobe", &["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", &p], quiet())
         .await
@@ -306,7 +306,15 @@ pub async fn gen_thumbnail(cfg: &Config, filename: &str, mime: &str, itemid: i64
         }
     };
     let res = match &work {
-        Some(w) => thumbnail_inner(cfg, w, filename, mime, itemid, link, &b_dir, &c_dir, &out_path, thumb_size, &spec, &mut cover).await,
+        Some(w) => {
+            let source = if is_plain_name(filename) { b_dir.join(filename) } else { PathBuf::new() };
+            // (boxed: the callers' futures are large enough for the stack already)
+            tokio::join!(
+                Box::pin(thumbnail_inner(cfg, w, filename, mime, itemid, link, &b_dir, &c_dir, &out_path, thumb_size, &spec, &mut cover)),
+                Box::pin(super::preview::make(cfg, &source, mime, &t_dir, itemid))
+            )
+            .0
+        }
         None => Err(anyhow::anyhow!("no work dir")),
     };
     match res {

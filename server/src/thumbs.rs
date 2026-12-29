@@ -63,9 +63,25 @@ pub fn board_file(id: impl Into<i64>) -> String {
     format!("{}_board.webp", stem(id))
 }
 
+/// `<name>_pre.webp`: a small preview of the whole picture ([`crate::media::preview`]).
+pub fn preview_file(id: impl Into<i64>) -> String {
+    format!("{}_pre.webp", stem(id))
+}
+
+/// `<name>_pre_blur.webp`
+pub fn preview_blur_file(id: impl Into<i64>) -> String {
+    format!("{}_pre_blur.webp", stem(id))
+}
+
+/// Everything item `id` can have in `t/`.
+pub fn all_files(id: i64) -> Vec<String> {
+    vec![file(id), blur_file(id), board_file(id), preview_file(id), preview_blur_file(id)]
+}
+
 /// A picture's name without what says which of the item's pictures it is.
 pub fn base_of(stem: &str) -> &str {
-    stem.strip_suffix("_blur").or_else(|| stem.strip_suffix("_board")).unwrap_or(stem)
+    let s = stem.strip_suffix("_blur").unwrap_or(stem);
+    s.strip_suffix("_board").or_else(|| s.strip_suffix("_pre")).unwrap_or(s)
 }
 
 /// `/t/<name>.webp`
@@ -176,6 +192,9 @@ mod tests {
             let s = stem(id);
             assert!(s.len() == 32 && seen.insert(s.clone()), "{s}");
             assert_eq!(id_of(&s), Some(id));
+        }
+        for f in all_files(7) {
+            assert_eq!(id_of(base_of(f.strip_suffix(".webp").unwrap())), Some(7), "{f}");
         }
         let s = stem(7);
         for i in 0..32 {

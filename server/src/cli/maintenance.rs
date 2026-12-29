@@ -267,9 +267,7 @@ pub async fn clean(st: &AppState, args: &Args) -> Result<i32> {
         let Some(id) = r.i64("id") else { continue };
         let dest = r.string("dest");
         ref_b.insert(dest.clone());
-        ref_t.insert(crate::thumbs::file(id));
-        ref_t.insert(crate::thumbs::blur_file(id));
-        ref_t.insert(crate::thumbs::board_file(id));
+        ref_t.extend(crate::thumbs::all_files(id));
         if r.bool("active") && !r.bool("is_deleted") {
             if r.str("mime") != Some("video/youtube") && !b_dir.join(&dest).exists() {
                 missing_b.push(id);

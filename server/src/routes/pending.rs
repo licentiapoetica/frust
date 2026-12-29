@@ -167,7 +167,8 @@ async fn thumb(st: AppState, req: Req) -> Res {
 /// Every file a pending upload keeps in the pending folder (main file, thumbs, cover art, album sub-items).
 async fn pending_files_of(st: &AppState, row: &Row, id: i64) -> Vec<PathBuf> {
     let p = st.cfg().paths.pending.clone();
-    let mut files = vec![p.join("t").join(crate::thumbs::file(id)), p.join("t").join(crate::thumbs::blur_file(id)), p.join("ca").join(crate::thumbs::file(id))];
+    let mut files: Vec<PathBuf> = crate::thumbs::all_files(id).iter().map(|f| p.join("t").join(f)).collect();
+    files.push(p.join("ca").join(crate::thumbs::file(id)));
     let dest = row.string("dest");
     if !dest.is_empty() && row.str("mime") != Some("video/youtube") && is_plain_name(&dest) {
         files.push(p.join("b").join(&dest));
