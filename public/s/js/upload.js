@@ -260,6 +260,7 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
                         stageEl.innerHTML = `${window.escapeHtmlUpload(errMsg)} (<a href="/${notif.item_id}" class="repost-link">view existing</a>)`;
                     } else {
                         stageEl.textContent = errMsg;
+                        window.f0ckLinkHelp?.(stageEl);
                     }
                     stageEl.style.color = '#ff5050';
                 }
@@ -347,6 +348,7 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
                                     stageEl.innerHTML = `${window.escapeHtmlUpload(errMsg)} (<a href="/${n.item_id}" class="repost-link">view existing</a>)`;
                                 } else {
                                     stageEl.textContent = errMsg;
+                                    window.f0ckLinkHelp?.(stageEl);
                                 }
                                 stageEl.style.color = '#ff5050';
                             }
@@ -2982,6 +2984,7 @@ window.initUploadForm = (selector) => {
                             statusDiv.innerHTML = '✕ ' + window.escapeHtmlUpload(err.message) + ` (<a href="/${err.repost}" class="repost-link">view existing</a>)`;
                         } else {
                             statusDiv.textContent = '✕ ' + err.message;
+                            window.f0ckLinkHelp?.(statusDiv);
                         }
                         statusDiv.className = 'upload-status error';
                         restoreBtn();
@@ -3189,6 +3192,7 @@ window.initUploadForm = (selector) => {
                         statusDiv.innerHTML = '✕ ' + window.escapeHtmlUpload(err.message) + ` (<a href="/${err.repost}" class="repost-link">view existing</a>)`;
                     } else {
                         statusDiv.textContent = '✕ ' + err.message;
+                        window.f0ckLinkHelp?.(statusDiv);
                     }
                     statusDiv.className = 'upload-status error';
                     if (progressContainer) progressContainer.style.display = 'none';
@@ -3343,6 +3347,7 @@ window.initUploadForm = (selector) => {
                             statusDiv.innerHTML = '✕ ' + window.escapeHtmlUpload(err.message) + ` (<a href="/${err.repost}" class="repost-link">view existing</a>)`;
                         } else {
                             statusDiv.textContent = '✕ ' + err.message;
+                            window.f0ckLinkHelp?.(statusDiv);
                         }
                         statusDiv.className = 'upload-status error';
                         if (progressContainer) progressContainer.style.display = 'none';

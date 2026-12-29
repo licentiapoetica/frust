@@ -315,8 +315,9 @@ pub async fn video_has_no_sound(path: &Path) -> bool {
     }
 }
 
-/// Upload error for a video with [`broken_timestamps`].
-pub const BROKEN_TIMESTAMPS_MSG: &str = "This video has broken timestamps and would freeze or stutter. Re-encode it and upload it again.";
+/// Upload error for a video with [`broken_timestamps`]. The pages turn `/encoding` into a link
+/// (`f0ckLinkHelp`, f0ck-core.js).
+pub const BROKEN_TIMESTAMPS_MSG: &str = "This video has broken timestamps and would freeze or stutter. How to fix it: /encoding";
 
 /// From this share of frames on that are shown at the same time as another one, a video is refused.
 /// Of 1496 ordinary MP4s none had more than 0.2 %; the file that froze Firefox had 18 %.

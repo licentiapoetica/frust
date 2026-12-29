@@ -446,8 +446,23 @@ window.F0ckLive = (() => {
 // ── Text of a flash message ───────────────────────────────────────────────────────────────
 // Always text, never HTML: tag names, file names and server messages end up in it. `link`
 // ({ href, text }, an address on this site) is added after it.
+// "How to fix it: /encoding" in a server's message (plain text): the path becomes a link, in a new
+// tab so that a half filled in upload form stays.
+window.f0ckLinkHelp = (el) => {
+  const text = el.textContent;
+  const at = text.search(/\/encoding\b/);
+  if (at < 0) return;
+  const a = document.createElement('a');
+  a.className = 'f0ck-flash-link';
+  a.href = '/encoding';
+  a.target = '_blank';
+  a.textContent = '/encoding';
+  el.replaceChildren(text.slice(0, at), a, text.slice(at + '/encoding'.length));
+};
+
 window.f0ckFlashText = (el, message, link) => {
   el.textContent = String(message ?? '');
+  window.f0ckLinkHelp(el);
   if (!link || !/^\/(?![\/\\])/.test(link.href || '')) return;
   const a = document.createElement('a');
   a.className = 'f0ck-flash-link';
