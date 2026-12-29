@@ -248,6 +248,8 @@
         <section class="adm-section">
             <h2 class="adm-section-title"><i class="fa-solid fa-user-secret"></i> Tor</h2>
             <p class="adm-muted">{% if sg.tor_on %}.onion visitors are counted per Tor circuit when Tor sends f0ckm the circuit on port {{ sg.tor_port }} (config/tor/torrc: <code>HiddenServicePort 80 f0ckm:{{ sg.tor_port }}</code> and <code>HiddenServiceExportCircuitID haproxy</code>). A hidden service still pointing at the main port works, but its visitors can't be told apart: they are counted together, as one guest.{% else %}The .onion service is off (websrv.enable_tor_hs).{% endif %}</p>
+            {% set te = sg.tor_exits %}
+            <p class="adm-muted">Tor visitors on the normal address: <a href="/admin/settings#tor">{{ {"readonly": "read only", "block": "blocked"}[te.mode] or "allowed" }}</a>.{% if te.mode != "allow" %} {% if te.at %}{{ te.count }} addresses of Tor exits known, fetched {{ te.at }}.{% else %}The list of Tor exits hasn't been fetched yet, so nobody is recognised.{% endif %}{% endif %}</p>
         </section>
     </div>
     <script src="/s/js/views/admin/scrapers.js?v={{ mtime("/public/s/js/views/admin/scrapers.js") }}"></script>

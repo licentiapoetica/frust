@@ -1,0 +1,32 @@
+{#- What Tor visitors of the normal address get while they are blocked, or after
+    sending a plain form while they are read only (`read_only`; crate::tor_exits, admin panel → Site settings → Tor): standalone, HTTP 403. Own CSS (tor-blocked.css), no site CSS, no scripts.
+    `onion`: the site's .onion address when it has one that is on. -#}
+<!doctype html>
+<html lang="{{ (lang or "en") }}">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ ("Read only through Tor" if read_only else "No Tor here") }} – {{ domain }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" {% if (custom_favicon and (custom_favicon|length > 0)) %}href="{{ custom_favicon }}"{% else %} type="image/gif" href="/s/img/favicon.gif"{% endif %} />
+  <link rel="stylesheet" href="/s/css/tor-blocked.css?v={{ mtime("/public/s/css/tor-blocked.css") }}">
+</head>
+<body class="tb-body">
+  <main class="tb-box">
+    {% if read_only %}
+    <h1 class="tb-title">Read only through Tor</h1>
+    <p class="tb-text">You are coming through the Tor network. You can look around on {{ domain }}, but not register, post or change anything.</p>
+    {% else %}
+    <h1 class="tb-title">No Tor here</h1>
+    <p class="tb-text">You are coming through the Tor network, and {{ domain }} doesn't accept that at the moment.</p>
+    {% endif %}
+    {% if onion %}
+    <p class="tb-text">The site has an address inside Tor that you can use instead:</p>
+    <p class="tb-text"><a class="tb-link" href="{{ onion }}">{{ onion }}</a></p>
+    {% else %}
+    <p class="tb-text">Open it in a browser without Tor instead.</p>
+    {% endif %}
+    <p class="tb-text">{% if read_only %}<a class="tb-login" href="/">Back to the site</a>{% else %}<a class="tb-login" href="/login?form">Sign in as admin</a>{% endif %}</p>
+  </main>
+</body>
+</html>

@@ -331,6 +331,14 @@ When running `docker compose up -d`, Tor automatically generates a `.onion` addr
 cat ./f0ckm-data/tor/f0ckm_hs/hostname
 ```
 
+### Tor visitors on the normal address
+
+Admin → Site settings → Tor decides what visitors who open the normal address through Tor can do:
+everything, read only (look around and sign in, but not register, post or change anything), or
+nothing (a page that points to the `.onion` address if there is one). They are recognised by the
+Tor Project's public lists of exits, fetched every hour through `main.socks` while the setting isn't
+"Allow". Admins always pass. Your proxy has to pass on the visitor's address (`X-Real-IP`), as for bans.
+
 ### Automatic Onion-Location Header
 
 To advertise your `.onion` address to Tor Browser users visiting your clearnet site, add your `.onion` address to `config.yaml`:

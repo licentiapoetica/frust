@@ -150,6 +150,11 @@ pub const SECTIONS: &[Section] = &[
         intro: "What is stored about visitors, and for how long. The privacy page shows these values. Hashing IPs stays in config.yaml, with its secret.",
     },
     Section {
+        id: "tor",
+        title: "Tor",
+        intro: "Visitors who open the site's normal address through Tor. They are recognised by the public list of Tor exits, refreshed every hour. A VPN doesn't count as Tor. The .onion address is not affected: config.yaml's websrv.enable_tor_hs switches it on and off.",
+    },
+    Section {
         id: "appearance",
         title: "Appearance",
         intro: "How the site looks until a visitor picks their own. Favicon, brand image and text are on the dashboard (Branding); fonts are uploaded under Tools → Fonts.",
@@ -977,6 +982,17 @@ pub const SETTINGS: &[Setting] = &[
     },
     toggle("enable_nsfl", "media", "Ratings", "NSFL", "The NSFL rating and mode. Off: NSFL uploads are refused and the mode is hidden.", false),
     toggle("enable_item_slugs", "media", "Addresses", "Item slugs", "Items are addressed by a random 11-character slug instead of their number.", true),
+    // Tor
+    Setting {
+        key: crate::tor_exits::SETTING,
+        section: "tor",
+        group: "",
+        label: "Tor on the normal address",
+        description: "\"Read only\": Tor visitors can look around and sign in, but not register, post, comment, upload or change anything. \"Block\": they get a page saying that Tor isn't allowed, with the .onion address if there is one; they still reach the login. Admins always pass. The first list is fetched when you switch this on; the Scrapers page shows how many exits are known.",
+        kind: Kind::Pick { options: crate::tor_exits::pick_modes, many: false },
+        default: r#""allow""#,
+        restart: false,
+    },
     // Admin dashboard
     Setting {
         key: crate::admin_confirm::SETTING,

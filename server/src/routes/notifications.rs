@@ -794,7 +794,8 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
 
 // ── Postgres LISTEN ─────────────────────────────────────────────────────────
 
-const CHANNELS: [&str; 25] = [
+const CHANNELS: [&str; 26] = [
+    crate::tor_exits::KEY,
     "boards",
     "notifications",
     "features",
@@ -941,6 +942,12 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
         }
         // settings changed in the admin panel (by any process): take them over
         "features" => crate::site_config::reload(st).await,
+        // a server fetched the list of Tor exits again
+        crate::tor_exits::KEY => {
+            if let Err(e) = crate::tor_exits::load(st).await {
+                tracing::error!("[TOR] Loading the list of exits failed: {e:#}");
+            }
+        }
         // a board was made, changed or deleted: this process reads them again
         "boards" => crate::boards::load(st).await,
         "emojis_updated" => HUB.broadcast(&json!({ "type": "emojis_updated" })),

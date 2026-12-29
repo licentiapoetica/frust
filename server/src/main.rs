@@ -53,6 +53,7 @@ mod state;
 #[cfg(test)]
 mod testdb;
 mod thumbs;
+mod tor_exits;
 mod tor_listener;
 mod tpl;
 mod util;
@@ -213,6 +214,9 @@ fn spawn_background_tasks(st: &state::AppState) {
     // Play time of videos and songs (timecodes on thumbnails), every 30 s
     media::duration::spawn_filler(st);
 
+    // Addresses of the Tor exits, hourly while Tor visitors are blocked or read only
+    tor_exits::spawn(st);
+
     // Postgres LISTEN → live event socket (/api/notifications/ws)
     routes::notifications::spawn_listener(st);
 
@@ -344,6 +348,7 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
         i18n,
         caches: state::Caches::new(),
         features: Default::default(),
+        tor_exits: Default::default(),
         git_hash: git_hash(),
         process_secret: util::random_hex(32),
         http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build()?,

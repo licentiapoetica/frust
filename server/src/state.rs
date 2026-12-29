@@ -100,6 +100,8 @@ pub struct Inner {
     pub router: std::sync::OnceLock<Arc<crate::http::Router>>,
     /// The admin panel's settings (crate::site_config).
     pub features: crate::site_config::State,
+    /// Addresses of the Tor exits (crate::tor_exits).
+    pub tor_exits: ArcSwap<crate::tor_exits::Exits>,
 }
 
 #[derive(Clone)]

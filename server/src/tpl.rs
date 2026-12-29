@@ -1483,7 +1483,7 @@ mod tests {
                          { "bucket": "1000+", "clients": 2, "requests": 8000, "items": 50, "files": 50, "thumbs": 0, "assets": 0, "pages": 0, "api": 0, "referer": 0 } ],
                 "top": [ { "who": who("ip:0123456789abcdef", "guest", "ip 01234567", None), "max_h": 4012, "peak": 1720, "hours": 3, "things": 8000, "requests": 8000,
                            "thumbs": 0, "assets": 0, "referer": 0, "ua": ua, "ua_class": "browser", "last": "2026-11-25 14:00" } ],
-                "tor_port": 1338, "tor_on": true,
+                "tor_port": 1338, "tor_on": true, "tor_exits": { "mode": "block", "count": 2412, "at": "2026-12-29 18:00 UTC" },
             },
         });
         let out = env.get_template("admin/scrapers.html").unwrap().render(to_jvalue(&filled)).unwrap();
