@@ -61,8 +61,9 @@ const ANNOUNCE_MAX: usize = 30;
 const WATCH_EPS: usize = 100;
 /// How often the running server (or the watch) looks for items deleted or tagged on the remote.
 const GONE_EVERY: Duration = Duration::from_secs(55);
-/// How often new tags and uploads are sent to the remote.
-const PUSH_EVERY: Duration = Duration::from_secs(55);
+/// Held while a batch of the remote's items or tags is asked for and stored, and while sending: an
+/// answer from before something was sent must not undo it here.
+static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// `items/bulk` calls for older items per such look (the newest items are asked for every time).
 const GONE_OLDER_CALLS: usize = 2;
 /// Items taken off open pages live per round of hiding (more is a clean-up, a reload shows it).
@@ -527,6 +528,7 @@ async fn sync_lane(st: &AppState, rc: &RemoteCfg, opts: &SyncOpts, lane: Option<
         let todo: Vec<i64> = if opts.full || first { ids.clone() } else { ids.iter().copied().filter(|i| !known.contains(i)).collect() };
 
         for chunk in todo.chunks(BULK_MAX) {
+            let _busy = BUSY.lock().await;
             let bulk = call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": chunk, "include_tags": true, "include_favorites": true, "mode": rc.mode }))).await?;
             for entry in bulk["items"].as_array().cloned().unwrap_or_default() {
                 let rid = entry["item"]["id"].as_i64().unwrap_or(0);
@@ -880,6 +882,7 @@ async fn compare(st: &AppState, rc: &RemoteCfg, items: &[Mirrored], tags: bool) 
     let mut users = Users::new(rc);
     let mut announced = 0;
     for chunk in items.chunks(BULK_MAX - 1) {
+        let _busy = BUSY.lock().await;
         let found = ask(rc, chunk.iter().map(|m| m.remote_id).collect(), there, tags).await?;
         let (present, absent): (Vec<&Mirrored>, Vec<&Mirrored>) = chunk.iter().partition(|m| found.contains_key(&m.remote_id));
         done.hidden += hide(st, absent.iter().filter(|m| !m.gone).map(|m| m.item_id).collect(), &mut announced).await?;
@@ -1155,6 +1158,7 @@ impl Watcher {
                 .filter(|i| *i > seen)
                 .collect();
             for chunk in ids.chunks(BULK_MAX) {
+                let _busy = BUSY.lock().await;
                 let bulk =
                     call(rc, "/api/v3/items/bulk", Some(&json!({ "ids": chunk, "include_tags": true, "include_favorites": true, "mode": rc.mode }))).await?;
                 for entry in bulk["items"].as_array().cloned().unwrap_or_default() {
@@ -1213,13 +1217,13 @@ impl Watcher {
 /// watch for new items (`remote.watch` seconds), one after the other in one task. Settings are
 /// re-read every round, so a config reload starts or stops either.
 pub fn spawn_sync(st: &AppState) {
+    tokio::spawn(push::run(st.clone()));
     let st = st.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         let mut last_sync: Option<Instant> = None;
         let mut last_watch: Option<Instant> = None;
         let mut watcher = Watcher::default();
-        let mut last_push: Option<Instant> = None;
         loop {
             let mut tick = 60;
             if let Some(rc) = settings(&st.cfg()) {
@@ -1254,17 +1258,6 @@ pub fn spawn_sync(st: &AppState) {
                         }
                         Ok(_) => {}
                         Err(e) => tracing::warn!("[REMOTE] looking for changes on {} failed: {e:#}", rc.base),
-                    }
-                }
-                // Also with sending off: what is added meanwhile stays here
-                if last_push.is_none_or(|l| l.elapsed() >= PUSH_EVERY) {
-                    last_push = Some(Instant::now());
-                    match push::round(&st, &rc).await {
-                        Ok(s) if s != push::Sent::default() => {
-                            tracing::info!("[REMOTE] sent to {}: {} file(s), {} tag(s), {} tag(s) removed", rc.base, s.files, s.tags, s.untagged)
-                        }
-                        Ok(_) => {}
-                        Err(e) => tracing::warn!("[REMOTE] sending to {} failed, tried again: {e:#}", rc.base),
                     }
                 }
                 if rc.watch > 0 {

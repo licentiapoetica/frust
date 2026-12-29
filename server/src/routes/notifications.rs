@@ -949,7 +949,10 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
             HUB.broadcast(&json!({ "type": "maintenance", "data": { "enabled": st.settings.maintenance_on() } }));
         }
         // settings changed in the admin panel (by any process): take them over
-        "features" => crate::site_config::reload(st).await,
+        "features" => {
+            crate::site_config::reload(st).await;
+            crate::remote::push::wake();
+        }
         // a server fetched the list of Tor exits again
         crate::tor_exits::KEY => {
             if let Err(e) = crate::tor_exits::load(st).await {
@@ -975,6 +978,9 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
 }
 
 async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
+    if matches!(channel, "tags" | "new_item") {
+        crate::remote::push::wake();
+    }
     match channel {
         "notifications" => {
             let ty = data["type"].as_str().unwrap_or("").to_string();

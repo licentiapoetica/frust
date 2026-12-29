@@ -5,7 +5,7 @@
 //! * `remote_tags` remembers per mirrored item which tags the remote had. A tag here without a row
 //!   there is new here; a row without its tag was removed here; a row the remote doesn't confirm any
 //!   more was removed there ([`merge_tags`]). Tags that stay here only have `there = false`.
-//! * [`round`] runs once a minute and sends what is new. What was added while sending was off (or by
+//! * [`round`] sends what is new: right when something is added ([`wake`]), and once a minute. What was added while sending was off (or by
 //!   someone whose tags aren't sent) is marked as staying here, so switching it on publishes nothing old.
 //! * Removing a tag here takes it off the remote only when it was sent from here and is still ours
 //!   there. Any other tag of the remote's comes back with the next look.
@@ -26,6 +26,10 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(900);
 const TAG_MAX: usize = 70;
 /// Since when uploads are sent: `<whose>|<remote>|<unix seconds>`.
 const SINCE: &str = "remote_push_since";
+/// Without being woken, a round comes this often (retries, and changes that sent no live event).
+const EVERY: Duration = Duration::from_secs(60);
+/// Between being woken and the round: an upload's or several tags' other rows get in too.
+const SETTLE: Duration = Duration::from_secs(1);
 /// One process sends at a time.
 const LOCK: i64 = 0x7265_6d70;
 
@@ -196,14 +200,49 @@ pub(super) async fn uploader_of(st: &AppState, item: i64) -> Result<i64> {
     Ok(id.unwrap_or(0) as i64)
 }
 
+static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Something may be new to send: a tag, an upload, the settings (called for their live events).
+pub fn wake() {
+    WAKE.notify_one();
+}
+
+/// Sends while the server runs. Also with sending off: what is added meanwhile is marked as staying here.
+pub(super) async fn run(st: AppState) {
+    loop {
+        let mut again = false;
+        if let Some(rc) = settings(&st.cfg()) {
+            match round(&st, &rc).await {
+                Ok(s) if s != Sent::default() => {
+                    // (a round takes a few files and items, there can be more)
+                    again = true;
+                    tracing::info!("[REMOTE] sent to {}: {} file(s), {} tag(s), {} tag(s) removed", rc.base, s.files, s.tags, s.untagged);
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!("[REMOTE] sending to {} failed, tried again: {e:#}", rc.base),
+            }
+        }
+        if !again {
+            let _ = tokio::time::timeout(EVERY, WAKE.notified()).await;
+        }
+        tokio::time::sleep(SETTLE).await;
+    }
+}
+
 /// Send what is new here: uploads, then tags.
 pub async fn round(st: &AppState, rc: &RemoteCfg) -> Result<Sent> {
+    // Before any waiting: what is uploaded right after switching it on counts
+    let since = since(st, rc).await?;
+    let _busy = BUSY.lock().await;
     let mut lock = st.db.begin().await?;
     if sql!("SELECT pg_try_advisory_xact_lock(", LOCK, ")").fetch_scalar::<bool, _>(&mut *lock).await? != Some(true) {
         return Ok(Sent::default());
     }
     let mut sent = Sent::default();
-    let files = send_files(st, rc, &mut sent).await;
+    let files = match since {
+        Some(s) => send_files(st, rc, s, &mut sent).await,
+        None => Ok(()),
+    };
     let tags = send_tags(st, rc, &mut sent).await;
     lock.commit().await?;
     files.and(tags).map(|()| sent)
@@ -364,8 +403,7 @@ async fn since(st: &AppState, rc: &RemoteCfg) -> Result<Option<i64>> {
     Ok(Some(s))
 }
 
-async fn send_files(st: &AppState, rc: &RemoteCfg, sent: &mut Sent) -> Result<()> {
-    let Some(since) = since(st, rc).await? else { return Ok(()) };
+async fn send_files(st: &AppState, rc: &RemoteCfg, since: i64, sent: &mut Sent) -> Result<()> {
     let mut q = sql!(
         r#"SELECT i.id, i.dest, i.mime, COALESCE(p.tries, 0) AS tries,
                   (SELECT CASE WHEN bool_or(t.normalized IN ('nsfw', 'nsfl')) THEN 2 WHEN bool_or(t.normalized = 'sfw') THEN 1 ELSE 0 END
@@ -705,6 +743,23 @@ mod tests {
         let count = async || sql!("SELECT count(*) FROM items WHERE id IN (2, 3)").fetch_scalar::<i64, _>(&st.db).await.unwrap().unwrap();
         assert_eq!(sql!("SELECT remote_id::bigint FROM remote_items WHERE uploaded AND item_id = 3").fetch_scalar::<i64, _>(&st.db).await.unwrap(), Some(103));
         assert_eq!(count().await, 2);
+
+        // While the server runs: the live event of a new tag sends it right away
+        let mut cfg = (*st.cfg()).clone();
+        cfg.raw["remote"]["push_tags"] = json!(2);
+        st.cfg.store(Arc::new(cfg));
+        let server = tokio::spawn(run(st.clone()));
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        tag(2, "right away", 10).await;
+        wake();
+        let mut waited = 0;
+        while !f.tags(102).contains(&"right away/mirror".to_string()) {
+            assert!(waited < 50, "not sent within 5 seconds");
+            waited += 1;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        server.abort();
+
         purge(st, &base).await.unwrap();
         assert_eq!(count().await, 1);
         assert!(st.cfg().paths.b.join(&dest).exists());
