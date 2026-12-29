@@ -313,6 +313,14 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   width: var(--pic-thumb);
   height: var(--pic-thumb);
 }
+/* the thumbnail dissolving into the real file (a canvas in the picture's place) */
+.f0ck-skim-fx {
+  position: absolute;
+  left: calc(50% - var(--pic-w) / 2);
+  top: var(--pic-top, calc(50% - var(--pic-h) / 2));
+  width: var(--pic-w);
+  height: var(--pic-h);
+}
 /* f0ckm with "Cube between posts": the thumbnails are the sides of a cube, turned a quarter a step
    (--skim-angle). The same axis, depth and shade as the item's own cube (f0ckm.css) */
 .f0ck-skim.is-cube {
