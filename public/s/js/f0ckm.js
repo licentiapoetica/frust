@@ -23514,139 +23514,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 })();
 
-// ── Steuerung haptic & sound feedback ─────────────────────────────────────────
+// ── Steuerung haptic & press feedback ─────────────────────────────────────────
 (function() {
-  let _audioCtx = null;
-  let _clickBuffer = null;
-
-  function getAudioContext() {
-    if (_audioCtx && _audioCtx.state !== 'closed') return _audioCtx;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    try {
-      _audioCtx = new AudioCtx();
-    } catch (e) {
-      return null;
-    }
-    return _audioCtx;
-  }
-
-  // Pre-synthesize the mechanical tactile click into an AudioBuffer
-  // so rapid clicks never drop due to oscillator scheduling or ramp cutoff
-  function createClickBuffer(ctx) {
-    try {
-      const sampleRate = ctx.sampleRate || 44100;
-      const duration = 0.035;
-      const length = Math.ceil(sampleRate * duration);
-      const buf = ctx.createBuffer(1, length, sampleRate);
-      const data = buf.getChannelData(0);
-
-      let oscPhase = 0;
-      let snapPhase = 0;
-      for (let i = 0; i < length; i++) {
-        const t = i / sampleRate;
-        // Warm body oscillator: 420Hz sweeping down to 110Hz exponentially over 24ms
-        const oscFreq = t < 0.024 ? 420 * Math.pow(110 / 420, t / 0.024) : 110;
-        oscPhase += (2 * Math.PI * oscFreq) / sampleRate;
-        let oscGain = 0;
-        if (t <= 0.0015) {
-          oscGain = t / 0.0015;
-        } else if (t <= 0.024) {
-          oscGain = Math.pow(0.0001, (t - 0.0015) / 0.0225);
-        }
-        const oscVal = Math.sin(oscPhase) * oscGain;
-
-        // Subtle transient snap layer: 1200Hz down to 320Hz triangle wave over 8ms
-        const snapFreq = t < 0.008 ? 1200 * Math.pow(320 / 1200, t / 0.008) : 320;
-        snapPhase += snapFreq / sampleRate;
-        const normSnapPhase = snapPhase - Math.floor(snapPhase);
-        const snapTri = 4 * Math.abs(normSnapPhase - 0.5) - 1;
-        let snapGain = 0;
-        if (t <= 0.001) {
-          snapGain = (t / 0.001) * 0.3;
-        } else if (t <= 0.009) {
-          snapGain = 0.3 * Math.pow(0.0001 / 0.3, (t - 0.001) / 0.008);
-        }
-        const snapVal = snapTri * snapGain;
-
-        data[i] = (oscVal + snapVal) * 0.15;
-      }
-      return buf;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function playSteuerungClickSound() {
-    try {
-      const ctx = getAudioContext();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
-      if (!_clickBuffer || _clickBuffer.sampleRate !== ctx.sampleRate) {
-        _clickBuffer = createClickBuffer(ctx);
-      }
-
-      if (_clickBuffer) {
-        const source = ctx.createBufferSource();
-        source.buffer = _clickBuffer;
-        source.connect(ctx.destination);
-        source.start(0);
-        return;
-      }
-
-      // Live oscillator fallback with safe lookahead if buffer creation is unavailable
-      const t = Math.max(ctx.currentTime, 0) + 0.005;
-      const master = ctx.createGain();
-      master.gain.setValueAtTime(0.15, t);
-      master.connect(ctx.destination);
-
-      const osc = ctx.createOscillator();
-      const oscGain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(420, t);
-      osc.frequency.exponentialRampToValueAtTime(110, t + 0.024);
-
-      oscGain.gain.setValueAtTime(0.0001, t);
-      oscGain.gain.linearRampToValueAtTime(1.0, t + 0.002);
-      oscGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.024);
-
-      osc.connect(oscGain);
-      oscGain.connect(master);
-
-      const snap = ctx.createOscillator();
-      const snapGain = ctx.createGain();
-      snap.type = 'triangle';
-      snap.frequency.setValueAtTime(1200, t);
-      snap.frequency.exponentialRampToValueAtTime(320, t + 0.008);
-
-      snapGain.gain.setValueAtTime(0.0001, t);
-      snapGain.gain.linearRampToValueAtTime(0.3, t + 0.0015);
-      snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.009);
-
-      snap.connect(snapGain);
-      snapGain.connect(master);
-
-      osc.start(t);
-      snap.start(t);
-      osc.stop(t + 0.035);
-      snap.stop(t + 0.015);
-    } catch (e) {
-      // AudioContext blocked or unsupported
-    }
-  }
-
-  window.playSteuerungClickSound = playSteuerungClickSound;
-
-  let lastSoundTime = 0;
+  let lastFeedbackTime = 0;
   let lastPointerDownTime = 0;
 
   function resolveSteuerungTarget(el) {
     if (!el) return null;
     const steuerungEl = el.closest && el.closest('.steuerung a, .steuerung button, .steuerung [role="button"]');
     if (steuerungEl) return steuerungEl;
-    // "Back to top" below the comments: same click sound / haptics / press state as the nav controls
+    // "Back to top" below the comments: same haptics / press state as the nav controls
     const toTop = el.closest && el.closest('.mobile-scroll-to-top');
     if (toTop) return toTop;
     if (el.id === 'prev' || (el.classList && el.classList.contains('nav-prev')) || (el.closest && el.closest('.arrow-prev, .previous-post'))) {
@@ -23674,8 +23551,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const now = performance.now();
     // 15ms minimum gap to prevent accidental double-execution on the exact same gesture frame
-    if (now - lastSoundTime < 15) return;
-    lastSoundTime = now;
+    if (now - lastFeedbackTime < 15) return;
+    lastFeedbackTime = now;
     lastPointerDownTime = now;
 
     if (navigator.vibrate) {
@@ -23691,13 +23568,11 @@ document.addEventListener('DOMContentLoaded', () => {
         steuerungTarget.classList.remove('is-clicked');
       }, 150);
     }
-
-    playSteuerungClickSound();
   }
 
   window.triggerSteuerungFeedback = triggerSteuerungFeedback;
 
-  // Pointerdown fires immediately on finger/mouse press for instant 0ms latency tactile audio
+  // Pointerdown fires immediately on finger/mouse press for instant 0ms latency tactile feedback
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     const target = resolveSteuerungTarget(e.target);
@@ -23714,7 +23589,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const target = resolveSteuerungTarget(e.target);
     if (target) {
       const now = performance.now();
-      // If pointerdown already triggered sound for this user interaction, don't duplicate on click release
+      // If pointerdown already gave feedback for this user interaction, don't duplicate on click release
       if (now - lastPointerDownTime < 350) return;
       triggerSteuerungFeedback(target);
     }
