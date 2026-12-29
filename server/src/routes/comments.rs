@@ -138,6 +138,7 @@ async fn get_item_comments(st: AppState, req: Req) -> Res {
         polls::attach_polls(&st, &mut comments, polls::Viewer::of(&st, session)).await;
 
         let out: Vec<Value> = if is_anonymize_session(&cfg, session) {
+            sc::hide_quoted_names_in(&st, &mut comments, "content").await;
             comments.into_iter().map(|c| Value::Object(sc::anonymize(c, session.map(|s| s.id)))).collect()
         } else {
             comments.into_iter().map(Value::Object).collect()
@@ -179,8 +180,12 @@ async fn get_single_comment(st: AppState, req: Req) -> Res {
         Some(c) => {
             let mut one = [c];
             polls::attach_polls(&st, &mut one, polls::Viewer::of(&st, req.session())).await;
+            let anonymized = is_anonymize_session(&st.cfg(), req.session());
+            if anonymized {
+                sc::hide_quoted_names_in(&st, &mut one, "content").await;
+            }
             let [mut c] = one;
-            if is_anonymize_session(&st.cfg(), req.session()) {
+            if anonymized {
                 c = sc::anonymize(c, req.session().map(|s| s.id));
             }
             j(json!({ "success": true, "comment": c }), 200)
@@ -1243,7 +1248,11 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
         q.push(" and not exists (select 1 from tags_assign where item_id = i.id and tag_id = any(").bind(excluded).push("::int[]))");
     }
     q.push(" ORDER BY c.created_at DESC LIMIT ").bind(limit).push(" OFFSET ").bind(offset);
-    let comments = if hidden_from(st, session) { vec![] } else { q.fetch_all(&st.db).await? };
+    let mut comments = if hidden_from(st, session) { vec![] } else { q.fetch_all(&st.db).await? };
+    let anonymized = is_anonymize_session(&cfg, session);
+    if anonymized {
+        sc::hide_quoted_names_in(st, &mut comments, "content").await;
+    }
 
     let ids = sc::comment_ids(&comments);
     let mut files: HashMap<i64, Vec<Value>> = HashMap::new();
@@ -1258,7 +1267,6 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
         HashMap::new()
     });
 
-    let anonymized = is_anonymize_session(&cfg, session);
     let slugs = enable_item_slugs(&cfg);
     let processed: Vec<Value> = comments
         .into_iter()
@@ -1526,6 +1534,9 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
     let mut rows = sc::get_comments(st, &item_id.to_string(), sort, false).await;
     polls::attach_polls(st, &mut rows, polls::Viewer::page(st, r.session)).await;
     let anonymized = is_anonymize_session(&cfg, r.session);
+    if anonymized {
+        sc::hide_quoted_names_in(st, &mut rows, "content").await;
+    }
     let tr = st.i18n.translator(r.lang);
     let now = chrono::Utc::now();
 

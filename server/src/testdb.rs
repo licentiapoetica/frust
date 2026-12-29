@@ -1981,6 +1981,19 @@ mod tests {
         .execute(t.db())
         .await
         .unwrap();
+        // bob quotes zqname: as the button writes it, with the quoted text taken out, and quoting the quote
+        sqlx::raw_sql(
+            r#"INSERT INTO comments (id, item_id, user_id, content) VALUES (9100, 2, 10, 'quote me');
+               INSERT INTO comments (id, item_id, user_id, content) VALUES
+                 (9101, 2, 11, E'>>9100 \n>ZqName\n>quote me\nbutton'),
+                 (9102, 2, 11, E'>>9100\r\n>zqname\r\nedited'),
+                 (9103, 2, 11, E'>>9101 \n>bob\n>>>9100 \n>>ZqName\n>>quote me\n>button\nnested'),
+                 (9104, 2, 11, E'>>9100 \n>just green\nkept');
+               INSERT INTO notifications (user_id, type, reference_id, item_id) SELECT 77, 'mention', id, item_id FROM comments WHERE id > 9100;"#,
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
         let anon = format!("; session={}", t.login(77).await);
         let mut hits = vec![];
         let pages = [
@@ -2022,6 +2035,10 @@ mod tests {
             "/api/comment/1",
             "/api/comment/2",
             "/api/comment/3",
+            "/api/comment/9101",
+            "/api/comment/9102",
+            "/api/comment/9103",
+            "/notifications",
             "/activity?json=true",
             "/api/comments/recent",
             "/api/activity",
@@ -2066,6 +2083,13 @@ mod tests {
             }
         }
         assert!(hits.is_empty(), "{} pages show the name:\n{}", hits.len(), hits.join("\n"));
+        // the quotes are there, without the name; whoever may see names still reads them
+        let list = async |who: Option<&str>| t.get("/api/comments/2", who).await.body;
+        let guest = list(None).await;
+        for part in [r">>9100 \n>anonymous\n>quote me\nbutton", r">>9100\r\n>anonymous\r\nedited", r">>>9100 \n>>anonymous\n>>quote me", r">just green\nkept"] {
+            assert!(guest.contains(part), "{part}: {guest}");
+        }
+        assert!(list(Some(&format!("session={}", t.login(12).await))).await.contains(r">>9100 \n>ZqName\n>quote me"));
         // nor does the author's number or picture, or asking for the items of a name
         for p in ["/api/comments/2", "/activity?json=true"] {
             let v: Value = serde_json::from_str(&t.get(p, None).await.body).unwrap();

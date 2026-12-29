@@ -83,6 +83,12 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
     )
 }
 
+async fn hide_quoted_names(st: &AppState, s: &Session, rows: &mut [Row]) {
+    if is_anonymize_session(&st.cfg(), Some(s)) {
+        crate::social::comments::hide_quoted_names_in(st, rows, "comment_content").await;
+    }
+}
+
 /// `reason` from `data.reason`, slugs hidden when item slugs are off.
 fn process(st: &AppState, s: &Session, mut n: Row) -> Value {
     // About an item its reader can't open any more (made private since): no link, nothing of it
@@ -185,7 +191,8 @@ async fn unread(st: AppState, req: Req) -> Res {
     let nsfl = st.cfg().nsfl_tag_id() as i32;
     let q = sql!(@select_head(nsfl), @unread_filter(s), " ORDER BY n.created_at DESC LIMIT 1000");
     match q.fetch_all(&st.db).await {
-        Ok(rows) => {
+        Ok(mut rows) => {
+            hide_quoted_names(&st, s, &mut rows).await;
             let list: Vec<Value> = rows.into_iter().map(|n| process(&st, s, n)).collect();
             j(json!({ "success": true, "notifications": list }), 200)
         }
@@ -253,6 +260,7 @@ async fn history(st: &AppState, s: &Session, page: i64, limit: i64, tab: Option<
     if has_more {
         rows.pop();
     }
+    hide_quoted_names(st, s, &mut rows).await;
     Ok((rows.into_iter().map(|n| process(st, s, n)).collect(), has_more))
 }
 
@@ -1030,7 +1038,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             enrich_activity(st, &mut data).await;
             let to = Audience::load(st, &data["item_id"]).await;
             data["thumb"] = json!(crate::thumbs::url(crate::config::as_int(&data["item_id"]).unwrap_or(0)));
-            let ev = CommentEvent::new(st, "activity", data);
+            let ev = CommentEvent::new(st, "activity", data).await;
             for c in HUB.snapshot() {
                 // An unlisted item's comments don't show up in lists, only for its owner and staff
                 let listed = to.as_ref().is_some_and(|a| a.may_see(&c) && (a.item.visibility != 1 || a.has_link(&c)));
@@ -1112,10 +1120,10 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             // To those who may see the item, plus the comment's author
             let to = Audience::load(st, &data["item_id"]).await;
             let unlisted = to.as_ref().is_some_and(|a| a.item.visibility == 1);
-            let ev = CommentEvent::new(st, "comments", data.clone());
+            let ev = CommentEvent::new(st, "comments", data.clone()).await;
             // Its page is open to everyone with the link, but the event must not hand the link out
             data["item_slug"] = Value::Null;
-            let without_link = CommentEvent::new(st, "comments", data);
+            let without_link = CommentEvent::new(st, "comments", data).await;
             for c in HUB.snapshot() {
                 if ev.is_author(&c) {
                     ev.send(&c);
@@ -1273,7 +1281,7 @@ struct CommentEvent {
 }
 
 impl CommentEvent {
-    fn new(st: &AppState, kind: &str, data: Value) -> CommentEvent {
+    async fn new(st: &AppState, kind: &str, data: Value) -> CommentEvent {
         let mut d = data.clone();
         // only where there is a name: an edit or a pin has none
         if let Some(m) = d.as_object_mut() {
@@ -1284,6 +1292,10 @@ impl CommentEvent {
                     _ => {}
                 }
             }
+        }
+        if let Some(m) = d.as_object_mut() {
+            let texts = m.iter_mut().filter(|(k, _)| matches!(k.as_str(), "body" | "content")).map(|(_, v)| v);
+            crate::social::comments::hide_quoted_names(st, texts).await;
         }
         let cfg = st.cfg();
         CommentEvent {
@@ -1486,6 +1498,14 @@ mod tests {
         let g = got!("comments", comment(2));
         assert_eq!(names(&g), everyone);
         assert!(!g[0].1.contains("carol") && g[2].1.contains("carol"), "guests see no names (guest_anonymize): {g:?}");
+        for key in ["body", "content"] {
+            let mut quoting = comment(2);
+            quoting[key] = json!(">>1 \n>Carol\n>hi\nyes");
+            for channel in ["comments", "activity"] {
+                let g = got!(channel, quoting.clone());
+                assert!(!g[0].1.contains("Carol") && g[2].1.contains("Carol"), "{channel} {key}, a quote: {g:?}");
+            }
+        }
         let g = got!("comments", comment(5));
         let link: Vec<_> = g.iter().filter(|(_, m)| m.contains("slug5")).map(|(n, _)| *n).collect();
         assert_eq!((names(&g), link), (everyone.to_vec(), vec!["alice", "root"]), "the link of an unlisted item");
