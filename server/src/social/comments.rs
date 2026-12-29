@@ -296,11 +296,41 @@ fn quoted_names(text: &str) -> Vec<QuotedName<'_>> {
     out
 }
 
+/// What [`hide_mentions`] looks at, in this order: web addresses (they stay, `youtube.com/@channel`
+/// too), `[@name]` with or without a link to the profile, `@name`. After a letter it is a mention only
+/// without a dot: `me@example.com` stays.
+static ANY_MENTION_RE: Lazy<FancyRegex> = Lazy::new(|| {
+    FancyRegex::new(concat!(
+        r"(?P<address>https?://[^\s<>\[\]\x22]+|(?<![\w@.\-])[\w\-]+(?:\.[\w\-]+)+/[^\s<>\[\]\x22]*)",
+        r"|\[@[^\]\n]+\](?P<profile>\(/user/[^)\s]*\))?",
+        r"|(?<!\w)@[A-Za-z0-9_\-.]*[A-Za-z0-9_\-]",
+        r"|(?<=\w)@[A-Za-z0-9_\-]+(?![\w.\-]*\.\w)",
+    ))
+    .expect("any mention regex")
+});
+
+/// Every mention as `@anonymous`, whether or not there is (still) someone of that name.
+fn hide_mentions(text: &str) -> String {
+    ANY_MENTION_RE
+        .replace_all(text, |c: &fancy_regex::Captures<str>| {
+            let whole = &c[0];
+            if c.name("address").is_some() {
+                whole.to_string()
+            } else if c.name("profile").is_some() {
+                "[@anonymous](/user/anonymous)".into()
+            } else if whole.starts_with('[') {
+                "[@anonymous]".into()
+            } else {
+                "@anonymous".into()
+            }
+        })
+        .into_owned()
+}
+
 /// The texts as someone who doesn't get to see names (`is_anonymize_session`) reads them: a quote
-/// says "anonymous" instead of the name the quote button wrote into it.
-pub async fn hide_quoted_names<'a>(st: &AppState, texts: impl IntoIterator<Item = &'a mut Value>) {
-    let mut texts: Vec<&mut String> =
-        texts.into_iter().filter_map(|v| if let Value::String(s) = v { Some(s) } else { None }).filter(|s| !quoted_names(s).is_empty()).collect();
+/// says "anonymous" instead of the name the quote button wrote into it, and so does a mention.
+pub async fn hide_names<'a>(st: &AppState, texts: impl IntoIterator<Item = &'a mut Value>) {
+    let mut texts: Vec<&mut String> = texts.into_iter().filter_map(|v| if let Value::String(s) = v { Some(s) } else { None }).collect();
     let mut ids: Vec<i32> = texts.iter().flat_map(|t| quoted_names(t)).filter(|q| !q.sure).map(|q| q.id).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -340,18 +370,18 @@ pub async fn hide_quoted_names<'a>(st: &AppState, texts: impl IntoIterator<Item 
                 None => l.to_string(),
             })
             .collect();
-        **text = new.join("\n");
+        **text = hide_mentions(&new.join("\n"));
     }
 }
 
-/// [`hide_quoted_names`] in the column `key` of the rows.
-pub async fn hide_quoted_names_in(st: &AppState, rows: &mut [Row], key: &str) {
-    hide_quoted_names(st, rows.iter_mut().filter_map(|r| r.get_mut(key))).await;
+/// [`hide_names`] in the column `key` of the rows.
+pub async fn hide_names_in(st: &AppState, rows: &mut [Row], key: &str) {
+    hide_names(st, rows.iter_mut().filter_map(|r| r.get_mut(key))).await;
 }
 
 /// Anonymized copy of a comment row (`isAnonymizeSession`), as in GET /api/comments. `viewer`: whose
 /// own comments keep their `user_id` (the page offers "delete" by it); any other tells two people apart
-/// and, with the avatar's number, names them. The names in its text: [`hide_quoted_names`].
+/// and, with the avatar's number, names them. The names in its text: [`hide_names`].
 pub fn anonymize(mut c: Row, viewer: Option<i64>) -> Row {
     let own = viewer.is_some_and(|v| v != 0 && c.i64("user_id") == Some(v));
     for k in ["banner_file", "banner_position", "banner_size", "banner_repeat", "anon_short_fingerprint"] {
@@ -383,6 +413,23 @@ pub fn empty_obj() -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mentions_are_hidden() {
+        for (text, want) in [
+            ("@bob hi", "@anonymous hi"),
+            ("hi (@bob), @Al.B. and @al/@bob", "hi (@anonymous), @anonymous. and @anonymous/@anonymous"),
+            (">@bob\nthx@bob", ">@anonymous\nthx@anonymous"),
+            ("[@Al Bo] [@bob](/user/bob)", "[@anonymous] [@anonymous](/user/anonymous)"),
+            ("[@bob](https://x.y/z)", "[@anonymous](https://x.y/z)"),
+            ("cut @Bo…", "cut @anonymous…"),
+        ] {
+            assert_eq!(hide_mentions(text), want);
+        }
+        for t in ["me@example.com", "https://youtube.com/@chan", "youtube.com/@chan yes", "[x](https://a.b/@c)", "2 @ 3", "no names"] {
+            assert_eq!(hide_mentions(t), t);
+        }
+    }
 
     #[test]
     fn names_in_quotes_are_found() {

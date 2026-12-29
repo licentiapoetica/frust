@@ -138,7 +138,7 @@ async fn get_item_comments(st: AppState, req: Req) -> Res {
         polls::attach_polls(&st, &mut comments, polls::Viewer::of(&st, session)).await;
 
         let out: Vec<Value> = if is_anonymize_session(&cfg, session) {
-            sc::hide_quoted_names_in(&st, &mut comments, "content").await;
+            sc::hide_names_in(&st, &mut comments, "content").await;
             comments.into_iter().map(|c| Value::Object(sc::anonymize(c, session.map(|s| s.id)))).collect()
         } else {
             comments.into_iter().map(Value::Object).collect()
@@ -182,7 +182,7 @@ async fn get_single_comment(st: AppState, req: Req) -> Res {
             polls::attach_polls(&st, &mut one, polls::Viewer::of(&st, req.session())).await;
             let anonymized = is_anonymize_session(&st.cfg(), req.session());
             if anonymized {
-                sc::hide_quoted_names_in(&st, &mut one, "content").await;
+                sc::hide_names_in(&st, &mut one, "content").await;
             }
             let [mut c] = one;
             if anonymized {
@@ -1251,7 +1251,7 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
     let mut comments = if hidden_from(st, session) { vec![] } else { q.fetch_all(&st.db).await? };
     let anonymized = is_anonymize_session(&cfg, session);
     if anonymized {
-        sc::hide_quoted_names_in(st, &mut comments, "content").await;
+        sc::hide_names_in(st, &mut comments, "content").await;
     }
 
     let ids = sc::comment_ids(&comments);
@@ -1535,7 +1535,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
     polls::attach_polls(st, &mut rows, polls::Viewer::page(st, r.session)).await;
     let anonymized = is_anonymize_session(&cfg, r.session);
     if anonymized {
-        sc::hide_quoted_names_in(st, &mut rows, "content").await;
+        sc::hide_names_in(st, &mut rows, "content").await;
     }
     let tr = st.i18n.translator(r.lang);
     let now = chrono::Utc::now();
