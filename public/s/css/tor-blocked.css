@@ -1,0 +1,59 @@
+/*
+ * tor-blocked.css: the page Tor visitors get while they are blocked (views/tor-blocked.html,
+ * server/src/tor_exits.rs). Standalone: the page loads no site CSS. Square corners, no shadows.
+ */
+
+:root {
+  --tb-bg: #0d0d0d;
+  --tb-surface: #151515;
+  --tb-border: #2c2c2c;
+  --tb-text: #d6d6d6;
+  --tb-muted: #9a9a9a;
+  --tb-accent: #9f0;
+}
+
+* { box-sizing: border-box; }
+
+body.tb-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  margin: 0;
+  padding: 16px;
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.tb-box {
+  width: 100%;
+  max-width: 460px;
+  padding: 24px;
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  text-align: center;
+}
+
+.tb-title {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.tb-text {
+  margin: 0 0 12px;
+  color: var(--tb-muted);
+}
+
+.tb-text:last-child { margin-bottom: 0; }
+
+.tb-link {
+  color: var(--tb-accent);
+  overflow-wrap: anywhere;
+}
+
+.tb-login {
+  color: var(--tb-muted);
+  font-size: 0.8rem;
+}
