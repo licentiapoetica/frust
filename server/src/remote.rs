@@ -1465,6 +1465,120 @@ pub async fn fetch_cover(st: &AppState, item_id: i64) -> bool {
     ok
 }
 
+/// Bytes `from..to` of a remote file and the file's whole length. `Ok(None)`: it isn't there.
+async fn part(url: &str, from: u64, to: u64) -> Result<Option<(Vec<u8>, u64)>> {
+    use futures::StreamExt;
+    let resp = client().get(url).header(header::RANGE, format!("bytes={from}-{}", to - 1)).timeout(Duration::from_secs(60)).send().await?;
+    let status = resp.status().as_u16();
+    if matches!(status, 404 | 410 | 416) {
+        return Ok(None);
+    }
+    let head = |h: header::HeaderName| resp.headers().get(h).and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
+    if head(header::CONTENT_TYPE).starts_with("text/html") || !(status == 206 || (status == 200 && from == 0)) {
+        bail!("{url}: HTTP {status} instead of a part of the file");
+    }
+    let whole = if status == 206 { head(header::CONTENT_RANGE).rsplit('/').next().and_then(|n| n.parse().ok()) } else { resp.content_length() };
+    // A server without ranges sends everything: stop reading after the part
+    let (mut out, mut body) = (vec![], resp.bytes_stream());
+    while let Some(chunk) = body.next().await {
+        out.extend_from_slice(&chunk?);
+        if out.len() as u64 >= to - from {
+            out.truncate((to - from) as usize);
+            break;
+        }
+    }
+    let whole = whole.unwrap_or(from + out.len() as u64);
+    Ok(Some((out, whole)))
+}
+
+/// Where the index (`moov`) of an MP4 / QuickTime file is: `(start, end)`, with `end` 0 when only the
+/// start is known (behind the media data, past what `bytes`, the file from `at` on, has of it).
+fn moov(bytes: &[u8], mut at: u64) -> Option<(u64, u64)> {
+    let begin = at;
+    loop {
+        let Some(b) = bytes.get(usize::try_from(at - begin).ok()?..).filter(|b| b.len() >= 16) else {
+            return (at > begin).then_some((at, 0));
+        };
+        let size = match u32::from_be_bytes(b[..4].try_into().ok()?) {
+            1 => u64::from_be_bytes(b[8..16].try_into().ok()?),
+            n => n as u64,
+        };
+        if size < 8 {
+            return None;
+        }
+        let end = at.checked_add(size)?;
+        if &b[4..8] == b"moov" {
+            return Some((at, end));
+        }
+        at = end;
+    }
+}
+
+/// The size in the header of a PNG or GIF: ImageMagick doesn't read one that ends early.
+fn header_size(b: &[u8]) -> Option<(i32, i32)> {
+    let (w, h) = if b.starts_with(b"\x89PNG\r\n\x1a\n") && b.get(12..16) == Some(b"IHDR") {
+        (i32::from_be_bytes(b.get(16..20)?.try_into().ok()?), i32::from_be_bytes(b.get(20..24)?.try_into().ok()?))
+    } else if b.starts_with(b"GIF8") {
+        (u16::from_le_bytes(b.get(6..8)?.try_into().ok()?).into(), u16::from_le_bytes(b.get(8..10)?.try_into().ok()?).into())
+    } else {
+        return None;
+    };
+    (w > 0 && h > 0).then_some((w, h))
+}
+
+/// Width and height of a mirrored item's file that isn't kept here, from its beginning (and an MP4's
+/// index) only. `Ok(None)`: not there or not readable; an error: the remote didn't answer as expected.
+pub async fn size_of_file(st: &AppState, base: &str, remote_dest: &str, mime: &str) -> Result<Option<(i32, i32)>> {
+    const INDEX_MAX: u64 = 32 * 1024 * 1024;
+    let url = format!("{base}/b/{}", crate::util::encode_uri_component(remote_dest));
+    let tmp = crate::media::TempPath::new(st.cfg().paths.tmp.join(format!("{}.size", crate::media::queue::genuuid())));
+    for first in [16 * 1024, 1024 * 1024] {
+        let Some((bytes, whole)) = part(&url, 0, first).await? else { return Ok(None) };
+        if let Some(size) = header_size(&bytes) {
+            return Ok(Some(size));
+        }
+        let mut parts = vec![(0, bytes)];
+        if bytes_are_mp4(&parts[0].1) {
+            let mut index = moov(&parts[0].1, 0);
+            if let Some((start, 0)) = index.filter(|i| i.0 < whole) {
+                let Some((b, _)) = part(&url, start, (start + 64 * 1024).min(whole)).await? else { return Ok(None) };
+                index = moov(&b, start).filter(|i| i.1 > 0);
+                parts.push((start, b));
+            }
+            if let Some((start, end)) = index.filter(|i| i.1 <= whole && i.1 - i.0 <= INDEX_MAX) {
+                let (at, b) = parts.last().map(|(at, b)| (*at, b.len() as u64)).unwrap_or_default();
+                if end > at + b {
+                    let from = start.max(at + b);
+                    let Some((b, _)) = part(&url, from, end).await? else { return Ok(None) };
+                    parts.push((from, b));
+                }
+            }
+        }
+        // the parts at their places, nothing in between: a file with holes takes no room
+        let path = tmp.path.clone();
+        let holes = parts.len() > 1;
+        tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+            use std::io::{Seek, SeekFrom, Write};
+            let mut f = std::fs::File::create(path)?;
+            for (at, b) in &parts {
+                f.seek(SeekFrom::Start(*at))?;
+                f.write_all(b)?;
+            }
+            if holes { f.set_len(whole) } else { Ok(()) }
+        })
+        .await??;
+        let size = crate::media::queue::dimensions(&tmp.path, mime).await;
+        if size.is_some() || whole <= first {
+            return Ok(size);
+        }
+    }
+    Ok(None)
+}
+
+fn bytes_are_mp4(b: &[u8]) -> bool {
+    b.get(4..8).is_some_and(|t| matches!(t, b"ftyp" | b"moov" | b"mdat" | b"wide" | b"free" | b"skip"))
+}
+
 // ── Streaming (remote.store_media off) ──────────────────────────────────────
 
 /// Response headers passed on from the remote.
@@ -1956,5 +2070,138 @@ mod tests {
         assert!(!p.t.join(crate::thumbs::file(3)).exists() && !p.t.join(crate::thumbs::blur_file(3)).exists());
         t.finish().await;
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mp4_index_is_found() {
+        let abox = |size: u32, name: &[u8]| [&size.to_be_bytes()[..], name, &vec![0; size as usize - 8]].concat();
+        // at the front, whole or only begun
+        let front = [abox(24, b"ftyp"), abox(100, b"moov"), abox(500, b"mdat")].concat();
+        assert_eq!(moov(&front, 0), Some((24, 124)));
+        assert_eq!(moov(&front[..60], 0), Some((24, 124)));
+        // behind the media data: its place is known from the sizes, its end only once it was read
+        let back = [abox(24, b"ftyp"), abox(500, b"mdat"), abox(100, b"moov")].concat();
+        assert_eq!(moov(&back[..60], 0), Some((524, 0)));
+        assert_eq!(moov(&back[524..], 524), Some((524, 624)));
+        // 64-bit size, and no MP4 at all
+        let large = [&1u32.to_be_bytes()[..], b"mdat", &5_000_000_000u64.to_be_bytes()].concat();
+        assert_eq!(moov(&large, 0), Some((5_000_000_000, 0)));
+        assert_eq!(moov(&[0; 64], 0), None);
+    }
+
+    /// Needs ffmpeg, ImageMagick and exiftool (not in CI: skipped there).
+    #[tokio::test]
+    async fn sizes_are_filled_in() {
+        use axum::extract::{Path, State};
+        use axum::response::IntoResponse;
+        let Some(t) = crate::testdb::open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let tool = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).current_dir(there()).output().is_ok_and(|o| o.status.success());
+        fn there() -> std::path::PathBuf {
+            let d = std::env::temp_dir().join(format!("f0ckm-sizes-{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        }
+        let video = ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30", "-t", "4", "-c:v", "mpeg4", "-q:v", "1"];
+        let made = tool("ffmpeg", &[&video[..], &["back.mp4"]].concat())
+            && tool("ffmpeg", &[&video[..], &["-movflags", "+faststart", "front.mp4"]].concat())
+            && tool("ffmpeg", &["-v", "error", "-y", "-display_rotation", "90", "-i", "back.mp4", "-c", "copy", "turned.mp4"])
+            && tool("magick", &["-size", "900x500", "plasma:", "-quality", "100", "wide.jpg"])
+            && tool("exiftool", &["-q", "-n", "-Orientation=6", "-o", "turned.jpg", "wide.jpg"])
+            && tool("magick", &["wide.jpg", "wide.gif"])
+            && tool("magick", &["wide.jpg", "wide.png"]);
+        if !made {
+            eprintln!("skipped: no ffmpeg / magick / exiftool");
+            return;
+        }
+
+        // the remote: files in parts only, counting what it sends
+        static SENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        async fn file(State(d): State<PathBuf>, Path(name): Path<String>, h: axum::http::HeaderMap) -> Response {
+            let Ok(b) = std::fs::read(d.join(name)) else { return axum::http::StatusCode::NOT_FOUND.into_response() };
+            let range = h[header::RANGE].to_str().unwrap().trim_start_matches("bytes=").split_once('-').unwrap();
+            let (from, to) = (range.0.parse::<usize>().unwrap(), range.1.parse::<usize>().unwrap().min(b.len() - 1));
+            SENT.fetch_add(to + 1 - from, std::sync::atomic::Ordering::SeqCst);
+            (axum::http::StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, format!("bytes {from}-{to}/{}", b.len()))], b[from..=to].to_vec())
+                .into_response()
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = axum::Router::new().route("/b/{name}", axum::routing::get(file)).with_state(there());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let st = &t.st;
+        let mut cfg = (*st.cfg()).clone();
+        cfg.raw["remote"] = json!({ "enabled": true, "url": base, "token": "t" });
+        st.cfg.store(Arc::new(cfg));
+
+        let files = [
+            ("back.mp4", (320, 180)),
+            ("front.mp4", (320, 180)),
+            ("turned.mp4", (180, 320)),
+            ("wide.jpg", (900, 500)),
+            ("turned.jpg", (500, 900)),
+            ("wide.png", (900, 500)),
+            ("wide.gif", (900, 500)),
+            ("wide.jpg", (900, 500)),
+        ];
+        for (i, (name, _)) in files.iter().enumerate() {
+            let mime = if name.ends_with("mp4") { "video/mp4" } else { "image/png" };
+            sql!(
+                "INSERT INTO items (id, slug, src, dest, mime, size, checksum, username, userchannel, usernetwork, stamp, active) VALUES (",
+                700 + i as i32,
+                ", ",
+                format!("size{i}"),
+                ", '', ",
+                format!("mine{i}_{name}"),
+                ", ",
+                mime,
+                ", 1, ",
+                format!("size{i}"),
+                ", 'alice', '', '', 1, true)"
+            )
+            .execute(&st.db)
+            .await
+            .unwrap();
+            // the last one's file is here, the others' only on the remote
+            if i + 1 == files.len() {
+                std::fs::copy(there().join(name), st.cfg().paths.b.join(format!("mine{i}_{name}"))).unwrap();
+            } else {
+                sql!(
+                    "INSERT INTO remote_items (item_id, source, remote_id, remote_dest) VALUES (",
+                    700 + i as i32,
+                    ", ",
+                    base.clone(),
+                    ", ",
+                    i as i32,
+                    ", ",
+                    *name,
+                    ")"
+                )
+                .execute(&st.db)
+                .await
+                .unwrap();
+            }
+        }
+        let stored = async |id: i32| {
+            let r = sql!("SELECT width, height FROM items WHERE id = ", id).fetch_optional(&st.db).await.unwrap().unwrap();
+            (r.i64("width").unwrap_or(0), r.i64("height").unwrap_or(0))
+        };
+        crate::cli::sizes_for_test(st, &["--dry-run"]).await;
+        assert_eq!(stored(700).await, (0, 0));
+        SENT.store(0, std::sync::atomic::Ordering::SeqCst);
+        crate::cli::sizes_for_test(st, &[]).await;
+        for (i, (name, size)) in files.iter().enumerate() {
+            assert_eq!(stored(700 + i as i32).await, *size, "{name}");
+        }
+        let whole: u64 = files[..files.len() - 1].iter().map(|(n, _)| std::fs::metadata(there().join(n)).unwrap().len()).sum();
+        let sent = SENT.load(std::sync::atomic::Ordering::SeqCst) as u64;
+        assert!(sent * 3 < whole, "{sent} of {whole} bytes fetched");
+        // nothing left to ask for
+        SENT.store(0, std::sync::atomic::Ordering::SeqCst);
+        crate::cli::sizes_for_test(st, &[]).await;
+        assert_eq!(SENT.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let _ = std::fs::remove_dir_all(there());
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
     }
 }

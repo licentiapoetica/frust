@@ -616,24 +616,37 @@ pub async fn get_video_metadata(source: &Path) -> Option<Map<String, Value>> {
     v.get("format")?.get("tags")?.as_object().cloned()
 }
 
-/// Pixel size: `magick identify` for images, ffprobe for videos.
+/// Pixel size as a browser shows it (turned pictures and videos the right way round): `magick identify`
+/// for images, ffprobe for videos.
 pub async fn dimensions(path: &Path, mime: &str) -> Option<(i32, i32)> {
     let p = s(path);
     if mime.starts_with("image/") {
-        let out = proc::spawn_with("magick", &["identify", "-format", "%wx%h\n", &format!("{p}[0]")], quiet_any_exit()).await.ok()?;
-        return parse_wxh(out.stdout_str().trim().lines().next().unwrap_or(""), 'x');
+        let out = proc::spawn_with("magick", &["identify", "-format", "%wx%h %[orientation]\n", &format!("{p}[0]")], quiet_any_exit()).await.ok()?;
+        let text = out.stdout_str();
+        let (size, orientation) = text.trim().lines().next()?.split_once(' ').unwrap_or((text.trim(), ""));
+        let sideways = matches!(orientation.trim(), "LeftTop" | "RightTop" | "RightBottom" | "LeftBottom");
+        return parse_wxh(size, 'x').map(|(w, h)| if sideways { (h, w) } else { (w, h) });
     }
     if mime.starts_with("video/") && mime != "video/youtube" {
         let out = proc::spawn_with(
             "ffprobe",
-            &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", &p],
+            &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "json", &p],
             quiet_any_exit(),
         )
         .await
         .ok()?;
-        return parse_wxh(out.stdout_str().trim().lines().next().unwrap_or(""), ',');
+        return video_size(&serde_json::from_str(&out.stdout_str()).ok()?);
     }
     None
+}
+
+/// The size in ffprobe's JSON answer, width and height swapped for a video turned by 90 degrees.
+fn video_size(v: &Value) -> Option<(i32, i32)> {
+    let stream = v["streams"].get(0)?;
+    let side = |k: &str| stream[k].as_i64().and_then(|n| i32::try_from(n).ok()).filter(|n| *n > 0);
+    let (w, h) = (side("width")?, side("height")?);
+    let turned = stream["side_data_list"].as_array().into_iter().flatten().filter_map(|d| d["rotation"].as_f64()).any(|r| (r.abs() as i64) % 180 == 90);
+    Some(if turned { (h, w) } else { (w, h) })
 }
 
 pub fn parse_wxh(line: &str, sep: char) -> Option<(i32, i32)> {
@@ -719,6 +732,12 @@ mod tests {
         assert_eq!(parse_wxh("1920,1080", ','), Some((1920, 1080)));
         assert_eq!(parse_wxh("0x10", 'x'), None);
         assert_eq!(parse_wxh("garbage", 'x'), None);
+        // a phone's upright video: stored lying down, turned when shown
+        let side = |r: Value| video_size(&serde_json::json!({ "streams": [{ "width": 1920, "height": 1080, "side_data_list": [{ "rotation": r }] }] }));
+        assert_eq!(side((-90).into()), Some((1080, 1920)));
+        assert_eq!(side(180.into()), Some((1920, 1080)));
+        assert_eq!(video_size(&serde_json::json!({ "streams": [{ "width": 640, "height": 480 }] })), Some((640, 480)));
+        assert_eq!(video_size(&serde_json::json!({ "streams": [] })), None);
     }
 
     #[test]
