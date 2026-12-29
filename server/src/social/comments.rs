@@ -254,9 +254,104 @@ pub async fn mark_notifications_read(st: &AppState, user_id: i64, item: &str) {
     }
 }
 
+/// A line of a comment that names whom it quotes: the quote button writes `>>5 `, then `>Name`, then
+/// the quoted text. Quotes inside quotes carry one more `>` on each line.
+#[derive(Debug, PartialEq)]
+struct QuotedName<'a> {
+    line: usize,
+    /// the quoted comment
+    id: i32,
+    /// the `>` in front of the name
+    marks: usize,
+    name: &'a str,
+    /// Exactly what the button writes. Otherwise (the quote was edited) the line can just as well be
+    /// text, and only the author's name tells.
+    sure: bool,
+}
+
+fn quoted_names(text: &str) -> Vec<QuotedName<'_>> {
+    let lines: Vec<&str> = text.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let mut out = vec![];
+    for (i, pair) in lines.windows(2).enumerate() {
+        let head = pair[0].trim_end();
+        let before = head.trim_end_matches(|c: char| c.is_ascii_digit());
+        let Ok(id) = head[before.len()..].parse::<i32>() else { continue };
+        let depth = before.len() - before.trim_end_matches('>').len();
+        if depth == 0 {
+            continue;
+        }
+        // (`>5`: an answer to a quote, quoted by a frontend that strips the marks)
+        let marks = (depth - 1).max(1);
+        let Some(name) = pair[1].strip_prefix(&">".repeat(marks)) else { continue };
+        // the next `>>6`, not a name
+        let next_id = name.strip_prefix('>').is_some_and(|d| !d.trim().is_empty() && d.trim().bytes().all(|b| b.is_ascii_digit()));
+        if name.trim().is_empty() || next_id {
+            continue;
+        }
+        // (live events cut long texts, maybe in the middle of the name)
+        let cut = i + 2 == lines.len() && name.ends_with('…');
+        let sure = depth > 1 && head.len() < pair[0].len() && (cut || lines.get(i + 2).is_some_and(|l| l.starts_with('>')));
+        out.push(QuotedName { line: i + 1, id, marks, name: name.trim(), sure });
+    }
+    out
+}
+
+/// The texts as someone who doesn't get to see names (`is_anonymize_session`) reads them: a quote
+/// says "anonymous" instead of the name the quote button wrote into it.
+pub async fn hide_quoted_names<'a>(st: &AppState, texts: impl IntoIterator<Item = &'a mut Value>) {
+    let mut texts: Vec<&mut String> =
+        texts.into_iter().filter_map(|v| if let Value::String(s) = v { Some(s) } else { None }).filter(|s| !quoted_names(s).is_empty()).collect();
+    let mut ids: Vec<i32> = texts.iter().flat_map(|t| quoted_names(t)).filter(|q| !q.sure).map(|q| q.id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut authors: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut failed = false;
+    if !ids.is_empty() {
+        let q = sql!(
+            r#"SELECT c.id, u."user" AS username, u.login, uo.display_name FROM comments c
+               JOIN "user" u ON u.id = c.user_id LEFT JOIN user_options uo ON uo.user_id = u.id WHERE c.id = ANY("#,
+            ids,
+            "::int[])"
+        );
+        match q.fetch_all(&st.db).await {
+            Ok(rows) => {
+                for r in rows {
+                    let names = ["username", "login", "display_name"].iter().filter_map(|k| r.str(k)).map(|n| n.trim().to_lowercase()).collect();
+                    authors.insert(r.i64("id").unwrap_or(0), names);
+                }
+            }
+            Err(e) => {
+                tracing::error!("Error looking up quoted authors: {e:#}");
+                failed = true; // rather a line of text too few than a name
+            }
+        }
+    }
+    for text in &mut texts {
+        let hide: HashMap<usize, usize> = quoted_names(text)
+            .into_iter()
+            .filter(|q| q.sure || failed || authors.get(&i64::from(q.id)).is_some_and(|a| a.contains(&q.name.to_lowercase())))
+            .map(|q| (q.line, q.marks))
+            .collect();
+        let new: Vec<String> = text
+            .split('\n')
+            .enumerate()
+            .map(|(i, l)| match hide.get(&i) {
+                Some(marks) => format!("{}anonymous{}", ">".repeat(*marks), if l.ends_with('\r') { "\r" } else { "" }),
+                None => l.to_string(),
+            })
+            .collect();
+        **text = new.join("\n");
+    }
+}
+
+/// [`hide_quoted_names`] in the column `key` of the rows.
+pub async fn hide_quoted_names_in(st: &AppState, rows: &mut [Row], key: &str) {
+    hide_quoted_names(st, rows.iter_mut().filter_map(|r| r.get_mut(key))).await;
+}
+
 /// Anonymized copy of a comment row (`isAnonymizeSession`), as in GET /api/comments. `viewer`: whose
 /// own comments keep their `user_id` (the page offers "delete" by it); any other tells two people apart
-/// and, with the avatar's number, names them.
+/// and, with the avatar's number, names them. The names in its text: [`hide_quoted_names`].
 pub fn anonymize(mut c: Row, viewer: Option<i64>) -> Row {
     let own = viewer.is_some_and(|v| v != 0 && c.i64("user_id") == Some(v));
     for k in ["banner_file", "banner_position", "banner_size", "banner_repeat", "anon_short_fingerprint"] {
@@ -288,6 +383,22 @@ pub fn empty_obj() -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_in_quotes_are_found() {
+        let found = |t: &str| quoted_names(t).iter().map(|q| (q.line, q.id, q.name.to_string(), q.sure)).collect::<Vec<_>>();
+        let bob = |line, sure| vec![(line, 5, "Bob B".to_string(), sure)];
+        assert_eq!(found(">>5 \n>Bob B\n>hi\nyes"), bob(1, true));
+        assert_eq!(found("look >>5 \r\n>Bob B\r\n>hi\r\nyes"), bob(1, true), "in the middle, posted by a form");
+        assert_eq!(found(">>5 \n>Bob B\nyes"), bob(1, false), "the text taken out");
+        assert_eq!(found(">>5 \n>Bo…"), [(1, 5, "Bo…".to_string(), true)], "cut");
+        assert_eq!(found(">>5\n>Bob B\n>hi"), bob(1, false), "without the space");
+        assert_eq!(found(">5\n>Bob B\n>hi"), bob(1, false), "marks stripped");
+        assert_eq!(found(">>7 \n>Al\n>>>5 \n>>Bob B\n>>hi\n>yes\nno"), [(1, 7, "Al".to_string(), true), (3, 5, "Bob B".to_string(), true)]);
+        for t in ["", ">>5", ">>5 \nhi", ">>5 \n>>6 \nhi", ">hi\n>there", "5\n>hi", ">>5 \n>\n>hi", ">>99999999999 \n>x\n>y"] {
+            assert_eq!(found(t), [], "{t:?}");
+        }
+    }
 
     #[test]
     fn mention_regex_matches_js() {
