@@ -270,7 +270,8 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
 }
 
 /* Skipping through items fast (f0ck-core.js f0ckSkim): the thumbnail of the item the visitor is at,
-   over the player, until they stop and the item itself loads. Here because every frontend loads this file. */
+   in the player's place, until they stop and the item itself is there. Here because every frontend
+   loads this file. */
 .f0ck-skim {
   position: fixed;
   left: var(--skim-left);
@@ -278,22 +279,43 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   width: var(--skim-w);
   height: var(--skim-h);
   z-index: 900;
-  overflow: hidden;
   pointer-events: none;
+  transition: opacity 0.15s linear;
+}
+.f0ck-skim.is-leaving { opacity: 0; }
+/* the picture as the player will show it (--pic-w / --pic-h); the thumbnail is its middle square */
+.f0ck-skim-pic {
+  position: absolute;
+  left: calc(50% - var(--pic-w) / 2);
+  top: var(--pic-top, calc(50% - var(--pic-h) / 2));
+  width: var(--pic-w);
+  height: var(--pic-h);
+  overflow: hidden;
   background: #000;
 }
-.f0ck-skim > img {
-  display: block;
-  width: 100%;
-  height: 100%;
+.f0ck-skim-pic > img {
+  position: absolute;
   max-width: none;
-  object-fit: contain;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  object-fit: fill;
+}
+.f0ck-skim-pic > .f0ck-skim-rest {
+  inset: -5%;
+  width: 110%;
+  height: 110%;
+  filter: blur(18px);
+}
+.f0ck-skim-pic > .f0ck-skim-thumb {
+  left: calc(50% - var(--pic-thumb) / 2);
+  top: calc(50% - var(--pic-thumb) / 2);
+  width: var(--pic-thumb);
+  height: var(--pic-thumb);
 }
 /* f0ckm with "Cube between posts": the thumbnails are the sides of a cube, turned a quarter a step
    (--skim-angle). The same axis, depth and shade as the item's own cube (f0ckm.css) */
 .f0ck-skim.is-cube {
-  overflow: visible;
-  background: none;
   perspective: calc(var(--skim-w) * 2);
   clip-path: inset(-100vh -100vw 0 -100vw);
 }
@@ -307,7 +329,6 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
 .f0ck-skim-face {
   position: absolute;
   inset: 0;
-  background: #000;
   backface-visibility: hidden;
   transform: rotateY(var(--skim-side, 0deg)) translateZ(calc(var(--skim-w) / 2));
   filter: brightness(0.45);
@@ -317,14 +338,6 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
 .f0ck-skim-face-1 { --skim-side: 90deg; }
 .f0ck-skim-face-2 { --skim-side: 180deg; }
 .f0ck-skim-face-3 { --skim-side: 270deg; }
-.f0ck-skim-face > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: contain;
-}
-/* the player the cube stands in for */
-body.f0ck-skim-turning .item-main-content .media-object,
-body.f0ck-skim-turning .item-main-content .media-object * { visibility: hidden !important; }
+/* the player the thumbnails stand in for (its box keeps its own background) */
+body.f0ck-skimming :is(.media-object, .w0bm-media, .fy-player, .fg-media, .ch-media) * { visibility: hidden !important; }
 body.onara-modal-open > .f0ck-skim { z-index: 100000; }

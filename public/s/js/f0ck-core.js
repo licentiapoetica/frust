@@ -1037,7 +1037,7 @@ window.f0ckSkim = (() => {
     box = null;
     cube = null;
     rect = null;
-    document.body.classList.remove('f0ck-skim-turning');
+    document.body.classList.remove('f0ck-skimming');
   };
   const stop = () => {
     clearTimeout(timer);
@@ -1062,7 +1062,54 @@ window.f0ckSkim = (() => {
       return { left, top, width: m.offsetWidth, height: m.offsetHeight };
     };
     const seen = [...document.querySelectorAll(MEDIA)].filter((m) => !m.closest('.item-cube-ghost')).map(place).filter((r) => r.width > 40 && r.height > 40);
-    if (seen.length) rect = seen[seen.length - 1];
+    if (!seen.length) return;
+    rect = seen[seen.length - 1];
+  };
+  // The thumbnail is a square cut from the middle of the picture. With the item's size known it goes
+  // exactly where it is in the whole picture as the player will show it, on a blurred stretched copy
+  // for the rest: nothing moves or changes its shape when the real file takes over.
+  const picture = () => {
+    const el = document.createElement('div');
+    el.className = 'f0ck-skim-pic';
+    ['f0ck-skim-rest', 'f0ck-skim-thumb'].forEach((c) => {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.className = c;
+      el.appendChild(img);
+    });
+    return el;
+  };
+  const paint = (el, e) => {
+    let [w, h] = [1, 1];
+    let scale = Math.min(rect.width, rect.height);
+    const grows = e.image && document.querySelector('.fy-player, .fg-media, .ch-media');
+    const now = grows && document.querySelector('#f0ck-image');
+    const room = now ? parseFloat(getComputedStyle(now).maxHeight) || 0 : 0;
+    const least = room ? parseFloat(getComputedStyle(grows).minHeight) || 0 : 0;
+    if (e.w > 0 && e.h > 0) {
+      [w, h] = [e.w, e.h];
+      scale = Math.min(rect.width / w, (room || rect.height) / h);
+      // small pictures stay small, except where .media-object enlarges them (f0ckm, f0ckv2)
+      if (e.image && !document.querySelector('.media-object')) scale = Math.min(scale, 1);
+    }
+    // where the box is as tall as its item it starts at the same place and grows
+    if (room) el.style.setProperty('--pic-top', `${Math.max(0, (least - h * scale) / 2)}px`);
+    else el.style.removeProperty('--pic-top');
+    el.style.setProperty('--pic-w', `${w * scale}px`);
+    el.style.setProperty('--pic-h', `${h * scale}px`);
+    el.style.setProperty('--pic-thumb', `${Math.min(w, h) * scale}px`);
+    if (e.thumb) el.querySelectorAll('img').forEach((img) => { img.src = thumbOf(e); });
+  };
+  // The loaded page's picture or video can be shown (at most WAIT ms: a big file on a slow line)
+  const WAIT = 1500;
+  const FADE = 150; // like the transition of .f0ck-skim
+  const mediaShown = () => {
+    const m = [...document.querySelectorAll('#f0ck-image, #w0bm-image, video#my-video')].find((x) => x.getClientRects().length); // not loaded yet it may have no size, only a hidden one has no box
+    if (!m) return Promise.resolve();
+    const there = m.localName === 'video'
+      ? new Promise((r) => { if (m.readyState >= 2) r(); else ['loadeddata', 'error'].forEach((t) => m.addEventListener(t, r, { once: true })); })
+      : (m.decode ? m.decode().catch(() => {}) : Promise.resolve());
+    return Promise.race([there, new Promise((r) => { setTimeout(r, WAIT); })]);
   };
   // A cube of thumbnails: every step turns it a quarter further, from wherever it is just then, and
   // the item is on the side that comes to the front. Faster than STEP (a key held down) the side
@@ -1075,15 +1122,14 @@ window.f0ckSkim = (() => {
     const faces = [0, 1, 2, 3].map((n) => {
       const face = document.createElement('div');
       face.className = `f0ck-skim-face f0ck-skim-face-${n}`;
-      face.appendChild(document.createElement('img')).alt = '';
+      face.appendChild(picture());
       el.appendChild(face);
       return face;
     });
-    if (e?.thumb) faces[0].firstChild.src = thumbOf(e);
+    if (e) paint(faces[0].firstChild, e);
     faces[0].classList.add('is-front');
     box.classList.add('is-cube');
     box.appendChild(el);
-    document.body.classList.add('f0ck-skim-turning');
     cube = { el, faces, turns: 0, at: 0 };
     el.getBoundingClientRect(); // the first turn starts from this side
   };
@@ -1096,7 +1142,7 @@ window.f0ckSkim = (() => {
     }
     const front = cube.faces[((cube.turns % 4) + 4) % 4];
     cube.faces.forEach((f) => f.classList.toggle('is-front', f === front));
-    if (e.thumb) front.firstChild.src = thumbOf(e);
+    paint(front.firstChild, e);
   };
   const show = (e, dir) => {
     if (!rect) measure();
@@ -1107,11 +1153,12 @@ window.f0ckSkim = (() => {
       box.setAttribute('aria-hidden', 'true');
       [['left', rect.left], ['top', rect.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--skim-${n}`, `${v}px`));
       document.body.appendChild(box);
+      document.body.classList.add('f0ck-skimming');
       if (host().cube?.()) buildCube(list.items[find(hereKey())]);
-      else box.appendChild(document.createElement('img')).alt = '';
+      else box.appendChild(picture());
     }
     if (cube) turnCube(e, dir);
-    else if (e.thumb) box.firstChild.src = thumbOf(e);
+    else paint(box.firstChild, e);
   };
 
   const land = async (dir) => {
@@ -1123,8 +1170,16 @@ window.f0ckSkim = (() => {
     // the item is there under the cube: let it finish its turn
     const rest = cube ? cube.at + TURN - performance.now() : 0;
     if (mine === run && rest > 0) await new Promise((r) => { setTimeout(r, rest); });
+    if (mine === run) await mediaShown();
     if (mine !== run) return; // pressed again meanwhile
+    // the thumbnail fades out over the real thing
+    const old = box;
+    box = null;
     stop();
+    if (old) {
+      old.classList.add('is-leaving');
+      setTimeout(() => old.remove(), FADE);
+    }
     ready();
   };
 

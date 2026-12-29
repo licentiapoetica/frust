@@ -373,7 +373,7 @@ async fn item_random(st: AppState, req: Req) -> Res {
 }
 
 // ── /ajax/item/:itemid, /ajax/near/:itemid ──────────────────────────────────
-// near: only the items around it in its feed (`near`: key, id, thumb; newest first), for skipping
+// near: only the items around it in its feed (`near`: key, id, thumb, size; newest first), for skipping
 // through the feed faster than items load (f0ck-core.js f0ckSkim). Same feed, same checks; no view.
 
 async fn item(st: AppState, req: Req) -> Res {
@@ -469,9 +469,18 @@ async fn item(st: AppState, req: Req) -> Res {
             super::index::apply_search_nav(&st, &req, &mut data, sq, *strict).await?;
         }
         let mut list = data["near"].take();
+        let ids: Vec<i32> = list.as_array().into_iter().flatten().filter_map(|e| i32::try_from(e["id"].as_i64()?).ok()).collect();
+        // the sizes: a thumbnail is a square cut from the middle, the page shows it where it belongs
+        let sizes =
+            crate::sql!("SELECT id, mime, width, height FROM items WHERE width > 0 AND height > 0 AND id = ANY(", ids, "::int[])").fetch_all(&st.db).await?;
         for e in list.as_array_mut().into_iter().flatten() {
             if let Some(id) = e["id"].as_i64().and_then(|id| i32::try_from(id).ok()) {
                 e["thumb"] = json!(crate::thumbs::url(id));
+                if let Some(s) = sizes.iter().find(|s| s["id"] == id) {
+                    e["w"] = s["width"].clone();
+                    e["h"] = s["height"].clone();
+                    e["image"] = json!(s["mime"].as_str().is_some_and(|m| m.starts_with("image/")));
+                }
             }
         }
         return Ok(json_body(&json!({ "success": true, "near": list })));

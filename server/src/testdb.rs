@@ -2016,6 +2016,11 @@ mod tests {
             }
         }
         assert!(walked > 5, "{walked}");
+        // with the size, so the thumbnail can be shown in the item's proportions
+        sqlx::raw_sql("UPDATE items SET width = 1600, height = 900 WHERE id = 2").execute(t.db()).await.unwrap();
+        let near = json(&t.get("/ajax/near/2", None).await.body);
+        let own = near["near"].as_array().unwrap().iter().find(|e| e["id"] == 2).unwrap().clone();
+        assert_eq!((&own["w"], &own["h"], &own["image"]), (&1600.into(), &900.into(), &true.into()), "{own}");
         // no order to skip through in random mode; an item the visitor can't open tells nothing
         assert_eq!(json(&t.get("/ajax/near/2?random=1", None).await.body)["near"], serde_json::json!([]));
         assert!(json(&t.get("/ajax/near/5", None).await.body)["near"].is_null());
