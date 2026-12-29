@@ -908,6 +908,7 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
 //     busy(),    a prev / next step is loading and can still be dropped
 //     cancel(),  drop it, the page stays as it is
 //     go(url, dir),  load the item; a promise, done when it is shown
+//     cube(),    true: the thumbnails turn in as the sides of a cube (f0ckm's "Cube between posts")
 //     queues,    true: the frontend handles presses itself when the items ahead aren't known
 //   }
 // and calls f0ckSkim.ready() when an item page is shown. Without a host the links load pages.
@@ -928,6 +929,7 @@ window.f0ckSkim = (() => {
   let timer = null;
   let run = 0;
   let box = null;
+  let cube = null; // { el, faces, turns, at }: the box is a cube
   let rect = null;
   let leaving = false; // without a host: the browser is loading the next page
 
@@ -1030,7 +1032,13 @@ window.f0ckSkim = (() => {
     return loading;
   };
 
-  const hide = () => { box?.remove(); box = null; rect = null; };
+  const hide = () => {
+    box?.remove();
+    box = null;
+    cube = null;
+    rect = null;
+    document.body.classList.remove('f0ck-skim-turning');
+  };
   const stop = () => {
     clearTimeout(timer);
     timer = null;
@@ -1044,21 +1052,66 @@ window.f0ckSkim = (() => {
 
   // Where the player is, taken before anything slides out
   const measure = () => {
-    const seen = [...document.querySelectorAll(MEDIA)].map((m) => m.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 40);
+    const place = (m) => {
+      const stage = m.closest('.item-cube-stage');
+      if (!stage) return m.getBoundingClientRect();
+      // f0ckm's cube is still turning: where the player will be, not where it is on its way in
+      const r = stage.getBoundingClientRect();
+      let [left, top] = [r.left + stage.clientLeft, r.top + stage.clientTop];
+      for (let n = m; n && n !== stage; n = n.offsetParent) { left += n.offsetLeft; top += n.offsetTop; }
+      return { left, top, width: m.offsetWidth, height: m.offsetHeight };
+    };
+    const seen = [...document.querySelectorAll(MEDIA)].filter((m) => !m.closest('.item-cube-ghost')).map(place).filter((r) => r.width > 40 && r.height > 40);
     if (seen.length) rect = seen[seen.length - 1];
   };
-  const show = (e) => {
+  // A cube of thumbnails: every step turns it a quarter further, from wherever it is just then, and
+  // the item is on the side that comes to the front. Faster than STEP (a key held down) the side
+  // coming in changes its picture instead: more turns a second would only flicker.
+  const TURN = 350; // ms, like the transition of .f0ck-skim-cube (comment-fx.css)
+  const STEP = 100;
+  const buildCube = (e) => {
+    const el = document.createElement('div');
+    el.className = 'f0ck-skim-cube';
+    const faces = [0, 1, 2, 3].map((n) => {
+      const face = document.createElement('div');
+      face.className = `f0ck-skim-face f0ck-skim-face-${n}`;
+      face.appendChild(document.createElement('img')).alt = '';
+      el.appendChild(face);
+      return face;
+    });
+    if (e?.thumb) faces[0].firstChild.src = thumbOf(e);
+    faces[0].classList.add('is-front');
+    box.classList.add('is-cube');
+    box.appendChild(el);
+    document.body.classList.add('f0ck-skim-turning');
+    cube = { el, faces, turns: 0, at: 0 };
+    el.getBoundingClientRect(); // the first turn starts from this side
+  };
+  const turnCube = (e, dir) => {
+    const now = performance.now();
+    if (now - cube.at >= STEP) {
+      cube.turns += dir === 'prev' ? -1 : 1;
+      cube.at = now;
+      cube.el.style.setProperty('--skim-angle', `${cube.turns * -90}deg`);
+    }
+    const front = cube.faces[((cube.turns % 4) + 4) % 4];
+    cube.faces.forEach((f) => f.classList.toggle('is-front', f === front));
+    if (e.thumb) front.firstChild.src = thumbOf(e);
+  };
+  const show = (e, dir) => {
     if (!rect) measure();
     if (!box) {
       if (!rect) return;
       box = document.createElement('div');
       box.className = 'f0ck-skim';
       box.setAttribute('aria-hidden', 'true');
-      box.appendChild(document.createElement('img')).alt = '';
       [['left', rect.left], ['top', rect.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--skim-${n}`, `${v}px`));
       document.body.appendChild(box);
+      if (host().cube?.()) buildCube(list.items[find(hereKey())]);
+      else box.appendChild(document.createElement('img')).alt = '';
     }
-    if (e.thumb) box.firstChild.src = thumbOf(e);
+    if (cube) turnCube(e, dir);
+    else if (e.thumb) box.firstChild.src = thumbOf(e);
   };
 
   const land = async (dir) => {
@@ -1067,6 +1120,9 @@ window.f0ckSkim = (() => {
     const mine = ++run;
     const url = `${list.before}${encodeURIComponent(pos)}${list.after}`;
     try { await host().go(url, dir); } catch (err) { console.error('[skim]', err); }
+    // the item is there under the cube: let it finish its turn
+    const rest = cube ? cube.at + TURN - performance.now() : 0;
+    if (mine === run && rest > 0) await new Promise((r) => { setTimeout(r, rest); });
     if (mine !== run) return; // pressed again meanwhile
     stop();
     ready();
@@ -1082,7 +1138,7 @@ window.f0ckSkim = (() => {
     run++;
     pos = list.items[to].key;
     target = null;
-    show(list.items[to]);
+    show(list.items[to], dir);
     warm(to, dir, 8);
     timer = setTimeout(() => land(dir), REST);
     const left = dir === 'prev' ? to : list.items.length - 1 - to;

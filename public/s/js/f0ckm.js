@@ -14209,6 +14209,8 @@ window.cancelAnimFrame = (function () {
               el.classList.remove('slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom');
               if (useOnara) {
                 el.classList.add('fade-in-zoom');
+              } else if (options.skim) {
+                el.classList.add('item-cube-done'); // its thumbnail is there already: no way in
               } else {
                 el.classList.add(options.direction === 'next' ? 'slide-next' : 'slide-prev');
               }
@@ -14524,6 +14526,8 @@ window.cancelAnimFrame = (function () {
             el.classList.remove('slide-next', 'slide-prev', 'slide-out-left', 'slide-out-right', 'fade-out-zoom', 'fade-in-zoom');
             if (useOnara) {
               el.classList.add('fade-in-zoom');
+            } else if (options.skim) {
+              el.classList.add('item-cube-done'); // its thumbnail is there already: no way in
             } else {
               el.classList.add(options.direction === 'next' ? 'slide-next' : 'slide-prev');
             }
@@ -14667,9 +14671,11 @@ window.cancelAnimFrame = (function () {
   // Skipping fast with next / prev (f0ck-core.js): only the item stopped on is loaded
   window.f0ckSkimHost = {
     queues: true,
+    cube: () => itemCube.wanted() && !isOnaraActive(),
     busy: () => isNavigating && !!itemStep,
     cancel: () => {
       itemStep.dropped = true;
+      itemCube.finish();
       itemStep.abort.abort();
       itemStep = null;
       isNavigating = false;
