@@ -2327,16 +2327,6 @@
   color: var(--accent);
 }
 
-.upload-form-help {
-  margin: 6px 0 0;
-  font-size: calc(0.8 * var(--u-rem, 1rem));
-  text-align: center;
-}
-
-.upload-form-help a {
-  color: var(--accent);
-}
-
 .upload-form-drop-boost {
   font-size: 0.8em;
   font-weight: 400;

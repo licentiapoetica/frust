@@ -40,7 +40,6 @@
                     <!-- Video/images will be injected here via JS -->
                 </div>
             </div>
-            {% for g in upload_types or [] if g.kind == "video" %}<p class="upload-form-help"><a href="/encoding" target="_blank">{{ t("upload.encoding_help") }}</a></p>{% endfor %}
         </div>
 
         {% if albums_enabled %}
