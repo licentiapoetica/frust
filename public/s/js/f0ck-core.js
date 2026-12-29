@@ -987,20 +987,51 @@ window.f0ckSkim = (() => {
   };
   const thumbOf = (e, url = e.thumb) => (url && isBlurred(e) ? window.f0ckBlurThumb(url) : url);
   const warmed = new Map(); // the pictures themselves, so they stay loaded
+  const shownIn = new WeakMap(); // .f0ck-skim-pic -> the item in it
+  const keep = (url) => {
+    if (!url || warmed.has(url)) return;
+    const img = new Image();
+    img.fetchPriority = 'low';
+    img.src = url;
+    warmed.set(url, img);
+    if (warmed.size > 80) warmed.delete(warmed.keys().next().value);
+  };
+  // A preview that isn't there yet is made when it is asked for, which can take a second or two. The
+  // browser has six connections to a server without HTTP/2: only MAKING of them wait for such ones,
+  // the thumbnails and the item itself need the others. Items skipped past are not asked for any more.
+  const MAKING = 2;
+  let making = 0;
+  let toMake = [];
+  const makeNext = () => {
+    while (making < MAKING && toMake.length) {
+      const e = toMake.shift();
+      if (!e.preview || e.made) continue;
+      making++;
+      e.making = true;
+      const img = new Image();
+      const done = (ok) => {
+        making--;
+        e.making = false;
+        if (ok) e.made = true; else e.preview = null;
+        if (ok && box) box.querySelectorAll('.f0ck-skim-pic').forEach((el) => { if (shownIn.get(el) === e) paint(el, e); });
+        makeNext();
+      };
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.src = thumbOf(e, e.preview);
+    }
+  };
   const warm = (from, dir, n) => {
+    const missing = [];
     for (let i = 1; i <= n; i++) {
       const e = list?.items[from + (dir === 'prev' ? -i : i)];
       if (!e) continue;
-      // a preview that has to be made first can take a moment: the thumbnail too
-      [thumbOf(e, e.preview), e.preview && e.made ? null : thumbOf(e)].forEach((url) => {
-        if (!url || warmed.has(url)) return;
-        const img = new Image();
-        img.fetchPriority = 'low';
-        img.src = url;
-        warmed.set(url, img);
-        if (warmed.size > 80) warmed.delete(warmed.keys().next().value);
-      });
+      keep(e.preview && e.made ? thumbOf(e, e.preview) : thumbOf(e));
+      if (e.preview && !e.made && !e.making) missing.push(e);
     }
+    // while skipping the next ones are passed before theirs could be there: the farther ones first
+    toMake = pos === null ? missing : missing.reverse();
+    makeNext();
   };
 
   // Gets the items around `key`, joined to the known ones when they overlap
@@ -1121,6 +1152,7 @@ window.f0ckSkim = (() => {
     el.style.setProperty('--pic-thumb', `${Math.min(w, h) * scale}px`);
   };
   const paint = (el, e) => {
+    shownIn.set(el, e);
     place(el, e);
     const [rest, thumb, whole] = el.children;
     const square = () => { if (e.thumb) [rest, thumb].forEach((img) => { img.src = thumbOf(e); }); };
@@ -1134,13 +1166,12 @@ window.f0ckSkim = (() => {
       el.classList.add('is-whole');
     };
     el.classList.remove('is-whole');
-    const src = thumbOf(e, e.preview);
+    const src = e.made ? thumbOf(e, e.preview) : null; // (else it comes when it is made, makeNext)
     whole.onload = src ? there : null;
     whole.onerror = src ? () => { e.preview = null; square(); } : null;
     if (!src) { whole.removeAttribute('src'); square(); return; }
     whole.src = src;
     if (whole.complete && whole.naturalWidth) there();
-    else if (!e.made) square();
   };
   // The loaded page's picture or video can be shown (at most WAIT ms: a big file on a slow line)
   const WAIT = 1500;
