@@ -88,6 +88,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("toggle_oc", "items", "Changed OC mark"),
     ("set_item_expiry", "items", "Set expiry"),
     ("rethumb_item", "items", "New thumbnail"),
+    ("replace_file", "items", "Replaced file"),
     ("lock_thread", "items", "Locked comments"),
     ("unlock_thread", "items", "Unlocked comments"),
     ("share_create", "items", "Made public link"),

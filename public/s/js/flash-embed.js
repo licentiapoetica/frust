@@ -138,6 +138,7 @@
      *  Options: autoplay (default true), volume, background (keep playing in background tabs). */
     async load(opts) {
       if (this._loading) return this._loading.promise;
+      this._opts = { autoplay: opts.autoplay, background: opts.background };
       let resolve, reject;
       const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
       this._loading = { promise, resolve, reject };
@@ -168,6 +169,16 @@
         reject(err);
       }
       return promise;
+    }
+
+    /** Another movie in place of the loaded one, with the same options: the frame is made anew. */
+    reload(url) {
+      const [parent, next] = [this.parentNode, this.nextSibling];
+      this.remove();
+      this._loading = null;
+      parent.insertBefore(this, next);
+      if (this._ambient) this._post({ type: 'ambient', on: true });
+      return this.load({ ...this._opts, url, volume: this._volume });
     }
 
     play() { this._post({ type: 'play' }); }

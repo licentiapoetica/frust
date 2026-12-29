@@ -1,6 +1,6 @@
 //! Upload bypass handlers from index.mjs: `/api/v2/upload` (upload_handler.mjs),
 //! `/api/v2/meta/extract-file` + `/api/v2/meta/strip-gps` (meta_*_handler.mjs) and
-//! `/api/v2/items/:id/thumbnail` (rethumb_handler.mjs). They read the raw request body
+//! `/api/v2/items/:id/thumbnail` (rethumb_handler.mjs), and `/api/v2/items/:id/file` (replace.rs). They read the raw request body
 //! themselves, so they are registered as `pre` routes like the old bypass middleware.
 //!
 //! The old handlers looked the session up again themselves (the middleware ran in parallel);
@@ -8,6 +8,7 @@
 //! bans, anonymous-access rules and forced password changes.
 
 mod meta;
+pub(crate) mod replace;
 mod rethumb;
 pub(crate) mod upload;
 
@@ -24,6 +25,7 @@ pub fn register(r: &mut Router) {
     r.pre(Method::POST, r"^\/api\/v2\/meta\/extract-file$", None, meta::handle_meta_extract);
     r.pre(Method::POST, r"^\/api\/v2\/meta\/strip-gps$", None, meta::handle_meta_strip);
     r.pre(Method::POST, r"^\/api\/v2\/items\/(?<id>[^/]+)\/thumbnail$", None, rethumb::handle_rethumb_upload);
+    r.pre(Method::POST, r"^\/api\/v2\/items\/(?<id>[0-9]+)\/file$", None, replace::handle_replace);
 }
 
 /// Does an upload by `owner` (the name its items carry) go to the approval queue? Manual

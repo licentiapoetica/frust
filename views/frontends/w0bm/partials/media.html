@@ -19,8 +19,8 @@
 {% elif item.mime.startswith("video") %}
 <video id="video" data-cm-player class="embed-responsive-item" loop controls preload="auto" playsinline {% if (not session or session.disable_autoplay != true) %}autoplay{% endif %} src="{{ item.dest }}"></video>
 {% elif item.mime.startswith("audio") %}
-<div class="w0bm-audio-cover{% if item.coverart %} has-cover{% endif %}"{% if item.coverart %} style="--cover: url('{{ item.coverart }}')"{% endif %}>
-    {% if not item.coverart %}<i class="fa fa-music"></i>{% endif %}
+<div class="w0bm-audio-cover{% if item.coverart %} has-cover{% endif %}" data-f0ck-file="cover" data-item="{{ item.id }}"{% if item.coverart %} style="--cover: url('{{ item.coverart }}')"{% endif %}>
+    <i class="fa fa-music"{% if item.coverart %} hidden{% endif %}></i>
 </div>
 <audio id="video" class="embed-responsive-item w0bm-audio" loop controls preload="auto" {% if (not session or session.disable_autoplay != true) %}autoplay{% endif %} src="{{ item.dest }}"></audio>
 {% elif item.mime.startswith("image") %}
@@ -38,7 +38,7 @@
 {% else %}
 <div class="w0bm-download-stage">
     <i class="fa fa-file-archive-o"></i>
-    <div>{{ (item.original_filename or (item.dest.split("/")).pop()) }} ({{ item.size }})</div>
+    <div><span data-f0ck-file="name" data-item="{{ item.id }}">{{ (item.original_filename or (item.dest.split("/")).pop()) }}</span> (<span data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</span>)</div>
     <a class="btn btn-primary" href="{{ item.dest }}" download><i class="fa fa-download"></i> Download</a>
 </div>
 {% endif %}

@@ -1,0 +1,16 @@
+{#- "Replace file" in an item's tools: another file of the same kind in place of the item's own
+    (POST /api/v2/items/:id/file, routes/uploads/replace.rs). A plain form with a file field; with
+    JavaScript f0ck-core.js hides the field, the button picks the file, and the page changes in place.
+    Set before the include:
+      rv.form / rv.btn / rv.hint   the frontend's classes for the row, the button and the status beside it
+      rv.icon                      the button's icon (HTML), optional
+    Nothing unless `can_replace_file` (the kind: video, image, audio, flash, pdf, archive). -#}
+{% if can_replace_file %}
+<form method="post" action="/api/v2/items/{{ item.id }}/file" enctype="multipart/form-data" class="f0ck-replace-form {{ rv.form }}" data-max="{{ max_file_size_bytes }}" data-max-text="{{ max_file_size }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{% if url is defined and url.pathname %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}">
+  <input type="file" name="file"{% if can_replace_file in ["video", "image", "audio"] %} accept="{{ can_replace_file }}/*"{% elif can_replace_file == "flash" %} accept=".swf"{% elif can_replace_file == "pdf" %} accept=".pdf"{% endif %} required aria-label="The new file">
+  <button type="submit" class="{{ rv.btn }}">{% if rv.icon %}{{ rv.icon|safe }} {% endif %}<span>Replace {{ can_replace_file if can_replace_file in ["video", "image", "audio"] else "file" }}</span></button>
+  <span class="{{ rv.hint }} f0ck-replace-text" role="status"></span>
+</form>
+{% endif %}

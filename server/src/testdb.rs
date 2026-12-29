@@ -255,6 +255,23 @@ impl TestDb {
     /// POST a form with a file (`multipart/form-data`) through the whole pipeline: `file` is its field,
     /// name and contents. `json` as for [`TestDb::post`].
     pub async fn multipart(&self, path: &str, fields: &[(&str, &str)], file: Option<(&str, &str, &[u8])>, cookies: &str, json: bool) -> Page {
+        self.multipart_with(path, fields, file, cookies, json, None).await
+    }
+
+    /// [`TestDb::multipart`] as a page script sends it, with the CSRF token in the header.
+    pub async fn multipart_as(&self, path: &str, file: Option<(&str, &str, &[u8])>, cookies: &str) -> Page {
+        self.multipart_with(path, &[], file, cookies, true, Some("testcsrf")).await
+    }
+
+    async fn multipart_with(
+        &self,
+        path: &str,
+        fields: &[(&str, &str)],
+        file: Option<(&str, &str, &[u8])>,
+        cookies: &str,
+        json: bool,
+        token: Option<&str>,
+    ) -> Page {
         const B: &str = "----testdb";
         let mut body: Vec<u8> = Vec::new();
         for (k, v) in fields {
@@ -280,6 +297,9 @@ impl TestDb {
             .header("accept", if json { "application/json" } else { "text/html" });
         if json {
             b = b.header("x-requested-with", "XMLHttpRequest");
+        }
+        if let Some(t) = token {
+            b = b.header("x-csrf-token", t);
         }
         let resp =
             crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), b.body(axum::body::Body::from(body)).unwrap()).await;
@@ -2935,6 +2955,144 @@ mod tests {
             assert_eq!(!b.contains("there is no f0ck"), open, "{item}: {b}");
         }
         t.finish().await;
+    }
+
+    /// "Replace file": the item keeps its number and gets the other file with all that depends on it; a
+    /// repost that shares the old file keeps it; only whoever may edit the item, only by the same
+    /// kind of file. The audit log has it.
+    #[tokio::test]
+    async fn a_video_is_replaced() {
+        use crate::db::RowExt;
+        use serde_json::{Value, json};
+        if ["ffmpeg", "magick", "file"].iter().any(|c| std::process::Command::new(c).arg("-version").output().is_err()) {
+            return;
+        }
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let paths = t.st.cfg().paths.clone();
+        let make = async |name: &str, source: &str, crf: &str| {
+            let out = dir.join(name).to_string_lossy().into_owned();
+            let args = ["-y", "-f", "lavfi", "-i", source, "-f", "lavfi", "-i", "sine", "-t", "2", "-pix_fmt", "yuv420p", "-crf", crf, &out];
+            crate::proc::spawn("ffmpeg", &args).await.unwrap();
+            std::fs::read(&out).unwrap()
+        };
+        let (first, again, other) = tokio::join!(
+            make("first.mp4", "testsrc=size=160x120:rate=10", "30"),
+            make("again.mp4", "testsrc=size=320x240:rate=10", "20"),
+            make("other.mp4", "mandelbrot=size=160x120:rate=10", "30")
+        );
+        std::fs::write(paths.b.join("edge1.mp4"), &first).unwrap();
+        // item 0 is a repost of the same file
+        std::os::unix::fs::symlink("edge1.mp4", paths.b.join("edge0.mp4")).unwrap();
+        // alice (10) is trusted; the first file's look is known, so its better copy is a duplicate for others
+        let look = crate::media::queue::generate_phash(&paths.b.join("edge1.mp4")).await;
+        crate::sql!("UPDATE items SET phash = ", look, " WHERE id = 1").execute(t.db()).await.unwrap();
+        crate::sql!("UPDATE items SET mime = 'video/mp4', dest = 'edge6.mp4' WHERE id = 6").execute(t.db()).await.unwrap();
+        std::fs::write(paths.b.join("edge6.mp4"), &first).unwrap();
+        crate::private_items::init(&t.st).await;
+        t.st.settings.update(|s| {
+            s.manual_approval = false;
+            s.trusted_uploads = 0;
+        });
+        let (alice, bob) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
+        let send = async |item: i32, data: &[u8], ck: &str| {
+            let p = t.multipart_as(&format!("/api/v2/items/{item}/file"), Some(("file", "fixed.mp4", data)), ck).await;
+            (p.status, serde_json::from_str::<Value>(&p.body).unwrap_or_else(|_| panic!("{}", p.body)))
+        };
+        let row = async |id: i32| {
+            crate::sql!("SELECT dest, mime, size, width, height, duration, checksum, original_filename FROM items WHERE id = ", id)
+                .fetch_optional(t.db())
+                .await
+                .unwrap()
+                .unwrap()
+        };
+
+        assert_eq!(send(1, &again, &bob).await.0, 403, "someone else's");
+        assert_eq!(send(99999, &again, &alice).await.0, 404);
+        assert_eq!(
+            send(2, &again, &alice).await,
+            (400, json!({ "success": false, "msg": "Please pick a picture: a file can only be replaced by one of the same kind" })),
+            "a picture"
+        );
+        assert_eq!(send(1, b"not a video", &alice).await.0, 400);
+        t.st.settings.update(|s| s.manual_approval = true);
+        assert_eq!(send(1, &again, &alice).await.0, 403, "it would go around the approval");
+        t.st.settings.update(|s| s.manual_approval = false);
+        let p = t.multipart("/api/v2/items/1/file", &[("csrf_token", "wrong")], Some(("file", "fixed.mp4", &again)), &alice, false).await;
+        assert!(p.status == 403 && row(1).await.string("dest") == "edge1.mp4", "a wrong token");
+        let p = t.multipart("/api/v2/items/1/file", &[], Some(("file", "fixed.mp4", &again)), &alice, true).await;
+        assert!(p.status == 403 && row(1).await.string("dest") == "edge1.mp4", "no token");
+
+        // a better copy of the same picture
+        let (code, r) = send(1, &again, &alice).await;
+        assert_eq!((code, r["success"].as_bool()), (200, Some(true)), "{r}");
+        let i = row(1).await;
+        let dest = i.string("dest");
+        assert_eq!((r["file"]["old"].as_str(), r["file"]["file"].as_str()), (Some("edge1.mp4"), Some(dest.as_str())));
+        assert_eq!(std::fs::read(paths.b.join(&dest)).unwrap(), again);
+        assert_eq!((i.i64("width"), i.i64("height"), i.i64("size")), (Some(320), Some(240), Some(again.len() as i64)));
+        assert_eq!(i.string("original_filename"), "fixed.mp4");
+        assert!(paths.t.join(crate::thumbs::file(1)).exists() && paths.t.join(crate::thumbs::blur_file(1)).exists());
+        // the repost has the old file for itself now
+        assert!(!paths.b.join("edge1.mp4").exists());
+        assert_eq!(std::fs::read(paths.b.join("edge0.mp4")).unwrap(), first);
+
+        assert_eq!(send(1, &again, &alice).await.0, 409, "the same file again");
+        assert_eq!(send(0, &again, &alice).await.0, 409, "another item has that file");
+
+        // without JavaScript: back to the item, with the message. A private item's new file is private too
+        let fields = [("csrf_token", "testcsrf"), ("back", "/edgeItem006")];
+        let p = t.multipart("/api/v2/items/6/file", &fields, Some(("file", "o.mp4", &other)), &alice, false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some("/edgeItem006")), "{}", p.body);
+        assert!(p.cookies.iter().any(|c| c.contains("File%20replaced")), "{:?}", p.cookies);
+        let dest = row(6).await.string("dest");
+        assert_ne!(dest, "edge6.mp4");
+        assert!(crate::private_items::from_path(&t.st, &format!("/media/{dest}")).is_some());
+        assert!(std::fs::read_dir(&paths.tmp).unwrap().next().is_none(), "nothing is left in tmp");
+
+        // a picture; a song: its cover comes and goes with the file
+        let args = |more: &[&str], out: &str| -> Vec<String> {
+            let out = dir.join(out).to_string_lossy().into_owned();
+            more.iter().map(|a| a.to_string()).chain([out]).collect()
+        };
+        let png = dir.join("cover.png").to_string_lossy().into_owned();
+        let tone = ["-y", "-f", "lavfi", "-i", "sine=frequency=300"];
+        for a in [
+            args(&["-y", "-f", "lavfi", "-i", "mandelbrot=size=300x200", "-frames:v", "1"], "cover.png"),
+            args(&[&tone[..], &["-i", &png, "-map", "0", "-map", "1", "-c:v", "copy", "-t", "2"]].concat(), "covered.mp3"),
+            args(&[&tone[..], &["-t", "3"]].concat(), "bare.mp3"),
+        ] {
+            crate::proc::spawn("ffmpeg", &a.iter().map(String::as_str).collect::<Vec<_>>()).await.unwrap();
+        }
+        let read = |f: &str| std::fs::read(dir.join(f)).unwrap();
+        let (code, r) = send(2, &read("cover.png"), &alice).await;
+        assert_eq!((code, r["file"]["mime"].as_str(), r["file"]["width"].as_i64()), (200, Some("image/png"), Some(300)), "{r}");
+        assert_eq!(send(2, &read("bare.mp3"), &alice).await.0, 400, "a song for a picture");
+        crate::sql!("UPDATE items SET mime = 'audio/mpeg', dest = 'edge4.mp3' WHERE id = 4").execute(t.db()).await.unwrap();
+        for (file, cover) in [("covered.mp3", true), ("bare.mp3", false)] {
+            let (code, r) = send(4, &read(file), &alice).await;
+            assert_eq!((code, r["file"]["mime"].as_str(), r["file"]["cover"].is_string()), (200, Some("audio/mpeg"), cover), "{r}");
+            assert_eq!(paths.ca.join(crate::thumbs::file(4)).exists(), cover);
+        }
+        let log =
+            crate::sql!("SELECT target_id, details FROM audit_log WHERE action = 'replace_file' AND user_id = 10 ORDER BY id").fetch_all(t.db()).await.unwrap();
+        assert_eq!(log.iter().map(|r| r.string("target_id")).collect::<Vec<_>>(), ["1", "6", "2", "4", "4"]);
+        let d = log[2].val("details");
+        assert_eq!((d["old_file"].as_str(), d["old_type"].as_str(), d["type"].as_str()), (Some("edge2.jpg"), Some("image/jpeg"), Some("image/png")), "{d}");
+        let admin = format!("session={}", t.login(12).await);
+        assert!(t.get("/mod/audit", Some(&admin)).await.body.contains("Replaced file"));
+
+        // the item page has the form for its uploader, in every frontend, and for nobody else
+        for fe in ["f0ckm", "f0ckgle", "f0ckyou", "chan", "f0ckv2", "w0bm"] {
+            for (ck, shown) in [(&alice, true), (&bob, false)] {
+                let page = t.get("/edgeItem001", Some(&format!("{ck}; frontend={fe}"))).await.body;
+                assert_eq!(page.contains("action=\"/api/v2/items/1/file\""), shown, "{fe}");
+            }
+            let page = t.get("/edgeItem002", Some(&format!("{alice}; frontend={fe}"))).await.body;
+            assert!(page.contains("accept=\"image/*\"") && page.contains("<span>Replace image</span>"), "{fe}: a picture");
+        }
+        t.finish().await;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Cover art of more pixels than an uploaded picture may have isn't unpacked; a normal one is.

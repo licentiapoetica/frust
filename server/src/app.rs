@@ -1118,6 +1118,11 @@ async fn csrf_middleware(st: &AppState, req: &mut Req) -> Result<Option<Response
     {
         return Ok(None);
     }
+    // A form with a file, which isn't read here: the route checks its token itself, always (uploads/replace.rs)
+    static ITEM_FILE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/api/v2/items/[0-9]+/file$").unwrap());
+    if req.method == Method::POST && ITEM_FILE.is_match(p) {
+        return Ok(None);
+    }
     // Without a session there is no token to compare: another site's form is refused by its Origin
     if req.session.as_ref().and_then(|s| s.csrf_token.as_deref()).is_none_or(str::is_empty) && !origin_allowed(st, req) {
         tracing::warn!("[CSRF] Blocked {} {} from origin {:?}", req.method, req.path, req.header("origin"));
