@@ -1733,7 +1733,7 @@
             tagBtn.setAttribute('aria-label', `#${tag}`);
 
             const titleNameEl = document.querySelector('.sidebar-tag-name');
-            if (titleNameEl) titleNameEl.textContent = `#${tag}`;
+            if (titleNameEl) titleNameEl.textContent = tag; // the icon before it is the #
 
             if (currentTag !== tag) {
                 currentTag = tag;
