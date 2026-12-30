@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// In `site_settings`. Lost, all thumbnails have to be made again (`f0ckm regen --all`).
-const SETTING: &str = "secret:thumb_names";
+pub const SETTING: &str = "secret:thumb_names";
 static KEY: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn key() -> &'static [u8] {

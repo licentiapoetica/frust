@@ -4,6 +4,7 @@
 
 pub mod build_css;
 mod import;
+pub mod import_f0ck_rs;
 mod maintenance;
 mod previews;
 mod regen;
@@ -44,6 +45,8 @@ Setup:
 
 Media:
   import [options]                          Bulk import files from f0ckm-data/import (`import --help`)
+  import-f0ck-rs [--check] [--files <dir>]  Turn a loaded f0ck-rs database dump into f0ckm's and copy its files
+                                            (`import-f0ck-rs --help`; ./install.sh --import-db does it)
   regen <ids...> | --all | --audio | --pdf | --youtube
         [--blur] [--missing] [--from <id>] [--resume]
                                             Regenerate thumbnails, cover art and blurred thumbnails
@@ -152,6 +155,7 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
         "admin-passkey-reset",
         "users",
         "import",
+        "import-f0ck-rs",
         "regen",
         "rehash",
         "sizes",
@@ -171,6 +175,12 @@ async fn dispatch(base: &Path, cmd: &str, args: &[String]) -> Result<i32> {
     if let Ok(Some(row)) = crate::sql!("select current_database() as db").fetch_optional(&st.db).await {
         use crate::db::RowExt;
         eprintln!("[database: {}]", row.string("db"));
+    }
+    if cmd == "import-f0ck-rs" {
+        // The database isn't f0ckm's yet: nothing below works on it
+        let a = Args::parse(args, &["--check", "--yes", "-y", "--help", "-h"], &["--files", "--keep-names-from"])?;
+        let code = import_f0ck_rs::run(&st, &a).await?;
+        return if code == 0 && !a.flag(&["--check", "--help", "-h"]) { users::seed(&st).await } else { Ok(code) };
     }
     if matches!(cmd, "seed" | "create-admin" | "setup") {
         // Fresh setups: create the schema on an empty database first, like the server does at boot
