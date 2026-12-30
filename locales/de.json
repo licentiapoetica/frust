@@ -1038,7 +1038,12 @@
     "select_pictures": "Dateien für Album auswählen",
     "min_pictures": "Mindestens 2 Subf0cks für ein Album erforderlich",
     "subf0ck_tags": "Tags für diesen Subf0ck",
-    "subf0ck_tags_placeholder": "Tags für diesen Subf0ck (optional)"
+    "subf0ck_tags_placeholder": "Tags für diesen Subf0ck (optional)",
+    "upload_album": "Album hochladen (%s Subf0cks)",
+    "uploading_album": "Album wird hochgeladen (%s Subf0cks)...",
+    "make_cover": "Als Titelbild nehmen",
+    "order_hint": "Der erste ist das Titelbild. Reihenfolge ändern: ziehen oder die Pfeile benutzen.",
+    "tags_short": "Eigene Tags (optional)"
   },
   "visibility": {
     "label": "Sichtbarkeit",

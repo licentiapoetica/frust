@@ -5239,7 +5239,6 @@ form.pk-signup-done .reg-fields {
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .limit-remaining,
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .drop-zone-prompt,
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .gps-privacy-warning span,
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-stage-audio-name,
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-meta {
   color: var(--fy-up-muted) !important;
 }
@@ -5383,13 +5382,13 @@ html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .btn-upload:disa
   color: var(--fy-up-faint);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
   background: var(--fy-up-soft);
   border-color: var(--fy-up-line);
   color: var(--fy-text);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
   background: var(--fy-up-hover);
 }
 
@@ -5406,8 +5405,7 @@ html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .upload-comment-
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .file-preview-item,
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .add-more-item,
 html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .meta-suggestions-container,
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-choice-container,
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-staging-container {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-choice-container {
   background: var(--fy-up-soft);
   border-color: var(--fy-up-line);
 }
@@ -5417,17 +5415,12 @@ html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .file-preview-it
   border-color: var(--fy-up-line-strong);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .add-more-item,
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-stage-card.album-stage-add-more {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .add-more-item {
   border-color: var(--fy-up-line-strong);
   color: var(--fy-up-muted);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .album-staging-header {
-  border-bottom-color: var(--fy-up-line);
-}
-
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title, .album-staging-title) {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title) {
   color: var(--fy-text);
 }
 

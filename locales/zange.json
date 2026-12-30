@@ -998,7 +998,12 @@
     "select_pictures": "Bildnisse fürs Album auswählen",
     "min_pictures": "Mindestens 2 Bildnisse fürs Album nötig",
     "subf0ck_tags": "Tags für dies Unterf0ck",
-    "subf0ck_tags_placeholder": "Tags für dies Unterf0ck (optional)"
+    "subf0ck_tags_placeholder": "Tags für dies Unterf0ck (optional)",
+    "upload_album": "Album hochladieren (%s Bildnisse)",
+    "uploading_album": "Album wird hochladiert (%s Bildnisse)...",
+    "make_cover": "Zum Deckblatt machen",
+    "order_hint": "Das erste ist das Deckblatt. Reihenfolge ändern: ziehen oder die Pfeile benutzen.",
+    "tags_short": "Eigene Tags (optional)"
   },
   "visibility": {
     "label": "Sichtbarkeit",

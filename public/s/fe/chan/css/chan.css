@@ -2940,7 +2940,6 @@ div.ch-card > form {
 :is(.ch-upload-page, #upload-drag-modal) .limit-remaining,
 :is(.ch-upload-page, #upload-drag-modal) .drop-zone-prompt,
 :is(.ch-upload-page, #upload-drag-modal) .gps-privacy-warning span,
-:is(.ch-upload-page, #upload-drag-modal) .album-stage-audio-name,
 :is(.ch-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-meta {
   color: var(--chu-muted) !important;
 }
@@ -3083,13 +3082,13 @@ div.ch-card > form {
   color: var(--chu-faint);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
+:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
   background: var(--chu-soft);
   border-color: var(--chu-line);
   color: var(--chu-text);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
+:is(.ch-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
   background: var(--chu-hover);
 }
 
@@ -3106,8 +3105,7 @@ div.ch-card > form {
 :is(.ch-upload-page, #upload-drag-modal) .file-preview-item,
 :is(.ch-upload-page, #upload-drag-modal) .add-more-item,
 :is(.ch-upload-page, #upload-drag-modal) .meta-suggestions-container,
-:is(.ch-upload-page, #upload-drag-modal) .album-choice-container,
-:is(.ch-upload-page, #upload-drag-modal) .album-staging-container {
+:is(.ch-upload-page, #upload-drag-modal) .album-choice-container {
   background: var(--chu-soft);
   border-color: var(--chu-line);
 }
@@ -3117,17 +3115,12 @@ div.ch-card > form {
   border-color: var(--chu-line-strong);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) .add-more-item,
-:is(.ch-upload-page, #upload-drag-modal) .album-stage-card.album-stage-add-more {
+:is(.ch-upload-page, #upload-drag-modal) .add-more-item {
   border-color: var(--chu-line-strong);
   color: var(--chu-muted);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) .album-staging-header {
-  border-bottom-color: var(--chu-line);
-}
-
-:is(.ch-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title, .album-staging-title) {
+:is(.ch-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title) {
   color: var(--chu-text);
 }
 

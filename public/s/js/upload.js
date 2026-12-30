@@ -771,7 +771,7 @@ window.initUploadForm = (selector) => {
                     }
                     if (!isAlbumModeActive()) {
                         form.classList.remove('album-mode-active');
-                        if (prevMode === 'album' && isShitpost && selectedFiles.length > 0) {
+                        if (prevMode === 'album' && selectedFiles.length > 0) {
                             selectedFiles.forEach(item => { delete item._rendered; });
                             if (filePreview) filePreview.innerHTML = '';
                             handleFile();
@@ -1258,7 +1258,7 @@ window.initUploadForm = (selector) => {
                     }
                 } else {
                     if (isAlbumActive) {
-                        const tpl = i18n.upload_album || 'Upload Album (%s subf0cks)';
+                        const tpl = i18n.upload_album || 'Upload album (%s subf0cks)';
                         btnText.textContent = tpl.replace('%s', selectedFiles.length);
                     } else if (activeMode === 'url' && urlInput && ytRegex.test(urlInput.value.trim()) && window.f0ckEnableYoutubeUpload !== false) {
                         btnText.textContent = i18n.embed_youtube    || 'Embed YouTube Video';
@@ -1281,226 +1281,293 @@ window.initUploadForm = (selector) => {
         }
     };
 
+    // ---- Album: the picked files as cards (picture, name and size, tags of their own, order) ----
+    const MAX_ALBUM_ITEMS = 100;
+    // One card per item, kept while the album is put in another order or gets more files, so typed
+    // tags, the focus and the pictures stay
+    const albumCards = new Map();
+
+    const albumText = (key, fallback) => (window.f0ckI18n && window.f0ckI18n[key]) || fallback;
+
+    const albumButton = (cls, icon, label, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'album-action-btn ' + cls;
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClick();
+        });
+        return btn;
+    };
+
+    // Drops the cards of items that are gone, with the object URLs of their pictures
+    const cleanAlbumCards = () => {
+        albumCards.forEach((card, item) => {
+            if (selectedFiles.includes(item)) return;
+            if (card._url) URL.revokeObjectURL(card._url);
+            albumCards.delete(item);
+        });
+    };
+
+    const moveAlbumItem = (item, to) => {
+        const from = selectedFiles.indexOf(item);
+        if (from < 0 || to < 0 || to >= selectedFiles.length || from === to) return;
+        selectedFiles.splice(from, 1);
+        selectedFiles.splice(to, 0, item);
+        syncAlbumCards();
+    };
+
+    // A button of a card moved it: the browser drops the focus of a moved element
+    const moveAlbumCard = (item, to) => {
+        const focused = document.activeElement;
+        moveAlbumItem(item, to);
+        const card = albumCards.get(item);
+        if (!card) return;
+        const btn = card.contains(focused) && !focused.disabled ? focused : card.querySelector('.album-action-btn:not(:disabled)');
+        if (btn) btn.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'nearest' });
+    };
+
+    const removeAlbumItem = (item) => {
+        const index = selectedFiles.indexOf(item);
+        if (index < 0) return;
+        selectedFiles.splice(index, 1);
+        if (selectedFiles.length === 0) {
+            form._f0ckUploader?.reset?.();
+            return;
+        }
+        handleFile();
+    };
+
+    // What a card shows in place of a picture
+    const albumIcon = (media, icon, text) => {
+        const box = document.createElement('div');
+        box.className = 'album-stage-icon';
+        box.innerHTML = `<i class="${icon}"></i>`;
+        if (text) {
+            const label = document.createElement('span');
+            label.textContent = text;
+            box.appendChild(label);
+        }
+        media.prepend(box);
+    };
+
+    const albumPicture = (media, src, onError) => {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.decoding = 'async';
+        img.draggable = false; // the card is dragged, not the picture
+        img.addEventListener('error', () => { img.remove(); onError(); }, { once: true });
+        img.src = src;
+        media.prepend(img);
+    };
+
+    const createAlbumCard = (item) => {
+        const file = item.type === 'url' ? null : (item.file || item);
+        const card = document.createElement('div');
+        card.className = 'album-stage-card';
+
+        const media = document.createElement('div');
+        media.className = 'album-stage-media';
+        media.draggable = true;
+        card.appendChild(media);
+
+        let name = '';
+        let kind = '';
+        if (!file) {
+            const url = item.url || '';
+            const yt = url.match(ytRegex);
+            name = url.replace(/^https?:\/\//, '');
+            kind = yt ? 'fa-brands fa-youtube' : 'fa-solid fa-link';
+            const noPicture = () => albumIcon(media, kind);
+            if (yt) albumPicture(media, `https://img.youtube.com/vi/${yt[1]}/mqdefault.jpg`, noPicture);
+            else noPicture();
+        } else {
+            name = file.name || '';
+            const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+            const type = file.type || '';
+            const isType = (group, exts) => type.startsWith(group + '/') || (!type && exts.includes(ext));
+            if (isType('image', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'])) {
+                card._url = URL.createObjectURL(file);
+                albumPicture(media, card._url, () => albumIcon(media, 'fa-solid fa-image', ext));
+            } else if (isType('video', ['mp4', 'webm', 'mov', 'mkv'])) {
+                kind = 'fa-solid fa-play';
+                videoThumbnailQueue.add(file, (still) => {
+                    const noPicture = () => albumIcon(media, 'fa-solid fa-film', ext);
+                    if (still) albumPicture(media, still, noPicture);
+                    else noPicture();
+                });
+            } else if (isType('audio', ['mp3', 'ogg', 'opus', 'wav', 'flac', 'm4a', 'aac'])) {
+                albumIcon(media, 'fa-solid fa-music', ext);
+            } else {
+                albumIcon(media, 'fa-solid fa-file', ext);
+            }
+        }
+
+        const badge = document.createElement('span');
+        badge.className = 'album-stage-badge';
+        media.appendChild(badge);
+        if (kind) {
+            const kindBadge = document.createElement('span');
+            kindBadge.className = 'album-stage-mime-badge';
+            kindBadge.innerHTML = `<i class="${kind}"></i>`;
+            media.appendChild(kindBadge);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'album-stage-info';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'album-stage-name';
+        nameEl.textContent = name;
+        nameEl.title = name;
+        info.appendChild(nameEl);
+        if (file) {
+            const sizeEl = document.createElement('span');
+            sizeEl.className = 'album-stage-size';
+            sizeEl.textContent = formatSize(file.size);
+            info.appendChild(sizeEl);
+        }
+        card.appendChild(info);
+
+        const at = () => selectedFiles.indexOf(item);
+        const actions = document.createElement('div');
+        actions.className = 'album-stage-actions';
+        actions.append(
+            albumButton('btn-album-move-left', 'fa-arrow-left', albumText('album_move_left', 'Move left'), () => moveAlbumCard(item, at() - 1)),
+            albumButton('btn-album-cover', 'fa-star', albumText('album_make_cover', 'Make this the cover'), () => moveAlbumCard(item, 0)),
+            albumButton('btn-album-move-right', 'fa-arrow-right', albumText('album_move_right', 'Move right'), () => moveAlbumCard(item, at() + 1)),
+            albumButton('btn-album-remove', 'fa-trash', albumText('album_remove', 'Remove subf0ck'), () => removeAlbumItem(item)),
+        );
+        card.appendChild(actions);
+
+        const tagField = document.createElement('input');
+        tagField.type = 'text';
+        tagField.className = 'album-stage-tags-input';
+        tagField.placeholder = albumText('album_tags_short', 'Own tags (optional)');
+        tagField.title = albumText('album_subf0ck_tags_placeholder', 'Tags for this subf0ck (optional)');
+        tagField.setAttribute('aria-label', tagField.title);
+        tagField.autocomplete = 'off';
+        tagField.value = item.subTags || '';
+        tagField.addEventListener('input', () => { item.subTags = tagField.value; });
+        // Enter would send the whole form
+        tagField.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault();
+        });
+        card.appendChild(tagField);
+        return card;
+    };
+
+    // Drag a card onto another one to take its place; the others make room while dragging
+    const setupAlbumDrag = (grid) => {
+        let dragged = null;
+        let before = null;
+        const itemOf = (target) => {
+            const card = target instanceof Element ? target.closest('.album-stage-card') : null;
+            return card ? selectedFiles.find(item => albumCards.get(item) === card) : null;
+        };
+        grid.addEventListener('dragstart', (e) => {
+            dragged = itemOf(e.target);
+            if (!dragged) return;
+            before = selectedFiles.slice();
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('application/x-f0ck-internal', 'true');
+            const card = albumCards.get(dragged);
+            requestAnimationFrame(() => card.classList.add('is-dragged'));
+        });
+        ['dragenter', 'dragover', 'drop'].forEach(name => grid.addEventListener(name, (e) => {
+            if (!dragged) return; // files from outside: the drop zone takes them
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            if (name !== 'dragenter') return;
+            const over = itemOf(e.target);
+            if (over && over !== dragged) moveAlbumItem(dragged, selectedFiles.indexOf(over));
+        }));
+        grid.addEventListener('dragend', (e) => {
+            if (!dragged) return;
+            albumCards.get(dragged)?.classList.remove('is-dragged');
+            // Escape or dropped somewhere else: back to the order it had
+            if (e.dataTransfer.dropEffect === 'none' && before.length === selectedFiles.length) {
+                selectedFiles = before;
+                syncAlbumCards();
+            }
+            dragged = before = null;
+        });
+    };
+
+    // Puts the cards in the order of selectedFiles and brings numbers and buttons up to date
+    const syncAlbumCards = () => {
+        const staging = filePreview?.querySelector('.album-staging-container');
+        if (!staging) return;
+        cleanAlbumCards();
+        const grid = staging.querySelector('.album-staging-grid');
+        grid.querySelectorAll('.album-stage-card').forEach(card => {
+            if (![...albumCards.values()].includes(card)) card.remove();
+        });
+
+        const last = selectedFiles.length - 1;
+        selectedFiles.forEach((item, index) => {
+            let card = albumCards.get(item);
+            if (!card) {
+                card = createAlbumCard(item);
+                albumCards.set(item, card);
+            }
+            if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+            card.classList.toggle('is-cover', index === 0);
+            card.querySelector('.album-stage-badge').textContent = index === 0 ? albumText('album_cover', 'Cover') : String(index + 1);
+            card.querySelector('.btn-album-move-left').disabled = index === 0;
+            card.querySelector('.btn-album-cover').disabled = index === 0;
+            card.querySelector('.btn-album-move-right').disabled = index === last;
+        });
+        staging.querySelector('.album-stage-add-more').disabled = selectedFiles.length >= MAX_ALBUM_ITEMS;
+
+        const bytes = selectedFiles.reduce((sum, item) => sum + (item.type === 'url' ? 0 : (item.file || item).size || 0), 0);
+        staging.querySelector('.album-staging-count').textContent = `${selectedFiles.length}/${MAX_ALBUM_ITEMS}`;
+        staging.querySelector('.album-staging-size').textContent = bytes ? formatSize(bytes) : '';
+    };
+
     const renderAlbumStaging = () => {
         if (!filePreview) return;
         filePreview.style.display = 'block';
-        filePreview.innerHTML = '';
-
-        const stagingCont = document.createElement('div');
-        stagingCont.className = 'album-staging-container';
-
-        const stagingHeader = document.createElement('div');
-        stagingHeader.className = 'album-staging-header';
-        stagingHeader.innerHTML = `
-            <div class="album-staging-title">
-                <i class="fa-solid fa-layer-group"></i>
-                <span>${(window.f0ckI18n && window.f0ckI18n.album_title) || 'Album'} (${selectedFiles.length} subf0cks)</span>
-            </div>
-            <button type="button" class="btn-add-album-pics">
-                <i class="fa-solid fa-plus"></i> ${(window.f0ckI18n && window.f0ckI18n.album_add_more) || 'Add subf0cks'}
-            </button>
-        `;
-        const addBtn = stagingHeader.querySelector('.btn-add-album-pics');
-        if (addBtn) {
-            addBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                if (fileInput) fileInput.click();
+        if (!filePreview.querySelector('.album-staging-container')) {
+            const staging = document.createElement('div');
+            staging.className = 'album-staging-container';
+            staging.innerHTML = `
+                <div class="album-staging-header">
+                    <div class="album-staging-title">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span class="album-staging-label"></span>
+                        <span class="album-staging-count"></span>
+                        <span class="album-staging-size"></span>
+                        <button type="button" class="album-stage-add-more"><i class="fa-solid fa-plus"></i> <span></span></button>
+                    </div>
+                    <p class="album-staging-hint"></p>
+                </div>
+                <div class="album-staging-grid"></div>`;
+            staging.querySelector('.album-staging-label').textContent = albumText('album_title', 'Album');
+            staging.querySelector('.album-staging-hint').textContent = albumText('album_order_hint', 'The first one is the cover. Drag them or use the arrows to change the order.');
+            const addMore = staging.querySelector('.album-stage-add-more');
+            addMore.querySelector('span').textContent = albumText('album_add_more', 'Add more subf0cks');
+            addMore.addEventListener('click', () => {
+                if (!fileInput) return;
+                fileInput.value = ''; // so a file that was removed can be picked again
+                fileInput.click();
             });
+            setupAlbumDrag(staging.querySelector('.album-staging-grid'));
+            filePreview.replaceChildren(staging);
         }
-        stagingCont.appendChild(stagingHeader);
+        syncAlbumCards();
+    };
 
-        const grid = document.createElement('div');
-        grid.className = 'album-staging-grid';
-
-        selectedFiles.forEach((item, index) => {
-            const file = item.file || item;
-            const card = document.createElement('div');
-            card.className = 'album-stage-card' + (index === 0 ? ' is-cover' : '');
-
-            const badge = document.createElement('div');
-            badge.className = 'album-stage-badge';
-            badge.innerHTML = index === 0 ? '<i class="fa-solid fa-star"></i> Cover' : `#${index + 1}`;
-            card.appendChild(badge);
-
-            // URL items (YouTube links etc.) — no File/Blob available
-            if (item.type === 'url') {
-                const urlStr = item.url || '';
-                const ytMatch = urlStr.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-                if (ytMatch) {
-                    const thumb = document.createElement('img');
-                    thumb.src = `https://img.youtube.com/vi/${ytMatch[1]}/mqdefault.jpg`;
-                    thumb.alt = 'YouTube thumbnail';
-                    thumb.style.cssText = 'width:100%;height:100%;object-fit:cover;';
-                    card.appendChild(thumb);
-                    const mimeBadge = document.createElement('span');
-                    mimeBadge.className = 'album-stage-mime-badge';
-                    mimeBadge.innerHTML = '<i class="fa-brands fa-youtube"></i>';
-                    card.appendChild(mimeBadge);
-                } else {
-                    const urlPreview = document.createElement('div');
-                    urlPreview.className = 'album-stage-audio-preview';
-                    const shortUrl = urlStr.replace(/^https?:\/\//, '').substring(0, 40);
-                    urlPreview.innerHTML = `
-                        <i class="fa-solid fa-link"></i>
-                        <span class="album-stage-audio-name" title="${urlStr}">${shortUrl}</span>
-                    `;
-                    card.appendChild(urlPreview);
-                    const mimeBadge = document.createElement('span');
-                    mimeBadge.className = 'album-stage-mime-badge';
-                    mimeBadge.innerHTML = '<i class="fa-solid fa-link"></i>';
-                    card.appendChild(mimeBadge);
-                }
-            } else {
-                const isVideo = (file.type && file.type.startsWith('video/')) || /\.(mp4|webm|mov|mkv)$/i.test(file.name || '');
-                const isAudio = (file.type && file.type.startsWith('audio/')) || /\.(mp3|ogg|wav|flac|m4a|aac)$/i.test(file.name || '');
-
-                if (isVideo) {
-                    const video = document.createElement('video');
-                    video.src = URL.createObjectURL(file);
-                    video.muted = true;
-                    video.playsInline = true;
-                    video.autoplay = false;
-                    video.preload = 'metadata';
-                    card.appendChild(video);
-
-                    const mimeBadge = document.createElement('span');
-                    mimeBadge.className = 'album-stage-mime-badge';
-                    mimeBadge.innerHTML = '<i class="fa-solid fa-play"></i>';
-                    card.appendChild(mimeBadge);
-                } else if (isAudio) {
-                    const audioPreview = document.createElement('div');
-                    audioPreview.className = 'album-stage-audio-preview';
-                    audioPreview.innerHTML = `
-                        <i class="fa-solid fa-music"></i>
-                        <span class="album-stage-audio-name" title="${file.name || 'Audio'}">${file.name || 'Audio'}</span>
-                    `;
-                    card.appendChild(audioPreview);
-
-                    const mimeBadge = document.createElement('span');
-                    mimeBadge.className = 'album-stage-mime-badge';
-                    mimeBadge.innerHTML = '<i class="fa-solid fa-music"></i>';
-                    card.appendChild(mimeBadge);
-                } else {
-                    const img = document.createElement('img');
-                    img.src = URL.createObjectURL(file);
-                    img.alt = file.name || `Subf0ck ${index + 1}`;
-                    card.appendChild(img);
-                }
-            }
-
-            const actions = document.createElement('div');
-            actions.className = 'album-stage-actions';
-
-            // Move Left
-            const btnLeft = document.createElement('button');
-            btnLeft.type = 'button';
-            btnLeft.className = 'album-action-btn btn-album-move-left';
-            btnLeft.title = window.f0ckI18n?.album_move_left || 'Move left';
-            btnLeft.innerHTML = '<i class="fa-solid fa-arrow-left"></i>';
-            if (index === 0) {
-                btnLeft.disabled = true;
-                btnLeft.style.opacity = '0.3';
-                btnLeft.style.cursor = 'not-allowed';
-            } else {
-                btnLeft.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const temp = selectedFiles[index];
-                    selectedFiles[index] = selectedFiles[index - 1];
-                    selectedFiles[index - 1] = temp;
-                    renderAlbumStaging();
-                    updateSubmitButton();
-                });
-            }
-            actions.appendChild(btnLeft);
-
-            // Move Right
-            const btnRight = document.createElement('button');
-            btnRight.type = 'button';
-            btnRight.className = 'album-action-btn btn-album-move-right';
-            btnRight.title = window.f0ckI18n?.album_move_right || 'Move right';
-            btnRight.innerHTML = '<i class="fa-solid fa-arrow-right"></i>';
-            if (index === selectedFiles.length - 1) {
-                btnRight.disabled = true;
-                btnRight.style.opacity = '0.3';
-                btnRight.style.cursor = 'not-allowed';
-            } else {
-                btnRight.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const temp = selectedFiles[index];
-                    selectedFiles[index] = selectedFiles[index + 1];
-                    selectedFiles[index + 1] = temp;
-                    renderAlbumStaging();
-                    updateSubmitButton();
-                });
-            }
-            actions.appendChild(btnRight);
-
-            // Remove
-            const btnRemove = document.createElement('button');
-            btnRemove.type = 'button';
-            btnRemove.className = 'album-action-btn btn-album-remove';
-            btnRemove.title = window.f0ckI18n?.album_remove || 'Remove subf0ck';
-            btnRemove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-            btnRemove.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                selectedFiles.splice(index, 1);
-                if (selectedFiles.length === 0) {
-                    if (form._f0ckUploader && typeof form._f0ckUploader.reset === 'function') {
-                        form._f0ckUploader.reset();
-                    }
-                } else {
-                    handleFile();
-                    updateSubmitButton();
-                }
-            });
-            actions.appendChild(btnRemove);
-
-            card.appendChild(actions);
-
-            const caption = document.createElement('div');
-            caption.className = 'album-stage-caption';
-            caption.title = file.name;
-            card.appendChild(caption);
-
-            const tagWrap = document.createElement('div');
-            tagWrap.className = 'album-stage-tags-wrap';
-            const tagInput = document.createElement('input');
-            tagInput.type = 'text';
-            tagInput.className = 'album-stage-tags-input';
-            tagInput.placeholder = (window.f0ckI18n && window.f0ckI18n.album_subf0ck_tags_placeholder) || 'Tags for this subf0ck (optional)';
-            tagInput.value = item.subTags || '';
-            tagInput.addEventListener('input', () => {
-                item.subTags = tagInput.value;
-            });
-            tagInput.addEventListener('click', (e) => e.stopPropagation());
-            tagWrap.appendChild(tagInput);
-            card.appendChild(tagWrap);
-
-            grid.appendChild(card);
-        });
-
-        // Add More Card in Grid if under 100 subf0cks
-        const maxAlbumItems = 100;
-        if (selectedFiles.length < maxAlbumItems) {
-            const addMoreCard = document.createElement('div');
-            addMoreCard.className = 'album-stage-card album-stage-add-more';
-            addMoreCard.innerHTML = `
-                <div class="album-add-icon"><i class="fa-solid fa-plus"></i></div>
-                <div class="album-add-text">${(window.f0ckI18n && window.f0ckI18n.album_add_more) || 'Add subf0cks'}</div>
-                <div class="album-add-sub">(${selectedFiles.length}/${maxAlbumItems})</div>
-            `;
-            addMoreCard.addEventListener('click', (e) => {
-                e.preventDefault();
-                if (fileInput) fileInput.click();
-            });
-            grid.appendChild(addMoreCard);
-        }
-
-        stagingCont.appendChild(grid);
-        filePreview.appendChild(stagingCont);
+    // Out of the album view: the files get their normal previews (again)
+    const leaveAlbumStaging = () => {
+        if (!filePreview?.querySelector('.album-staging-container')) return;
+        filePreview.replaceChildren();
+        selectedFiles.forEach(item => { delete item._rendered; });
     };
 
     const handleFile = (files) => {
@@ -1597,7 +1664,7 @@ window.initUploadForm = (selector) => {
                     }
                 }
 
-                if (activeMode === 'album' && selectedFiles.length >= 100) {
+                if (activeMode === 'album' && selectedFiles.length >= MAX_ALBUM_ITEMS) {
                     const errorMsg = 'Album limit reached (maximum 100 subf0cks).';
                     if (typeof window.flashMessage === 'function') window.flashMessage('✕ ' + errorMsg, 4000, 'error');
                     else if (window.showFlash) window.showFlash(errorMsg, 'error');
@@ -1615,7 +1682,8 @@ window.initUploadForm = (selector) => {
         if (activeMode === 'album') {
             albumChoiceMode = 'album';
         }
-        const isAlbumCandidate = albumsEnabled && activeMode === 'file' && selectedFiles.length > 1;
+        // (only shitpost mode has a choice: album or separate posts)
+        const isAlbumCandidate = isShitpost && albumsEnabled && activeMode === 'file' && selectedFiles.length > 1;
         if (albumChoiceContainer) {
             albumChoiceContainer.style.display = isAlbumCandidate ? 'flex' : 'none';
         }
@@ -1668,6 +1736,7 @@ window.initUploadForm = (selector) => {
             return true;
         }
 
+        leaveAlbumStaging();
         let lastNewPreviewItem = null;
 
         // Build preview items — skip items already rendered (append-only)
@@ -3068,7 +3137,7 @@ window.initUploadForm = (selector) => {
 
             const isAlbum = isAlbumModeActive() || activeMode === 'album';
             if (isAlbum) {
-                const statusMsg = window.f0ckI18n?.uploading_album || `Uploading album (${selectedFiles.length} pictures)...`;
+                const statusMsg = (window.f0ckI18n?.uploading_album || 'Uploading album (%s subf0cks)...').replace('%s', selectedFiles.length);
                 setBtnLoading(statusMsg);
                 if (progressContainer) progressContainer.style.display = 'flex';
                 if (statusDiv) {
@@ -3483,6 +3552,7 @@ window.initUploadForm = (selector) => {
                 filePreview.style.display = "none";
                 filePreview.innerHTML = "";
             }
+            cleanAlbumCards();
             if (urlInput) urlInput.value = '';
             if (urlBadge) urlBadge.style.display = 'none';
             if (progressContainer) { progressContainer.style.display = 'none'; }

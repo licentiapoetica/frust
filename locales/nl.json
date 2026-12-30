@@ -1008,7 +1008,12 @@
     "select_pictures": "Selecteer afbeeldingen voor album",
     "min_pictures": "Voeg minimaal 2 afbeeldingen toe voor een album",
     "subf0ck_tags": "Tags voor deze subf0ck",
-    "subf0ck_tags_placeholder": "Tags voor deze subf0ck (optioneel)"
+    "subf0ck_tags_placeholder": "Tags voor deze subf0ck (optioneel)",
+    "upload_album": "Album uploaden (%s afbeeldingen)",
+    "uploading_album": "Album wordt geüpload (%s afbeeldingen)...",
+    "make_cover": "Als omslag gebruiken",
+    "order_hint": "De eerste is de omslag. Volgorde wijzigen: sleep ze of gebruik de pijlen.",
+    "tags_short": "Eigen tags (optioneel)"
   },
   "visibility": {
     "label": "Zichtbaarheid",
