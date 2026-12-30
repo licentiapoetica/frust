@@ -202,6 +202,8 @@
     "thumb_magnet_hint": "Beim Überfahren gleitet ein Rahmen von Vorschaubildchen zu Vorschaubildchen, selbiges neigt sich dem Mauszeiger zu und lässt sich mit der Maus ziehen.",
     "item_cube": "Würfelchen zwischen Beiträgen",
     "item_cube_hint": "Weiter und zurück drehen den Beitrag wie einen Arbeitsflächenwürfel: der alte verbleibt als Seite und dreht sich hinfort, während der neue hereindreht.",
+    "video_echo": "Nachhall zwischen Videos",
+    "video_echo_hint": "Der Ton eines Videos verklingt beim Anhalten und Wechseln in einem sanften Nachhall, der nächste blendet ein.",
     "blur_nsfw": "NSFW verwischen",
     "blur_nsfw_hint": "Verwischt NSFW-Vorschaubilder.",
     "blur_nsfl": "NSFL verwischen",

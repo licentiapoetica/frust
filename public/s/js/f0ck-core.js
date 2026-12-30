@@ -898,6 +898,139 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
   } catch (_) {}
 };
 
+// ── Reverb between videos ─────────────────────────────────────────────────────────────────
+// Whenever a video or song stops (paused, next, prev, random) its sound melts into a soft reverb, and
+// what plays next, or goes on, fades in (Settings, localStorage videoEcho; on unless switched off
+// there). What plays also runs through a reverb nobody hears; stopping opens it for a moment, and it
+// still holds the last seconds. An element's sound can be taken over only once and stays with Web
+// Audio then, so only where that is sure to be heard: files of this site, audio allowed to play. Not
+// in Safari (iOS stops such sound in the background), f0ckgle and chan (a new page per item).
+window.f0ckEcho = (() => {
+  // (at window.f0ckEcho.tune, to try others by ear in the console)
+  const tune = {
+    level: 0.4, // of the reverb as it takes over
+    fade: 0.45, // s, time constant of its fading from there
+  };
+  const CLEAR = 1.8; // s the next one's sound stays out of it
+  const FADE_IN = 0.6; // s, of the next one
+  const RESUME = 0.25; // s, of one that goes on
+  const PLAYER = ':is(.media-object, .w0bm-media, .fy-player)';
+  const Ctx = window.AudioContext;
+  const able = !!Ctx && !/^Apple/.test(navigator.vendor || '');
+  const wanted = () => { try { return localStorage.getItem('videoEcho') !== 'false'; } catch { return true; } };
+  const chains = new Map(); // AudioContext -> { input, wet, fed: how often a song was connected, song: the last one }
+  const sources = new WeakMap(); // <video> -> the gain its sound goes through
+  let ctx = null;
+  let left = -Infinity; // when an item was left (performance.now())
+
+  // Three seconds of dark noise that swells softly and fades: no single echoes to be heard
+  const room = (c) => {
+    const n = Math.floor(c.sampleRate * 3);
+    const buf = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let low = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / c.sampleRate;
+        low += (Math.random() * 2 - 1 - low) * (0.05 + 0.25 * Math.exp(-t * 2));
+        d[i] = low * Math.min(1, t / 0.04) * Math.exp(-t * 2.2) * (1 - i / n);
+      }
+    }
+    return buf;
+  };
+  const chain = (c) => {
+    let x = chains.get(c);
+    if (x) return x;
+    const input = c.createGain();
+    const reverb = c.createConvolver();
+    const wet = c.createGain();
+    reverb.buffer = room(c);
+    wet.gain.value = 0;
+    input.connect(reverb).connect(wet).connect(c.destination);
+    chains.set(c, x = { input, wet, fed: 0 });
+    return x;
+  };
+
+  const rise = (dry, s) => {
+    dry.gain.cancelScheduledValues(ctx.currentTime);
+    dry.gain.setValueAtTime(0, ctx.currentTime);
+    dry.gain.linearRampToValueAtTime(1, ctx.currentTime + s);
+  };
+  const ring = () => {
+    if (!wanted()) return;
+    left = performance.now();
+    chains.forEach((x, c) => {
+      const { input, wet, fed } = x;
+      if (c.state === 'closed') { chains.delete(c); return; }
+      const now = c.currentTime;
+      wet.gain.cancelScheduledValues(now);
+      wet.gain.setTargetAtTime(tune.level, now, 0.015);
+      wet.gain.setTargetAtTime(0, now + 0.06, tune.fade);
+      input.gain.cancelScheduledValues(now);
+      input.gain.setTargetAtTime(0, now + 0.05, 0.05);
+      input.gain.setTargetAtTime(1, now + CLEAR, 0.1);
+      // a visualizer's context may be gone with its song (f0ckv2): not kept for nothing
+      if (c !== ctx) setTimeout(() => { if (x.fed === fed && !x.song.isConnected && chains.get(c) === x) { wet.disconnect(); chains.delete(c); } }, 5000);
+    });
+  };
+  // Paused by hand, or taken away by anything that doesn't say so first (random): heard at the element,
+  // which may have left the page by then. A step rings before it stops the player, and random's cube
+  // stops the next one until it has landed: only once.
+  const watched = new WeakSet();
+  const watch = (m) => {
+    if (watched.has(m)) return;
+    watched.add(m);
+    let on = !m.paused;
+    const off = () => {
+      if (on && performance.now() - left > 1200) ring();
+      on = false;
+    };
+    m.addEventListener('pause', off);
+    m.addEventListener('emptied', off);
+    m.addEventListener('play', () => {
+      on = true;
+      const dry = sources.get(m);
+      if (dry && m.currentTime > 0 && wanted()) rise(dry, RESUME);
+    });
+  };
+  const own = (v) => { try { return new URL(v.currentSrc || v.src).origin === location.origin; } catch { return false; } };
+  const tap = async (v) => {
+    if (!able || !v.matches(`${PLAYER} video`)) return;
+    if (sources.has(v)) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
+    // (before the first click or key only a video that may play with sound anyway)
+    if (!wanted() || !own(v) || (v.muted && navigator.userActivation?.hasBeenActive === false)) return;
+    try {
+      ctx ||= new Ctx({ latencyHint: 'playback' });
+      if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => { setTimeout(r, 1000); })]);
+      // a video taken over by a context that doesn't run is silent
+      if (ctx.state !== 'running' || sources.has(v) || !own(v) || !v.isConnected) return;
+      const src = ctx.createMediaElementSource(v);
+      const dry = ctx.createGain();
+      sources.set(v, dry);
+      watch(v);
+      if (performance.now() - left < 5000) rise(dry, FADE_IN);
+      src.connect(dry).connect(ctx.destination);
+      src.connect(chain(ctx).input);
+    } catch { /* taken by something else: plays on without it */ }
+  };
+  // (volumechange: players start muted and turn the sound on once it plays)
+  ['play', 'volumechange'].forEach((t) => document.addEventListener(t, (e) => {
+    if (e.target instanceof HTMLVideoElement && !e.target.paused) tap(e.target);
+  }, true));
+  // A song's source node: the visualizers have taken it over already (kept at the element)
+  const feed = (c, src) => {
+    if (!able || !wanted()) return;
+    try { const x = chain(c); src.connect(x.input); x.fed++; x.song = src.mediaElement; watch(x.song); } catch { /* another context's */ }
+  };
+  // what plays since before this script ran: now, or with the first click or key
+  const playing = () => document.querySelectorAll(`${PLAYER} video`).forEach((v) => { if (!v.paused) tap(v); });
+  document.querySelectorAll('audio').forEach((a) => { if (a._mediaElementSource) feed(a._mediaElementSource.context, a._mediaElementSource); });
+  playing();
+  ['pointerup', 'keydown'].forEach((t) => window.addEventListener(t, playing, { capture: true, passive: true, once: true }));
+
+  return { feed, ring, tune };
+})();
+
 // ── Skipping through items fast ──────────────────────────────────────────────────────────────
 // Next / prev pressed again while the next item is still loading doesn't wait for it: that load is
 // dropped and the item after it shows at once as its thumbnail, and so on with every press. Only the
@@ -929,7 +1062,7 @@ window.f0ckSkim = (() => {
   let timer = null;
   let run = 0;
   let box = null;
-  let cube = null; // { el, faces, turns, at }: the box is a cube
+  let cube = null; // { el, faces, at, goal, v, ... }: the box is a cube
   let rect = null;
   let leaving = false; // without a host: the browser is loading the next page
 
@@ -1023,7 +1156,7 @@ window.f0ckSkim = (() => {
   };
   const warm = (from, dir, n) => {
     const missing = [];
-    for (let i = 1; i <= n; i++) {
+    for (let i = 0; i <= n; i++) {
       const e = list?.items[from + (dir === 'prev' ? -i : i)];
       if (!e) continue;
       keep(e.preview && e.made ? thumbOf(e, e.preview) : thumbOf(e));
@@ -1126,6 +1259,7 @@ window.f0ckSkim = (() => {
     ['f0ck-skim-rest', 'f0ck-skim-thumb', 'f0ck-skim-whole'].forEach((c) => {
       const img = document.createElement('img');
       img.alt = '';
+      img.decoding = 'sync'; // no empty frame
       img.className = c;
       el.appendChild(img);
     });
@@ -1155,7 +1289,8 @@ window.f0ckSkim = (() => {
     shownIn.set(el, e);
     place(el, e);
     const [rest, thumb, whole] = el.children;
-    const square = () => { if (e.thumb) [rest, thumb].forEach((img) => { img.src = thumbOf(e); }); };
+    let late = false; // the thumbnail is shown already: the preview fades in over it
+    const square = () => { late = true; if (e.thumb) [rest, thumb].forEach((img) => { img.src = thumbOf(e); }); };
     const there = () => {
       // an item without a stored size has its preview's proportions (640 pixels: made smaller)
       if (!(e.w > 0 && e.h > 0)) {
@@ -1163,6 +1298,7 @@ window.f0ckSkim = (() => {
         [e.w, e.h] = [whole.naturalWidth * real, whole.naturalHeight * real];
         if (rect) place(el, e);
       }
+      el.classList.toggle('is-late', late && !!thumb.naturalWidth);
       el.classList.add('is-whole');
     };
     el.classList.remove('is-whole');
@@ -1184,11 +1320,37 @@ window.f0ckSkim = (() => {
       : (m.decode ? m.decode().catch(() => {}) : Promise.resolve());
     return Promise.race([there, new Promise((r) => { setTimeout(r, WAIT); })]);
   };
-  // A cube of thumbnails: every step turns it a quarter further, from wherever it is just then, and
-  // the item is on the side that comes to the front. Faster than STEP (a key held down) the side
-  // coming in changes its picture instead: more turns a second would only flicker.
-  const TURN = 350; // ms, like the transition of .f0ck-skim-cube (comment-fx.css)
-  const STEP = 100;
+  // A cube of thumbnails: every step turns it a quarter further. One motion however fast the presses
+  // come: it follows them like on a spring, keeping its speed, and the item is on the side that comes
+  // to the front. A side gets another picture only while it is out of sight, so faster than the cube
+  // turns the items between are left out.
+  const PULL = 12; // how fast it follows, 1/s
+  const MAX = 6; // quarter turns a second at most: more would only flicker
+  const faceAt = (n) => cube.faces[((n % 4) + 4) % 4];
+  const drawCube = () => {
+    cube.el.style.setProperty('--skim-angle', `${(cube.at % 4) * -90}deg`);
+    cube.faces.forEach((f, n) => {
+      const away = Math.abs(((((n - cube.at) % 4) + 6) % 4) - 2); // quarter turns from the front
+      f.style.setProperty('--skim-shade', (0.55 * Math.min(1, away)).toFixed(3));
+    });
+  };
+  const spin = (c, now) => {
+    if (cube !== c) return;
+    const dt = Math.min(0.05, Math.max(0, now - c.last) / 1000);
+    c.last = now;
+    // critically damped: it arrives without swinging past
+    const x = c.at - c.goal;
+    const k = c.v + PULL * x;
+    const e = Math.exp(-PULL * dt);
+    const v = (c.v - PULL * k * dt) * e;
+    c.v = Math.max(-MAX, Math.min(MAX, v));
+    c.at = c.v === v ? c.goal + (x + k * dt) * e : c.at + c.v * dt;
+    c.moving = Math.abs(c.at - c.goal) > 0.001 || Math.abs(c.v) > 0.01;
+    if (!c.moving) { c.at = c.goal; c.v = 0; }
+    drawCube();
+    if (c.moving) requestAnimationFrame((t) => spin(c, t));
+    else c.rested.splice(0).forEach((f) => f());
+  };
   const buildCube = (e) => {
     const el = document.createElement('div');
     el.className = 'f0ck-skim-cube';
@@ -1200,22 +1362,47 @@ window.f0ckSkim = (() => {
       return face;
     });
     if (e) paint(faces[0].firstChild, e);
-    faces[0].classList.add('is-front');
     box.classList.add('is-cube');
     box.appendChild(el);
-    cube = { el, faces, turns: 0, at: 0 };
-    el.getBoundingClientRect(); // the first turn starts from this side
+    cube = { el, faces, at: 0, goal: 0, v: 0, last: 0, moving: false, rested: [] };
+    drawCube();
   };
   const turnCube = (e, dir) => {
-    const now = performance.now();
-    if (now - cube.at >= STEP) {
-      cube.turns += dir === 'prev' ? -1 : 1;
-      cube.at = now;
-      cube.el.style.setProperty('--skim-angle', `${cube.turns * -90}deg`);
-    }
-    const front = cube.faces[((cube.turns % 4) + 4) % 4];
+    const step = dir === 'prev' ? -1 : 1;
+    // the side ahead is out of sight still: it takes the picture
+    let goal = (cube.goal - cube.at) * step >= 1 ? cube.goal : cube.goal + step;
+    while (Math.abs(goal - cube.at) < 1 && shownIn.get(faceAt(goal).firstChild) !== e) goal += step;
+    cube.goal = goal;
+    const front = faceAt(goal);
     cube.faces.forEach((f) => f.classList.toggle('is-front', f === front));
-    paint(front.firstChild, e);
+    if (shownIn.get(front.firstChild) !== e) paint(front.firstChild, e);
+    if (cube.moving) return;
+    cube.moving = true;
+    cube.last = performance.now();
+    const c = cube;
+    requestAnimationFrame((t) => spin(c, t));
+  };
+  // Without the cube the pictures fade into each other. The one before stays until the next is loaded.
+  const BLEND = 220; // ms, like f0ck-skim-out (comment-fx.css)
+  const blendIn = (e) => {
+    const pic = picture();
+    pic.classList.add('is-coming');
+    box.querySelectorAll('.f0ck-skim-pic.is-coming').forEach((p) => p.remove()); // passed before it was there
+    box.appendChild(pic);
+    const come = () => {
+      if (!pic.isConnected || !pic.classList.contains('is-coming')) return;
+      pic.classList.replace('is-coming', 'is-in');
+      while (box && box.children.length > 3) box.firstChild.remove(); // hammering: only the last ones, or it stutters
+      for (let p = pic.previousElementSibling; p; p = p.previousElementSibling) {
+        if (p.classList.contains('is-out')) continue;
+        p.classList.add('is-out');
+        const gone = p;
+        setTimeout(() => gone.remove(), BLEND);
+      }
+    };
+    [...pic.children].slice(1).forEach((img) => img.addEventListener('load', come, { once: true }));
+    paint(pic, e);
+    if ([...pic.children].slice(1).some((img) => img.getAttribute('src') && img.complete && img.naturalWidth)) come();
   };
   const show = (e, dir) => {
     if (!rect) measure();
@@ -1227,11 +1414,12 @@ window.f0ckSkim = (() => {
       [['left', rect.left], ['top', rect.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--skim-${n}`, `${v}px`));
       document.body.appendChild(box);
       document.body.classList.add('f0ck-skimming');
-      if (host().cube?.()) buildCube(list.items[find(hereKey())]);
-      else box.appendChild(picture());
+      const here = list.items[find(hereKey())];
+      if (host().cube?.()) buildCube(here);
+      else if (here) { box.appendChild(picture()); paint(box.firstChild, here); }
     }
     if (cube) turnCube(e, dir);
-    else paint(box.firstChild, e);
+    else blendIn(e);
     landing = false;
     quiet();
   };
@@ -1328,12 +1516,11 @@ window.f0ckSkim = (() => {
     const url = `${list.before}${encodeURIComponent(pos)}${list.after}`;
     try { await host().go(url, dir); } catch (err) { console.error('[skim]', err); }
     // the item is there under the cube: let it finish its turn
-    const rest = cube ? cube.at + TURN - performance.now() : 0;
-    if (mine === run && rest > 0) await new Promise((r) => { setTimeout(r, rest); });
+    if (mine === run && cube?.moving) await new Promise((r) => { cube.rested.push(r); setTimeout(r, 1500); }); // (no frames in a hidden tab)
     if (mine === run) await mediaShown();
     if (mine !== run) return; // pressed again meanwhile
     const old = box;
-    const front = cube ? cube.faces.find((f) => f.classList.contains('is-front')).firstChild : old?.firstChild;
+    const front = cube ? cube.faces.find((f) => f.classList.contains('is-front')).firstChild : old?.lastChild;
     box = null;
     stop();
     if (old) reveal(old, front);
@@ -1372,6 +1559,7 @@ window.f0ckSkim = (() => {
     drop();
     const f = feed();
     if (pos === null && !host().busy()) {
+      window.f0ckEcho.ring();
       stop();
       measure();
       target = split(link.href)?.key || null;

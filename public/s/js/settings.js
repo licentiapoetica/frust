@@ -1616,6 +1616,15 @@
         });
     }
 
+    // Reverb between videos (f0ck-core.js f0ckEcho), on unless switched off here
+    const videoEchoToggle = document.getElementById('video_echo_toggle');
+    if (videoEchoToggle) {
+        try { videoEchoToggle.checked = localStorage.getItem('videoEcho') !== 'false'; } catch (_) {}
+        videoEchoToggle.addEventListener('change', () => {
+            try { localStorage.setItem('videoEcho', videoEchoToggle.checked); } catch (_) {}
+        });
+    }
+
     const imageExpandToggle = document.getElementById('image_expand_toggle');
     if (imageExpandToggle) {
         imageExpandToggle.checked = localStorage.getItem('imageExpandOnClick') !== 'false';
