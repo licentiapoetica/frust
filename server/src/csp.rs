@@ -208,7 +208,7 @@ async fn flash_frame(st: AppState, _req: Req) -> Res {
     if !st.cfg().truthy("websrv.enable_swf") {
         return Ok(reply(404, "text/plain", "Not Found"));
     }
-    let html = st.tpl.render("flash-frame", &serde_json::json!({}));
+    let html = st.tpl.render("flash-frame", &serde_json::json!({ "ruffle_dir": crate::ruffle::dir(&st.cfg()) }));
     let mut r = reply(200, "text/html", html);
     let h = r.headers_mut();
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(FLASH_FRAME_POLICY));

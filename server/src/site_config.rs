@@ -311,6 +311,16 @@ pub const SETTINGS: &[Setting] = &[
         "Flash (SWF) items play through Ruffle, appear in the scroller and can be uploaded (their media types come along).",
         false,
     ),
+    Setting {
+        key: crate::ruffle::SETTING,
+        section: "features",
+        group: "Content",
+        label: "Ruffle version",
+        description: "The Flash player SWFs run in. einsz's build (github.com/einsz/ruffle) is Ruffle with fixes that aren't upstream yet: more Flash files play right in it. A change applies to the next Flash that is opened.",
+        kind: Kind::Pick { options: crate::ruffle::pick_builds, many: false },
+        default: r#""upstream""#,
+        restart: false,
+    },
     sw(
         "websrv.enable_archive",
         "Uploads",
@@ -2330,7 +2340,7 @@ mod tests {
             let d = default_value(s);
             assert_eq!(normalize(s.kind, &d).as_ref(), Ok(&d), "{}: its default must pass its own check", s.key);
         }
-        assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 30);
+        assert_eq!(SETTINGS.iter().filter(|s| s.section == "features").count(), 31);
         // a section's groups come in one run each (the page puts a heading where one starts)
         for sec in SECTIONS {
             let groups: Vec<&str> = SETTINGS.iter().filter(|s| s.section == sec.id).map(|s| s.group).collect();

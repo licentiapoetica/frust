@@ -33,7 +33,7 @@ pub fn register(r: &mut Router) {
         let root = crate::fonts::serve_root(&cfg, req.path.strip_prefix("/s/fonts/").unwrap_or(""));
         Ok(serve_dir(&req, &root, "/s/fonts/").await)
     });
-    // /s/ruffle/ is served from public/s/ruffle by the /s/ route (npm run vendor installs it)
+    // /s/ruffle/ and /s/ruffle-z0r/ are served from public/s by the /s/ route (npm run vendor installs it)
     r.get(r"^\/s\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.s, "/s/").await) });
     r.get(r"^\/t\/(?<file>.+)$", thumb);
     r.get(r"^\/ca\/(?<file>.+)$", cover);
