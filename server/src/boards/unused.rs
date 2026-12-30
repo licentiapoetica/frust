@@ -65,6 +65,7 @@ const SETTINGS: &[&str] = &[
     "websrv.enable_autoplay",
     "websrv.enable_swiping",
     "websrv.hide_sidebar_default",
+    "websrv.sidebar_comments_max",
     "websrv.themes",
     "websrv.default_font",
     "websrv.default_thumb_size",

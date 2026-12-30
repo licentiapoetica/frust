@@ -787,8 +787,9 @@
     };
 
     const SIDEBAR_PAGE_LIMIT = 15;
-    const SIDEBAR_INITIAL_LIMIT = 15;
-    const SIDEBAR_MAX_COMMENTS = 20;
+    // The admin's setting (websrv.sidebar_comments_max)
+    const SIDEBAR_MAX_COMMENTS = window.f0ckSession?.sidebar_comments_max || 20;
+    const SIDEBAR_INITIAL_LIMIT = Math.min(15, SIDEBAR_MAX_COMMENTS);
 
     const loadActivity = async (silent = false) => {
         const container = document.getElementById('sidebar-activity-container');
@@ -1174,7 +1175,7 @@
     let recommendationsLoaded = false;
     let currentRecommendations = [];
     const seenRecommendationIds = new Set();
-    const RECOMMENDATIONS_LIMIT = SIDEBAR_MAX_COMMENTS;
+    const RECOMMENDATIONS_LIMIT = 20;
     let recIoSentinel = null;
     let recObserver = null;
 

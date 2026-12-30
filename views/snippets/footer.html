@@ -169,7 +169,7 @@
     </div>
     {% if enable_comments %}
     {#- Without JavaScript: the same feed as server-rendered HTML (GET /activity). Inert when JavaScript runs. #}
-    <noscript><iframe class="sidebar-activity-frame" src="/activity?limit=20" title="{{ t("sidebar.recent_comments") }}"></iframe></noscript>
+    <noscript><iframe class="sidebar-activity-frame" src="/activity?limit={{ sidebar_comments_max|default(20) }}" title="{{ t("sidebar.recent_comments") }}"></iframe></noscript>
     <div id="sidebar-activity-container" class="sidebar-comments-list sidebar-tab-content active" data-tab-content="comments">
       <div class="sidebar-loading-state">
         <i class="fa-solid fa-circle-notch fa-spin"></i>
