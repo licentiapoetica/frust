@@ -965,9 +965,9 @@ pub const SETTINGS: &[Setting] = &[
         section: "appearance",
         group: "Reverb between videos",
         label: "Strength (%)",
-        description: "How loud the reverb comes in when a video stops, compared to the video, 0 to 100. Easiest to set by ear in the tuner of the default frontend (sidebar, Tuner, Reverb).",
+        description: "How loud the reverb comes in when a video stops, 0 to 100; it is never louder than the video was. Visitors switch the reverb on in their settings. Easiest to set by ear in the tuner of the default frontend (sidebar, Tuner, Reverb).",
         kind: Kind::Int { min: 0, max: 100 },
-        default: "45",
+        default: "60",
         restart: false,
     },
     Setting {

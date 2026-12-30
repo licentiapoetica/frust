@@ -305,7 +305,7 @@
           {% if fe_prefs is none or "video_echo" in fe_prefs %}
           <div class="setting-item settings-row settings-js-only">
             <label for="video_echo_toggle" class="settings-check">
-              <input type="checkbox" id="video_echo_toggle" checked>
+              <input type="checkbox" id="video_echo_toggle">
               <span>{{ (t("settings.video_echo") or "Reverb between videos") }}</span>
             </label>
             <small class="text-muted settings-hint">{{ (t("settings.video_echo_hint") or "The sound of a video fades away in a soft reverb when it is paused or left, and the next one fades in.") }}</small>
