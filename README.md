@@ -153,6 +153,11 @@ the site serves into `public/s/` (`js/jszip.min.js`, `js/marked.min.js`, `cap/`,
 To take a newer commit of bad-apple-virus: `npm install github:licentiapoetica/bad_apple_virus && npm run vendor`.
 Its setting is `websrv.bad_apple` in config.yaml (`enabled`, `theme`, `sound`).
 
+There is a second Ruffle, [einsz's](https://github.com/einsz/ruffle) (branch `z0r`), with fixes that
+aren't upstream yet. Admins switch between the two at `/admin/settings` (Features, "Ruffle version").
+The fork publishes no builds, so `npm run vendor` fetches ours into `public/s/ruffle-z0r/`; how to
+build a newer one: [scripts/ruffle-z0r](scripts/ruffle-z0r/README.md).
+
 Updates: merge the Dependabot PR (it changes both files), then run `npm ci && npm run vendor` locally
 or rebuild the image. Major versions can change APIs, so try those before merging.
 

@@ -8,7 +8,9 @@
 //
 // A file a package no longer ships stops the script, so a breaking update can't go unnoticed.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,3 +63,24 @@ rmSync(ruffleDest, { recursive: true, force: true });
 mkdirSync(ruffleDest, { recursive: true });
 for (const f of ruffleFiles) copyFileSync(join(ruffleSrc, f), join(ruffleDest, f));
 console.log(`${RUFFLE.from} -> ${RUFFLE.to} (${ruffleFiles.length} files)`);
+
+// einsz's Ruffle (the setting "Ruffle version"): not on npm, so it is a release of this repository,
+// built with scripts/ruffle-z0r/Dockerfile. build.json pins the file and its checksum.
+const fork = JSON.parse(readFileSync(join(root, 'scripts/ruffle-z0r/build.json'), 'utf8'));
+const forkDest = join(out, 's/ruffle-z0r');
+const marker = join(forkDest, 'SHA256');
+if (existsSync(marker) && readFileSync(marker, 'utf8') === fork.sha256) {
+  console.log('einsz/ruffle: up to date');
+} else {
+  const res = await fetch(fork.url).catch((e) => fail(`${fork.url}: ${e.message}`));
+  if (!res.ok) fail(`${fork.url}: HTTP ${res.status}`);
+  const archive = Buffer.from(await res.arrayBuffer());
+  const sha256 = createHash('sha256').update(archive).digest('hex');
+  if (sha256 !== fork.sha256) fail(`${fork.url}: checksum is ${sha256}, expected ${fork.sha256}`);
+  rmSync(forkDest, { recursive: true, force: true });
+  mkdirSync(forkDest, { recursive: true });
+  execFileSync('tar', ['xz', '-C', forkDest], { input: archive });
+  if (!existsSync(join(forkDest, 'ruffle.js'))) fail(`${fork.url}: no ruffle.js in it`);
+  writeFileSync(marker, fork.sha256);
+  console.log(`einsz/ruffle ${fork.commit.slice(0, 9)} -> s/ruffle-z0r (${readdirSync(forkDest).length} files)`);
+}

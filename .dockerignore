@@ -12,6 +12,7 @@ server/target
 
 # Built in the image (npm stage, scripts/vendor.mjs)
 public/s/ruffle
+public/s/ruffle-z0r
 public/s/js/jszip.min.js
 public/s/js/marked.min.js
 public/s/cap/cap.min.js
