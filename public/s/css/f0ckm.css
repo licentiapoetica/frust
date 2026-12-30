@@ -8710,7 +8710,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 }
 
 .item-layout-container .item-main-content > .item-cube-in {
-  animation: itemCubeTurn var(--cube-t, 0.7s) cubic-bezier(0.45, 0.05, 0.25, 1) backwards, itemCubeSink var(--cube-t, 0.7s) ease-in-out backwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.6s) cubic-bezier(0.3, 0.4, 0.2, 1) backwards, itemCubeSink var(--cube-t, 0.6s) ease-in-out backwards !important;
 }
 
 .item-layout-container .item-main-content > .item-cube-ghost {
@@ -8722,7 +8722,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   margin: 0 !important;
   z-index: 0 !important;
   pointer-events: none;
-  animation: itemCubeTurn var(--cube-t, 0.7s) cubic-bezier(0.45, 0.05, 0.25, 1) forwards, itemCubeSink var(--cube-t, 0.7s) ease-in-out forwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.6s) cubic-bezier(0.3, 0.4, 0.2, 1) forwards, itemCubeSink var(--cube-t, 0.6s) ease-in-out forwards !important;
 }
 
 /* next: the cube turns left (the new window comes from the right); previous: the other way */

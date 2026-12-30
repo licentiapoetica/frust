@@ -3323,6 +3323,7 @@ window.cancelAnimFrame = (function () {
           const preloadImg = new Image();
           preloadImg.decoding = 'async';
           preloadImg.src = src;
+          if (preloadImg.decode) preloadImg.decode().catch(() => {}); // not only when the cube turns
           window.f0ckDebug('[prefetch] Preloaded image asset:', src);
         }
       }
@@ -5318,6 +5319,9 @@ window.cancelAnimFrame = (function () {
         // Auto-switch background settings profile + update the mode bar button highlight
         // Use a flag to suppress the toast notification on auto-switches (not user-initiated)
         window._bgModeAutoSwitch = true;
+        // (its redraw would be the last item's picture once more)
+        const redrawLast = window.redrawBgCanvas;
+        window.redrawBgCanvas = null;
         const inOnara = (typeof isCurrentlyInOnara === 'function') ? isCurrentlyInOnara() : document.body.classList.contains('onara-modal-open');
         if (inOnara) {
           if (typeof window.setBgTunerMode === 'function') {
@@ -5345,6 +5349,7 @@ window.cancelAnimFrame = (function () {
           }
         }
         window._bgModeAutoSwitch = false;
+        window.redrawBgCanvas = redrawLast;
 
         if (background && (elem.tagName !== 'AUDIO' || feedAudio)) {
           canvas._bgFadingOut = false;
@@ -5600,7 +5605,19 @@ window.cancelAnimFrame = (function () {
                 const onLoaded = (src) => {
                   if (resolved) return;
                   resolved = true;
-                  crossfadeToSource(src);
+                  // a large picture is decoded and made small off the main thread (its file is in the
+                  // browser's cache): drawn from the page's own, everything stood still meanwhile
+                  const [iw, ih] = [src.naturalWidth || 0, src.naturalHeight || 0];
+                  if (iw * ih < 1e6 || !window.createImageBitmap || new URL(src.currentSrc || src.src, location.href).origin !== location.origin) {
+                    crossfadeToSource(src);
+                    return;
+                  }
+                  const wide = Math.ceil(Math.max(canvas.width, canvas.height * iw / ih));
+                  fetch(src.currentSrc || src.src, { cache: 'force-cache', credentials: 'same-origin' })
+                    .then(res => (res.ok ? res.blob() : Promise.reject(new Error('gone'))))
+                    .then(blob => createImageBitmap(blob, { resizeWidth: Math.min(wide, iw), resizeQuality: 'medium' }))
+                    .catch(() => src) // (an SVG, no cache...)
+                    .then(small => { if (lastBgElem === elem) crossfadeToSource(small); });
                 };
 
                 if (isDrawable) {
@@ -9134,6 +9151,7 @@ window.cancelAnimFrame = (function () {
             if (!source._connectedToDest) {
               source.connect(audioCtx.destination);
               source._connectedToDest = true;
+              window.f0ckEcho?.feed(audioCtx, source);
             }
           } catch (e) {
             console.warn("Visualizer connect failed:", e);
@@ -13140,10 +13158,15 @@ window.cancelAnimFrame = (function () {
     // The looks the live element has (its box and how it sits in it) as custom properties on dst, for
     // .item-cube-frozen: dst lost what gave them (its id, or it is a canvas standing in for a video,
     // which the rules for video don't size)
+    const PLAYERS = 'iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object';
+    const looks = new WeakMap(); // element -> its looks, read ahead by capture()
+    const look = (live) => {
+      const cs = getComputedStyle(live);
+      return FROZEN.map(p => [p, cs.getPropertyValue(p)]);
+    };
     const frozenLike = (live, dst) => {
       if (!live || !dst || !live.isConnected) return;
-      const cs = getComputedStyle(live);
-      FROZEN.forEach(p => dst.style.setProperty(`--cube-f-${p}`, cs.getPropertyValue(p)));
+      (looks.get(live) || look(live)).forEach(([p, v]) => dst.style.setProperty(`--cube-f-${p}`, v));
       dst.classList.add('item-cube-frozen');
     };
     // Every element with an id in dst (src itself, or its copy) keeps what the CSS gave it through it
@@ -13155,7 +13178,6 @@ window.cancelAnimFrame = (function () {
     // frame, a frame / Flash player an empty box of the same class (moving them would reload them),
     // each in the box the live one (src: the same face, or the one face is a copy of) had
     const still = (face, src = face) => {
-      const PLAYERS = 'iframe, ruffle-player, ruffle-object, ruffle-embed, f0ck-flash, embed, object';
       const liveVideos = [...src.querySelectorAll('video')];
       const livePlayers = [...src.querySelectorAll(PLAYERS)];
       const players = [...face.querySelectorAll(PLAYERS)];
@@ -13164,8 +13186,10 @@ window.cancelAnimFrame = (function () {
         const c = document.createElement('canvas');
         c.className = `${v.className} item-cube-still`;
         if (live && live.readyState >= 2 && live.videoWidth && live.videoHeight) {
-          c.width = live.videoWidth;
-          c.height = live.videoHeight;
+          // no larger than it is shown: copying a 4K frame takes longer than the turn has
+          const k = Math.min(1, ((live.clientWidth || live.videoWidth) * (window.devicePixelRatio || 1)) / live.videoWidth);
+          c.width = Math.max(1, Math.round(live.videoWidth * k));
+          c.height = Math.max(1, Math.round(live.videoHeight * k));
           try { c.getContext('2d').drawImage(live, 0, 0, c.width, c.height); } catch (_) {}
         }
         frozenLike(live, c);
@@ -13509,6 +13533,8 @@ window.cancelAnimFrame = (function () {
           .map(n => [n, n.scrollTop, n.scrollLeft]);
         return { el, rect: el.getBoundingClientRect(), scrolled };
       });
+      // all looks before the first change: read in between, every one would lay the page out again
+      old.forEach(el => [el, ...el.querySelectorAll(`[id], video, ${PLAYERS}`)].forEach(n => looks.set(n, look(n))));
       faces.fling = fling;
       faces.id = col.closest('.item-layout-container')?.dataset.itemId;
       faces.forEach(({ el }) => {
@@ -13628,6 +13654,9 @@ window.cancelAnimFrame = (function () {
       if (!fresh.length) return;
       const side = direction === 'prev' ? 'item-cube-prev' : 'item-cube-next';
       const kind = spin ? ['item-cube-spin', side] : [side];
+      const cr = col.getBoundingClientRect();
+      const ox = cr.left + col.clientLeft - col.scrollLeft;
+      const oy = cr.top + col.clientTop - col.scrollTop;
       stage(col, fresh);
       // after a drag: from the angle the finger left it at, at the finger's speed, slowing down, no sink
       const fling = !spin && faces.fling ? faces.fling : null;
@@ -13642,9 +13671,6 @@ window.cancelAnimFrame = (function () {
         el.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
         el.classList.add('item-cube-in', ...kind);
       });
-      const cr = col.getBoundingClientRect();
-      const ox = cr.left + col.clientLeft - col.scrollLeft;
-      const oy = cr.top + col.clientTop - col.scrollTop;
       const added = [];
       faces.forEach(({ el, rect, scrolled }) => {
         // the spin's back: the old window once more
@@ -13695,7 +13721,9 @@ window.cancelAnimFrame = (function () {
       else timer = setTimeout(end, 3000);
     };
     const busy = () => !!running;
-    return { wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
+    // Work the turn needn't wait for (nor be held up by): done once it is over
+    const after = (f) => { if (running) running.done.then(f); else f(); };
+    return { after, wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
   })();
 
   // Phones: a sideways drag on the item's media (the player, the image) takes the window along with the
@@ -13923,6 +13951,11 @@ window.cancelAnimFrame = (function () {
   // The next / prev step that is loading: { dropped, abort }. f0ckSkim (f0ck-core.js) drops it when the
   // visitor presses on; a dropped step stops at its next await and changes nothing any more.
   let itemStep = null;
+  // The blurred page background of the item a step went to, unless another one has begun since
+  let latestStep = null;
+  const backgroundOf = (step) => () => {
+    if (latestStep === step && !step.dropped && window.initBackground) window.initBackground();
+  };
   const loadItemAjax = async (url, inheritContext = true, options = {}) => {
 
     // Anything other than a next/prev step (random, thumbnail, back...) ends a queued burst
@@ -13935,6 +13968,7 @@ window.cancelAnimFrame = (function () {
     _prefetchDebounceTimer = null;
     const step = { dropped: false, abort: new AbortController() };
     itemStep = options.direction ? step : null;
+    latestStep = step;
 
     // Immediately restore scrollability and hide modals
     if (window.resetGlobalScrollState) window.resetGlobalScrollState();
@@ -13999,6 +14033,7 @@ window.cancelAnimFrame = (function () {
     // Reverted to native-only
 
     if (!options.keepMedia) {
+      if (!options.direction) window.f0ckEcho?.ring(); // (a step has done it: f0ckSkim)
       if (!options.direction && !options.cube) {
         stopMedia(); // Abort previous media immediately if not sliding out (or turning: the cube's still)
       } else {
@@ -14078,9 +14113,9 @@ window.cancelAnimFrame = (function () {
       const _slidOut = !options.cube && !options.skim && (options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')
         ? new Promise(r => setTimeout(r, 180)) : null;
 
-      // Its prefetch is on the way: take that one instead of asking again
+      // Its prefetch is on the way: take that one instead of asking again, unless it is stuck
       if (!options.skipCache && !options.prefetchedData && !itemCacheMap.has(_itemCacheKey) && _prefetchRunning.has(_itemCacheKey)) {
-        await _prefetchRunning.get(_itemCacheKey);
+        await Promise.race([_prefetchRunning.get(_itemCacheKey), new Promise(r => setTimeout(r, 600))]);
         if (step.dropped) return;
       }
       cancelPrefetch();
@@ -14269,7 +14304,7 @@ window.cancelAnimFrame = (function () {
               _canvas.style.opacity = 'var(--bg-canvas-opacity, 0.95)';
             }
           }
-          if (window.initBackground) window.initBackground();
+          itemCube.after(backgroundOf(step));
           if (window.initVisualizer) window.initVisualizer();
         }
 
@@ -14615,7 +14650,7 @@ window.cancelAnimFrame = (function () {
             canvas.style.opacity = 'var(--bg-canvas-opacity, 0.95)';
           }
         }
-        if (window.initBackground) window.initBackground();
+        itemCube.after(backgroundOf(step));
         if (window.initVisualizer) window.initVisualizer();
       }
       // Try to extract ID from response if possible or just use itemid
