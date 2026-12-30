@@ -15617,44 +15617,6 @@ html.motd-on body > nav.navbar > * {
   width: auto;
 }
 
-/* Hamburger button: hidden on desktop */
-.navbar-toggler {
-  display: none;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  width: 32px;
-  height: 32px;
-  gap: 5px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  cursor: pointer;
-  padding: 4px;
-  flex-shrink: 0;
-}
-
-.navbar-toggler span {
-  display: block;
-  width: 18px;
-  height: 2px;
-  background: currentColor;
-  border-radius: 2px;
-  transition: transform 0.25s ease, opacity 0.25s ease;
-}
-
-/* Animated X when open */
-.navbar-toggler.is-open span:nth-child(1) {
-  transform: translateY(7px) rotate(45deg);
-}
-
-.navbar-toggler.is-open span:nth-child(2) {
-  opacity: 0;
-}
-
-.navbar-toggler.is-open span:nth-child(3) {
-  transform: translateY(-7px) rotate(-45deg);
-}
-
 /* Icon cluster: tags / filter / search */
 .nav-icon-cluster {
   display: flex;
@@ -15749,155 +15711,75 @@ html.motd-on body > nav.navbar > * {
   opacity: 1;
 }
 
-/* ── Mobile: ≤768px ── */
-@media (max-width: 800px) {
+/* ── Every width: no menu button, every link is always there ──
+   The brand keeps its size and place; the account name gives way (ellipsis), never the icons. Up to
+   960px the links of a logged-in user have a row of their own below brand and account group. */
+.nav-collapse:not(.nav-collapse-guest) {
+  flex: 0 0 auto;
+}
 
-  /* Show hamburger */
-  .navbar-toggler {
-    display: flex;
-    color: white;
+/* The basis of 0 keeps the group from ever wrapping below the brand */
+.nav-right-group:not(.nav-right-group-guest) {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.nav-right-group > * {
+  flex-shrink: 0;
+}
+
+.nav-right-group > .nav-user-dropdown {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+#nav-user-toggle {
+  grid-template-columns: auto minmax(0, auto) auto;
+  max-width: 100%;
+}
+
+.nav-avatar-name {
+  min-width: 0;
+}
+
+/* Image + text brand: where even the brand has to give way, the image gets smaller; the text stays */
+.navbar-brand > [data-brand-img]:not([hidden]) {
+  min-width: 0;
+  object-fit: contain;
+}
+
+.navbar-brand > [data-brand-img]:not([hidden]) + [data-brand-text] {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
+.navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
+  max-width: min(360px, calc(100% - 38rem)) !important;
+}
+
+@media (max-width: 1040px) {
+  #nav-meme-link .nav-link-text {
+    display: none;
   }
 
-  /* Hide desktop icon cluster */
+  .navbar #nav-meme-link > i {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 960px) {
   .nav-icon-cluster {
     display: none;
   }
 
-  /* On mobile: right group stays in the single top row */
-  .nav-right-group {
-    gap: 15px;
-    padding: 0 4px;
-    margin-left: auto;
+  /* 12rem: avatar, a shortened name and the icons beside it */
+  .navbar-brand {
+    max-width: min(180px, calc(100% - 12rem)) !important;
   }
 
-  /* Narrow phones: never let a long name push the bell/DM/hamburger off screen. The group
-     may shrink to the row width; only the avatar dropdown gives way, the name ellipsizes
-     (and its font scales down a little first). */
-  .nav-right-group {
-    flex-shrink: 1;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .nav-right-group > * {
-    flex-shrink: 0;
-  }
-
-  .nav-right-group > .nav-user-dropdown {
-    flex-shrink: 1;
-    min-width: 0;
-  }
-
-  /* flex, packed to the right: avatar, name and caret stay together next to the icons */
-  #nav-user-toggle {
-    display: flex;
-    justify-content: flex-end;
-    max-width: 100%;
-    margin-left: auto;
-  }
-
-  .nav-right-group > .nav-user-dropdown {
-    display: flex;
-    justify-content: flex-end;
-    margin-left: auto;
-  }
-
-  /* about the height of the icons beside it */
-  .nav-avatar-img {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-
-  .nav-avatar-name {
-    min-width: 0;
-    font-size: clamp(0.8rem, 4.2vw, 1rem);
-  }
-
-  /* nav-collapse: hidden by default, opens as full-width row below brand+right */
-  .nav-collapse {
-    display: none;
-    flex: none;
-    /* override desktop flex:1 so width:100% takes effect */
-    order: 10;
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 6px 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    background: var(--nav-bg);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    gap: 4px;
-  }
-
-  .nav-collapse.show {
-    display: flex;
-    animation: navFadeIn 0.2s ease-out;
-  }
-
-  /* Guests: menu items aligned right, next to the thumb and the visitor menu */
-  .nav-collapse-guest,
-  .nav-collapse-guest .nav-links {
-    justify-content: flex-end;
-  }
-
-  @keyframes navFadeIn {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  /* Nav links: horizontal row on mobile too */
-  .nav-links {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    width: 100%;
-    gap: 4px;
-  }
-
-  .nav-links>a {
-    display: inline-flex;
-    align-items: center;
-    padding: 8px 12px;
-    font-size: 0.9em;
-  }
-
-
-
-  .nav-halls-dropdown .nav-halls-btn {
-    display: block;
-    padding: 13px 16px;
-    width: 100%;
-    text-align: left;
-  }
-
-  .nav-halls-dropdown .nav-user-menu {
-    position: static !important;
-    display: none;
-    background: rgba(255, 255, 255, 0.04);
-    box-shadow: none;
-    border: none;
-    right: auto;
-    left: auto;
-    width: 100%;
-  }
-
-  .nav-halls-dropdown:hover .nav-user-menu,
-  .nav-halls-dropdown.is-open .nav-user-menu {
-    display: block;
-  }
-
-  /* Avatar dropdown stays floating (absolute) on mobile */
-  .nav-right-group .nav-user-menu {
-    position: absolute;
+  .navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
+    max-width: min(360px, calc(100% - 12rem)) !important;
   }
 
   .nav-item-rel {
@@ -15905,174 +15787,110 @@ html.motd-on body > nav.navbar > * {
     display: inline-flex;
   }
 
-}
-
-/* Phone-only text of a nav link (guest navbar) */
-.nav-link-label {
-  display: none;
-}
-
-/* ── Guests on phones: one row (brand | hamburger) and one menu ──
-   The hamburger opens a single labelled list: the nav links, the filter, then the visitor entries
-   (settings, login, register, ...) under a "guest" heading. The visitor dropdown is laid out
-   as part of that list instead of floating beside the hamburger. */
-@media (max-width: 800px) {
-
-  /* The group's children become items of the navbar row itself */
-  .nav-right-group.nav-right-group-guest {
-    display: contents;
-  }
-
-  /* Brand takes what the hamburger leaves (its text ellipsizes), so the row never wraps */
-  .navbar:has(> .nav-right-group-guest) > .navbar-brand {
-    /* !important: over the image + text brand's own max-width further down */
-    max-width: min(360px, calc(100% - 64px)) !important;
-    min-width: 0;
-    margin-right: auto;
-  }
-
-  .nav-right-group-guest > a {
-    padding: 8px;
-  }
-
-  /* Filter: an entry of the list, right after the nav links (same order, later in the markup) */
-  .nav-right-group-guest > #nav-filter-btn.navbar-filter-btn {
-    display: none;
+  /* The links' own row, spread over the whole width */
+  .nav-collapse:not(.nav-collapse-guest) {
     order: 10;
     width: 100%;
     box-sizing: border-box;
-    margin: 0;
-    padding: 11px 16px;
-    font-size: 1rem;
-    text-align: left;
-    text-decoration: none;
-    color: var(--white);
-    opacity: 0.8;
-    background: var(--nav-bg);
-  }
-
-  .nav-collapse-guest.show ~ .nav-right-group-guest > #nav-filter-btn.navbar-filter-btn {
-    display: block;
-    animation: navFadeIn 0.2s ease-out;
-  }
-
-  .nav-right-group-guest > .navbar-filter-btn .nav-link-label {
-    display: inline;
-  }
-
-  .nav-right-group-guest > .navbar-toggler {
-    margin: 0 12px 0 8px;
-    order: 1;
-  }
-
-  /* The list: nav links ... */
-  .nav-collapse.nav-collapse-guest {
-    padding: 0;
-    gap: 0;
-    box-shadow: none;
+    padding: 0 4px;
     border-top: 1px solid var(--nav-border-color);
   }
 
-  .nav-collapse-guest .nav-links {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
+  .nav-collapse:not(.nav-collapse-guest) .nav-links {
+    flex: 1;
+    min-width: 0;
     gap: 0;
     padding: 0;
   }
 
-  .nav-collapse-guest .nav-links > a,
-  .nav-collapse-guest .nav-links-item > a {
-    display: block;
-    padding: 11px 16px;
-    font-size: 1rem;
-    text-align: left;
+  .nav-collapse:not(.nav-collapse-guest) .nav-links > * {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .nav-collapse-guest .nav-link-label {
-    display: inline;
+  .nav-collapse:not(.nav-collapse-guest) .nav-links a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 4px;
+    white-space: nowrap;
   }
 
-  /* ... then the visitor entries, shown together with them */
-  .nav-right-group-guest > .nav-user-dropdown {
-    display: none;
-    order: 11;
-    width: 100%;
-    margin: 0;
-    border-top: 1px solid var(--nav-border-color);
-    background: var(--nav-bg);
+  /* Uploading keeps its word */
+  #nav-upload-link .nav-link-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .nav-collapse-guest.show ~ .nav-right-group-guest > .nav-user-dropdown {
-    display: block;
-    animation: navFadeIn 0.2s ease-out;
-  }
-
-  /* The toggle is the heading of that part of the list */
-  .nav-right-group-guest #nav-visitor-toggle {
-    width: 100%;
-    height: auto;
-    justify-content: flex-start;
-    gap: 12px;
-    padding: 10px 16px 4px;
-    border: 0;
-    background: none;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    opacity: 0.55;
-    pointer-events: none;
-  }
-
-  .nav-right-group-guest #nav-visitor-toggle::after,
-  .nav-right-group-guest #nav-visitor-toggle .nav-avatar-caret {
-    display: none;
-  }
-
-  .nav-right-group-guest #nav-visitor-menu {
-    display: block;
-    position: static;
-    width: 100%;
-    border: 0;
-    background: none;
-  }
-
-  .nav-right-group-guest #nav-visitor-menu a {
-    padding: 11px 16px;
-    font-size: 1rem;
-    opacity: 0.8;
-  }
-
-  .nav-right-group-guest #nav-visitor-menu a:hover {
-    opacity: 1;
-  }
-
-  .nav-right-group-guest .nav-user-divider {
-    margin: 0;
-  }
-
-  /* Icons in one column, labels lined up after them */
-  .nav-collapse-guest .nav-links a > i,
-  .nav-right-group-guest > .navbar-filter-btn > i,
-  .nav-right-group-guest #nav-visitor-toggle > i,
-  .nav-right-group-guest #nav-visitor-menu a > i {
-    display: inline-block;
-    width: 1.25rem;
-    margin-right: 12px;
-    text-align: center;
-  }
-
-  .nav-right-group-guest #nav-visitor-toggle > i {
-    margin-right: 0;
+  .navbar #nav-upload-link > i {
+    margin-right: 5px;
   }
 }
 
-@media (max-width: 467px) {
+@media (max-width: 639px) {
+  .nav-right-group {
+    gap: 15px;
+  }
 
-  /* .nav-avatar-name,
-  .nav-avatar-caret {
+  /* Guests: few links, one row at every width */
+  .navbar:has(> .nav-right-group-guest) > .navbar-brand.navbar-brand.navbar-brand {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    max-width: fit-content !important;
+  }
+
+  .nav-collapse-guest {
+    flex: 0 0 auto;
+  }
+
+  .nav-collapse-guest .nav-links {
+    gap: 0;
+    padding: 0;
+  }
+
+  .nav-collapse-guest .nav-links a,
+  .nav-right-group-guest > #nav-filter-btn {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 clamp(5px, 1.9vw, 12px);
+  }
+
+  .nav-right-group.nav-right-group-guest {
+    gap: 0;
+    padding: 0 8px 0 0;
+  }
+
+  .nav-right-group-guest > .nav-user-dropdown {
+    margin: 0 4px;
+  }
+
+  .nav-right-group-guest #nav-visitor-toggle {
+    min-width: 0;
+  }
+
+  #nav-anon-label {
     display: none;
-  } */
+  }
+}
+
+/* Narrow phones: a name would only be a letter and "…" here, so the brand gets its room. The avatar
+   opens the account menu like the name does elsewhere (the profile is its first entry). */
+@media (max-width: 479px) {
+  .nav-avatar-name {
+    display: none;
+  }
+
+  .nav-avatar-img {
+    pointer-events: none;
+  }
+
+  .navbar-brand,
+  .navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
+    max-width: calc(100% - 10rem) !important;
+  }
 }
 
 
@@ -39685,24 +39503,6 @@ html.no-js .motd-container.motd-pref-off {
 html.no-js .nav-user-dropdown:hover>.nav-user-menu,
 html.no-js .nav-user-dropdown:focus-within>.nav-user-menu {
   display: block;
-}
-
-/* Mobile: the hamburger opens the nav links while it (or a link in them) is hovered or focused */
-@media (max-width: 800px) {
-  html.no-js .navbar:has(.navbar-toggler:hover, .navbar-toggler:focus, .nav-collapse:hover, .nav-collapse:focus-within) .nav-collapse {
-    display: flex;
-  }
-
-  /* Guests: the visitor entries are part of that list (and keep it open while used) */
-  html.no-js .navbar:has(.nav-right-group-guest > .nav-user-dropdown:hover, .nav-right-group-guest > .nav-user-dropdown:focus-within) .nav-collapse {
-    display: flex;
-  }
-
-  html.no-js .navbar:has(.navbar-toggler:hover, .navbar-toggler:focus, .nav-collapse:hover, .nav-collapse:focus-within) .nav-right-group-guest > .nav-user-dropdown,
-  html.no-js .nav-right-group-guest > .nav-user-dropdown:hover,
-  html.no-js .nav-right-group-guest > .nav-user-dropdown:focus-within {
-    display: block;
-  }
 }
 
 /* Controls that only work through JavaScript */

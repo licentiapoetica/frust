@@ -14,14 +14,14 @@
   <!-- Brand: always visible, flush left -->
   {% include "snippets/navbar-brand.html" %}
 
-  <!-- Nav links: desktop always-on, mobile hidden until toggled -->
+  <!-- Nav links: beside the brand, on phones a row of their own below it -->
   <div class="nav-collapse" id="navbarContent">
       <div class="nav-links">
         {% if (session.can.upload if session.can else (not session.is_anon or (enable_anonymous_access and anon_permissions.upload))) %}
-        <a id="nav-upload-link" class="navbar-upload-link"><i class="fa-solid fa-angle-up"></i> {{ t("nav.upload") }}</a>
+        <a id="nav-upload-link" class="navbar-upload-link" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
         {% endif %}
         {% if meme_creator %}
-        <a id="nav-meme-link" href="/meme"><i class="fa-regular fa-image"></i> {{ t("nav.meme") }}</a>
+        <a id="nav-meme-link" href="/meme" title="{{ t("nav.meme") }}"><i class="fa-regular fa-image"></i> <span class="nav-link-text">{{ t("nav.meme") }}</span></a>
         {% endif %}
         {% if halls_enabled %}
         <div class="nav-user-dropdown nav-halls-dropdown">
@@ -151,11 +151,6 @@
       <!-- Quick Settings -->
       <a href="/settings" title="Settings" class="desktop-only" data-page-modal><i class="fa-solid fa-gear"></i></a>
 
-      <!-- Hamburger: mobile only -->
-      <button class="navbar-toggler" type="button" id="nav-toggler"
-        data-on="click:toggleNavbar">
-        <span></span><span></span><span></span>
-      </button>
 
   </div><!-- /.nav-right-group -->
 
@@ -245,13 +240,12 @@
 
   <div class="nav-collapse nav-collapse-guest" id="navbarContent">
     <div class="nav-links">
-      {#- .nav-link-label: shown on phones only, where the links are a labelled list under the hamburger -#}
-      {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i><span class="nav-link-label">{{ t("nav.boards") }}</span></a>{% endif %}
-      <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i><span class="nav-link-label">{{ t("nav.tags") }}</span></a>
+      {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i></a>{% endif %}
+      <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i></a>
       {% if halls_enabled %}
       <div class="nav-links-item">
         <a href="/lists" class="nav-halls-btn" title="{{ t("nav.halls") }}">
-          <i class="fa-solid fa-list"></i><span class="nav-link-label">{{ t("nav.halls") }}</span>
+          <i class="fa-solid fa-list"></i>
         </a>
         <div class="nav-user-menu">
           <a href="/lists" class="navbar-halls-overview"><i class="fa-solid fa-building-columns"></i> Overview</a>
@@ -266,9 +260,9 @@
       </div>
       {% endif %}
       {% if abyss_enabled %}
-      <a href="/abyss" title="{{ t("nav.abyss") }}"><i class="fa-solid fa-dice-d6"></i><span class="nav-link-label">{{ t("nav.abyss") }}</span></a>
+      <a href="/abyss" title="{{ t("nav.abyss") }}"><i class="fa-solid fa-dice-d6"></i></a>
       {% endif %}
-      <a href="#" id="nav-search-btn" title="{{ t("nav.search") }}"><i class="fa-solid fa-magnifying-glass"></i><span class="nav-link-label">{{ t("nav.search") }}</span></a>
+      <a href="#" id="nav-search-btn" title="{{ t("nav.search") }}"><i class="fa-solid fa-magnifying-glass"></i></a>
 
     </div>
   </div>
@@ -306,14 +300,10 @@
     {% endif %}
     <!-- Filter: guests stay on SFW, the modal keeps random mode, mime types and grid size -->
     <a href="#" id="nav-filter-btn" class="navbar-filter-btn" title="Filter">
-      <i class="fa-solid fa-filter"></i><span class="nav-link-label">Filter</span>
+      <i class="fa-solid fa-filter"></i>
     </a>
     <!-- Quick Settings: rightmost, like the logged-in navbar -->
     <a href="/settings" title="{{ t("nav.settings") }}" class="desktop-only" data-page-modal><i class="fa-solid fa-gear"></i></a>
-    <button class="navbar-toggler" type="button" id="nav-toggler"
-      data-on="click:toggleNavbar">
-      <span></span><span></span><span></span>
-    </button>
   </div>
 
   <div class="motd-container{% if (motd is undefined or motd == "") %} navbar-hidden{% endif %}" id="motd-container">
