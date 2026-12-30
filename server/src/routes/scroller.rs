@@ -255,13 +255,13 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
           AND items.is_deleted = false
           AND lower(t.normalized) ILIKE ",
         slug,
-        " GROUP BY t.tag, t.normalized ORDER BY uses DESC LIMIT 10"
+        " GROUP BY t.tag, t.normalized ORDER BY uses DESC"
     )
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
     let out: Vec<Value> = rows.iter().map(|r| json!({ "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) })).collect();
-    Ok(json_resp(&Value::Array(out), 200))
+    Ok(json_resp(&Value::Array(crate::f0cklib::search::pick(out, &q, 10)), 200))
 }
 
 /// `SELECT` columns of a feed row.

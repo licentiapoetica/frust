@@ -830,13 +830,14 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
         join items on items.id = tags_assign.item_id and items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0
         where normalized like (select '%' || slugify("#,
         q.map(str::to_string),
-        r#") || '%') group by "tags".id having count(tags_assign.tag_id) > 0 order by tagged desc limit 15"#
+        r#") || '%') group by "tags".id having count(tags_assign.tag_id) > 0 order by tagged desc, "tags".id desc"#
     )
     .fetch_all(&st.db)
     .await;
     match res {
         Ok(rows) => {
-            let rows = Value::Array(rows.into_iter().map(Value::Object).collect());
+            // (no LIMIT in the query: it would drop new tags, used once, before they are scored)
+            let rows = Value::Array(f0cklib::search::pick(rows.into_iter().map(Value::Object).collect(), q.unwrap_or(""), 15));
             reply.insert("success".into(), json!(true));
             let sug = f0cklib::search::search(&rows, q.unwrap_or("")).map(Value::Array).unwrap_or(Value::Bool(false));
             reply.insert("suggestions".into(), sug);
