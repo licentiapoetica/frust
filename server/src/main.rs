@@ -41,6 +41,7 @@ mod pwa;
 mod remote;
 mod retention;
 mod routes;
+mod ruffle;
 mod scraper_guard;
 mod security;
 mod session;

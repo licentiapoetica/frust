@@ -7,7 +7,8 @@
 <meta charset="utf-8">
 <title>Flash</title>
 <link rel="stylesheet" href="/s/css/flash-frame.css?v={{ mtime("/public/s/css/flash-frame.css") }}">
-<script src="/s/ruffle/ruffle.js?v={{ mtime("/public/s/ruffle/ruffle.js") }}"></script>
+{#- the npm release or einsz's build, picked at /admin/settings (server/src/ruffle.rs) #}
+<script src="/s/{{ ruffle_dir }}/ruffle.js?v={{ mtime("/public/s/" ~ ruffle_dir ~ "/ruffle.js") }}"></script>
 <script src="/s/js/flash-frame.js?v={{ mtime("/public/s/js/flash-frame.js") }}"></script>
 </head>
 <body></body>
