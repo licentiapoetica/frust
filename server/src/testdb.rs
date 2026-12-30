@@ -3141,6 +3141,27 @@ mod tests {
         t.finish().await;
     }
 
+    /// A tag used once is suggested although many popular ones match as well.
+    #[tokio::test]
+    async fn new_tags_are_suggested() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "INSERT INTO tags (id, tag) SELECT 9100 + n, 'some pink thing ' || n FROM generate_series(1, 30) n;
+             INSERT INTO tags_assign (item_id, tag_id, user_id) SELECT i, 9100 + n, 10 FROM generate_series(1, 30) n, unnest(ARRAY[2, 3]) i;
+             INSERT INTO tags (id, tag) VALUES (9200, 'pinkii');
+             INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (2, 9200, 10);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let bob = format!("session={}", t.login(11).await);
+        for u in ["/api/v2/tags/suggest?q=pink", "/api/v2/scroller/tags?q=pink"] {
+            let b = t.get(u, Some(&bob)).await.body;
+            assert!(b.contains("pinkii"), "{u}: {b}");
+        }
+        t.finish().await;
+    }
+
     /// "Replace file": the item keeps its number and gets the other file with all that depends on it; a
     /// repost that shares the old file keeps it; only admins may, only by the same kind
     /// of file. The audit log has it.

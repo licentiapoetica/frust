@@ -69,9 +69,35 @@ pub fn search(rows: &Value, word: &str) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// The `total` rows worth suggesting for `word`, in their old order: the first half stays as it is
+/// (`rows` come most used first), the other half are the best matches among the rest. A new tag,
+/// used once, is found next to many popular ones that way.
+pub fn pick(rows: Vec<Value>, word: &str, total: usize) -> Vec<Value> {
+    if rows.len() <= total {
+        return rows;
+    }
+    let used = total.div_ceil(2);
+    let mut rest: Vec<(usize, f64)> =
+        rows.iter().enumerate().skip(used).map(|(i, r)| (i, score(r.get("tag").and_then(Value::as_str).unwrap_or(""), word))).collect();
+    rest.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let keep: std::collections::HashSet<usize> = (0..used).chain(rest.into_iter().take(total - used).map(|(i, _)| i)).collect();
+    rows.into_iter().enumerate().filter(|(i, _)| keep.contains(i)).map(|(_, r)| r).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_tag_is_picked_next_to_popular_ones() {
+        let mut rows: Vec<Value> = (0..40).map(|i| json!({ "tag": format!("some pink thing {i}") })).collect();
+        rows.push(json!({ "tag": "pinkii" }));
+        let got = pick(rows.clone(), "pink", 15);
+        assert_eq!(got.len(), 15);
+        assert_eq!(got[..8], rows[..8]);
+        assert_eq!(got[14]["tag"], "pinkii");
+        assert_eq!(pick(rows[..3].to_vec(), "pink", 15), rows[..3]);
+    }
 
     #[test]
     fn scores() {
