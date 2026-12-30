@@ -261,7 +261,7 @@
     "receive_user_notifications": "Gebruikersmeldingen ontvangen",
     "receive_user_notifications_hint": "Schakel meldingen voor reacties, vermeldingen en thread-activiteit in/uit.",
     "do_not_disturb": "Niet storen",
-    "do_not_disturb_hint": "Onderdrukt gewoon alle meldingen en haptische feedback.",
+    "do_not_disturb_hint": "Onderdrukt gewoon alle meldingen.",
     "content_filters": "Inhoudsfilters",
     "save": "Opslaan",
     "prefs_saved": "Instellingen opgeslagen.",

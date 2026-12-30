@@ -461,7 +461,6 @@
         holdTimer = setTimeout(() => {
           holdFired = true;
           lastTabHold = Date.now();
-          try { navigator.vibrate?.(40); } catch { /* ignore */ }
           toggleDefault(favTab);
         }, TAB_HOLD_MS);
       }

@@ -1994,7 +1994,6 @@ if (window.__dmLoaded) {
                         holdTimer = setTimeout(() => {
                             holdFired = true;
                             lastDmHoldTime = Date.now();
-                            try { navigator.vibrate?.(40); } catch(err) {}
                             onHold();
                         }, 500);
                     }

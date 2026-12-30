@@ -55,7 +55,6 @@
         location.href = data.redirect || '/banned';
         break;
       case 'notify': {
-        if (navigator.vibrate && window.f0ckSession?.do_not_disturb !== true) navigator.vibrate([200, 80, 200]);
         // A comment notification for the item on screen is already read
         const itemId = fe().itemId;
         if (itemId && String(data.item_id) === String(itemId) && !SYSTEM_NOTIFS.includes(data.type)) {
@@ -74,7 +73,6 @@
         break;
       }
       case 'private_message': {
-        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
         // messages.js appends it to an open conversation and marks it read
         window.dispatchEvent(new CustomEvent('dm:incoming', { detail: data }));
         const dm = window.DMSystem;
