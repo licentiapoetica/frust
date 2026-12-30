@@ -20344,6 +20344,34 @@ class NotificationSystem {
       });
     };
 
+    // Helper: the banner behind a user's comments, in the sidebar and under the open item. Both lists
+    // are drawn from data kept in memory, so that changes too: the old picture is gone from the server.
+    const applyCommentBanners = (banner_file, banner_position, banner_size, userName) => {
+      const session = window.f0ckSession;
+      const anonymized = session?.is_anonymized ?? (session?.guest_anonymize && !session?.logged_in);
+      const shown = banner_file && !anonymized && window.f0ckCommentBannerEnabled !== false && session?.comment_banner_enabled !== false;
+      const name = userName.toLowerCase();
+      // same values as renderActivityItem (sidebar-activity.js) and renderComment (comments.js)
+      const style = {
+        '--author-banner': `url('/a/${banner_file}')`,
+        '--author-banner-position': !banner_position || banner_position === 'center' ? 'center top' : banner_position,
+        '--author-banner-size': !banner_size || banner_size === 'cover' ? '100% auto' : banner_size,
+        '--author-banner-repeat': 'no-repeat',
+      };
+      const update = (comments, idPrefix) => (comments || []).forEach(c => {
+        if (!c.username || c.username.toLowerCase() !== name) return;
+        Object.assign(c, { banner_file, banner_position, banner_size });
+        const el = document.getElementById(idPrefix + c.id);
+        if (!el) return;
+        for (const key in style) {
+          if (shown) el.style.setProperty(key, style[key]);
+          else el.style.removeProperty(key);
+        }
+      });
+      update(window._sidebarActivityCache, 'sc');
+      update(window.commentSystem?.lastData, 'c');
+    };
+
     // Helper: apply banner update to relevant DOM nodes
     this.applyBannerUpdate = (banner_file, banner_position, banner_size, user) => {
       const userName = user || window.f0ckSession?.user;
@@ -20375,6 +20403,8 @@ class NotificationSystem {
         const previewBlock = document.getElementById('live-profile-preview-box');
         if (previewBlock) setBannerStyle(previewBlock);
       }
+
+      applyCommentBanners(banner_file, banner_position, banner_size, userName);
     };
 
     // A description as HTML: escaped, line breaks kept, braille art in its block (braille-art.js)
