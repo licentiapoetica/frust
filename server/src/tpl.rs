@@ -1005,6 +1005,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("default_layout", json!(s.default_layout));
     put("show_koepfe", json!(cfg.truthy("websrv.show_koepfe")));
     put("hide_sidebar_default", json!(cfg.truthy("websrv.hide_sidebar_default")));
+    put("sidebar_comments_max", json!(cfg.int_or("websrv.sidebar_comments_max", 20).clamp(1, 50)));
     put("allow_language_change", json!(cfg.enabled("websrv.allow_language_change")));
     put("languages", json!(crate::i18n::selectable_langs(cfg)));
 

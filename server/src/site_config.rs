@@ -528,6 +528,17 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     Setting {
+        key: "websrv.sidebar_comments_max",
+        section: "comments",
+        group: "",
+        label: "Recent comments in the sidebar",
+        description: "How many of the newest comments the sidebar lists, at most.",
+        // GET /activity answers with 50 at most
+        kind: Kind::Int { min: 1, max: 50 },
+        default: "20",
+        restart: false,
+    },
+    Setting {
         key: "websrv.comment_banner_max_height",
         section: "comments",
         group: "",
