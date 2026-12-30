@@ -24,10 +24,6 @@ F0ckActions.define({
   loginWithPasskey: () => { loginWithPasskey(); },
   switchLoginTab: (el, e, tab) => { switchLoginTab(tab); },
   toggleLoginPassword: (el) => { toggleLoginPassword(el); },
-  toggleNavbar: (el) => {
-    document.getElementById('navbarContent').classList.toggle('show');
-    el.classList.toggle('is-open');
-  },
   openAnonPasskey: () => {
     if (window.f0ckAnonPasskey) { window.f0ckAnonPasskey.openModal(); }
     else { const m = document.getElementById('anon-passkey-modal'); if (m) m.style.display = 'flex'; }

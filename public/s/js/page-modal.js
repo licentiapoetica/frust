@@ -105,7 +105,7 @@
     }
     return null;
   };
-  // Top follows the navbar live (e.g. mobile burger menu collapsing). The sides follow the sidebars' *state*,
+  // Top follows the navbar live (e.g. the MOTD coming or going). The sides follow the sidebars' *state*,
   // not their animated position, so the content never re-lays out while a sidebar slides: it changes width
   // once, when the toggle has finished, masked by a short fade (same as the main content).
   let lastSides = null;
@@ -192,7 +192,7 @@
     setTimeout(place, 400);
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
-  // The navbar and sidebars change size on their own (mobile burger menu expanding/collapsing, sidebar resize):
+  // The navbar and sidebars change size on their own (MOTD, rotated phone, sidebar resize):
   // follow every size change so the modal's edges stay glued to them
   const LAYOUT_SEL = 'nav.navbar, .global-sidebar-right, .item-sidebar-right, .index-sidebar-right';
   const watched = new WeakSet();

@@ -22434,42 +22434,6 @@ document.addEventListener("DOMContentLoaded", function () {
       });
   });
 
-  // Close nav-collapse when clicking anywhere outside the navbar
-  var navContent = document.getElementById('navbarContent');
-  var navToggler = document.getElementById('nav-toggler');
-  if (navContent) {
-    document.addEventListener('click', function (e) {
-      if (!navContent.classList.contains('show')) return;
-      // If click is inside the navContent or on the toggler button, do nothing
-      if (navContent.contains(e.target) || (navToggler && navToggler.contains(e.target))) return;
-      // Close
-      navContent.classList.remove('show');
-      if (navToggler) navToggler.classList.remove('is-open');
-    });
-
-    // Auto-close when clicking any link inside the menu
-    var contentLinks = navContent.querySelectorAll('a');
-    contentLinks.forEach(function (link) {
-      link.addEventListener('click', function (e) {
-        if (window.innerWidth <= 768) {
-          if (this.id === 'nav-notif-btn') {
-            e.preventDefault();
-            e.stopPropagation();
-            return; // Do not close menu for notification bell
-          }
-          navContent.classList.remove('show');
-          if (navToggler) navToggler.classList.remove('is-open');
-
-          // Also collapse any sub-menus (dropdowns)
-          var menus = navContent.querySelectorAll('.nav-user-menu');
-          menus.forEach(function (m) {
-            m.classList.remove('show-mobile');
-          });
-        }
-      });
-    });
-  }
-
   // SSE for MOTD live updates
   window.updateMotdUI = function (motd) {
     const containers = [document.getElementById('motd-container')];
