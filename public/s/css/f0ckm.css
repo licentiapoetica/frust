@@ -8683,7 +8683,7 @@ body.layout-modern.sidebar-right-hidden .pagination-container-fluid {
    the side turned away darkens. Every piece is placed by the individual properties, which apply in
    this order: translate (back to the axis, plus the sink), rotate (the turn), transform (out to the
    face again). The new pieces keep no transform once the turn is over (fill: backwards).
-   Random spins it (.item-cube-spin): three and a quarter turns, so fast that the sides can't be told
+   Random spins it (.item-cube-spin): one and a quarter turns, so fast that the sides can't be told
    apart until it lands on the random post; its back shows the old
    window again (.item-cube-back), its other side the new one (.item-cube-side), all copies placed
    like the old pieces (.item-cube-ghost). */
@@ -8749,33 +8749,33 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 /* After a drag let go (thrown): the turn goes on at the finger's speed and slows down (--cube-t, from
    f0ckm.js), the cube staying where it is instead of sinking back and coming forward again */
 .item-layout-container .item-main-content > .item-cube-in.item-cube-flung {
-  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.2, 0.6, 0.3, 1) backwards, itemCubeFlat var(--cube-t, 0.3s) linear backwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.3, 0.6, 0.4, 1) backwards, itemCubeFlat var(--cube-t, 0.3s) linear backwards !important;
 }
 
 .item-layout-container .item-main-content > .item-cube-ghost.item-cube-flung {
-  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.2, 0.6, 0.3, 1) forwards, itemCubeFlat var(--cube-t, 0.3s) linear forwards !important;
+  animation: itemCubeTurn var(--cube-t, 0.3s) cubic-bezier(0.3, 0.6, 0.4, 1) forwards, itemCubeFlat var(--cube-t, 0.3s) linear forwards !important;
 }
 
-/* random: every side turns 1170deg further (three turns and the quarter to the new window), fast for
+/* random: every side turns 450deg further (a turn and the quarter to the new window), fast for
    most of it and landing softly, dimmed while it whirls (itemCubeSpinSink); the random post lands
    still dim and slowly comes up to full light after it (itemCubeLand, outlasting the spin). Faster still would pass
    a quarter turn a frame on 60Hz screens and look like it turns back, old and new post flickering. */
 .item-layout-container .item-main-content > .item-cube-in.item-cube-spin {
-  animation: itemCubeTurn 0.85s cubic-bezier(0.4, 0, 0.2, 1) backwards, itemCubeSpinSink 0.85s ease-in-out backwards, itemCubeLand 1.4s linear backwards !important;
+  animation: itemCubeTurn 0.42s cubic-bezier(0.4, 0, 0.2, 1) backwards, itemCubeSpinSink 0.42s ease-in-out backwards, itemCubeLand 0.65s linear backwards !important;
 }
 
 .item-layout-container .item-main-content > .item-cube-ghost.item-cube-spin {
-  animation: itemCubeTurn 0.85s cubic-bezier(0.4, 0, 0.2, 1) forwards, itemCubeSpinSink 0.85s ease-in-out forwards !important;
+  animation: itemCubeTurn 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards, itemCubeSpinSink 0.42s ease-in-out forwards !important;
 }
 
-.item-cube-spin.item-cube-next.item-cube-old { --cube-from: 0deg; --cube-to: -1170deg; }
-.item-cube-spin.item-cube-next.item-cube-in { --cube-from: 90deg; --cube-to: -1080deg; }
-.item-cube-spin.item-cube-next.item-cube-back { --cube-from: 180deg; --cube-to: -990deg; }
-.item-cube-spin.item-cube-next.item-cube-side { --cube-from: 270deg; --cube-to: -900deg; }
-.item-cube-spin.item-cube-prev.item-cube-old { --cube-from: 0deg; --cube-to: 1170deg; }
-.item-cube-spin.item-cube-prev.item-cube-in { --cube-from: -90deg; --cube-to: 1080deg; }
-.item-cube-spin.item-cube-prev.item-cube-back { --cube-from: -180deg; --cube-to: 990deg; }
-.item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 900deg; }
+.item-cube-spin.item-cube-next.item-cube-old { --cube-from: 0deg; --cube-to: -450deg; }
+.item-cube-spin.item-cube-next.item-cube-in { --cube-from: 90deg; --cube-to: -360deg; }
+.item-cube-spin.item-cube-next.item-cube-back { --cube-from: 180deg; --cube-to: -270deg; }
+.item-cube-spin.item-cube-next.item-cube-side { --cube-from: 270deg; --cube-to: -180deg; }
+.item-cube-spin.item-cube-prev.item-cube-old { --cube-from: 0deg; --cube-to: 450deg; }
+.item-cube-spin.item-cube-prev.item-cube-in { --cube-from: -90deg; --cube-to: 360deg; }
+.item-cube-spin.item-cube-prev.item-cube-back { --cube-from: -180deg; --cube-to: 270deg; }
+.item-cube-spin.item-cube-prev.item-cube-side { --cube-from: -270deg; --cube-to: 180deg; }
 
 /* Dragging the post on a phone (f0ckm.js itemDrag): the window turns with the finger around the cube's
    axis (--drag-angle), the neighbour's own window as the cube's side (.item-cube-peek-face; its thumbnail,
@@ -8888,7 +8888,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 }
 
 .item-layout-container .item-main-content.item-drag-out > .item-drag {
-  transition: translate var(--drag-t, 0.2s) cubic-bezier(0.2, 0.6, 0.3, 1), opacity var(--drag-t, 0.2s);
+  transition: translate var(--drag-t, 0.2s) cubic-bezier(0.3, 0.6, 0.4, 1), opacity var(--drag-t, 0.2s);
 }
 
 /* The copies have no ids (the new item's #f0ck-image, #next... must be the ones found), so what the
@@ -9015,14 +9015,14 @@ body.f0ck-skimming-window #main .item-main-content > :is(._204863, .item_title, 
 }
 
 /* the random post's light (it wins over the spin's dimming, listed after it): dimmed as the spin
-   gets going, still dim as it lands (0.85s of 1.4s), then a slow fade up to full light */
+   gets going, still dim as it lands (0.42s of 0.65s), then a slow fade up to full light */
 @keyframes itemCubeLand {
   0% {
     filter: brightness(1);
     animation-timing-function: ease-out;
   }
   15%,
-  58% {
+  64% {
     filter: brightness(0.45);
     animation-timing-function: ease-in-out;
   }

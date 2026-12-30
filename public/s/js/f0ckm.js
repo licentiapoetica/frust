@@ -13021,7 +13021,7 @@ window.cancelAnimFrame = (function () {
   const markRandomUsed = () => { try { sessionStorage.setItem(RANDOM_USED_KEY, '1'); } catch (_) {} };
   const randomUsed = () => { try { return sessionStorage.getItem(RANDOM_USED_KEY) === '1'; } catch (_) { return false; } };
   let _warmVideo = null; // { src, el }
-  let _randomPrefetchUrl = null; // ajaxUrl being fetched right now
+  const _randomPrefetching = new Set(); // ajaxUrls being fetched right now
 
   const releaseWarmVideo = () => {
     if (!_warmVideo) return;
@@ -13081,17 +13081,19 @@ window.cancelAnimFrame = (function () {
     window.f0ckDebug('[random-prefetch] Using buffered video', el.getAttribute('src'));
   };
 
-  // The item pickFromPool would return next, without moving the cursor (null when unknown, e.g. a reshuffle)
-  const peekRandomPick = () => {
+  // The item pickFromPool would return next, without moving the cursor (none when unknown, e.g. a reshuffle)
+  // ... and the ones after it, `n` in all
+  const peekRandomPicks = (n) => {
     const pool = window._randomPool;
-    if (!pool || !pool.items || pool.items.length < 2) return null;
+    const picks = [];
+    if (!pool || !pool.items || pool.items.length < 2) return picks;
     const curSlug = window.getCurrentItemSlug ? window.getCurrentItemSlug() : null;
     const curId = window.getCurrentItemId ? String(window.getCurrentItemId()) : null;
-    for (let i = window._randomPoolCursor; i < pool.items.length && i < window._randomPoolCursor + 2; i++) {
+    for (let i = window._randomPoolCursor; i < pool.items.length && picks.length < n; i++) {
       const pick = pool.items[i];
-      if (pick !== curSlug && pick !== curId) return pick;
+      if (pick !== curSlug && pick !== curId) picks.push(pick);
     }
-    return null;
+    return picks;
   };
 
   // /ajax/item JSON → itemCacheMap entry (the fields loadItemAjax stores); null for failures
@@ -13157,18 +13159,21 @@ window.cancelAnimFrame = (function () {
     // Guest favourites pick from the local list, not the pool
     if (/^\/favs(\/|$)/.test(window.location.pathname)) return;
     spinShots.prime();
-    const pick = peekRandomPick();
-    if (!pick) return;
+    // Who uses random presses it several times: the picks after the next one are fetched ahead too
+    peekRandomPicks(randomUsed() ? 3 : 1).forEach((pick, i) => prefetchRandomPick(pick, i === 0));
+  };
+  const prefetchRandomPick = (pick, first) => {
     const { ajaxUrl } = buildItemRequest(randomTargetUrl(pick), true, {});
     const cached = itemCacheMap.get(ajaxUrl);
     if (cached) {
       preloadMediaFromHtml(cached.html);
+      if (!first) return;
       warmVideoFromHtml(cached.html);
       if (window.prefetchTagFeedFocus) window.prefetchTagFeedFocus(cached.numericId || pick);
       return;
     }
-    if (_randomPrefetchUrl === ajaxUrl) return;
-    _randomPrefetchUrl = ajaxUrl;
+    if (_randomPrefetching.has(ajaxUrl)) return;
+    _randomPrefetching.add(ajaxUrl);
     fetch(ajaxUrl, {
       credentials: 'include',
       priority: 'low',
@@ -13182,12 +13187,14 @@ window.cancelAnimFrame = (function () {
         if (itemCacheMap.size > ITEM_CACHE_MAX) itemCacheMap.delete(itemCacheMap.keys().next().value);
         window.f0ckDebug('[random-prefetch] Cached next random item', pick);
         preloadMediaFromHtml(entry.html);
+        // (pressed meanwhile: another one may be the next by now)
+        if (peekRandomPicks(1)[0] !== pick) return;
         warmVideoFromHtml(entry.html);
         // the sidebar's tag feed slice around it too, so the feed jumps there at once
         if (window.prefetchTagFeedFocus) window.prefetchTagFeedFocus(entry.numericId || pick);
       })
       .catch(() => {})
-      .finally(() => { if (_randomPrefetchUrl === ajaxUrl) _randomPrefetchUrl = null; });
+      .finally(() => { _randomPrefetching.delete(ajaxUrl); });
   };
   window._prefetchRandomNext = prefetchRandomNext;
 
@@ -13197,7 +13204,7 @@ window.cancelAnimFrame = (function () {
   // (videos as a still frame, frames and Flash as an empty box), play() puts them back into the new
   // column where they were on screen and both turn around the same axis, the old one away as the
   // cube's side. The looks and the motion are in f0ckm.css ("Cube between posts"); measured geometry
-  // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): three and a
+  // goes in custom properties (like --item-chrome-h). Random spins the cube instead (spin): one and a
   // quarter turns, so its back and other side get copies of the old and the new window; on the way
   // round the sides show other posts of the random pool (shoot).
   const itemCube = (() => {
@@ -13577,10 +13584,10 @@ window.cancelAnimFrame = (function () {
       p.timer = setTimeout(() => { if (pose === p) poseClear(); }, 320);
     };
     // Let go into a step: the cube stays where the finger left it until the step takes it (capture);
-    // the slide goes on out of the column first. Springs back if no step comes.
+    // the slide goes on out of the column while the step loads (slideMs). Springs back if no step comes.
     // vx: the finger's speed when let go (px / ms), the turn / slide goes on at it
     const poseLeave = (dir, vx = 0) => {
-      if (!pose) return Promise.resolve();
+      if (!pose) return;
       const p = pose;
       p.vx = Math.abs(vx);
       dragNav = dir;
@@ -13591,21 +13598,23 @@ window.cancelAnimFrame = (function () {
         handWarmVideo(peekVideo);
       }
       p.timer = setTimeout(() => { if (pose === p) { dragNav = null; poseBack(); } }, 4000);
-      if (!p.slide) return Promise.resolve();
+      if (!p.slide) return;
       // the slide goes on out at the finger's speed, slowing down (as the turn does, see play)
       const ms = flingMs(p.w * (1 - Math.abs(p.value)), p.vx);
       p.col.style.setProperty('--drag-t', `${ms}ms`);
       p.col.classList.add('item-drag-out');
       poseSet(dir === 'next' ? -1 : 1);
-      return new Promise(r => setTimeout(r, ms));
+      p.slideMs = ms;
     };
+    // How long the thrown slide takes until the window is out
+    const slideMs = () => pose?.slideMs;
     const takeDragNav = () => { const d = dragNav; dragNav = null; return d; };
     // How long the rest of a thrown turn / slide takes (dist px left, vx px / ms): the decelerating
-    // curve (item-cube-flung, item-drag-out: cubic-bezier(0.2, 0.6, 0.3, 1), first slope 3) starts at the
+    // curve (item-cube-flung, item-drag-out: cubic-bezier(0.3, 0.6, 0.4, 1), first slope 2) starts at the
     // finger's speed; slow or no throw: a calm finish
     const flingMs = (dist, vx) => {
-      const ms = vx > 0.05 ? (3 * dist) / vx : 320;
-      return Math.round(Math.max(140, Math.min(420, ms)));
+      const ms = vx > 0.05 ? (2 * dist) / vx : 240;
+      return Math.round(Math.max(110, Math.min(280, ms)));
     };
     // Before the swap: the old window's pieces with where they were on screen, taken out of the page
     // looking exactly as they did (null when there is nothing to turn). settle() first.
@@ -13886,7 +13895,7 @@ window.cancelAnimFrame = (function () {
     const busy = () => !!running;
     // Work the turn needn't wait for (nor be held up by): done once it is over
     const after = (f) => { if (running) running.done.then(f); else f(); };
-    return { after, frame, wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
+    return { after, frame, wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, slideMs, takeDragNav };
   })();
 
   // Phones: a sideways drag on the item's media (the player, the image) takes the window along with the
@@ -13902,8 +13911,11 @@ window.cancelAnimFrame = (function () {
     const ZONE = '#main .item-layout-container .item-main-content > .content .media-object, #main .item-layout-container .item-main-content > :is(._204863, .item_title, .item-title)';
     const NOT = '.v0ck_player_controls, .v0ck_settings_menu, .v0ck_hud, .album-thumbnails-strip, .album-btn, input, textarea, select, [contenteditable]';
     let st = null; // the touch: { x, y, lock, posed, hurried, slide, f, next, prev, trail }
+    let tookAt = 0; // when a drag that was the post's was let go (the album's own swipe then stays out)
     let quietUntil = 0; // no tap (play / pause, open the image) right after a drag
-    const link = (dir) => document.querySelector(dir === 'next'
+    // Skipping fast (f0ck-core.js f0ckSkim): its thumbnails cover the window, a swipe is its next step
+    const skimming = () => !!window.f0ckSkim?.active();
+    const link = (dir) => (skimming() && document.querySelector(dir === 'next' ? '.steuerung .nav-next, #next' : '.steuerung .nav-prev, #prev')) || document.querySelector(dir === 'next'
       ? ".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])"
       : ".steuerung .nav-prev:not([href='#']), .nav-prev:not([href='#']), #prev:not([href='#'])");
     // What the cube's side shows of the post a link goes to: its window as it will show (its cached
@@ -13952,8 +13964,10 @@ window.cancelAnimFrame = (function () {
       if (!target || !target.closest) return false;
       if (target.closest(`${NOT}, ${window.F0CK_NO_SWIPE_SELECTOR}`)) return false;
       if (!target.closest(ZONE)) {
-        // the window turned away under the finger (a swipe held, a turn running): its place counts
-        const col = target.closest('#main .item-layout-container .item-main-content.item-cube-stage');
+        // the window turned or slid away under the finger (a swipe held, a turn running) or hidden behind
+        // the thumbnails while skipping: its place counts
+        let col = target.closest('#main .item-layout-container .item-main-content');
+        if (col && target !== col && !skimming() && !col.classList.contains('item-cube-stage')) col = null;
         const content = col && col.querySelector(':scope > .content:not(.item-cube-ghost)');
         if (!content) return false;
         const cr = col.getBoundingClientRect();
@@ -13973,7 +13987,9 @@ window.cancelAnimFrame = (function () {
       bound.removeEventListener('touchcancel', onCancel);
       bound = null;
     };
+    let stepped = false; // this touch made its step already (skipping)
     const begin = (x, y) => {
+      stepped = false;
       st = { x, y, lock: false, f: 0, trail: [[x, performance.now()]] };
     };
     document.addEventListener('touchstart', e => {
@@ -13989,6 +14005,8 @@ window.cancelAnimFrame = (function () {
     }, { passive: true });
     function onMove(e) {
       const t = e.touches[0];
+      // the rest of a swipe that made its step already
+      if (stepped) { if (e.cancelable) e.preventDefault(); return; }
       if (t && follow(t.clientX, t.clientY) && e.cancelable) e.preventDefault();
     }
     // The finger at x, y (page): true once the drag is the post's (its move then scrolls nothing)
@@ -14008,6 +14026,19 @@ window.cancelAnimFrame = (function () {
         st.slide = !itemCube.wanted();
         st.next = link('next');
         st.prev = link('prev');
+      }
+      // while skipping there is no window to hold: the step comes as soon as the finger has gone far enough
+      if (skimming()) {
+        const far = dx / Math.max(1, window.innerWidth);
+        if (!st.posed && Math.abs(far) > 0.12) {
+          const a = link(far < 0 ? 'next' : 'prev');
+          st = null;
+          stepped = true;
+          quietUntil = Date.now() + 400;
+          tookAt = Date.now();
+          if (a) a.click();
+        }
+        return true;
       }
       // the window follows the finger once nothing else moves it: a running turn is hurried to its end
       // first; while the next post loads there is nothing to hold, the swipe only counts when let go
@@ -14042,7 +14073,6 @@ window.cancelAnimFrame = (function () {
       if (st.posed) itemCube.poseSet(st.f);
       return true;
     }
-    let tookAt = 0; // when a drag that was the post's was let go (the album's own swipe then stays out)
     const release = (cancelled) => {
       const s = st;
       st = null;
@@ -14060,7 +14090,9 @@ window.cancelAnimFrame = (function () {
       if (cancelled || !a || albumHasSlide(dir) || !(Math.abs(s.f) > 1 / 3 || flick)) { if (s.posed) itemCube.poseBack(); return; }
       // not held (the post was loading): the step goes the way a key press does, queued if need be
       if (!s.posed) { a.click(); return; }
-      itemCube.poseLeave(dir, vx).then(() => a.click());
+      // at once: a link clicked later may be gone (swiped on meanwhile), which would load the whole page
+      itemCube.poseLeave(dir, vx);
+      a.click();
     };
     function onEnd() { unbind(); release(false); }
     function onCancel() { unbind(); release(true); }
@@ -14114,6 +14146,9 @@ window.cancelAnimFrame = (function () {
   // The next / prev step that is loading: { dropped, abort }. f0ckSkim (f0ck-core.js) drops it when the
   // visitor presses on; a dropped step stops at its next await and changes nothing any more.
   let itemStep = null;
+  // Any item that is loading, and random pressed meanwhile: the next random one follows at once
+  let itemLoading = false;
+  let randomQueued = false;
   // The blurred page background of the item a step went to, unless another one has begun since
   let latestStep = null;
   const backgroundOf = (step) => () => {
@@ -14131,6 +14166,8 @@ window.cancelAnimFrame = (function () {
     _prefetchDebounceTimer = null;
     const step = { dropped: false, abort: new AbortController() };
     itemStep = options.direction ? step : null;
+    itemLoading = true;
+    randomQueued = false;
     latestStep = step;
 
     // Immediately restore scrollability and hide modals
@@ -14273,7 +14310,7 @@ window.cancelAnimFrame = (function () {
       // Allow slide-out or fade-out animation to visibly start before content swap (the cube has none:
       // the old window stays until the new one turns in; skipping shows a thumbnail over it)
       const _slidOut = !options.cube && !options.skim && (options.direction || options.transition === 'fade-zoom') && document.querySelector('.content')
-        ? new Promise(r => setTimeout(r, 180)) : null;
+        ? new Promise(r => setTimeout(r, options.slideMs ?? 180)) : null;
 
       // Its prefetch is on the way: take that one instead of asking again, unless it is stuck
       if (!options.skipCache && !options.prefetchedData && !itemCacheMap.has(_itemCacheKey) && _prefetchRunning.has(_itemCacheKey)) {
@@ -14857,11 +14894,16 @@ window.cancelAnimFrame = (function () {
       // dropped: another step may be loading by now
       if (step.dropped) return;
       if (itemStep === step) itemStep = null;
+      itemLoading = false;
       isNavigating = false;
       if (navbar) navbar.classList.remove("pbwork");
       // Queued next/prev presses: take the next step right away, from the freshly loaded item's links
       if (navQueue) setTimeout(runNavQueue, 0);
       else window.f0ckSkim?.ready();
+      if (randomQueued && !navQueue) {
+        randomQueued = false;
+        setTimeout(() => document.querySelector('.steuerung #random, #random, #nav-random')?.click(), 0);
+      }
     }
   };
 
@@ -14876,6 +14918,8 @@ window.cancelAnimFrame = (function () {
       itemCube.finish();
       itemStep.abort.abort();
       itemStep = null;
+      itemLoading = false;
+      randomQueued = false;
       isNavigating = false;
       navQueue = 0;
     },
@@ -15021,6 +15065,7 @@ window.cancelAnimFrame = (function () {
       if (link.id === 'random' || link.id === 'nav-random') {
         e.preventDefault();
         markRandomUsed();
+        if (isNavigating) { randomQueued = itemLoading; return; }
         document.dispatchEvent(new CustomEvent('f0ck:randomTriggered'));
 
         // Cube between posts: random spins the cube (on an item; the old window stays until then)
@@ -15109,6 +15154,9 @@ window.cancelAnimFrame = (function () {
           }
 
           loadItemAjax(targetUrl, true, { transition: 'fade-zoom', cube: spin ? 'spin' : false, cubeSide: Math.random() < 0.5 ? 'next' : 'prev' });
+
+          // the picks after it, for the next press
+          setTimeout(prefetchRandomNext, 60);
 
           // Background grid sync: pass targetUrl and null so actual page is looked up and synced
           if (isOnaraActive()) {
@@ -15269,7 +15317,7 @@ window.cancelAnimFrame = (function () {
       if (isPageLink) {
         loadPageAjax(link.href);
       } else {
-        loadItemAjax(link.href, true, { direction, cube, transition: useOnara ? 'fade-zoom' : null });
+        loadItemAjax(link.href, true, { direction, cube, slideMs: dragged && !cube ? itemCube.slideMs() : undefined, transition: useOnara ? 'fade-zoom' : null });
       }
       return;
     }
