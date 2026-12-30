@@ -244,11 +244,12 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
     if q.is_empty() {
         return Ok(json_resp(&json!([]), 200));
     }
-    let slug = format!("%{}%", crate::util::slugify(&q));
     // (tags only private items have: as in /api/v2/tags/suggest; 0: nobody's tags)
     let uid = req.session().map_or(0, Session::member_id);
     let rows = sql!(
-        "SELECT t.id, t.tag, t.normalized, COUNT(DISTINCT items.id) FILTER (WHERE p.public) as uses, bool_or(ta.user_id = ",
+        "SELECT t.id, t.tag, t.normalized, (SELECT slugify(",
+        q.clone(),
+        ")) as slug, COUNT(DISTINCT items.id) FILTER (WHERE p.public) as uses, bool_or(ta.user_id = ",
         uid,
         ") as own
         FROM tags t
@@ -259,16 +260,16 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
           AND (p.public OR ta.user_id = ",
         uid,
         ")
-          AND lower(t.normalized) ILIKE ",
-        slug,
-        " GROUP BY t.id ORDER BY uses DESC, t.id DESC"
+          AND t.normalized LIKE (SELECT '%' || slugify(",
+        q.clone(),
+        ") || '%') GROUP BY t.id ORDER BY uses DESC, t.id DESC"
     )
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
     let out: Vec<Value> = rows
         .iter()
-        .map(|r| json!({ "id": r.val("id"), "own": r.val("own"), "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) }))
+        .map(|r| json!({ "id": r.val("id"), "slug": r.val("slug"), "own": r.val("own"), "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) }))
         .collect();
     Ok(json_resp(&Value::Array(crate::f0cklib::search::suggest(out, &q, 10, false)), 200))
 }

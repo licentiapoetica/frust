@@ -41,81 +41,64 @@ pub fn score(tag: &str, word: &str) -> f64 {
     score
 }
 
-/// `search(obj, word)`: rows with a `tag` key, scored, without non-matches, best first.
-/// `None` for non-list input (the old function returned `false`).
-pub fn search(rows: &Value, word: &str) -> Option<Vec<Value>> {
-    let list = rows.as_array()?;
-    let mut out: Vec<Value> = list
-        .iter()
-        .filter_map(|row| {
-            let tag = row.get("tag").and_then(Value::as_str).unwrap_or("");
-            let sc = score(tag, word);
-            let mut r = match row {
-                Value::Object(m) => m.clone(),
-                _ => serde_json::Map::new(),
-            };
-            // NaN > 0 is false, as in JS
-            (sc > 0.0).then(|| {
-                r.insert("score".into(), json!(sc));
-                Value::Object(r)
-            })
-        })
-        .collect();
-    // Array.prototype.sort is stable
-    out.sort_by(|a, b| {
-        let (x, y) = (a["score"].as_f64().unwrap_or(0.0), b["score"].as_f64().unwrap_or(0.0));
-        y.partial_cmp(&x).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Some(out)
-}
-
-/// The `total` rows worth suggesting for `word`, in their old order: the first half stays as it is
-/// (`rows` come most used first), the other half are the best matches among the rest. A new tag,
-/// used once, is found next to many popular ones that way.
-pub fn pick(rows: Vec<Value>, word: &str, total: usize) -> Vec<Value> {
-    if rows.len() <= total {
-        return rows;
-    }
-    let used = total.div_ceil(2);
-    let mut rest: Vec<(usize, f64)> =
-        rows.iter().enumerate().skip(used).map(|(i, r)| (i, score(r.get("tag").and_then(Value::as_str).unwrap_or(""), word))).collect();
-    rest.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let keep: std::collections::HashSet<usize> = (0..used).chain(rest.into_iter().take(total - used).map(|(i, _)| i)).collect();
-    rows.into_iter().enumerate().filter(|(i, _)| keep.contains(i)).map(|(_, r)| r).collect()
-}
-
 /// How many of the visitor's own newest tags go first in the suggestions.
 const OWN_FIRST: usize = 3;
 
-/// The suggestions for `word`, scored: the tag typed in full, then the newest tags the visitor has
-/// used (`own`, by `id`; both keys are taken out), then what [`pick`] chooses, `total` in all.
-/// `rows` come most used first; `by_score` sorts the last part by score instead.
+/// The best `total` suggestions for `word` among `rows` (tags the database found, most used first),
+/// each with its `score`:
+/// 1. the tag typed in full, then the newest ones the visitor has used (`own`, by `id`);
+/// 2. half of the other places for the most used, half for the best matches among the rest, so
+///    that a rarely used tag is found next to many popular ones.
+///
+/// The database ignores accents, spaces and punctuation (`normalized` contains `slug`, `word`
+/// normalized), so a tag spelled differently than typed is scored by those ("pokemon" → "Pokémon").
+/// `own`, `id` and `slug` are taken out. `by_score` sorts the second part by score.
 pub fn suggest(rows: Vec<Value>, word: &str, total: usize, by_score: bool) -> Vec<Value> {
     let word = word.trim();
+    let typed = units(word);
     let mut newest: Vec<i64> = rows.iter().filter(|r| r["own"] == true).filter_map(|r| r["id"].as_i64()).collect();
     newest.sort_unstable_by(|a, b| b.cmp(a));
     newest.truncate(OWN_FIRST);
-    let typed = units(word);
+
     let (mut first, mut rest) = (Vec::new(), Vec::new());
     for mut row in rows {
-        let tag = row["tag"].as_str().unwrap_or("").to_string();
-        let rank = if units(&tag) == typed { Some(0) } else { newest.iter().position(|&id| row["id"] == id).map(|p| p + 1) };
+        let tag = row["tag"].as_str().unwrap_or("");
+        let (normalized, slug) = (row["normalized"].as_str().unwrap_or(""), row["slug"].as_str().unwrap_or(""));
+        let mut sc = score(tag, word);
+        if sc <= 0.0 && !slug.is_empty() {
+            sc = score(normalized, slug);
+        }
+        // (NaN too)
+        if !matches!(sc.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
+            continue;
+        }
+        let full = units(tag) == typed || (!slug.is_empty() && normalized == slug);
+        let rank = if full { Some(0) } else { newest.iter().position(|&id| row["id"] == id).map(|p| p + 1) };
         if let Some(m) = row.as_object_mut() {
-            m.remove("own");
-            m.remove("id");
+            for k in ["own", "id", "slug"] {
+                m.remove(k);
+            }
+            m.insert("score".into(), json!(sc));
         }
         match rank {
-            Some(rank) => {
-                row["score"] = json!(score(&tag, word));
-                first.push((rank, row));
-            }
-            None => rest.push(row),
+            Some(rank) => first.push((rank, row)),
+            None => rest.push((sc, row)),
         }
     }
     first.sort_by_key(|(rank, _)| *rank);
     let mut out: Vec<Value> = first.into_iter().map(|(_, r)| r).take(total).collect();
-    let rest = pick(rest, word, total - out.len());
-    out.extend(if by_score { search(&Value::Array(rest), word).unwrap_or_default() } else { rest });
+
+    let places = total - out.len();
+    if rest.len() > places {
+        let mut others = rest.split_off(places.div_ceil(2));
+        others.sort_by(|a, b| b.0.total_cmp(&a.0));
+        rest.extend(others.into_iter().take(places / 2));
+    }
+    if by_score {
+        // (stable: equally good ones stay most used first)
+        rest.sort_by(|a, b| b.0.total_cmp(&a.0));
+    }
+    out.extend(rest.into_iter().map(|(_, r)| r));
     out
 }
 
@@ -141,11 +124,28 @@ mod tests {
     fn a_new_tag_is_picked_next_to_popular_ones() {
         let mut rows: Vec<Value> = (0..40).map(|i| json!({ "tag": format!("some pink thing {i}") })).collect();
         rows.push(json!({ "tag": "pinkii" }));
-        let got = pick(rows.clone(), "pink", 15);
+        let got = suggest(rows.clone(), "pink", 15, false);
         assert_eq!(got.len(), 15);
-        assert_eq!(got[..8], rows[..8]);
-        assert_eq!(got[14]["tag"], "pinkii");
-        assert_eq!(pick(rows[..3].to_vec(), "pink", 15), rows[..3]);
+        assert!((0..8).all(|i| got[i]["tag"] == rows[i]["tag"]));
+        assert_eq!(got[8]["tag"], "pinkii");
+        assert_eq!(suggest(rows, "pink", 15, true)[0]["tag"], "pinkii");
+    }
+
+    /// Everything the database found is suggested, however it is spelled.
+    #[test]
+    fn spelling_does_not_hide_tags() {
+        for (tag, normalized, typed, slug) in [
+            ("Pokémon", "pokemon", "pokemon", "pokemon"),
+            ("half-life", "halflife", "half life", "halflife"),
+            ("big tits", "bigtits", "big-ti", "bigti"),
+            ("Preußens Gloria", "preussensgloria", "preussen", "preussen"),
+        ] {
+            let got = suggest(vec![json!({ "id": 1, "tag": tag, "normalized": normalized, "slug": slug })], typed, 15, true);
+            assert_eq!(got.len(), 1, "{typed}");
+            assert_eq!(got[0]["tag"], tag);
+        }
+        // nothing but punctuation typed: the database finds everything
+        assert!(suggest(vec![json!({ "id": 1, "tag": "cat", "normalized": "cat", "slug": "" })], "!!", 15, true).is_empty());
     }
 
     #[test]
@@ -154,7 +154,7 @@ mod tests {
         assert!(score("cat", "cat") > score("concatenate", "cat"));
         // empty word: rscore / 0 → NaN in JS as well
         assert!(score("cat", "").is_nan());
-        let r = search(&json!([{"tag": "dog"}, {"tag": "cat"}, {"tag": "catalog"}]), "cat").unwrap();
+        let r = suggest(serde_json::from_value(json!([{"tag": "dog"}, {"tag": "cat"}, {"tag": "catalog"}])).unwrap(), "cat", 15, true);
         assert_eq!(r[0]["tag"], "cat");
         assert_eq!(r.len(), 2);
     }
@@ -167,7 +167,12 @@ mod parity {
     /// Values computed with the old search.mjs.
     #[test]
     fn matches_js() {
-        let r = search(&json!([{"tag":"cat"},{"tag":"concatenate"},{"tag":"Ünïcode cat"},{"tag":"big cat"},{"tag":"c a t"}]), "cat").unwrap();
+        let r = suggest(
+            serde_json::from_value(json!([{"tag":"cat"},{"tag":"concatenate"},{"tag":"Ünïcode cat"},{"tag":"big cat"},{"tag":"c a t"}])).unwrap(),
+            "cat",
+            15,
+            true,
+        );
         let got: Vec<(String, f64)> = r.iter().map(|x| (x["tag"].as_str().unwrap().to_string(), x["score"].as_f64().unwrap())).collect();
         let want = [
             ("cat", 0.95),
