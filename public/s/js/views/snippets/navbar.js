@@ -56,3 +56,32 @@ function toggleLoginPassword(btn) {
   btn.title = show ? 'Hide password' : 'Show password';
   input.focus();
 }
+
+// One row or two (f0ckm.css, "Every width: no menu button"): .nav-one-row while brand, links and account
+// group fit beside each other at their full widths. Runs right after the navbar's markup, before it is
+// first painted; above 960px it is one row anyway.
+(function () {
+  var nav = document.querySelector('nav.navbar');
+  var parts = nav && ['.navbar-brand', '.nav-collapse', '.nav-right-group'].map(function (s) { return nav.querySelector(':scope > ' + s); });
+  if (!parts || parts.indexOf(null) !== -1) return;
+  function fit() {
+    if (window.innerWidth > 960) { nav.classList.remove('nav-one-row'); return; }
+    nav.classList.add('nav-one-row', 'nav-measure');
+    var need = parts.reduce(function (sum, el) { return sum + el.getBoundingClientRect().width; }, 0);
+    nav.classList.remove('nav-measure');
+    nav.classList.toggle('nav-one-row', need <= nav.clientWidth);
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  // The logo or a font arriving, a new brand or name, another text size. In the next frame: changing
+  // sizes inside the observer's own callback raises a "ResizeObserver loop" error.
+  if (window.ResizeObserver) {
+    var queued = false;
+    var ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; fit(); });
+    });
+    [nav].concat(parts, Array.from(nav.querySelectorAll('#nav-user-toggle, .nav-links'))).forEach(function (el) { ro.observe(el); });
+  }
+})();
