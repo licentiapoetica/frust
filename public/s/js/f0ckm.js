@@ -7070,7 +7070,7 @@ window.cancelAnimFrame = (function () {
         </div>
         <div class="f0ck-tuner-footer">
           <button type="button" id="reverb-tuner-sample" class="f0ck-tuner-btn-reset" title="A few notes, cut off like a paused video"><i class="fa-solid fa-play"></i> Play a sample</button>
-          <button type="button" id="reverb-tuner-save" class="f0ck-tuner-btn-save-default" title="Every visitor gets these values"><i class="fa-solid fa-floppy-disk"></i> Save for everyone</button>
+          <button type="button" id="reverb-tuner-save" class="f0ck-tuner-btn-save-default" title="Everyone who switched the reverb on gets these values"><i class="fa-solid fa-floppy-disk"></i> Save for everyone</button>
           <button type="button" id="reverb-tuner-undo" class="f0ck-tuner-btn-reset" title="Back to what is saved"><i class="fa-solid fa-rotate-left"></i> Undo</button>
           <button type="button" id="reverb-tuner-reset" class="f0ck-tuner-btn-reset" title="The values a new site starts with">Defaults</button>
         </div>
@@ -7203,7 +7203,7 @@ window.cancelAnimFrame = (function () {
         resetBtn.disabled = !a || ROWS.every(r => a.tune[r.key] === a.defaults[r.key]);
         sampleBtn.disabled = !a || !a.able;
         infoEl.textContent = !a || !a.able ? 'This browser plays no reverb.'
-          : !a.wanted() ? 'You have "Reverb between videos" switched off in your settings.'
+          : !a.wanted() ? '"Reverb between videos" is off in your settings: only the sample plays it.'
           : changed() ? 'Only you hear this so far. Play the sample, or pause a video.'
           : 'Move a slider, then play the sample or pause a video.';
       };
@@ -7239,7 +7239,7 @@ window.cancelAnimFrame = (function () {
           const data = await res.json().catch(() => ({ success: false, msg: `Error ${res.status}` }));
           if (!data.success) throw new Error(data.msg || 'Saving failed');
           Object.assign(api().saved, values);
-          say('Saved: this is the reverb for everyone now.', 'success');
+          say('Saved, for everyone who has the reverb switched on.', 'success');
         } catch (e) {
           say(e.message || 'Saving failed', 'error');
         }

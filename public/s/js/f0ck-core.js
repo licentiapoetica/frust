@@ -900,27 +900,26 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
 
 // ── Reverb between videos ─────────────────────────────────────────────────────────────────
 // Whenever a video or song stops (paused, ended, next, prev, random) its sound melts into a soft
-// reverb, and what plays next, or goes on, fades in (Settings, localStorage videoEcho; on unless
-// switched off there). Everything that plays feeds a reverb of its own the whole time, which nobody
+// reverb, and what plays next, or goes on, fades in, for whoever switches it on (Settings, localStorage
+// videoEcho). Everything that plays feeds a reverb of its own the whole time, which nobody
 // hears until the sound stops: whenever that is, the reverb is full of what was playing. It comes in
-// at a set part of how loud the video has been on the whole, so one pause sounds like the other, but never
-// louder than what was heard last. An element's sound can be taken over only once and stays with Web Audio then, so only
+// at a set part of what was heard right before, so a pause never sounds louder than the video. An element's sound can be taken over only once and stays with Web Audio then, so only
 // where that is sure to be heard: files of this site, audio allowed to play. Not in Safari (iOS stops
 // such sound in the background), f0ckgle and chan (a new page per item).
 window.f0ckEcho = (() => {
   // Set by the admin (websrv.video_echo.*, snippets/f0ck-core-script.html), tried out live in f0ckm's
-  // tuner. level: how loud the reverb comes in, % of the video; length: ms until it is practically
+  // tuner. level: how loud the reverb comes in, % of the most that doesn't get louder than the video; length: ms until it is practically
   // gone; next: ms the next one takes to fade in; tone: Hz above which the reverb is muffled
-  const DEFAULTS = { level: 45, length: 2500, next: 600, tone: 20000 };
+  const DEFAULTS = { level: 60, length: 2500, next: 600, tone: 20000 };
   const saved = { ...DEFAULTS };
   try { Object.assign(saved, JSON.parse(document.currentScript?.dataset.echo || '{}')); } catch { /* the defaults */ }
   const tune = { ...saved };
   const RESUME = 0.25; // s, of one that goes on
-  const METER = 200; // ms
+  const MOST = 0.55; // of the video's loudness: the reverb rises and falls, its peaks stay below the video
   const PLAYER = ':is(.media-object, .w0bm-media, .fy-player)';
   const Ctx = window.AudioContext;
   const able = !!Ctx && !/^Apple/.test(navigator.vendor || '');
-  const wanted = () => { try { return localStorage.getItem('videoEcho') !== 'false'; } catch { return true; } };
+  const wanted = () => { try { return localStorage.getItem('videoEcho') === 'true'; } catch { return false; } };
   const rooms = new Map(); // AudioContext -> { buffer, voices }
   const sources = new WeakMap(); // <video> -> the gain its sound goes through
   let ctx = null;
@@ -975,6 +974,21 @@ window.f0ckEcho = (() => {
     for (let i = 0; i < heard.length; i++) sum += heard[i] * heard[i];
     return sum / heard.length;
   };
+  // How loud it was right before it stopped: 50 ms, without the end of it, which browsers fade out
+  const before = (m) => {
+    m.getFloatTimeDomainData(heard);
+    const n = Math.round(m.context.sampleRate / 100);
+    const parts = []; // 10 ms each, the last one first
+    for (let end = heard.length; end >= n; end -= n) {
+      let sum = 0;
+      for (let i = end - n; i < end; i++) sum += heard[i] * heard[i];
+      parts.push(sum / n);
+    }
+    const middle = [...parts].sort((a, b) => a - b)[parts.length >> 1];
+    const last = parts.findIndex((p) => p > middle / 4) + 1;
+    const near = parts.slice(last, last + 5);
+    return near.reduce((a, b) => a + b, 0) / (near.length || 1);
+  };
   // One reverb: input → (meter) → reverb → tone → (meter) → wet, which is shut while its video plays.
   // Kept for the next video once it has rung out.
   const idle = (v) => v.free < performance.now() && !v.from.isConnected;
@@ -993,31 +1007,21 @@ window.f0ckEcho = (() => {
     }
     src.connect(v.input);
     // from: the element it listens to; free: when it has rung out (Infinity: it plays)
-    return Object.assign(v, { from, free: Infinity, mean: 0, late: [0, 0], drop: () => src.disconnect(v.input) });
+    return Object.assign(v, { from, free: Infinity, drop: () => src.disconnect(v.input) });
   };
-  // Playing: the reverb is shut, and how loud it is is kept, on the whole and in the last half second
   const begin = (v) => {
     v.free = Infinity;
     glide(v.wet, 0, RESUME);
-    clearInterval(v.timer);
-    v.timer = setInterval(() => {
-      const p = power(v.before);
-      v.late = [p, v.late[0]];
-      if (p > 1e-9) v.mean = v.mean ? v.mean + (p - v.mean) * 0.1 : p; // (silence doesn't count)
-    }, METER);
   };
-  const end = (v, c) => {
-    clearInterval(v.timer);
+  const end = (v, c, always) => {
     left = performance.now();
     v.free = left + tune.length * 1.3 + 500;
     // a visualizer's context goes with its song (f0ckv2)
     if (c !== ctx) setTimeout(() => { const r = rooms.get(c); if (r?.voices.every(idle)) { r.voices.forEach((x) => x.wet.disconnect()); rooms.delete(c); } }, tune.length * 1.3 + 1000);
-    if (!wanted()) return;
-    const last = Math.max(...v.late, power(v.before));
+    if (!always && !wanted()) return;
     const now = power(v.after) * 2; // (the meter adds up two sides that differ)
-    // never louder than what was just heard, and silence isn't blown up
-    const loud = Math.min((tune.level / 100) * Math.sqrt(v.mean || last), 0.8 * Math.sqrt(last));
-    glide(v.wet, now > 0 ? Math.min(4, loud / Math.sqrt(now)) : 0, 0.02);
+    // (silence isn't blown up)
+    glide(v.wet, now > 0 ? Math.min(4, (tune.level / 100) * MOST * Math.sqrt(before(v.before) / now)) : 0, 0.01);
   };
   // From when an element starts to when it stops, heard at the element itself: whoever stops it, and
   // however, and also when it has left the page by then.
@@ -1122,7 +1126,7 @@ window.f0ckEcho = (() => {
     });
     await new Promise((done) => { setTimeout(done, 1500); });
     glide(bus, 0, 0.01, 1);
-    end(v, ctx);
+    end(v, ctx, true);
     sampling = false;
   };
   return { feed, set, sample, tune, saved, defaults: DEFAULTS, able, wanted };

@@ -1616,10 +1616,10 @@
         });
     }
 
-    // Reverb between videos (f0ck-core.js f0ckEcho), on unless switched off here
+    // Reverb between videos (f0ck-core.js f0ckEcho), only when switched on here
     const videoEchoToggle = document.getElementById('video_echo_toggle');
     if (videoEchoToggle) {
-        try { videoEchoToggle.checked = localStorage.getItem('videoEcho') !== 'false'; } catch (_) {}
+        try { videoEchoToggle.checked = localStorage.getItem('videoEcho') === 'true'; } catch (_) {}
         videoEchoToggle.addEventListener('change', () => {
             try { localStorage.setItem('videoEcho', videoEchoToggle.checked); } catch (_) {}
         });
