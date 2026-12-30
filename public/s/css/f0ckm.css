@@ -13342,6 +13342,8 @@ input#s_avatar {
 
 .nav-avatar-name {
   font-size: 1rem;
+  /* over the button's 1: the clipped box needs room for g, j, p, y */
+  line-height: 1.4;
   color: var(--white);
   white-space: nowrap;
   max-width: 140px;
