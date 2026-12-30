@@ -7,7 +7,7 @@
 //! * [`getf0cks`] — `getf0cks` (feed grids)
 //! * [`getf0ck`] — `getf0ck` (single item page)
 //! * [`get_random`], [`get_random_pool`] — `getRandom`, `getRandomPool`
-//! * [`search::search`] — `src/inc/routeinc/search.mjs`
+//! * [`search::suggest`] — `src/inc/routeinc/search.mjs`
 
 mod feed;
 mod item;

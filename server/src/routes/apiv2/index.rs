@@ -829,7 +829,9 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
     let res = sql!(
         // (counted over public items: tags only a private one has are suggested to nobody but those
         // who put them there)
-        r#"select "tags".id, tag, count(*) filter (where p.public) as tagged, bool_or(tags_assign.user_id = "#,
+        r#"select "tags".id, tag, normalized, (select slugify("#,
+        q.map(str::to_string),
+        r#")) as slug, count(*) filter (where p.public) as tagged, bool_or(tags_assign.user_id = "#,
         uid,
         r#") as own from "tags" join "tags_assign" on "tags_assign".tag_id = "tags".id
         join items on items.id = tags_assign.item_id and items.is_deleted = false
@@ -847,8 +849,11 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
             // (no LIMIT in the query: it would drop new tags, used once, before they are scored)
             let rows = rows.into_iter().map(Value::Object).collect();
             reply.insert("success".into(), json!(true));
-            let sug = Value::Array(f0cklib::search::suggest(rows, q.unwrap_or(""), 15, true));
-            reply.insert("suggestions".into(), sug);
+            let mut sug = f0cklib::search::suggest(rows, q.unwrap_or(""), 15, true);
+            for r in sug.iter_mut().filter_map(Value::as_object_mut) {
+                r.remove("normalized");
+            }
+            reply.insert("suggestions".into(), Value::Array(sug));
         }
         Err(e) => {
             tracing::debug!("[TAGS-SUGGEST] {e}");

@@ -3177,6 +3177,20 @@ mod tests {
             let b = t.get(u, Some(&bob)).await.body;
             assert!(!b.contains("a long tag"), "{u}: {b}");
         }
+        // Accents, spaces and punctuation don't matter
+        sqlx::raw_sql(
+            "INSERT INTO tags (id, tag) VALUES (9202, 'Pokémon'), (9203, 'half-life'), (9204, 'Döner');
+             INSERT INTO tags_assign (item_id, tag_id, user_id) SELECT 2, n, 10 FROM generate_series(9202, 9204) n;",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        for (q, tag) in [("pokemon", "Pokémon"), ("half%20li", "half-life"), ("d%C3%B6ner", "Döner"), ("doner", "Döner")] {
+            for u in ["/api/v2/tags/suggest?q=", "/api/v2/scroller/tags?q="] {
+                let b = t.get(&format!("{u}{q}"), Some(&bob)).await.body;
+                assert!(b.contains(tag), "{u}{q}: {b}");
+            }
+        }
         t.finish().await;
     }
 
