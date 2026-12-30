@@ -348,11 +348,12 @@ pub fn escape_like(s: &str) -> String {
 
 // ── Password hashing ────────────────────────────────────────────────────────
 
-/// scrypt parameters of the Node server's `$f0ck$` hashes (verification only).
-const SCRYPT_LOG_N: u8 = 14; // Node default N=16384, r=8, p=1
+/// scrypt cost of the `$f0ck$` hashes (verification only; r=8, p=1): the Node server's default
+/// N=16384, and N=32768, which f0ck-rs accepts too.
+const SCRYPT_LOG_N: [u8; 2] = [14, 15];
 
-fn scrypt_derive(password: &str, salt: &str) -> Option<Vec<u8>> {
-    let params = scrypt::Params::new(SCRYPT_LOG_N, 8, 1).ok()?;
+fn scrypt_derive(password: &str, salt: &str, log_n: u8) -> Option<Vec<u8>> {
+    let params = scrypt::Params::new(log_n, 8, 1).ok()?;
     // 64-byte key: the output length is the buffer's
     let mut out = vec![0u8; 64];
     scrypt::scrypt(password.as_bytes(), salt.as_bytes(), &params, &mut out).ok()?;
@@ -382,9 +383,11 @@ pub async fn verify_password(password: String, hash: String) -> bool {
         if let Some(rest) = hash.strip_prefix("$f0ck$") {
             let Some((salt, key)) = rest.split_once(':') else { return false };
             let Ok(key) = hex::decode(key) else { return false };
-            let Some(derived) = scrypt_derive(&password, salt) else { return false };
             use subtle::ConstantTimeEq;
-            return !key.is_empty() && key.len() == derived.len() && bool::from(key.ct_eq(&derived));
+            return SCRYPT_LOG_N
+                .iter()
+                .filter_map(|n| scrypt_derive(&password, salt, *n))
+                .any(|derived| !key.is_empty() && key.len() == derived.len() && bool::from(key.ct_eq(&derived)));
         }
         false
     })
@@ -638,12 +641,14 @@ mod password_tests {
 
         // Same key as Node's crypto.scryptSync(password, salt, 64) (N=16384, r=8, p=1), so old hashes verify
         assert_eq!(
-            hex::encode(scrypt_derive("correct horse", "f0cksalt").unwrap()),
+            hex::encode(scrypt_derive("correct horse", "f0cksalt", 14).unwrap()),
             "f17c57f1efae51d9580b8361453626ba0afd95b57ec37e0703a99dd98f20220f8c325d1feeaf25a4813654fbdd9af682758336f79c3378834ce5492952e13b53"
         );
 
         let salt = "0123456789abcdef";
-        let legacy = format!("$f0ck${salt}:{}", hex::encode(scrypt_derive("pw", salt).unwrap()));
+        let f0ck_rs = format!("$f0ck${salt}:{}", hex::encode(scrypt_derive("pw", salt, 15).unwrap()));
+        assert!(verify_password("pw".into(), f0ck_rs.clone()).await && !verify_password("no".into(), f0ck_rs).await);
+        let legacy = format!("$f0ck${salt}:{}", hex::encode(scrypt_derive("pw", salt, 14).unwrap()));
         assert!(verify_password("pw".into(), legacy.clone()).await);
         assert!(!verify_password("px".into(), legacy.clone()).await);
         assert!(password_needs_rehash(&legacy));
