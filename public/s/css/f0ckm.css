@@ -15715,7 +15715,8 @@ html.motd-on body > nav.navbar > * {
 
 /* ── Every width: no menu button, every link is always there ──
    The brand keeps its size and place; the account name gives way (ellipsis), never the icons. Up to
-   960px the links of a logged-in user have a row of their own below brand and account group. */
+   960px the links of a logged-in user have a row of their own below brand and account group, those of
+   guests (fewer) up to 639px. */
 .nav-collapse:not(.nav-collapse-guest) {
   flex: 0 0 auto;
 }
@@ -15753,10 +15754,11 @@ html.motd-on body > nav.navbar > * {
 
 .navbar-brand > [data-brand-img]:not([hidden]) + [data-brand-text] {
   flex-shrink: 0;
-  max-width: 60%;
+  max-width: 100%;
 }
 
-.navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
+/* The same room for every brand: text, image or both (!important: over the older sizes in this file) */
+.navbar-brand {
   max-width: min(360px, calc(100% - 38rem)) !important;
 }
 
@@ -15777,10 +15779,6 @@ html.motd-on body > nav.navbar > * {
 
   /* 12rem: avatar, a shortened name and the icons beside it */
   .navbar-brand {
-    max-width: min(180px, calc(100% - 12rem)) !important;
-  }
-
-  .navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
     max-width: min(360px, calc(100% - 12rem)) !important;
   }
 
@@ -15833,41 +15831,43 @@ html.motd-on body > nav.navbar > * {
 }
 
 @media (max-width: 639px) {
-  .nav-right-group {
+  .nav-right-group,
+  .nav-right-group.nav-right-group-guest {
     gap: 15px;
+    padding-right: 12px;
   }
 
-  /* Guests: few links, one row at every width */
-  .navbar:has(> .nav-right-group-guest) > .navbar-brand.navbar-brand.navbar-brand {
-    flex: 1 1 0 !important;
-    min-width: 0;
-    max-width: fit-content !important;
-  }
-
+  /* The links' own row: like above, for guests */
   .nav-collapse-guest {
+    --nav-link-pad: clamp(4px, 1.9vw, 9px);
     flex: 0 0 auto;
+    order: 10;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 4px 0 calc(12px - var(--nav-link-pad));
+    border-top: 1px solid var(--nav-border-color);
   }
 
   .nav-collapse-guest .nav-links {
+    flex: 1;
+    min-width: 0;
     gap: 0;
     padding: 0;
   }
 
-  .nav-collapse-guest .nav-links a,
-  .nav-right-group-guest > #nav-filter-btn {
+  .nav-collapse-guest .nav-links > * {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .nav-collapse-guest .nav-links a {
     display: flex;
     align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     height: 40px;
-    padding: 0 clamp(5px, 1.9vw, 12px);
-  }
-
-  .nav-right-group.nav-right-group-guest {
-    gap: 0;
-    padding: 0 8px 0 0;
-  }
-
-  .nav-right-group-guest > .nav-user-dropdown {
-    margin: 0 4px;
+    padding: 0 var(--nav-link-pad);
+    white-space: nowrap;
   }
 
   .nav-right-group-guest #nav-visitor-toggle {
@@ -15882,7 +15882,8 @@ html.motd-on body > nav.navbar > * {
 /* Narrow phones: a name would only be a letter and "…" here, so the brand gets its room. The avatar
    opens the account menu like the name does elsewhere (the profile is its first entry). */
 @media (max-width: 479px) {
-  .nav-avatar-name {
+  .nav-avatar-name,
+  #nav-user-toggle .nav-avatar-caret {
     display: none;
   }
 
@@ -15890,9 +15891,12 @@ html.motd-on body > nav.navbar > * {
     pointer-events: none;
   }
 
-  .navbar-brand,
-  .navbar-brand:has(> [data-brand-img]:not([hidden])):has(> [data-brand-text]:not([hidden])) {
-    max-width: calc(100% - 10rem) !important;
+  .nav-right-group:not(.nav-right-group-guest) {
+    gap: 10px;
+  }
+
+  .navbar-brand {
+    max-width: calc(100% - 8rem) !important;
   }
 }
 
