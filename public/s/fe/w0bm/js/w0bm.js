@@ -2821,7 +2821,8 @@
     const key = cacheKey(url);
     const hit = prefetched.get(key);
     prefetched.delete(key);
-    return hit && Date.now() - hit.at < PREFETCH_TTL ? hit.page : null;
+    // (a stuck one must not hold up the step: null, and the page is asked for again)
+    return hit && Date.now() - hit.at < PREFETCH_TTL ? Promise.race([hit.page, new Promise((r) => { setTimeout(r, 600, null); })]) : null;
   }
 
   // A filter changed (excluded tags, media types): the kept pages and this item's ← first, ← prev,

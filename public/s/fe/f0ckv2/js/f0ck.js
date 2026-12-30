@@ -446,6 +446,8 @@ window.v2Page.onPage(() => {
           const source = audioCtx.createMediaElementSource(audioElement);
           source.connect(analyser);
           source.connect(audioCtx.destination);
+          audioElement._mediaElementSource = source;
+          window.f0ckEcho?.feed(audioCtx, source);
           data = new Uint8Array(analyser.frequencyBinCount);
           requestAnimationFrame(loopingFunction);
         } catch(err) {
@@ -836,7 +838,8 @@ window.v2Page.onPage(() => {
     const key = cacheKey(url);
     const hit = prefetched.get(key);
     prefetched.delete(key);
-    return hit && Date.now() - hit.at < TTL ? hit.page : null;
+    // (a stuck one must not hold up the step: null, and the page is asked for again)
+    return hit && Date.now() - hit.at < TTL ? Promise.race([hit.page, new Promise(r => { setTimeout(r, 600, null); })]) : null;
   };
   // a change sent to the server makes kept pages stale
   const nativeFetch = window.fetch.bind(window);
