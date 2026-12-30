@@ -9497,25 +9497,6 @@ body.layout-legacy.sidebar-right-hidden .embed-responsive-16by9::before {
     body.layout-legacy .scroll-nav-wrapper {
       z-index: 0;
     }
-      
-    @media (max-height: 640px) {
-      body.layout-legacy .item-layout-container .item-main-content {
-        margin-left: 0!important;
-        margin-right: 0!important;
-      }
-    }
-
-    @media (max-width: 300px) {
-      body.layout-legacy .item-layout-container .item-main-content {
-        margin-left: 15em!important;
-        margin-right: 15em!important;
-      }
-    }
-      
-    body.layout-legacy .item-layout-container .item-main-content {
-      margin-left: 4em;
-      margin-right: 4em;
-    }
 }
 
 @media 
