@@ -3616,7 +3616,6 @@ div.fg-card > form {
 :is(.fg-upload-page, #upload-drag-modal) .limit-remaining,
 :is(.fg-upload-page, #upload-drag-modal) .drop-zone-prompt,
 :is(.fg-upload-page, #upload-drag-modal) .gps-privacy-warning span,
-:is(.fg-upload-page, #upload-drag-modal) .album-stage-audio-name,
 :is(.fg-upload-page, #upload-drag-modal) #upload-form .tag-suggestion-meta {
   color: var(--fgu-muted) !important;
 }
@@ -3760,13 +3759,13 @@ div.fg-card > form {
   color: var(--fgu-faint);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
+:is(.fg-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger) {
   background: var(--fgu-soft);
   border-color: var(--fgu-line);
   color: var(--fgu-text);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) :is(.btn-add-urls, .btn-add-album-pics, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
+:is(.fg-upload-page, #upload-drag-modal) :is(.btn-add-urls, .item-emoji-trigger, .upload-comment-input .input-actions .upload-emoji-trigger):hover {
   background: var(--fgu-hover);
 }
 
@@ -3783,8 +3782,7 @@ div.fg-card > form {
 :is(.fg-upload-page, #upload-drag-modal) .file-preview-item,
 :is(.fg-upload-page, #upload-drag-modal) .add-more-item,
 :is(.fg-upload-page, #upload-drag-modal) .meta-suggestions-container,
-:is(.fg-upload-page, #upload-drag-modal) .album-choice-container,
-:is(.fg-upload-page, #upload-drag-modal) .album-staging-container {
+:is(.fg-upload-page, #upload-drag-modal) .album-choice-container {
   background: var(--fgu-soft);
   border-color: var(--fgu-line);
 }
@@ -3794,17 +3792,12 @@ div.fg-card > form {
   border-color: var(--fgu-line-strong);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) .add-more-item,
-:is(.fg-upload-page, #upload-drag-modal) .album-stage-card.album-stage-add-more {
+:is(.fg-upload-page, #upload-drag-modal) .add-more-item {
   border-color: var(--fgu-line-strong);
   color: var(--fgu-muted);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) .album-staging-header {
-  border-bottom-color: var(--fgu-line);
-}
-
-:is(.fg-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title, .album-staging-title) {
+:is(.fg-upload-page, #upload-drag-modal) :is(.file-name-small, .album-choice-title) {
   color: var(--fgu-text);
 }
 

@@ -408,7 +408,12 @@
     background: rgba(var(--accent-rgb), 0.03);
 }
 
+.drop-album-hint {
+    display: none;
+}
+
 .upload-form.album-mode-active .drop-album-hint {
+    display: block;
     font-weight: 600;
 }
 
@@ -2029,255 +2034,253 @@
     box-shadow: 0 0 10px rgba(var(--accent-rgb, 31, 178, 176), 0.4);
 }
 
+/* The files of an album as cards. Lines and surfaces are mixed from the text colour, so they fit
+   dark and light themes and every frontend. */
+.upload-form {
+    --album-line: color-mix(in srgb, currentColor 22%, transparent);
+    --album-surface: color-mix(in srgb, currentColor 6%, transparent);
+}
+
 .album-staging-container {
     width: 100%;
-    margin-top: 14px;
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    padding: 14px;
+    box-sizing: border-box;
+    padding: 8px;
+    text-align: left;
 }
 
 .album-staging-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 10px;
 }
 
 .album-staging-title {
-    font-size: calc(0.92 * var(--u-rem, 1rem));
-    font-weight: 600;
-    color: #eee;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: 4px 10px;
+    font-size: calc(1 * var(--u-rem, 1rem));
+    font-weight: 700;
 }
 
 .album-staging-title i {
     color: var(--accent);
 }
 
-.btn-add-album-pics {
-    padding: 5px 12px;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: #eee;
+.album-staging-count,
+.album-staging-size {
+    font-size: calc(0.85 * var(--u-rem, 1rem));
+    font-weight: 400;
+    opacity: 0.75;
+}
+
+.album-staging-header .album-staging-hint {
+    margin: 6px 0 0;
+    line-height: 1.4;
     font-size: calc(0.8 * var(--u-rem, 1rem));
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    transition: all 0.2s ease;
+    opacity: 0.75;
 }
 
-.btn-add-album-pics:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: rgba(var(--accent-rgb, 31, 178, 176), 0.1);
-}
-
+/* A big album scrolls in its own box, so the rating and the tags below stay in reach */
 .album-staging-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(calc(11.5 * var(--u-rem, 1rem)), calc(50% - 5px)), 1fr));
     gap: 10px;
+    max-height: max(340px, 62vh);
+    overflow-y: auto;
+    scrollbar-width: thin;
 }
 
 .album-stage-card {
-    position: relative;
-    background: rgba(0, 0, 0, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 8px;
-    overflow: hidden;
-    aspect-ratio: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-}
-
-.album-stage-card:hover {
-    border-color: rgba(255, 255, 255, 0.3);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    flex-direction: column;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--album-surface);
+    border: 1px solid var(--album-line);
 }
 
 .album-stage-card.is-cover {
     border-color: var(--accent);
-    box-shadow: 0 0 10px rgba(var(--accent-rgb, 31, 178, 176), 0.35);
 }
 
-.album-stage-card img,
-.album-stage-card video {
+.album-stage-card.is-dragged {
+    border-style: dashed;
+    border-color: var(--accent);
+    opacity: 0.45;
+}
+
+/* The whole picture, not a cut-out */
+.album-stage-media {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: var(--album-surface);
+    cursor: grab;
+}
+
+.album-stage-media img {
+    display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    display: block;
+    object-fit: contain;
 }
 
-.album-stage-audio-preview {
+.album-stage-icon {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px;
-    text-align: center;
+    gap: 8px;
+    font-size: calc(0.85 * var(--u-rem, 1rem));
+    text-transform: uppercase;
+}
+
+.album-stage-icon i {
+    font-size: calc(2.4 * var(--u-rem, 1rem));
     color: var(--accent);
 }
 
-.album-stage-audio-preview i {
-    font-size: calc(1.8 * var(--u-rem, 1rem));
+/* On top of the picture: dark in every theme (the light themes colour every span, hence the ">") */
+.album-stage-media > .album-stage-badge,
+.album-stage-media > .album-stage-mime-badge {
+    position: absolute;
+    top: 0;
+    min-width: calc(1.6 * var(--u-rem, 1rem));
+    box-sizing: border-box;
+    padding: 3px 7px;
+    background: rgba(0, 0, 0, 0.8);
+    color: #fff;
+    font-size: calc(0.8 * var(--u-rem, 1rem));
+    font-weight: 700;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
 }
 
-.album-stage-audio-name {
-    font-size: calc(0.65 * var(--u-rem, 1rem));
-    color: #ccc;
-    max-width: 95px;
+.album-stage-badge {
+    left: 0;
+}
+
+.album-stage-mime-badge {
+    right: 0;
+}
+
+.album-stage-card.is-cover .album-stage-media > .album-stage-badge {
+    background: var(--accent);
+    color: var(--bg, #111);
+}
+
+.album-stage-info {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 8px;
+    font-size: calc(0.8 * var(--u-rem, 1rem));
+    line-height: 1.4;
+}
+
+.album-stage-name {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.album-stage-mime-badge {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    background: rgba(0, 0, 0, 0.7);
-    color: #fff;
-    font-size: calc(0.65 * var(--u-rem, 1rem));
-    padding: 2px 5px;
-    border-radius: 4px;
-    z-index: 5;
-    pointer-events: none;
-}
-
-.album-stage-badge {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    color: #fff;
-    font-size: calc(0.7 * var(--u-rem, 1rem));
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-    z-index: 5;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    pointer-events: none;
-}
-
-.album-stage-card.is-cover .album-stage-badge {
-    background: var(--accent);
-    color: #111;
-    border-color: var(--accent);
-    font-weight: 800;
-}
-
-.album-stage-actions {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 60%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 10px 4px 4px 4px;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    z-index: 6;
-}
-
-.album-stage-card:hover .album-stage-actions {
-    opacity: 1;
-}
-
-.album-action-btn {
-    width: 25px;
-    height: 25px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.16);
-    border: none;
-    color: #fff;
-    font-size: calc(0.72 * var(--u-rem, 1rem));
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.15s ease;
-    padding: 0;
-}
-
-.album-action-btn:hover {
-    background: var(--accent);
-    color: #111;
-    transform: scale(1.1);
-}
-
-.album-action-btn.btn-album-remove:hover {
-    background: #e74c3c;
-    color: #fff;
-}
-
-.album-stage-card.album-stage-add-more {
-    border-style: dashed;
-    border-color: rgba(255, 255, 255, 0.2);
-    cursor: pointer;
-    flex-direction: column;
-    gap: 4px;
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.album-stage-card.album-stage-add-more:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: rgba(var(--accent-rgb, 31, 178, 176), 0.08);
-}
-
-.album-add-icon {
-    font-size: calc(1.4 * var(--u-rem, 1rem));
-}
-
-.album-add-text {
-    font-size: calc(0.75 * var(--u-rem, 1rem));
-    font-weight: 600;
-}
-
-.album-add-sub {
-    font-size: calc(0.65 * var(--u-rem, 1rem));
+.album-stage-size {
+    flex: none;
     opacity: 0.7;
 }
 
-.album-stage-tags-wrap {
-    width: 100%;
-    margin-top: 4px;
+.album-stage-actions {
+    display: flex;
+    border-top: 1px solid var(--album-line);
+}
+
+.album-action-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font-size: calc(0.9 * var(--u-rem, 1rem));
+    cursor: pointer;
+}
+
+.album-action-btn + .album-action-btn {
+    border-left: 1px solid var(--album-line);
+}
+
+.album-action-btn:hover:not(:disabled),
+.album-action-btn:focus-visible {
+    background: var(--album-line);
+    color: var(--accent);
+}
+
+.album-action-btn.btn-album-remove:hover {
+    background: #c0392b;
+    color: #fff;
+}
+
+.album-action-btn:disabled {
+    opacity: 0.25;
+    cursor: default;
 }
 
 .album-stage-tags-input {
     width: 100%;
-    background: rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 4px;
-    padding: 3px 6px;
-    font-size: calc(0.68 * var(--u-rem, 1rem));
-    color: #fff;
-    outline: none;
     box-sizing: border-box;
-    transition: border-color 0.2s ease, background 0.2s ease;
+    padding: 7px 8px;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--album-line);
+    color: inherit;
+    font-size: calc(0.8 * var(--u-rem, 1rem));
+    outline: none;
 }
 
 .album-stage-tags-input:focus {
-    border-color: var(--accent);
-    background: rgba(0, 0, 0, 0.65);
+    border-top-color: var(--accent);
+    background: var(--album-surface);
 }
 
+.album-stage-add-more {
+    margin-left: auto;
+    padding: 7px 12px;
+    background: var(--album-surface);
+    border: 1px solid var(--album-line);
+    color: inherit;
+    font: inherit;
+    font-size: calc(0.85 * var(--u-rem, 1rem));
+    font-weight: 600;
+    cursor: pointer;
+}
 
+.album-stage-add-more:hover:not(:disabled),
+.album-stage-add-more:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.album-stage-add-more:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* Two narrow cards in a row: the size goes under the name */
+@media (max-width: 600px) {
+    .album-stage-info {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .album-stage-name {
+        max-width: 100%;
+    }
+}
 
 /* ==== Moved from inline styles: upload form ==== */
 

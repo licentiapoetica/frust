@@ -1037,7 +1037,12 @@
     "select_pictures": "Select files for album",
     "min_pictures": "Add at least 2 subf0cks for an album",
     "subf0ck_tags": "Tags for this subf0ck",
-    "subf0ck_tags_placeholder": "Tags for this subf0ck (optional)"
+    "subf0ck_tags_placeholder": "Tags for this subf0ck (optional)",
+    "upload_album": "Upload album (%s subf0cks)",
+    "uploading_album": "Uploading album (%s subf0cks)...",
+    "make_cover": "Make this the cover",
+    "order_hint": "The first one is the cover. Drag them or use the arrows to change the order.",
+    "tags_short": "Own tags (optional)"
   },
   "visibility": {
     "label": "Visibility",
