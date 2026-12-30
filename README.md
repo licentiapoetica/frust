@@ -228,13 +228,14 @@ The rules are in [config/anubis/botPolicy.yaml](config/anubis/botPolicy.yaml) (a
 `docker compose restart anubis`). Without a check pass:
 
 - files (`/media/`, `/t/`, `/a/`, `/s/`, ...), so media linked or embedded elsewhere keeps loading;
-- clients that don't claim to be a browser: API tools, feed readers, and most link-preview bots
-  (Telegram, Slack, WhatsApp, Signal, Twitter/X, Facebook, Mastodon, Matrix, ...);
+- link-preview bots, by name (Discord, Telegram, Slack, WhatsApp, iMessage, Teams, Bluesky, Mastodon,
+  Matrix, ...; the rule `link-previews`), also those that call themselves browsers;
+- clients that don't claim to be a browser: API tools, feed readers;
 - verified search engines, `robots.txt`, `favicon`, `/.well-known/`.
 
-Preview bots that call themselves browsers (Discord, iMessage, Reddit, Bluesky, Teams, LinkedIn) get
-the check page, which carries the page's Open Graph tags, so their previews still show title and
-picture. Known AI crawlers and `HeadlessChrome` are turned away. A swarm with one fixed user agent
+A preview bot the rule doesn't know and that calls itself a browser gets the check page. It carries the
+page's Open Graph tags, but pages without any (NSFP items, private sites) are then previewed with the
+check page's own text ("Making sure you're not a bot!"): add the bot's name to the rule. Known AI crawlers and `HeadlessChrome` are turned away. A swarm with one fixed user agent
 can be blocked outright with a rule (example in the file).
 
 The pass doesn't depend on the visitor's IP: browsers change between IPv4 and IPv6 whenever they
