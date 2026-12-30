@@ -372,6 +372,7 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
 pub async fn prepare_db(st: &state::AppState) -> Result<()> {
     const ATTEMPTS: u32 = 20;
     wait_for_db(st).await;
+    cli::import_f0ck_rs::refuse_other_f0ck(&st.db).await?;
     let mut conn = st.db.acquire().await.context("database migrations: no database connection")?;
     let _ = sqlx::raw_sql("SET lock_timeout = '500ms'").execute(&mut *conn).await;
     for m in migrations::STARTUP_MIGRATIONS {
