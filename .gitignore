@@ -21,6 +21,7 @@ config.yaml
 # Browser libraries: installed by npm, copied by scripts/vendor.mjs (npm ci && npm run vendor)
 node_modules/
 public/s/ruffle/
+public/s/ruffle-z0r/
 public/s/js/jszip.min.js
 public/s/js/marked.min.js
 public/s/cap/cap.min.js

@@ -20,6 +20,7 @@ WORKDIR /vendor
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY scripts/vendor.mjs ./scripts/
+COPY scripts/ruffle-z0r/build.json ./scripts/ruffle-z0r/
 RUN node scripts/vendor.mjs /out
 
 # ── 3. Runtime ───────────────────────────────────────────────────────────────────
