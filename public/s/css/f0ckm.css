@@ -5409,13 +5409,24 @@ html[theme='95'] .sidebar-video-title {
     padding-right: 0;
   }
 
-  /* Generic pagewrapper (non-index, non-item pages) also reserves space */
+  /* Generic pagewrapper (non-index, non-item pages) also reserves space, plus the 5px it has on the left */
   .pagewrapper:not(:has(.index-layout-wrapper)):not(:has(.item-layout-container)) {
-    padding-right: min(280px, 80vw);
+    padding-right: calc(min(280px, 80vw) + 5px);
   }
 
   body.sidebar-right-hidden
   .pagewrapper:not(:has(.index-layout-wrapper)):not(:has(.item-layout-container)) {
+    padding-right: 5px;
+  }
+
+  /* these two fill the room up to the sidebar */
+  .pagewrapper:has(.meme-layout-wrapper):has(.meme-layout-wrapper),
+  .pagewrapper:has(.messages-convo-page):has(.messages-convo-page) {
+    padding-right: min(280px, 80vw);
+  }
+
+  body.sidebar-right-hidden .pagewrapper:has(.meme-layout-wrapper):has(.meme-layout-wrapper),
+  body.sidebar-right-hidden .pagewrapper:has(.messages-convo-page):has(.messages-convo-page) {
     padding-right: 0;
   }
 
