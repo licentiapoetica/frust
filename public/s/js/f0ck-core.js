@@ -906,26 +906,29 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
 // Audio then, so only where that is sure to be heard: files of this site, audio allowed to play. Not
 // in Safari (iOS stops such sound in the background), f0ckgle and chan (a new page per item).
 window.f0ckEcho = (() => {
-  // (at window.f0ckEcho.tune, to try others by ear in the console)
-  const tune = {
-    level: 0.4, // of the reverb as it takes over
-    fade: 0.45, // s, time constant of its fading from there
-  };
+  // Set by the admin (websrv.video_echo.*, snippets/f0ck-core-script.html), tried out live in f0ckm's
+  // tuner. level: % of the reverb as it takes over; fade: ms, time constant of its fading from there;
+  // next: ms the next one takes to fade in; tone: Hz above which the reverb is muffled
+  const DEFAULTS = { level: 40, fade: 450, next: 600, tone: 20000 };
+  const saved = { ...DEFAULTS };
+  try { Object.assign(saved, JSON.parse(document.currentScript?.dataset.echo || '{}')); } catch { /* the defaults */ }
+  const tune = { ...saved };
   const CLEAR = 1.8; // s the next one's sound stays out of it
-  const FADE_IN = 0.6; // s, of the next one
   const RESUME = 0.25; // s, of one that goes on
   const PLAYER = ':is(.media-object, .w0bm-media, .fy-player)';
   const Ctx = window.AudioContext;
   const able = !!Ctx && !/^Apple/.test(navigator.vendor || '');
   const wanted = () => { try { return localStorage.getItem('videoEcho') !== 'false'; } catch { return true; } };
-  const chains = new Map(); // AudioContext -> { input, wet, fed: how often a song was connected, song: the last one }
+  const chains = new Map(); // AudioContext -> { input, reverb, dull, wet, fed: how often a song was connected, song: the last one }
   const sources = new WeakMap(); // <video> -> the gain its sound goes through
   let ctx = null;
   let left = -Infinity; // when an item was left (performance.now())
 
-  // Three seconds of dark noise that swells softly and fades: no single echoes to be heard
+  // Dark noise that swells softly and fades (three seconds, longer with a slow fade): no single echoes
+  // to be heard
+  const slow = () => Math.max(1, tune.fade / 450);
   const room = (c) => {
-    const n = Math.floor(c.sampleRate * 3);
+    const n = Math.floor(c.sampleRate * 3 * slow());
     const buf = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
@@ -933,7 +936,7 @@ window.f0ckEcho = (() => {
       for (let i = 0; i < n; i++) {
         const t = i / c.sampleRate;
         low += (Math.random() * 2 - 1 - low) * (0.05 + 0.25 * Math.exp(-t * 2));
-        d[i] = low * Math.min(1, t / 0.04) * Math.exp(-t * 2.2) * (1 - i / n);
+        d[i] = low * Math.min(1, t / 0.04) * Math.exp((-t * 2.2) / slow()) * (1 - i / n);
       }
     }
     return buf;
@@ -945,9 +948,12 @@ window.f0ckEcho = (() => {
     const reverb = c.createConvolver();
     const wet = c.createGain();
     reverb.buffer = room(c);
+    const dull = c.createBiquadFilter(); // (a lowpass)
+    dull.frequency.value = tune.tone;
+    dull.Q.value = 0;
     wet.gain.value = 0;
-    input.connect(reverb).connect(wet).connect(c.destination);
-    chains.set(c, x = { input, wet, fed: 0 });
+    input.connect(reverb).connect(dull).connect(wet).connect(c.destination);
+    chains.set(c, x = { input, reverb, dull, wet, fed: 0 });
     return x;
   };
 
@@ -964,13 +970,13 @@ window.f0ckEcho = (() => {
       if (c.state === 'closed') { chains.delete(c); return; }
       const now = c.currentTime;
       wet.gain.cancelScheduledValues(now);
-      wet.gain.setTargetAtTime(tune.level, now, 0.015);
-      wet.gain.setTargetAtTime(0, now + 0.06, tune.fade);
+      wet.gain.setTargetAtTime(tune.level / 100, now, 0.015);
+      wet.gain.setTargetAtTime(0, now + 0.06, tune.fade / 1000);
       input.gain.cancelScheduledValues(now);
       input.gain.setTargetAtTime(0, now + 0.05, 0.05);
-      input.gain.setTargetAtTime(1, now + CLEAR, 0.1);
+      input.gain.setTargetAtTime(1, now + CLEAR * slow(), 0.1);
       // a visualizer's context may be gone with its song (f0ckv2): not kept for nothing
-      if (c !== ctx) setTimeout(() => { if (x.fed === fed && !x.song.isConnected && chains.get(c) === x) { wet.disconnect(); chains.delete(c); } }, 5000);
+      if (c !== ctx) setTimeout(() => { if (x.fed === fed && !x.song.isConnected && chains.get(c) === x) { wet.disconnect(); chains.delete(c); } }, 5000 * slow());
     });
   };
   // Paused by hand, or taken away by anything that doesn't say so first (random): heard at the element,
@@ -1008,7 +1014,7 @@ window.f0ckEcho = (() => {
       const dry = ctx.createGain();
       sources.set(v, dry);
       watch(v);
-      if (performance.now() - left < 5000) rise(dry, FADE_IN);
+      if (performance.now() - left < 5000) rise(dry, tune.next / 1000);
       src.connect(dry).connect(ctx.destination);
       src.connect(chain(ctx).input);
     } catch { /* taken by something else: plays on without it */ }
@@ -1028,7 +1034,17 @@ window.f0ckEcho = (() => {
   playing();
   ['pointerup', 'keydown'].forEach((t) => window.addEventListener(t, playing, { capture: true, passive: true, once: true }));
 
-  return { feed, ring, tune };
+  // Tries other values in this tab (f0ckm's tuner)
+  const set = (values) => {
+    const was = slow();
+    Object.keys(DEFAULTS).forEach((k) => { if (Number.isFinite(+values[k])) tune[k] = +values[k]; });
+    chains.forEach((x, c) => {
+      if (c.state === 'closed') return;
+      x.dull.frequency.setTargetAtTime(tune.tone, c.currentTime, 0.02);
+      if (slow() !== was) x.reverb.buffer = room(c);
+    });
+  };
+  return { feed, ring, set, tune, saved, defaults: DEFAULTS, able, wanted };
 })();
 
 // ── Skipping through items fast ──────────────────────────────────────────────────────────────
@@ -1042,6 +1058,11 @@ window.f0ckEcho = (() => {
 //     cancel(),  drop it, the page stays as it is
 //     go(url, dir),  load the item; a promise, done when it is shown
 //     cube(),    true: the thumbnails turn in as the sides of a cube (f0ckm's "Cube between posts")
+//     frame(),   the item's window around the player, which turns along with the cube; null: only the
+//                player turns. { left, top, width, height (on the screen), up (px the page is scrolled:
+//                the next item shows further down), side() (a copy of it without the picture),
+//                name(side, item, from, steps) (it shows `item`'s address and title, `steps` further
+//                than the item the page is at) }
 //     queues,    true: the frontend handles presses itself when the items ahead aren't known
 //   }
 // and calls f0ckSkim.ready() when an item page is shown. Without a host the links load pages.
@@ -1062,7 +1083,7 @@ window.f0ckSkim = (() => {
   let timer = null;
   let run = 0;
   let box = null;
-  let cube = null; // { el, faces, at, goal, v, ... }: the box is a cube
+  let cube = null; // { el, faces, pics, sides, frame, at, goal, v, ... }: the box is a cube
   let rect = null;
   let leaving = false; // without a host: the browser is loading the next page
 
@@ -1207,7 +1228,7 @@ window.f0ckSkim = (() => {
     box = null;
     cube = null;
     rect = null;
-    document.body.classList.remove('f0ck-skimming');
+    document.body.classList.remove('f0ck-skimming', 'f0ck-skimming-window');
   };
   const stop = () => {
     clearTimeout(timer);
@@ -1326,12 +1347,12 @@ window.f0ckSkim = (() => {
   // turns the items between are left out.
   const PULL = 12; // how fast it follows, 1/s
   const MAX = 6; // quarter turns a second at most: more would only flicker
-  const faceAt = (n) => cube.faces[((n % 4) + 4) % 4];
+  const sideAt = (n) => ((n % 4) + 4) % 4;
   const drawCube = () => {
     cube.el.style.setProperty('--skim-angle', `${(cube.at % 4) * -90}deg`);
     cube.faces.forEach((f, n) => {
       const away = Math.abs(((((n - cube.at) % 4) + 6) % 4) - 2); // quarter turns from the front
-      f.style.setProperty('--skim-shade', (0.55 * Math.min(1, away)).toFixed(3));
+      f.style.setProperty('--skim-light', (1 - 0.55 * Math.min(1, away)).toFixed(3));
     });
   };
   const spin = (c, now) => {
@@ -1351,31 +1372,39 @@ window.f0ckSkim = (() => {
     if (c.moving) requestAnimationFrame((t) => spin(c, t));
     else c.rested.splice(0).forEach((f) => f());
   };
-  const buildCube = (e) => {
+  const buildCube = (e, frame) => {
     const el = document.createElement('div');
     el.className = 'f0ck-skim-cube';
+    const sides = [];
+    const pics = [];
     const faces = [0, 1, 2, 3].map((n) => {
       const face = document.createElement('div');
       face.className = `f0ck-skim-face f0ck-skim-face-${n}`;
-      face.appendChild(picture());
+      if (frame) face.appendChild(sides[n] = frame.side());
+      const spot = document.createElement('div'); // where the player is
+      spot.className = 'f0ck-skim-spot';
+      face.appendChild(spot).appendChild(pics[n] = picture());
       el.appendChild(face);
       return face;
     });
-    if (e) paint(faces[0].firstChild, e);
+    if (e) paint(pics[0], e);
     box.classList.add('is-cube');
     box.appendChild(el);
-    cube = { el, faces, at: 0, goal: 0, v: 0, last: 0, moving: false, rested: [] };
+    cube = { el, faces, pics, sides, frame, here: e, at: 0, goal: 0, v: 0, last: 0, moving: false, rested: [] };
     drawCube();
   };
   const turnCube = (e, dir) => {
     const step = dir === 'prev' ? -1 : 1;
     // the side ahead is out of sight still: it takes the picture
     let goal = (cube.goal - cube.at) * step >= 1 ? cube.goal : cube.goal + step;
-    while (Math.abs(goal - cube.at) < 1 && shownIn.get(faceAt(goal).firstChild) !== e) goal += step;
+    while (Math.abs(goal - cube.at) < 1 && shownIn.get(cube.pics[sideAt(goal)]) !== e) goal += step;
     cube.goal = goal;
-    const front = faceAt(goal);
-    cube.faces.forEach((f) => f.classList.toggle('is-front', f === front));
-    if (shownIn.get(front.firstChild) !== e) paint(front.firstChild, e);
+    const front = sideAt(goal);
+    cube.front = front;
+    if (shownIn.get(cube.pics[front]) !== e) {
+      paint(cube.pics[front], e);
+      if (cube.frame && cube.here) cube.frame.name(cube.sides[front], e, cube.here, list.items.indexOf(e) - find(cube.here.key));
+    }
     if (cube.moving) return;
     cube.moving = true;
     cube.last = performance.now();
@@ -1404,18 +1433,25 @@ window.f0ckSkim = (() => {
     paint(pic, e);
     if ([...pic.children].slice(1).some((img) => img.getAttribute('src') && img.complete && img.naturalWidth)) come();
   };
+  const at = (el, r) => [['left', r.left], ['top', r.top], ['w', r.width], ['h', r.height]].forEach(([n, v]) => el.style.setProperty(`--skim-${n}`, `${v}px`));
   const show = (e, dir) => {
     if (!rect) measure();
     if (!box) {
       if (!rect) return;
+      const turns = !!host().cube?.();
+      const frame = (turns && host().frame?.()) || null;
+      if (frame?.up) rect = { left: rect.left, top: rect.top + frame.up, width: rect.width, height: rect.height };
       box = document.createElement('div');
       box.className = 'f0ck-skim';
       box.setAttribute('aria-hidden', 'true');
-      [['left', rect.left], ['top', rect.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--skim-${n}`, `${v}px`));
+      box.inert = true;
+      at(box, frame || rect);
+      if (frame) [['left', rect.left - frame.left], ['top', rect.top - frame.top], ['w', rect.width], ['h', rect.height]].forEach(([n, v]) => box.style.setProperty(`--spot-${n}`, `${v}px`));
       document.body.appendChild(box);
       document.body.classList.add('f0ck-skimming');
+      if (frame) document.body.classList.add('f0ck-skimming-window');
       const here = list.items[find(hereKey())];
-      if (host().cube?.()) buildCube(here);
+      if (turns) buildCube(here, frame);
       else if (here) { box.appendChild(picture()); paint(box.firstChild, here); }
     }
     if (cube) turnCube(e, dir);
@@ -1441,6 +1477,7 @@ window.f0ckSkim = (() => {
     const canvas = document.createElement('canvas');
     const g = canvas.getContext('2d');
     if (!g || !w || !h || !thumb?.complete || !thumb.naturalWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (pic) { old.classList.remove('is-cube'); old.replaceChildren(pic); }
       old.classList.add('is-leaving');
       setTimeout(end, FADE);
       return;
@@ -1520,7 +1557,8 @@ window.f0ckSkim = (() => {
     if (mine === run) await mediaShown();
     if (mine !== run) return; // pressed again meanwhile
     const old = box;
-    const front = cube ? cube.faces.find((f) => f.classList.contains('is-front')).firstChild : old?.lastChild;
+    const front = cube ? cube.pics[cube.front] : old?.lastChild;
+    if (old && cube?.frame) at(old, rect); // the item's own window is back around the picture
     box = null;
     stop();
     if (old) reveal(old, front);

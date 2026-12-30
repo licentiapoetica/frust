@@ -354,14 +354,16 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   inset: 0;
   backface-visibility: hidden;
   transform: rotateY(var(--skim-side, 0deg)) translateZ(calc(var(--skim-w) / 2));
+  /* darker the further it is turned away */
+  filter: brightness(var(--skim-light, 1));
 }
-/* darker the further it is turned away */
-.f0ck-skim-face > .f0ck-skim-pic::after {
-  content: "";
+/* the player's place on a side: all of it, or inside the window turning along (host.frame) */
+.f0ck-skim-spot {
   position: absolute;
-  inset: 0;
-  background: #000;
-  opacity: var(--skim-shade, 0);
+  left: var(--spot-left, 0);
+  top: var(--spot-top, 0);
+  width: var(--spot-w, 100%);
+  height: var(--spot-h, 100%);
 }
 .f0ck-skim-face-1 { --skim-side: 90deg; }
 .f0ck-skim-face-2 { --skim-side: 180deg; }

@@ -6903,6 +6903,9 @@ window.cancelAnimFrame = (function () {
           <button type="button" class="f0ck-tuner-subtab-btn" data-subtab="laser" title="Laser cursor: colour, trail, glow, click and drag effects">
             <i class="fa-solid fa-wand-magic-sparkles"></i> Laser
           </button>
+          <button type="button" class="f0ck-tuner-subtab-btn" data-subtab="reverb" title="Reverb between videos: how it sounds for everyone">
+            <i class="fa-solid fa-water"></i> Reverb
+          </button>
         </div>
         <button type="button" class="f0ck-tuner-close" id="f0ck-tuner-close" title="Close">✕</button>
       </div>
@@ -7058,6 +7061,20 @@ window.cancelAnimFrame = (function () {
         </div>
       </div>
 
+      <!-- Pane: Reverb between videos (window.f0ckEcho from f0ck-core.js), the site's own values -->
+      <div id="f0ck-tuner-pane-reverb" class="f0ck-tuner-subtab-pane">
+        <div class="f0ck-tuner-body">
+          <div class="f0ck-tuner-section-title"><i class="fa-solid fa-water"></i> Reverb between videos</div>
+          <div id="reverb-tuner-rows"></div>
+          <p id="reverb-tuner-info" class="f0ck-tuner-note"></p>
+        </div>
+        <div class="f0ck-tuner-footer">
+          <button type="button" id="reverb-tuner-save" class="f0ck-tuner-btn-save-default" title="Every visitor gets these values"><i class="fa-solid fa-floppy-disk"></i> Save for everyone</button>
+          <button type="button" id="reverb-tuner-undo" class="f0ck-tuner-btn-reset" title="Back to what is saved"><i class="fa-solid fa-rotate-left"></i> Undo</button>
+          <button type="button" id="reverb-tuner-reset" class="f0ck-tuner-btn-reset" title="The values a new site starts with">Defaults</button>
+        </div>
+      </div>
+
       <!-- Pane: Laser cursor (window.f0ckLaser from laser-cursor.js; rows built from its schema) -->
       <div id="f0ck-tuner-pane-laser" class="f0ck-tuner-subtab-pane" style="display: none;">
         <div class="f0ck-tuner-body">
@@ -7081,12 +7098,12 @@ window.cancelAnimFrame = (function () {
 
     // ── Sub-Tab Switching Logic ─────────────────────────────────────────────
     // Tabs: Background, Flash Yank, Audio Tuner (only with audio uploads enabled in config), then the
-    // admin-only Danmaku and Laser. A dropped tab's pane stays in the DOM, never shown, so the code's
+    // admin-only Danmaku, Laser and Reverb. A dropped tab's pane stays in the DOM, never shown, so the code's
     // element lookups keep working.
     const isTunerAdmin = !!(window.f0ckSession && (window.f0ckSession.is_admin || window.f0ckSession.admin));
     const shownSubtabs = ['background', 'flashyank'];
     if (window.f0ckAudioUploads !== false) shownSubtabs.push('audio');
-    if (isTunerAdmin) shownSubtabs.push('danmaku', 'laser');
+    if (isTunerAdmin) shownSubtabs.push('danmaku', 'laser', 'reverb');
     panel.querySelectorAll('.f0ck-tuner-subtabs-nav .f0ck-tuner-subtab-btn').forEach(btn => {
       if (!shownSubtabs.includes(btn.dataset.subtab)) btn.remove();
     });
@@ -7153,6 +7170,80 @@ window.cancelAnimFrame = (function () {
       // flash_yank.js may load after the tuner is built: re-read whenever the tab is opened
       const fyTabBtn = panel.querySelector('.f0ck-tuner-subtab-btn[data-subtab="flashyank"]');
       if (fyTabBtn) fyTabBtn.addEventListener('click', () => render());
+      render();
+    })();
+
+    // ── Reverb pane (window.f0ckEcho from f0ck-core.js) ─────────────────────
+    // Moving a slider is heard at once, in this tab only; "Save for everyone" stores the values as
+    // the site's settings (/admin/settings, Appearance, "Reverb between videos").
+    (() => {
+      const rowsEl = panel.querySelector('#reverb-tuner-rows');
+      const infoEl = panel.querySelector('#reverb-tuner-info');
+      const [saveBtn, undoBtn, resetBtn] = ['save', 'undo', 'reset'].map(n => panel.querySelector(`#reverb-tuner-${n}`));
+      const secs = (v) => `${(v / 1000).toFixed(2)} s`;
+      const ROWS = [
+        { key: 'level', set: 'websrv.video_echo.level', label: 'Strength', min: 0, max: 100, step: 1, show: (v) => `${v}%` },
+        { key: 'fade', set: 'websrv.video_echo.fade', label: 'Length (how slowly it fades)', min: 50, max: 2000, step: 10, show: secs },
+        { key: 'tone', set: 'websrv.video_echo.tone', label: 'Tone (low: muffled, high: clear)', min: 200, max: 20000, step: 100, show: (v) => `${(v / 1000).toFixed(1)} kHz` },
+        { key: 'next', set: 'websrv.video_echo.next', label: 'Next video fades in over', min: 0, max: 3000, step: 50, show: secs },
+      ];
+      const api = () => window.f0ckEcho || null;
+      const say = (msg, type) => { if (typeof window.flashMessage === 'function') window.flashMessage(msg, 3000, type); };
+      const changed = () => !!api() && ROWS.some(r => api().tune[r.key] !== api().saved[r.key]);
+      const render = () => {
+        const a = api();
+        ROWS.forEach(r => {
+          r.input.disabled = !a;
+          if (!a) return;
+          if (+r.input.value !== a.tune[r.key]) r.input.value = a.tune[r.key];
+          r.value.textContent = r.show(a.tune[r.key]);
+        });
+        saveBtn.disabled = undoBtn.disabled = !changed();
+        resetBtn.disabled = !a || ROWS.every(r => a.tune[r.key] === a.defaults[r.key]);
+        infoEl.textContent = !a || !a.able ? 'This browser plays no reverb.'
+          : !a.wanted() ? 'You have "Reverb between videos" switched off in your settings: nothing to hear here.'
+          : changed() ? 'Only you hear this so far. Pause a playing video to listen.'
+          : 'Move a slider, then pause a playing video to listen.';
+      };
+      ROWS.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'f0ck-tuner-row';
+        const head = document.createElement('div');
+        head.className = 'f0ck-tuner-row-label';
+        head.appendChild(document.createElement('span')).textContent = r.label;
+        r.value = head.appendChild(document.createElement('span'));
+        r.input = document.createElement('input');
+        Object.assign(r.input, { type: 'range', min: r.min, max: r.max, step: r.step });
+        r.input.setAttribute('aria-label', r.label);
+        r.input.addEventListener('input', () => { api().set({ [r.key]: r.input.value }); render(); });
+        row.append(head, r.input);
+        rowsEl.appendChild(row);
+      });
+      undoBtn.addEventListener('click', () => { api().set(api().saved); render(); });
+      resetBtn.addEventListener('click', () => { api().set(api().defaults); render(); });
+      saveBtn.addEventListener('click', async () => {
+        const values = { ...api().tune };
+        const body = new URLSearchParams({ section: 'appearance' });
+        ROWS.forEach(r => body.set(`set:${r.set}`, values[r.key]));
+        saveBtn.disabled = true;
+        try {
+          const res = await fetch('/api/v2/admin/settings', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': window.f0ckSession?.csrf_token || '' },
+            body,
+          });
+          const data = await res.json().catch(() => ({ success: false, msg: `Error ${res.status}` }));
+          if (!data.success) throw new Error(data.msg || 'Saving failed');
+          Object.assign(api().saved, values);
+          say('Saved: this is the reverb for everyone now.', 'success');
+        } catch (e) {
+          say(e.message || 'Saving failed', 'error');
+        }
+        render();
+      });
+      const tabBtn = panel.querySelector('.f0ck-tuner-subtab-btn[data-subtab="reverb"]');
+      if (tabBtn) tabBtn.addEventListener('click', render);
       render();
     })();
 
@@ -13720,10 +13811,79 @@ window.cancelAnimFrame = (function () {
       if (anims.length) Promise.all(anims.map(a => a.finished)).then(end, end);
       else timer = setTimeout(end, 3000);
     };
+    // Skipping fast (f0ck-core.js f0ckSkim): the window around the player, for the sides of the
+    // thumbnails' cube. The pieces as they are now, without the media, each side with the address and
+    // the title of the item on it.
+    const frame = () => {
+      finish();
+      const col = document.querySelector(COL);
+      const live = pieces(col).filter(el => el.offsetWidth);
+      const content = live.find(el => el.classList.contains('content'));
+      if (!content) return null;
+      const rects = live.map(el => el.getBoundingClientRect());
+      const box = content.getBoundingClientRect();
+      // on whole pixels, or the text sits half a pixel off the live one's
+      const left = Math.floor(box.left);
+      const top = Math.floor(Math.min(...rects.map(r => r.top)));
+      const bottom = Math.max(...rects.map(r => r.bottom));
+      // the next item is shown from its top
+      const up = col.scrollTop + window.scrollY;
+      const win = document.createElement('div');
+      win.className = 'f0ck-skim-window item-layout-container';
+      const inner = document.createElement('div');
+      inner.className = 'item-main-content';
+      win.appendChild(inner);
+      COL_VARS.forEach(n => { const v = getComputedStyle(col).getPropertyValue(n); if (v) inner.style.setProperty(n, v); });
+      live.forEach((el, i) => {
+        // (copied through an inert <template>: nothing in it loads before the media is out)
+        const tpl = document.createElement('template');
+        tpl.innerHTML = el.outerHTML;
+        const c = tpl.content.firstElementChild;
+        const media = c.querySelectorAll('.media-object');
+        const ids = c.querySelectorAll('[id]');
+        el.querySelectorAll('[id]').forEach((n, k) => { if (!n.closest('.media-object')) frozenLike(n, ids[k]); });
+        el.querySelectorAll('.media-object').forEach((n, k) => { media[k].replaceChildren(); frozenLike(n, media[k]); });
+        c.removeAttribute('id');
+        c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+        c.classList.remove(...ANIM_CLASSES, ...CUBE_CLASSES);
+        c.classList.add('f0ck-skim-piece');
+        const r = rects[i];
+        [['left', r.left - left], ['top', r.top - top], ['w', r.width], ['h', r.height]].forEach(([n, v]) => c.style.setProperty(`--piece-${n}`, `${v}px`));
+        inner.appendChild(document.importNode(c, true));
+      });
+      const shown = win.querySelector('.location')?.innerHTML;
+      const name = (side, item, from, steps) => {
+        const loc = side.querySelector('.location');
+        if (loc) {
+          loc.innerHTML = shown;
+          // the last /<key> in it: a tag, list or search before it may look the same
+          const texts = document.createTreeWalker(loc, NodeFilter.SHOW_TEXT);
+          let last = null;
+          while (texts.nextNode()) {
+            const text = texts.currentNode.data;
+            [from.key, String(from.id)].forEach(key => {
+              const i = text.lastIndexOf(`/${key}`);
+              if (i >= 0 && !/[\w-]/.test(text[i + 1 + key.length] || '')) last = { node: texts.currentNode, i, key };
+            });
+          }
+          if (last) last.node.data = `${last.node.data.slice(0, last.i)}/${item.key}${last.node.data.slice(last.i + 1 + last.key.length)}`;
+          // a search: "3 of 120"
+          const pos = loc.querySelector('.location-pos');
+          if (pos) pos.textContent = pos.textContent.replace(/^\s*[\d,]+/, (n) => (parseInt(n.replace(/\D/g, ''), 10) + steps).toLocaleString('en-US'));
+        }
+        const title = side.querySelector('.item_title_text');
+        if (title) {
+          title.classList.toggle('no-title', !item.title);
+          title.textContent = item.title || '';
+          if (!item.title && item.edit) title.appendChild(document.createElement('em')).textContent = 'Add a title';
+        }
+      };
+      return { left, top: top + up, width: box.width, height: bottom - top, up, side: () => win.cloneNode(true), name };
+    };
     const busy = () => !!running;
     // Work the turn needn't wait for (nor be held up by): done once it is over
     const after = (f) => { if (running) running.done.then(f); else f(); };
-    return { after, wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
+    return { after, frame, wanted, settle, capture, play, finish, busy, poseBegin, posePeek, primePeeks, poseSet, poseBack, poseLeave, takeDragNav };
   })();
 
   // Phones: a sideways drag on the item's media (the player, the image) takes the window along with the
@@ -14707,6 +14867,7 @@ window.cancelAnimFrame = (function () {
   window.f0ckSkimHost = {
     queues: true,
     cube: () => itemCube.wanted() && !isOnaraActive(),
+    frame: () => itemCube.frame(),
     busy: () => isNavigating && !!itemStep,
     cancel: () => {
       itemStep.dropped = true;

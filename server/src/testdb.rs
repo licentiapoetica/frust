@@ -2021,6 +2021,19 @@ mod tests {
         let near = json(&t.get("/ajax/near/2", None).await.body);
         let own = near["near"].as_array().unwrap().iter().find(|e| e["id"] == 2).unwrap().clone();
         assert_eq!((&own["w"], &own["h"], &own["image"]), (&1600.into(), &900.into(), &true.into()), "{own}");
+        // the title for the window that turns along; without one, whether the visitor could give it one
+        sqlx::raw_sql("UPDATE items SET title = '<b>two</b>' WHERE id = 2; UPDATE items SET title = NULL WHERE id = 1").execute(t.db()).await.unwrap();
+        let admin = format!("session={}", t.login(12).await);
+        for (who, edit) in [(None, false), (Some(admin.as_str()), true)] {
+            let near = json(&t.get("/ajax/near/2?mode=3", who).await.body);
+            let list = near["near"].as_array().unwrap();
+            let own = list.iter().find(|e| e["id"] == 2).unwrap();
+            assert_eq!((&own["title"], &own["edit"]), (&"<b>two</b>".into(), &serde_json::Value::Null), "{own}");
+            assert!(own.get("username").is_none());
+            if let Some(bare) = list.iter().find(|e| e["title"].is_null()) {
+                assert_eq!(bare["edit"], edit, "{bare}");
+            }
+        }
         // no order to skip through in random mode; an item the visitor can't open tells nothing
         assert_eq!(json(&t.get("/ajax/near/2?random=1", None).await.body)["near"], serde_json::json!([]));
         assert!(json(&t.get("/ajax/near/5", None).await.body)["near"].is_null());

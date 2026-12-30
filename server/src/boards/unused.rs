@@ -73,6 +73,11 @@ const SETTINGS: &[&str] = &[
     "websrv.user_alternative_infobox",
     "websrv.user_alternative_steuerung",
     "onara",
+    // (chan opens a new page per item)
+    "websrv.video_echo.level",
+    "websrv.video_echo.fade",
+    "websrv.video_echo.tone",
+    "websrv.video_echo.next",
     "websrv.phrases",
     // uploads through the chat bots
     "main.trigger",

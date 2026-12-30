@@ -471,10 +471,12 @@ async fn item(st: AppState, req: Req) -> Res {
         }
         let mut list = data["near"].take();
         let ids: Vec<i32> = list.as_array().into_iter().flatten().filter_map(|e| i32::try_from(e["id"].as_i64()?).ok()).collect();
+        let titles = cfg.enabled("websrv.enable_item_title");
         // The size (a thumbnail is a square cut from the middle, the page shows it where it belongs), the
-        // rating (what to blur) and the preview of the whole picture; `made`: it is there already
+        // rating (what to blur), the title (`edit`: it has none and the visitor could give it one) and the
+        // preview of the whole picture; `made`: it is there already
         let rated = |tag: i64| crate::sql!("EXISTS (SELECT 1 FROM tags_assign a WHERE a.item_id = i.id AND a.tag_id = ", tag as i32, ")");
-        let mut q = crate::sql!("SELECT i.id, i.mime, i.width, i.height, ");
+        let mut q = crate::sql!("SELECT i.id, i.mime, i.width, i.height, i.title, i.username, ");
         q.append(&rated(1)).push(" AS sfw, ").append(&rated(2)).push(" AS nsfw, ").append(&rated(cfg.nsfl_tag_id()));
         q.push(" AS nsfl FROM items i WHERE i.id = ANY(").bind(ids.clone()).push("::int[])");
         let t = cfg.paths.t.clone();
@@ -497,6 +499,14 @@ async fn item(st: AppState, req: Req) -> Res {
                 e["h"] = json!(h);
             }
             e["image"] = json!(mime.starts_with("image/"));
+            let title = r.string("title");
+            if titles && !title.is_empty() {
+                e["title"] = json!(title);
+            } else if titles {
+                let owner = r.string("username");
+                let owns = session.is_some_and(|s| !owner.is_empty() && s.user.to_lowercase() == owner.to_lowercase());
+                e["edit"] = json!(crate::perms::may_edit_item(&st, session, owns));
+            }
             e["mode"] = json!(["nsfl", "nsfw", "sfw"].into_iter().find(|m| r.bool(m)).unwrap_or("untagged"));
             if crate::media::preview::has_one(&mime) {
                 let file = crate::thumbs::preview_file(id);

@@ -1016,6 +1016,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("enable_danmaku", json!(cfg.enabled("websrv.enable_danmaku")));
     // the Konami code's player (snippets/f0ck-core-script.html → f0ck-core.js); null when switched off
     put("bad_apple", bad_apple(cfg));
+    put("video_echo", video_echo(cfg));
     put("enable_item_title", json!(cfg.enabled("websrv.enable_item_title")));
     put("enable_global_chat", json!(cfg.truthy("websrv.enable_global_chat")));
     put("embed_youtube_in_comments", json!(cfg.enabled("websrv.embed_youtube_in_comments")));
@@ -1052,6 +1053,12 @@ fn bool_or(v: Option<&Value>) -> Option<bool> {
 }
 
 /// Render a page: globals, then `data`, then per-request values (the old patched `tpl.render`).
+/// `websrv.video_echo` for the reverb between videos (f0ck-core.js f0ckEcho): the numbers that are set.
+fn video_echo(cfg: &Config) -> Value {
+    let set = |k: &str| Some((k.to_string(), json!(cfg.get(&format!("websrv.video_echo.{k}")).as_i64()?)));
+    Value::Object(["level", "fade", "next", "tone"].into_iter().filter_map(set).collect())
+}
+
 /// `websrv.bad_apple` for the Konami code: `{ theme, sound }`, or null when `enabled: false`.
 /// On by default; an unknown theme falls back to classic (Windows 98, square corners).
 fn bad_apple(cfg: &Config) -> Value {
@@ -4757,6 +4764,21 @@ mod tests {
         assert!(xp.contains(r#"data-bad-apple="xp""#) && xp.contains("data-bad-apple-silent"), "{xp}");
         assert!(tag("websrv: { bad_apple: { theme: '\"><script>' } }").contains(r#"data-bad-apple="classic""#));
         assert!(!tag("websrv: { bad_apple: { enabled: false } }").contains("data-bad-apple"));
+    }
+
+    /// websrv.video_echo.* reaches f0ck-core.js' script tag as JSON it can read; f0ck-core.js' own
+    /// defaults are the settings' defaults.
+    #[test]
+    fn video_echo_settings_reach_the_script_tag() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let cfg = crate::media::test_cfg("websrv: { video_echo: { level: 25, fade: 800, tone: \"'><script>\" } }");
+        let html = env.get_template("snippets/f0ck-core-script.html").unwrap().render(to_jvalue(json!({ "video_echo": video_echo(&cfg) }))).unwrap();
+        assert!(html.contains(r#"data-echo='{"fade": 800, "level": 25}'"#), "{html}");
+        let js = std::fs::read_to_string(root.join("public/s/js/f0ck-core.js")).unwrap();
+        let set = |k: &str| crate::site_config::find(&format!("websrv.video_echo.{k}")).unwrap().default;
+        let line = format!("const DEFAULTS = {{ level: {}, fade: {}, next: {}, tone: {} }};", set("level"), set("fade"), set("next"), set("tone"));
+        assert!(js.contains(&line), "{line}");
     }
 
     /// Every navbar brand size has its rule in each frontend's CSS.
