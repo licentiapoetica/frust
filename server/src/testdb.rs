@@ -3174,6 +3174,11 @@ mod tests {
             let list = v.get("suggestions").unwrap_or(&v);
             assert_eq!(list[0]["tag"], "a long tag with pink somewhere in it", "{u}: {b}");
             assert_eq!(list[1]["tag"], "pinkii", "{u}: {b}");
+            // (one use each, the private item counts for her)
+            for r in [&list[0], &list[1]] {
+                let n = r.get("tagged").or(r.get("uses")).unwrap();
+                assert!(n == "1" || n == 1, "{u}: {b}");
+            }
             let b = t.get(u, Some(&bob)).await.body;
             assert!(!b.contains("a long tag"), "{u}: {b}");
         }

@@ -827,16 +827,15 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
     // (0: nobody's tags)
     let uid = req.session().map_or(0, Session::member_id);
     let res = sql!(
-        // (counted over public items: tags only a private one has are suggested to nobody but those
-        // who put them there)
+        // (counted over public items and those the visitor tagged: tags only a private one has are
+        // suggested to nobody but those who put them there)
         r#"select "tags".id, tag, normalized, (select slugify("#,
         q.map(str::to_string),
-        r#")) as slug, count(*) filter (where p.public) as tagged, bool_or(tags_assign.user_id = "#,
+        r#")) as slug, count(*) as tagged, bool_or(tags_assign.user_id = "#,
         uid,
         r#") as own from "tags" join "tags_assign" on "tags_assign".tag_id = "tags".id
         join items on items.id = tags_assign.item_id and items.is_deleted = false
-        cross join lateral (select items.active = true and coalesce(items.visibility, 0) = 0 as public) p
-        where (p.public or tags_assign.user_id = "#,
+        where ((items.active = true and coalesce(items.visibility, 0) = 0) or tags_assign.user_id = "#,
         uid,
         r#") and normalized like (select '%' || slugify("#,
         q.map(str::to_string),

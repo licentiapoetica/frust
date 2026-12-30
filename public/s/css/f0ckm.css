@@ -11191,6 +11191,33 @@ input {
   font-size: 0.875rem;
   color: var(--accent, #e0e0e0);
   font-weight: 500;
+  /* long tags wrap inside the box (the badge around it says nowrap) */
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.4;
+}
+
+/* as wide as its tags, up to its max-width: the badge it hangs on is narrower */
+.tag-ac-wrapper .tag-suggestions {
+  width: max-content;
+}
+
+/* modern layout: over the whole row of the sidebar, which cuts off what sticks out */
+.item-sidebar-left .tag-controls:has(.tag-ac-wrapper) {
+  position: relative;
+}
+
+.item-sidebar-left .tag-controls .tag-ac-wrapper {
+  position: static;
+}
+
+.item-sidebar-left .tag-ac-wrapper .tag-suggestions {
+  left: 5px;
+  right: 5px;
+  width: auto;
+  max-width: none;
 }
 
 .tag-suggestion-meta {
@@ -11240,6 +11267,20 @@ input {
     max-height: inital !important;
     border-radius: 0px;
     margin-bottom: 5px;
+  }
+
+  /* legacy layout: from the left edge of the tag box, so it can't run off the screen */
+  span#tags:has(.tag-ac-wrapper) {
+    position: relative;
+  }
+
+  span#tags .tag-ac-wrapper {
+    position: static;
+  }
+
+  span#tags .tag-ac-wrapper .tag-suggestions {
+    left: 0;
+    width: calc(100vw - 30px);
   }
 
   .tag-suggestion-item {

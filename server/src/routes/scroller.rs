@@ -249,15 +249,14 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
     let rows = sql!(
         "SELECT t.id, t.tag, t.normalized, (SELECT slugify(",
         q.clone(),
-        ")) as slug, COUNT(DISTINCT items.id) FILTER (WHERE p.public) as uses, bool_or(ta.user_id = ",
+        ")) as slug, COUNT(*) as uses, bool_or(ta.user_id = ",
         uid,
         ") as own
         FROM tags t
         JOIN tags_assign ta ON ta.tag_id = t.id
         JOIN items ON items.id = ta.item_id AND items.is_deleted = false
-        CROSS JOIN LATERAL (SELECT items.active = true AND COALESCE(items.visibility, 0) = 0 AS public) p
         WHERE t.id > 2
-          AND (p.public OR ta.user_id = ",
+          AND ((items.active = true AND COALESCE(items.visibility, 0) = 0) OR ta.user_id = ",
         uid,
         ")
           AND t.normalized LIKE (SELECT '%' || slugify(",
