@@ -40547,9 +40547,10 @@ html.no-js #a_hall {
     text-align: left;
   }
 
+  .container:has(> .tags-title),
   .container.halls-page-container,
   .container.uh-page {
-    padding-top: 1vh;
+    padding-top: 0;
   }
 
   .uh-head {
