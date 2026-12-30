@@ -833,8 +833,6 @@ window.cancelAnimFrame = (function () {
   // instead of dropping every press after the first. Capped so holding the key can't run forever.
   let navQueue = 0;
   const NAV_QUEUE_MAX = 25;
-  // Step inside the current item's album if there is a slide left in that direction. Returns true when
-  // it stepped (the post navigation must then not happen).
   // Has the current item's album a slide left in that direction (then next / prev step through it)
   const albumHasSlide = (direction) => {
     const gal = window._currentActiveAlbumGallery;
@@ -844,15 +842,13 @@ window.cancelAnimFrame = (function () {
     if (!(count > 1)) return false;
     return direction === 'next' ? idx < count - 1 : idx > 0;
   };
+  // Step inside the current item's album if there is a slide left in that direction. Returns true when
+  // it stepped (the post navigation must then not happen). Whoever looks for the next / prev link asks
+  // here when there is none: the first (last) post of a list has no link, its album still has slides.
   const albumNavStep = (direction) => {
-    const gal = window._currentActiveAlbumGallery;
-    if (!gal || typeof gal.getIndex !== 'function' || (gal.isAlive && !gal.isAlive())) return false;
-    const idx = gal.getIndex();
-    const count = gal.getCount();
-    if (!(count > 1)) return false;
-    if (direction === 'next' && idx < count - 1) { gal.next(); return true; }
-    if (direction === 'prev' && idx > 0) { gal.prev(); return true; }
-    return false;
+    if (!albumHasSlide(direction)) return false;
+    window._currentActiveAlbumGallery[direction]();
+    return true;
   };
   const runNavQueue = () => {
     if (!navQueue || isNavigating) return;
@@ -860,11 +856,16 @@ window.cancelAnimFrame = (function () {
     const el = dir === 'next'
       ? document.querySelector(".steuerung .nav-next:not([href='#']), .nav-next:not([href='#']), #next:not([href='#'])")
       : document.querySelector(".steuerung .nav-prev:not([href='#']), .nav-prev:not([href='#']), #prev:not([href='#'])");
-    if (!el || !el.href || el.href.endsWith('#')) {
+    const linked = !!(el && el.href && !el.href.endsWith('#'));
+    if (!linked && !albumNavStep(dir)) {
       navQueue = 0; // reached the end of the list
       return;
     }
     navQueue += dir === 'next' ? -1 : 1;
+    if (!linked) {
+      if (navQueue) setTimeout(runNavQueue, 120);
+      return;
+    }
     el.click();
   };
   const main = document.getElementById('main');
@@ -3482,6 +3483,10 @@ window.cancelAnimFrame = (function () {
     };
 
     if (container._f0ckAlbumInit) {
+      // setupMedia() forgets the gallery first: this one is still the album on the page
+      if (container._f0ckAlbumGallery) {
+        window._currentActiveAlbumGallery = window.albumGallery = container._f0ckAlbumGallery;
+      }
       const initialHash = getHashSubf0ckId() || container.getAttribute('data-requested-subf0ck') || '';
       if (initialHash && window._currentActiveAlbumGallery && typeof window._currentActiveAlbumGallery.showBySlug === 'function') {
         window._currentActiveAlbumGallery.showBySlug(initialHash);
@@ -4440,7 +4445,7 @@ window.cancelAnimFrame = (function () {
       },
       isHovered: false
     };
-    window.albumGallery = window._currentActiveAlbumGallery;
+    window.albumGallery = container._f0ckAlbumGallery = window._currentActiveAlbumGallery;
 
     container.addEventListener('mouseenter', () => {
       if (window._currentActiveAlbumGallery) window._currentActiveAlbumGallery.isHovered = true;
@@ -16426,6 +16431,8 @@ window.cancelAnimFrame = (function () {
         window.triggerSteuerungFeedback(steuerungBtn);
       }
       el.click();
+    } else if (!isNavigating) {
+      albumNavStep(directionOrSelector.replace('#', ''));
     }
   };
   const seekToPercentage = fraction => {
@@ -16619,7 +16626,7 @@ window.cancelAnimFrame = (function () {
 
     // Only intercept if item navigation buttons exist on the page
     const hasNav = !!document.querySelector("#next:not([href='#']), .nav-next:not([href='#']), #prev:not([href='#']), .nav-prev:not([href='#'])");
-    if (!hasNav) return;
+    if (!hasNav && !albumHasSlide('next') && !albumHasSlide('prev')) return;
 
     // Always prevent default page scroll when shortcut or target is matched
     event.preventDefault();
@@ -16636,12 +16643,16 @@ window.cancelAnimFrame = (function () {
       if (el && el.href && !el.href.endsWith('#')) {
         lastNavWheelTime = now;
         el.click();
+      } else if (albumNavStep('prev')) {
+        lastNavWheelTime = now;
       }
     } else if (delta > 0) {
       const el = document.querySelector("#next:not([href='#']), .nav-next:not([href='#'])") || document.getElementById('next') || document.querySelector('.nav-next');
       if (el && el.href && !el.href.endsWith('#')) {
         lastNavWheelTime = now;
         el.click();
+      } else if (albumNavStep('next')) {
+        lastNavWheelTime = now;
       }
     }
   };
@@ -18577,9 +18588,11 @@ window.cancelAnimFrame = (function () {
           if (swipeRT.xDiff > 0) {
             // swipe left -> next
             elem = document.querySelector("#next:not([href='#']), .nav-next:not([href='#'])");
+            if (!elem) albumNavStep('next');
           } else {
             // swipe right -> prev
             elem = document.querySelector("#prev:not([href='#']), .nav-prev:not([href='#'])");
+            if (!elem) albumNavStep('prev');
           }
         }
       }
