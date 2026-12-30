@@ -31,6 +31,15 @@ bots:
     path_regex: ^/(?:a|b|media|c|e|t|ca|s|memes|tag_cache|hall_cache|hall_custom)/(?:.*/)?[^/]+\.[^/.]+$
     action: ALLOW
 
+  # Link previews (chat apps, social sites, fediverse and Matrix servers) get the real page. Most of
+  # these bots call themselves "Mozilla/5.0 (compatible; ...)", so they would get the check, can't
+  # solve it, and show its text as the preview: "Making sure you're not a bot! ... Anubis could not
+  # load its JavaScript". The name can be faked, but so can leaving out "Mozilla" (passes unchecked).
+  - name: link-previews
+    user_agent_regex: >-
+      (?i:discordbot|telegrambot|whatsapp|slackbot|slack-imgproxy|facebookexternalhit|facebot|twitterbot|linkedinbot|skypeuripreview|redditbot|pinterestbot|vkshare|viber|mattermost|rocket\.chat|synapse|mastodon|pleroma|akkoma|misskey|lemmy|cardyb|embedly|iframely)
+    action: ALLOW
+
   # A swarm with one fixed user agent can be turned away here outright, e.g.:
   # - name: chrome-154-swarm
   #   user_agent_regex: ^Mozilla/5\.0 \(Windows NT 10\.0; Win64; x64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/154\.0\.0\.0 Safari/537\.36$
@@ -51,8 +60,9 @@ honeypot:
   enabled: true
   implementation: naive
 
-# Link previews (chat apps, social sites) of a checked page still get its title, description and
-# picture: Anubis copies the page's Open Graph tags into the check page.
+# Preview bots the rule link-previews doesn't know get the check page, with the page's Open Graph
+# tags copied into it. (Anubis writes all of them as <meta property=...>, so a page's
+# <meta name="description"> is lost on the way: pages need og:description too.)
 openGraph:
   enabled: true
   considerHost: false
