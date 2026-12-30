@@ -824,22 +824,30 @@ async fn tags_suggest(st: AppState, req: Req) -> Res {
         reply.insert("error".into(), json!("too short lol"));
         return j(Value::Object(reply), 200);
     }
+    // (0: nobody's tags)
+    let uid = req.session().map_or(0, Session::member_id);
     let res = sql!(
-        // (counted over public items: tags only a private one has aren't suggested)
-        r#"select tag, count(tags_assign.tag_id) as tagged from "tags" join "tags_assign" on "tags_assign".tag_id = "tags".id
-        join items on items.id = tags_assign.item_id and items.active = true and items.is_deleted = false and coalesce(items.visibility, 0) = 0
-        where normalized like (select '%' || slugify("#,
+        // (counted over public items: tags only a private one has are suggested to nobody but those
+        // who put them there)
+        r#"select "tags".id, tag, count(*) filter (where p.public) as tagged, bool_or(tags_assign.user_id = "#,
+        uid,
+        r#") as own from "tags" join "tags_assign" on "tags_assign".tag_id = "tags".id
+        join items on items.id = tags_assign.item_id and items.is_deleted = false
+        cross join lateral (select items.active = true and coalesce(items.visibility, 0) = 0 as public) p
+        where (p.public or tags_assign.user_id = "#,
+        uid,
+        r#") and normalized like (select '%' || slugify("#,
         q.map(str::to_string),
-        r#") || '%') group by "tags".id having count(tags_assign.tag_id) > 0 order by tagged desc, "tags".id desc"#
+        r#") || '%') group by "tags".id order by tagged desc, "tags".id desc"#
     )
     .fetch_all(&st.db)
     .await;
     match res {
         Ok(rows) => {
             // (no LIMIT in the query: it would drop new tags, used once, before they are scored)
-            let rows = Value::Array(f0cklib::search::pick(rows.into_iter().map(Value::Object).collect(), q.unwrap_or(""), 15));
+            let rows = rows.into_iter().map(Value::Object).collect();
             reply.insert("success".into(), json!(true));
-            let sug = f0cklib::search::search(&rows, q.unwrap_or("")).map(Value::Array).unwrap_or(Value::Bool(false));
+            let sug = Value::Array(f0cklib::search::suggest(rows, q.unwrap_or(""), 15, true));
             reply.insert("suggestions".into(), sug);
         }
         Err(e) => {

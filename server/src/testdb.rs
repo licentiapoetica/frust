@@ -3159,6 +3159,24 @@ mod tests {
             let b = t.get(u, Some(&bob)).await.body;
             assert!(b.contains("pinkii"), "{u}: {b}");
         }
+        // Alice's own newest one comes first, even from a private item; nobody else gets that one
+        sqlx::raw_sql(
+            "INSERT INTO tags (id, tag) VALUES (9201, 'a long tag with pink somewhere in it');
+             INSERT INTO tags_assign (item_id, tag_id, user_id) VALUES (6, 9201, 10);",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let alice = format!("session={}", t.login(10).await);
+        for u in ["/api/v2/tags/suggest?q=pink", "/api/v2/scroller/tags?q=pink"] {
+            let b = t.get(u, Some(&alice)).await.body;
+            let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+            let list = v.get("suggestions").unwrap_or(&v);
+            assert_eq!(list[0]["tag"], "a long tag with pink somewhere in it", "{u}: {b}");
+            assert_eq!(list[1]["tag"], "pinkii", "{u}: {b}");
+            let b = t.get(u, Some(&bob)).await.body;
+            assert!(!b.contains("a long tag"), "{u}: {b}");
+        }
         t.finish().await;
     }
 

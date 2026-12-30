@@ -157,6 +157,11 @@ impl Session {
         self.admin || self.is_moderator
     }
 
+    /// The account's id, 0 for anonymous ones (guests can share those).
+    pub fn member_id(&self) -> i32 {
+        if self.is_anonymous_user() { 0 } else { self.id as i32 }
+    }
+
     /// Anonymous (passkey shadow) user or legacy `anon_` account.
     pub fn is_anonymous_user(&self) -> bool {
         self.is_anon || self.user == "anonymous" || self.user.starts_with("anon_")

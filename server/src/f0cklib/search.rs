@@ -84,9 +84,58 @@ pub fn pick(rows: Vec<Value>, word: &str, total: usize) -> Vec<Value> {
     rows.into_iter().enumerate().filter(|(i, _)| keep.contains(i)).map(|(_, r)| r).collect()
 }
 
+/// How many of the visitor's own newest tags go first in the suggestions.
+const OWN_FIRST: usize = 3;
+
+/// The suggestions for `word`, scored: the tag typed in full, then the newest tags the visitor has
+/// used (`own`, by `id`; both keys are taken out), then what [`pick`] chooses, `total` in all.
+/// `rows` come most used first; `by_score` sorts the last part by score instead.
+pub fn suggest(rows: Vec<Value>, word: &str, total: usize, by_score: bool) -> Vec<Value> {
+    let word = word.trim();
+    let mut newest: Vec<i64> = rows.iter().filter(|r| r["own"] == true).filter_map(|r| r["id"].as_i64()).collect();
+    newest.sort_unstable_by(|a, b| b.cmp(a));
+    newest.truncate(OWN_FIRST);
+    let typed = units(word);
+    let (mut first, mut rest) = (Vec::new(), Vec::new());
+    for mut row in rows {
+        let tag = row["tag"].as_str().unwrap_or("").to_string();
+        let rank = if units(&tag) == typed { Some(0) } else { newest.iter().position(|&id| row["id"] == id).map(|p| p + 1) };
+        if let Some(m) = row.as_object_mut() {
+            m.remove("own");
+            m.remove("id");
+        }
+        match rank {
+            Some(rank) => {
+                row["score"] = json!(score(&tag, word));
+                first.push((rank, row));
+            }
+            None => rest.push(row),
+        }
+    }
+    first.sort_by_key(|(rank, _)| *rank);
+    let mut out: Vec<Value> = first.into_iter().map(|(_, r)| r).take(total).collect();
+    let rest = pick(rest, word, total - out.len());
+    out.extend(if by_score { search(&Value::Array(rest), word).unwrap_or_default() } else { rest });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_newest_tags_go_first() {
+        let mut rows: Vec<Value> = (0..40).map(|i| json!({ "id": i, "own": i < 2, "tag": format!("cat number {i}") })).collect();
+        rows.push(json!({ "id": 50, "own": true, "tag": "a very long tag about a cat" }));
+        rows.push(json!({ "id": 3, "own": false, "tag": "Cat" }));
+        for by_score in [true, false] {
+            let got = suggest(rows.clone(), "cat", 15, by_score);
+            let tags: Vec<&str> = got.iter().filter_map(|r| r["tag"].as_str()).collect();
+            assert_eq!(got.len(), 15);
+            assert_eq!(tags[..4], ["Cat", "a very long tag about a cat", "cat number 1", "cat number 0"]);
+            assert!(got.iter().all(|r| r.get("own").is_none() && r.get("id").is_none()));
+        }
+    }
 
     #[test]
     fn a_new_tag_is_picked_next_to_popular_ones() {
