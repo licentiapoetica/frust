@@ -25968,6 +25968,24 @@ window.BulkSelection = (() => {
   document.addEventListener('input', (e) => { if (e.target === active) armTimer(); }, true);
 })();
 
+// ── Touched tag / list cards ──────────────────────────────────────────────────
+// Phones set :hover only when the finger has left again: the card is marked as on hover (f0ckm.css
+// .tag-card.is-touched) as soon as it is touched, until something else is or the touch becomes a scroll
+(() => {
+  let card = null;
+  const mark = (el) => {
+    if (card === el) return;
+    card?.classList.remove('is-touched');
+    card = el;
+    card?.classList.add('is-touched');
+  };
+  document.addEventListener('touchstart', (e) => mark(e.target.closest?.('.tag-card') || null), { passive: true });
+  document.addEventListener('scroll', () => mark(null), { capture: true, passive: true });
+  // back to a kept page: nothing is touched
+  window.addEventListener('pageshow', () => mark(null));
+  document.addEventListener('f0ck:contentLoaded', () => mark(null));
+})();
+
 // ── Magnetic thumbnail hover ──────────────────────────────────────────────────
 // One ring per grid glides from thumbnail to thumbnail (slight spring overshoot) instead of each thumb
 // switching its own box-shadow on and off, and the hovered thumbnail leans a few px toward the cursor.
