@@ -15729,9 +15729,10 @@ html.motd-on body > nav.navbar > * {
 }
 
 /* ── Every width: no menu button, every link is always there ──
-   The brand keeps its size and place; the account name gives way (ellipsis), never the icons. Up to
-   960px the links of a logged-in user have a row of their own below brand and account group, those of
-   guests (fewer) up to 639px. */
+   The brand keeps its size and place; the account name gives way (ellipsis), never the icons. When
+   they don't all fit in one row, the links have a row of their own below brand and account group:
+   navbar.js measures that (.nav-one-row: they fit). Without JavaScript the width decides: up to 960px,
+   for guests (fewer links) up to 639px. */
 .nav-collapse:not(.nav-collapse-guest) {
   flex: 0 0 auto;
 }
@@ -15803,7 +15804,7 @@ html.motd-on body > nav.navbar > * {
   }
 
   /* The links' own row: side by side from the left, the first one under the brand's left edge (12px) */
-  .nav-collapse:not(.nav-collapse-guest) {
+  .navbar:not(.nav-one-row) > .nav-collapse:not(.nav-collapse-guest) {
     --nav-link-pad: clamp(4px, 1.9vw, 9px);
     order: 10;
     width: 100%;
@@ -15812,19 +15813,19 @@ html.motd-on body > nav.navbar > * {
     border-top: 1px solid var(--nav-border-color);
   }
 
-  .nav-collapse:not(.nav-collapse-guest) .nav-links {
+  .navbar:not(.nav-one-row) > .nav-collapse:not(.nav-collapse-guest) .nav-links {
     flex: 1;
     min-width: 0;
     gap: 0;
     padding: 0;
   }
 
-  .nav-collapse:not(.nav-collapse-guest) .nav-links > * {
+  .navbar:not(.nav-one-row) > .nav-collapse:not(.nav-collapse-guest) .nav-links > * {
     flex: 0 1 auto;
     min-width: 0;
   }
 
-  .nav-collapse:not(.nav-collapse-guest) .nav-links a {
+  .navbar:not(.nav-one-row) > .nav-collapse:not(.nav-collapse-guest) .nav-links a {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -15853,7 +15854,7 @@ html.motd-on body > nav.navbar > * {
   }
 
   /* The links' own row: like above, for guests */
-  .nav-collapse-guest {
+  .navbar:not(.nav-one-row) > .nav-collapse-guest {
     --nav-link-pad: clamp(4px, 1.9vw, 9px);
     flex: 0 0 auto;
     order: 10;
@@ -15863,19 +15864,19 @@ html.motd-on body > nav.navbar > * {
     border-top: 1px solid var(--nav-border-color);
   }
 
-  .nav-collapse-guest .nav-links {
+  .navbar:not(.nav-one-row) > .nav-collapse-guest .nav-links {
     flex: 1;
     min-width: 0;
     gap: 0;
     padding: 0;
   }
 
-  .nav-collapse-guest .nav-links > * {
+  .navbar:not(.nav-one-row) > .nav-collapse-guest .nav-links > * {
     flex: 0 1 auto;
     min-width: 0;
   }
 
-  .nav-collapse-guest .nav-links a {
+  .navbar:not(.nav-one-row) > .nav-collapse-guest .nav-links a {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -15913,6 +15914,16 @@ html.motd-on body > nav.navbar > * {
   .navbar-brand {
     max-width: calc(100% - 8rem) !important;
   }
+}
+
+/* One row: measured to fit, so the brand isn't held back */
+.navbar.nav-one-row > .navbar-brand {
+  max-width: 360px !important;
+}
+
+/* While navbar.js measures (never painted): everything at its full width */
+.navbar.nav-measure > :is(.navbar-brand, .nav-collapse, .nav-right-group) {
+  flex: 0 0 auto !important;
 }
 
 
