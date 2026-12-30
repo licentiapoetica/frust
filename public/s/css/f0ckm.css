@@ -9274,22 +9274,60 @@ body.f0ck-skimming-window #main .item-main-content > :is(._204863, .item_title, 
 } */
 
 /* ===== Viewport Locking for Index/Feed Page Layout ===== */
-html:has(.index-container),
-body:has(.index-container) {
-  height: 100vh !important;
-  height: 100dvh !important;
-  max-height: 100vh !important;
-  max-height: 100dvh !important;
-  overflow: hidden !important;
+/* The grid scrolls in its own box, except on touch screens: there the page scrolls, like item pages, so the
+   browser's pull-to-reload works (f0ckm.js f0ckGridBox, same media query). */
+@media not all and (pointer: coarse) {
+  html:has(.index-container),
+  body:has(.index-container) {
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100vh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  .pagewrapper:has(.index-container),
+  body:has(.index-container) > .pagewrapper {
+    height: calc(100vh - var(--navbar-h, 50px)) !important;
+    height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100vh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    overflow: hidden !important;
+  }
+
+  #main:has(.index-container),
+  body:has(.index-container) > .pagewrapper > #main {
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    min-height: 0 !important;
+  }
+
+  .index-layout-wrapper {
+    height: calc(100vh - var(--navbar-h, 50px)) !important;
+    height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100vh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .index-container {
+    height: calc(100vh - var(--navbar-h, 50px)) !important;
+    height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100vh - var(--navbar-h, 50px)) !important;
+    max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: auto;
+    overscroll-behavior-x: contain;
+  }
 }
 
 .pagewrapper:has(.index-container),
 body:has(.index-container) > .pagewrapper {
-  height: calc(100vh - var(--navbar-h, 50px)) !important;
-  height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100vh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  overflow: hidden !important;
   padding: 0 !important;
   display: flex !important;
   flex-direction: column !important;
@@ -9297,26 +9335,16 @@ body:has(.index-container) > .pagewrapper {
 
 #main:has(.index-container),
 body:has(.index-container) > .pagewrapper > #main {
-  height: 100% !important;
-  max-height: 100% !important;
-  overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
   flex: 1 1 auto !important;
-  min-height: 0 !important;
 }
 
 /* Index page layout with sidebar */
 .index-layout-wrapper {
   display: flex;
   width: 100%;
-  height: calc(100vh - var(--navbar-h, 50px)) !important;
-  height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100vh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  min-height: 0 !important;
   flex: 1 1 auto !important;
-  overflow: hidden !important;
   box-sizing: border-box;
   gap: 0;
 }
@@ -9346,17 +9374,7 @@ body:has(.index-container) > .pagewrapper > #main {
 
 .index-container {
   width: 100%;
-  height: calc(100vh - var(--navbar-h, 50px)) !important;
-  height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100vh - var(--navbar-h, 50px)) !important;
-  max-height: calc(100dvh - var(--navbar-h, 50px)) !important;
-  min-height: 0 !important;
   flex: 1 1 auto !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: auto;
-  overscroll-behavior-x: contain;
   box-sizing: border-box;
   padding: 5px 20px 75px 20px;
   margin: 0;

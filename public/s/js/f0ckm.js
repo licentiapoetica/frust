@@ -3,6 +3,13 @@
 // Elements whose horizontal drags belong to them (sliders, sideways-scrolling rows): swipe gestures ignore touches starting here.
 // .f0ck-tuner-row: on touch devices sliders are locked (pointer-events none), so the touch lands on the row
 window.F0CK_NO_SWIPE_SELECTOR = 'input[type="range"], .f0ck-tuner-row, .f0ck-tuner-subtabs-nav, .f0ck-tuner-mode-bar, [data-no-swipe]';
+// The grid scrolls in its own box (.index-container) with a mouse; on touch screens the page scrolls, like
+// item pages, so the browser's pull-to-reload works (f0ckm.css "Viewport Locking", same media query).
+// The box that scrolls, or null: the window does. `from`: the box around this element
+window.f0ckGridBox = (() => {
+  const touch = window.matchMedia('(pointer: coarse)');
+  return (from) => (touch.matches ? null : from ? from.closest('.index-container') : document.querySelector('.index-container'));
+})();
 
 window.isFilterReloadableView = function () {
   // .uh-grid: a user's lists (their pictures follow the rating filter)
@@ -1807,7 +1814,7 @@ window.cancelAnimFrame = (function () {
     }
     window._bgModeAutoSwitch = false;
     modal.scrollTop = 0;
-    if (document.querySelector('.index-container') && window.scrollY !== 0) {
+    if (window.f0ckGridBox() && window.scrollY !== 0) {
       window.scrollTo(0, 0);
     }
 
@@ -1842,7 +1849,7 @@ window.cancelAnimFrame = (function () {
 
   const scrollOnaraThumbIntoView = (thumb, forceCenter = false) => {
     if (!thumb) return;
-    const container = thumb.closest('.index-container');
+    const container = window.f0ckGridBox(thumb);
     const navbarH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--navbar-h')) || 50;
     const vh = window.innerHeight || document.documentElement.clientHeight;
     const tRect = thumb.getBoundingClientRect();
@@ -1856,7 +1863,7 @@ window.cancelAnimFrame = (function () {
         thumb.scrollIntoView({ block: forceCenter ? 'center' : 'nearest', inline: 'nearest', behavior: 'instant' });
       }
     }
-    if (document.querySelector('.index-container') && window.scrollY !== 0) {
+    if (window.f0ckGridBox() && window.scrollY !== 0) {
       window.scrollTo(0, 0);
     }
   };
@@ -11826,7 +11833,7 @@ window.cancelAnimFrame = (function () {
 
     window.dispatchEvent(new Event('pjax:start'));
 
-    const currentContainer = document.querySelector('.index-container');
+    const currentContainer = window.f0ckGridBox();
     const currentScroll = currentContainer ? currentContainer.scrollTop : window.scrollY;
 
     // Save scroll position for the current page before we leave it (only for new navigations)
@@ -11922,7 +11929,7 @@ window.cancelAnimFrame = (function () {
              if (paginationWrapper && cache.pagination) paginationWrapper.innerHTML = cache.pagination;
              const restoredPosts = cache.node.querySelector('.posts');
              if (restoredPosts && restoredPosts._scrollHandler) {
-                 const sc = restoredPosts.closest('.index-container') || window;
+                 const sc = window.f0ckGridBox(restoredPosts) || window;
                  restoredPosts._scrollContainer = sc;
                  sc.addEventListener('scroll', restoredPosts._scrollHandler, { passive: true });
                  if (restoredPosts._infiniteState) restoredPosts._infiniteState.loading = false;
@@ -11943,10 +11950,7 @@ window.cancelAnimFrame = (function () {
             window.scrollTo(0, 0);
             document.documentElement.scrollTop = 0;
             document.body.scrollTop = 0;
-            const ic = document.querySelector('.index-container');
-            if (ic && cache.scroll !== undefined) {
-              ic.scrollTo(0, cache.scroll);
-            }
+            if (cache.scroll !== undefined) (window.f0ckGridBox() || window).scrollTo(0, cache.scroll);
           });
 
           // Update title
@@ -12609,7 +12613,7 @@ window.cancelAnimFrame = (function () {
                window.scrollTo(0, 0);
                document.documentElement.scrollTop = 0;
                document.body.scrollTop = 0;
-               const ic = document.querySelector('.index-container');
+               const ic = window.f0ckGridBox();
                if (ic) ic.scrollTo(0, history.state.scroll);
                else window.scrollTo(0, history.state.scroll);
              });
@@ -12618,7 +12622,7 @@ window.cancelAnimFrame = (function () {
              window.scrollTo(0, 0);
              document.documentElement.scrollTop = 0;
              document.body.scrollTop = 0;
-             const ic = document.querySelector('.index-container');
+             const ic = window.f0ckGridBox();
              if (ic) ic.scrollTo(0, 0);
           }
 
@@ -12745,7 +12749,7 @@ window.cancelAnimFrame = (function () {
   // Navbar scroll effect - make background black when scrolling
   if (navbar) {
     document.addEventListener('scroll', () => {
-      const ic = document.querySelector('.index-container');
+      const ic = window.f0ckGridBox();
       const isScrolled = (ic ? ic.scrollTop : window.scrollY) > 10;
       navbar.classList.toggle('scrolled', isScrolled);
     }, { passive: true, capture: true });
@@ -14183,7 +14187,7 @@ window.cancelAnimFrame = (function () {
       window.dispatchEvent(new Event('pjax:start'));
     }
 
-    const currentContainer = document.querySelector('.index-container');
+    const currentContainer = window.f0ckGridBox();
     const currentScroll = currentContainer ? currentContainer.scrollTop : window.scrollY;
 
     // Save scroll position for current page (only for new navigations)
@@ -16601,7 +16605,7 @@ window.cancelAnimFrame = (function () {
   const initInfiniteScroll = (postsContainer) => {
     if (!postsContainer || postsContainer.classList.contains('no-infinite-scroll')) return;
     
-    const scrollContainer = postsContainer.closest('.index-container') || window;
+    const scrollContainer = window.f0ckGridBox(postsContainer) || window;
     const isElementScroll = scrollContainer !== window;
 
     const getScrollTop = () => isElementScroll ? scrollContainer.scrollTop : window.scrollY;
@@ -23808,7 +23812,7 @@ document.addEventListener('click', (e) => {
   if (onaraModal) {
     onaraModal.scrollTo({ top: onaraModal.scrollHeight, behavior: 'smooth' });
   } else {
-    const ic = document.querySelector('.index-container');
+    const ic = window.f0ckGridBox();
     if (ic) {
       ic.scrollTo({ top: ic.scrollHeight, behavior: 'smooth' });
     } else {
