@@ -245,23 +245,32 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
         return Ok(json_resp(&json!([]), 200));
     }
     let slug = format!("%{}%", crate::util::slugify(&q));
+    // (tags only private items have: as in /api/v2/tags/suggest; 0: nobody's tags)
+    let uid = req.session().map_or(0, Session::member_id);
     let rows = sql!(
-        "SELECT t.tag, t.normalized, COUNT(DISTINCT items.id) as uses
+        "SELECT t.id, t.tag, t.normalized, COUNT(DISTINCT items.id) FILTER (WHERE p.public) as uses, bool_or(ta.user_id = ",
+        uid,
+        ") as own
         FROM tags t
         JOIN tags_assign ta ON ta.tag_id = t.id
-        JOIN items ON items.id = ta.item_id
+        JOIN items ON items.id = ta.item_id AND items.is_deleted = false
+        CROSS JOIN LATERAL (SELECT items.active = true AND COALESCE(items.visibility, 0) = 0 AS public) p
         WHERE t.id > 2
-          AND items.active = true
-          AND items.is_deleted = false
+          AND (p.public OR ta.user_id = ",
+        uid,
+        ")
           AND lower(t.normalized) ILIKE ",
         slug,
-        " GROUP BY t.tag, t.normalized ORDER BY uses DESC"
+        " GROUP BY t.id ORDER BY uses DESC, t.id DESC"
     )
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    let out: Vec<Value> = rows.iter().map(|r| json!({ "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) })).collect();
-    Ok(json_resp(&Value::Array(crate::f0cklib::search::pick(out, &q, 10)), 200))
+    let out: Vec<Value> = rows
+        .iter()
+        .map(|r| json!({ "id": r.val("id"), "own": r.val("own"), "tag": r.val("tag"), "normalized": r.val("normalized"), "uses": r.i64("uses").unwrap_or(0) }))
+        .collect();
+    Ok(json_resp(&Value::Array(crate::f0cklib::search::suggest(out, &q, 10, false)), 200))
 }
 
 /// `SELECT` columns of a feed row.
