@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 pub fn register(r: &mut Router) {
     r.get(r"^\/user\/(?<user>[^/]+)\/?$", user_profile);
+    r.get(r"^\/(?:users\/.+|tags\/.+|f0cks(?:\/.*)?)$", old_f0ck_url);
     r.get(r"^\/favs(?:\/p\/(?<page>\d+))?\/?(?:\?.*)?$", favs_redirect);
     r.get(r"^\/favs\/(?<itemid>[a-zA-Z0-9_-]{11}|\d+)$", favs_item);
     r.get(r"^\/user\/(?<user>[^/]+)\/(?<itemid>(?!(?:f0cks|uploads|favs|comments|tags|halls|lists)$)[a-zA-Z0-9_-]+)$", generic);
@@ -32,6 +33,28 @@ pub fn register(r: &mut Router) {
     r.get(r"^\/mode\/(\d)", mode);
     r.get(r"^\/strict\/(0|1)$", strict);
     r.get(r"^\/mime\/?$", mime_pick);
+}
+
+/// `301` from an address of f0ck-rs (a site moved here with `f0ckm import-f0ck-rs`) to the one here.
+async fn old_f0ck_url(_st: AppState, req: Req) -> Res {
+    Ok(crate::http::redirect_code(&f0ck_rs_url(&req.path), 301))
+}
+
+/// `/users/<name>/favorites/<id>` → `/user/<name>/favs/<id>`, `/tags/<tag>` → `/tag/<tag>`,
+/// `/f0cks/video/<id>` → `/video/<id>`.
+fn f0ck_rs_url(path: &str) -> String {
+    let p = path.trim_end_matches('/');
+    if let Some(user) = p.strip_prefix("/users/") {
+        return match user.split_once("/favorites") {
+            Some((name, rest)) if !name.contains('/') => format!("/user/{name}/favs{rest}"),
+            _ => format!("/user/{user}"),
+        };
+    }
+    if let Some(tag) = p.strip_prefix("/tags/") {
+        return format!("/tag/{tag}");
+    }
+    // One slash in front, so that no address leads to another site
+    format!("/{}", p.trim_start_matches("/f0cks").trim_start_matches('/'))
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -1243,4 +1266,24 @@ async fn mime_pick(st: AppState, req: Req) -> Res {
         r.headers_mut().insert(header::SET_COOKIE, v);
     }
     Ok(r)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn f0ck_rs_links() {
+        for (old, new) in [
+            ("/users/al%20b", "/user/al%20b"),
+            ("/users/al/f0cks/12", "/user/al/f0cks/12"),
+            ("/users/al/favorites", "/user/al/favs"),
+            ("/users/al/favorites/12", "/user/al/favs/12"),
+            ("/tags/cat/", "/tag/cat"),
+            ("/tags/cat/12", "/tag/cat/12"),
+            ("/f0cks", "/"),
+            ("/f0cks/video/12", "/video/12"),
+            ("/f0cks//evil.example", "/evil.example"),
+        ] {
+            assert_eq!(super::f0ck_rs_url(old), new, "{old}");
+        }
+    }
 }
