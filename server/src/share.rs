@@ -821,6 +821,7 @@ const CONTEXT_KEEP: &[&str] = &[
     "default_layout",
     "show_background_cfg",
     "audio_tuner_json",
+    "video_echo",
     "nojs_pref_classes",
     "nojs_prefs",
     "lang",

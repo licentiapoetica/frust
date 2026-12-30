@@ -303,7 +303,7 @@ the visitor stops on is loaded. The items ahead come from `/ajax/near/<item>`. F
 - `#prev` / `#next`, `.nav-prev` / `.nav-next` or `data-step="prev"` / `data-step="next"` on its links. Keys
   click the link, they don't load the address themselves.
 - the player in one of the boxes `MEDIA` in f0ck-core.js names (a new frontend adds its own).
-- a frontend that swaps pages in place: `window.f0ckSkimHost = { busy(), cancel(), go(url, dir), cube() }` (what each
+- a frontend that swaps pages in place: `window.f0ckSkimHost = { busy(), cancel(), go(url, dir), cube(), frame() }` (what each
   does: f0ck-core.js) and a call of `window.f0ckSkim?.ready()` once a page is shown.
 
 The DM badge: `messages.js` updates `#dm-badge` when the frontend has one.

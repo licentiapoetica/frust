@@ -4482,6 +4482,19 @@ body.pgm-open #sidebar-left-drag-zone {
   transition: filter 0.15s ease, background 0.15s ease;
 }
 
+.f0ck-tuner-footer button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.f0ck-tuner-note {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--text-muted, #8e8e93);
+}
+
 .f0ck-tuner-btn-copy {
   background: var(--accent, #99ff00);
   color: #000;
@@ -8881,7 +8894,7 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
 /* The copies have no ids (the new item's #f0ck-image, #next... must be the ones found), so what the
    CSS gave them through their ids (#f0ck-image filling its box, a#elfe's flex...) is kept as it was
    computed (f0ckm.js freeze): the old image keeps its size, as it was shown or left expanded. */
-.item-cube-ghost .item-cube-frozen {
+:is(.item-cube-ghost, .f0ck-skim-piece) .item-cube-frozen {
   display: var(--cube-f-display) !important;
   position: var(--cube-f-position) !important;
   top: var(--cube-f-top) !important;
@@ -8894,6 +8907,47 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   justify-content: var(--cube-f-justify-content) !important;
   align-items: var(--cube-f-align-items) !important;
   background-color: var(--cube-f-background-color) !important;
+}
+
+/* Skipping fast (f0ck-core.js f0ckSkim, itemCube.frame): the same window on every side of the
+   thumbnails' cube, without its media. .item-layout-container / .item-main-content are only there for
+   the looks the pieces get through them; the pieces sit where the live ones were. */
+.f0ck-skim-window:not(#_),
+.f0ck-skim-window > .item-main-content:not(#_) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  overflow: visible !important;
+  animation: none !important;
+}
+.f0ck-skim-window > .item-main-content > .f0ck-skim-piece:not(#_) {
+  position: absolute !important;
+  left: var(--piece-left) !important;
+  top: var(--piece-top) !important;
+  width: var(--piece-w) !important;
+  height: var(--piece-h) !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  animation: none !important;
+  transition: none !important;
+}
+/* the live window meanwhile */
+body.f0ck-skimming-window #main .item-main-content > :is(._204863, .item_title, .item-title, .content),
+body.f0ck-skimming-window #main .item-main-content > :is(._204863, .item_title, .item-title, .content) * {
+  visibility: hidden !important;
 }
 
 /* the old window's video as a still frame (its letterbox as the video's), its frames and Flash player
