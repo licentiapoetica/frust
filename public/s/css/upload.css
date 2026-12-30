@@ -1124,6 +1124,9 @@
     font-size: calc(0.875 * var(--u-rem, 1rem)) !important;
     color: var(--accent, #66d9ef) !important;
     font-weight: 500 !important;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 #upload-form .tag-suggestion-meta {
