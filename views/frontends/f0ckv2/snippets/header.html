@@ -13,6 +13,7 @@
   {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
   {% if not (no_preview is defined and no_preview) %}
   <meta name="description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}"/>
+  <meta property="og:description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}"/>
   {% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}">
@@ -27,6 +28,8 @@
   <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}" />
   <meta property="og:type" content="website" />
   {% else %}
+  <meta property="og:site_name" content="{{ domain }}" />
+  <meta property="og:title" content="{% if (page_meta is defined and page_meta.title) %}{{ page_meta.title }} - {% endif %}{{ domain }}" />
   <meta property="og:image" content="{% if (page_meta is defined and page_meta.image) %}{{ page_meta.image }}{% else %}{{ (custom_favicon or "/s/fe/f0ckv2/img/favicon.gif") }}{% endif %}">
   {% endif %}
   {% endif %}
