@@ -899,124 +899,169 @@ window.f0ckBustThumb = (url, time = Date.now()) => {
 };
 
 // ── Reverb between videos ─────────────────────────────────────────────────────────────────
-// Whenever a video or song stops (paused, next, prev, random) its sound melts into a soft reverb, and
-// what plays next, or goes on, fades in (Settings, localStorage videoEcho; on unless switched off
-// there). What plays also runs through a reverb nobody hears; stopping opens it for a moment, and it
-// still holds the last seconds. An element's sound can be taken over only once and stays with Web
-// Audio then, so only where that is sure to be heard: files of this site, audio allowed to play. Not
-// in Safari (iOS stops such sound in the background), f0ckgle and chan (a new page per item).
+// Whenever a video or song stops (paused, ended, next, prev, random) its sound melts into a soft
+// reverb, and what plays next, or goes on, fades in (Settings, localStorage videoEcho; on unless
+// switched off there). Everything that plays feeds a reverb of its own the whole time, which nobody
+// hears until the sound stops: whenever that is, the reverb is full of what was playing. It comes in
+// at a set part of how loud the video has been on the whole, so one pause sounds like the other, but never
+// louder than what was heard last. An element's sound can be taken over only once and stays with Web Audio then, so only
+// where that is sure to be heard: files of this site, audio allowed to play. Not in Safari (iOS stops
+// such sound in the background), f0ckgle and chan (a new page per item).
 window.f0ckEcho = (() => {
   // Set by the admin (websrv.video_echo.*, snippets/f0ck-core-script.html), tried out live in f0ckm's
-  // tuner. level: % of the reverb as it takes over; fade: ms, time constant of its fading from there;
-  // next: ms the next one takes to fade in; tone: Hz above which the reverb is muffled
-  const DEFAULTS = { level: 40, fade: 450, next: 600, tone: 20000 };
+  // tuner. level: how loud the reverb comes in, % of the video; length: ms until it is practically
+  // gone; next: ms the next one takes to fade in; tone: Hz above which the reverb is muffled
+  const DEFAULTS = { level: 45, length: 2500, next: 600, tone: 20000 };
   const saved = { ...DEFAULTS };
   try { Object.assign(saved, JSON.parse(document.currentScript?.dataset.echo || '{}')); } catch { /* the defaults */ }
   const tune = { ...saved };
-  const CLEAR = 1.8; // s the next one's sound stays out of it
   const RESUME = 0.25; // s, of one that goes on
+  const METER = 200; // ms
   const PLAYER = ':is(.media-object, .w0bm-media, .fy-player)';
   const Ctx = window.AudioContext;
   const able = !!Ctx && !/^Apple/.test(navigator.vendor || '');
   const wanted = () => { try { return localStorage.getItem('videoEcho') !== 'false'; } catch { return true; } };
-  const chains = new Map(); // AudioContext -> { input, reverb, dull, wet, fed: how often a song was connected, song: the last one }
+  const rooms = new Map(); // AudioContext -> { buffer, voices }
   const sources = new WeakMap(); // <video> -> the gain its sound goes through
   let ctx = null;
-  let left = -Infinity; // when an item was left (performance.now())
+  let left = -Infinity; // when something stopped (performance.now())
 
-  // Dark noise that swells softly and fades (three seconds, longer with a slow fade): no single echoes
-  // to be heard
-  const slow = () => Math.max(1, tune.fade / 450);
+  // A gain on its way to another one. Where it is just now is reckoned here: browsers don't agree on
+  // what .value says during a ramp, nor on where a cancelled one leaves it.
+  const ways = new WeakMap(); // GainNode -> { from, to, at, s }
+  const glide = (node, to, s, from) => {
+    const now = node.context.currentTime;
+    const w = ways.get(node);
+    const here = from ?? (w ? w.from + (w.to - w.from) * Math.min(1, Math.max(0, (now - w.at) / w.s)) : node.gain.value);
+    ways.set(node, { from: here, to, at: now, s });
+    node.gain.cancelScheduledValues(0);
+    node.gain.setValueAtTime(here, now);
+    node.gain.linearRampToValueAtTime(to, now + s);
+  };
+
+  // Noise that swells softly and fades, getting darker: no single echoes to be heard
   const room = (c) => {
-    const n = Math.floor(c.sampleRate * 3 * slow());
-    const buf = c.createBuffer(2, n, c.sampleRate);
+    const rate = c.sampleRate;
+    const n = Math.floor((rate * tune.length * 1.3) / 1000);
+    const buf = c.createBuffer(2, n, rate);
+    const fades = 4600 / tune.length; // 1/s: a hundredth is left after `length`
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
       let low = 0;
+      let open = 0;
+      let loud = 0;
       for (let i = 0; i < n; i++) {
-        const t = i / c.sampleRate;
-        low += (Math.random() * 2 - 1 - low) * (0.05 + 0.25 * Math.exp(-t * 2));
-        d[i] = low * Math.min(1, t / 0.04) * Math.exp((-t * 2.2) / slow()) * (1 - i / n);
+        if (i % 64 === 0) {
+          const t = i / rate;
+          open = 0.05 + 0.25 * Math.exp(-t * fades);
+          loud = Math.min(1, t / 0.04) * Math.exp(-t * fades) * (1 - i / n);
+        }
+        low += (Math.random() * 2 - 1 - low) * open;
+        d[i] = low * loud;
       }
     }
     return buf;
   };
-  const chain = (c) => {
-    let x = chains.get(c);
-    if (x) return x;
-    const input = c.createGain();
-    const reverb = c.createConvolver();
-    const wet = c.createGain();
-    reverb.buffer = room(c);
-    const dull = c.createBiquadFilter(); // (a lowpass)
-    dull.frequency.value = tune.tone;
-    dull.Q.value = 0;
-    wet.gain.value = 0;
-    input.connect(reverb).connect(dull).connect(wet).connect(c.destination);
-    chains.set(c, x = { input, reverb, dull, wet, fed: 0 });
-    return x;
+  const roomOf = (c) => {
+    let r = rooms.get(c);
+    if (!r) rooms.set(c, r = { buffer: room(c), voices: [] });
+    return r;
   };
-
-  const rise = (dry, s) => {
-    dry.gain.cancelScheduledValues(ctx.currentTime);
-    dry.gain.setValueAtTime(0, ctx.currentTime);
-    dry.gain.linearRampToValueAtTime(1, ctx.currentTime + s);
+  const meter = (c) => { const m = c.createAnalyser(); m.fftSize = 8192; return m; };
+  const heard = new Float32Array(8192);
+  const power = (m) => {
+    m.getFloatTimeDomainData(heard);
+    let sum = 0;
+    for (let i = 0; i < heard.length; i++) sum += heard[i] * heard[i];
+    return sum / heard.length;
   };
-  const ring = () => {
-    if (!wanted()) return;
+  // One reverb: input → (meter) → reverb → tone → (meter) → wet, which is shut while its video plays.
+  // Kept for the next video once it has rung out.
+  const idle = (v) => v.free < performance.now() && !v.from.isConnected;
+  const take = (c, src, from) => {
+    const { buffer, voices } = roomOf(c);
+    let v = voices.find(idle);
+    if (v) v.drop();
+    else {
+      v = { input: c.createGain(), before: meter(c), reverb: c.createConvolver(), dull: c.createBiquadFilter(), after: meter(c), wet: c.createGain() };
+      v.reverb.buffer = buffer;
+      v.dull.frequency.value = tune.tone; // (a lowpass)
+      v.dull.Q.value = 0;
+      v.wet.gain.value = 0;
+      v.input.connect(v.before).connect(v.reverb).connect(v.dull).connect(v.after).connect(v.wet).connect(c.destination);
+      voices.push(v);
+    }
+    src.connect(v.input);
+    // from: the element it listens to; free: when it has rung out (Infinity: it plays)
+    return Object.assign(v, { from, free: Infinity, mean: 0, late: [0, 0], drop: () => src.disconnect(v.input) });
+  };
+  // Playing: the reverb is shut, and how loud it is is kept, on the whole and in the last half second
+  const begin = (v) => {
+    v.free = Infinity;
+    glide(v.wet, 0, RESUME);
+    clearInterval(v.timer);
+    v.timer = setInterval(() => {
+      const p = power(v.before);
+      v.late = [p, v.late[0]];
+      if (p > 1e-9) v.mean = v.mean ? v.mean + (p - v.mean) * 0.1 : p; // (silence doesn't count)
+    }, METER);
+  };
+  const end = (v, c) => {
+    clearInterval(v.timer);
     left = performance.now();
-    chains.forEach((x, c) => {
-      const { input, wet, fed } = x;
-      if (c.state === 'closed') { chains.delete(c); return; }
-      const now = c.currentTime;
-      wet.gain.cancelScheduledValues(now);
-      wet.gain.setTargetAtTime(tune.level / 100, now, 0.015);
-      wet.gain.setTargetAtTime(0, now + 0.06, tune.fade / 1000);
-      input.gain.cancelScheduledValues(now);
-      input.gain.setTargetAtTime(0, now + 0.05, 0.05);
-      input.gain.setTargetAtTime(1, now + CLEAR * slow(), 0.1);
-      // a visualizer's context may be gone with its song (f0ckv2): not kept for nothing
-      if (c !== ctx) setTimeout(() => { if (x.fed === fed && !x.song.isConnected && chains.get(c) === x) { wet.disconnect(); chains.delete(c); } }, 5000 * slow());
-    });
+    v.free = left + tune.length * 1.3 + 500;
+    // a visualizer's context goes with its song (f0ckv2)
+    if (c !== ctx) setTimeout(() => { const r = rooms.get(c); if (r?.voices.every(idle)) { r.voices.forEach((x) => x.wet.disconnect()); rooms.delete(c); } }, tune.length * 1.3 + 1000);
+    if (!wanted()) return;
+    const last = Math.max(...v.late, power(v.before));
+    const now = power(v.after) * 2; // (the meter adds up two sides that differ)
+    // never louder than what was just heard, and silence isn't blown up
+    const loud = Math.min((tune.level / 100) * Math.sqrt(v.mean || last), 0.8 * Math.sqrt(last));
+    glide(v.wet, now > 0 ? Math.min(4, loud / Math.sqrt(now)) : 0, 0.02);
   };
-  // Paused by hand, or taken away by anything that doesn't say so first (random): heard at the element,
-  // which may have left the page by then. A step rings before it stops the player, and random's cube
-  // stops the next one until it has landed: only once.
-  const watched = new WeakSet();
-  const watch = (m) => {
-    if (watched.has(m)) return;
-    watched.add(m);
-    let on = !m.paused;
-    const off = () => {
-      if (on && performance.now() - left > 1200) ring();
+  // From when an element starts to when it stops, heard at the element itself: whoever stops it, and
+  // however, and also when it has left the page by then.
+  const follow = (m, c, src) => {
+    let v = null;
+    let on = false;
+    const start = () => {
+      on = true;
+      // (its reverb may have gone to another one since)
+      if (!v || v.from !== m || !rooms.get(c)?.voices.includes(v)) v = take(c, src, m);
+      begin(v);
+    };
+    const stop = () => {
+      if (on) end(v, c);
       on = false;
     };
-    m.addEventListener('pause', off);
-    m.addEventListener('emptied', off);
+    ['pause', 'ended', 'emptied'].forEach((t) => m.addEventListener(t, stop));
     m.addEventListener('play', () => {
-      on = true;
+      start();
       const dry = sources.get(m);
-      if (dry && m.currentTime > 0 && wanted()) rise(dry, RESUME);
+      if (dry && wanted()) glide(dry, 1, m.currentTime > 0 ? RESUME : tune.next / 1000, 0);
     });
+    if (!m.paused) start();
   };
   const own = (v) => { try { return new URL(v.currentSrc || v.src).origin === location.origin; } catch { return false; } };
+  const running = async () => {
+    ctx ||= new Ctx({ latencyHint: 'playback' });
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => { setTimeout(r, 1000); })]);
+    return ctx.state === 'running';
+  };
   const tap = async (v) => {
     if (!able || !v.matches(`${PLAYER} video`)) return;
     if (sources.has(v)) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
     // (before the first click or key only a video that may play with sound anyway)
     if (!wanted() || !own(v) || (v.muted && navigator.userActivation?.hasBeenActive === false)) return;
     try {
-      ctx ||= new Ctx({ latencyHint: 'playback' });
-      if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => { setTimeout(r, 1000); })]);
       // a video taken over by a context that doesn't run is silent
-      if (ctx.state !== 'running' || sources.has(v) || !own(v) || !v.isConnected) return;
+      if (!await running() || sources.has(v) || !own(v) || !v.isConnected) return;
       const src = ctx.createMediaElementSource(v);
       const dry = ctx.createGain();
       sources.set(v, dry);
-      watch(v);
-      if (performance.now() - left < 5000) rise(dry, tune.next / 1000);
+      if (performance.now() - left < 5000) glide(dry, 1, tune.next / 1000, 0);
       src.connect(dry).connect(ctx.destination);
-      src.connect(chain(ctx).input);
+      follow(v, ctx, src);
     } catch { /* taken by something else: plays on without it */ }
   };
   // (volumechange: players start muted and turn the sound on once it plays)
@@ -1026,25 +1071,61 @@ window.f0ckEcho = (() => {
   // A song's source node: the visualizers have taken it over already (kept at the element)
   const feed = (c, src) => {
     if (!able || !wanted()) return;
-    try { const x = chain(c); src.connect(x.input); x.fed++; x.song = src.mediaElement; watch(x.song); } catch { /* another context's */ }
+    try { follow(src.mediaElement, c, src); } catch { /* another context's */ }
   };
-  // what plays since before this script ran: now, or with the first click or key
-  const playing = () => document.querySelectorAll(`${PLAYER} video`).forEach((v) => { if (!v.paused) tap(v); });
+  // what plays already: now, or with a click or key (the first one allows sound)
+  const playing = () => document.querySelectorAll(`${PLAYER} video`).forEach((v) => { if (!v.paused && !sources.has(v)) tap(v); });
   document.querySelectorAll('audio').forEach((a) => { if (a._mediaElementSource) feed(a._mediaElementSource.context, a._mediaElementSource); });
   playing();
-  ['pointerup', 'keydown'].forEach((t) => window.addEventListener(t, playing, { capture: true, passive: true, once: true }));
+  ['pointerdown', 'pointerup', 'keydown'].forEach((t) => window.addEventListener(t, playing, { capture: true, passive: true }));
 
   // Tries other values in this tab (f0ckm's tuner)
+  let remake = 0;
   const set = (values) => {
-    const was = slow();
+    const was = tune.length;
     Object.keys(DEFAULTS).forEach((k) => { if (Number.isFinite(+values[k])) tune[k] = +values[k]; });
-    chains.forEach((x, c) => {
-      if (c.state === 'closed') return;
-      x.dull.frequency.setTargetAtTime(tune.tone, c.currentTime, 0.02);
-      if (slow() !== was) x.reverb.buffer = room(c);
-    });
+    const each = (f) => rooms.forEach((r, c) => { if (c.state !== 'closed') f(r, c); });
+    each((r, c) => r.voices.forEach((v) => v.dull.frequency.setTargetAtTime(tune.tone, c.currentTime, 0.02)));
+    if (tune.length === was) return;
+    // (a slider: once it rests)
+    clearTimeout(remake);
+    remake = setTimeout(() => each((r, c) => {
+      r.buffer = room(c);
+      r.voices.forEach((v) => { v.reverb.buffer = r.buffer; });
+    }), 120);
   };
-  return { feed, ring, set, tune, saved, defaults: DEFAULTS, able, wanted };
+  // The same few notes every time, cut off like a paused video: to compare values by ear
+  let sampling = false;
+  const sample = async () => {
+    if (!able || sampling || !await running().catch(() => false)) return;
+    sampling = true;
+    clearTimeout(remake);
+    const r = roomOf(ctx);
+    if (Math.abs(r.buffer.duration - (tune.length * 1.3) / 1000) > 0.01) { r.buffer = room(ctx); r.voices.forEach((x) => { x.reverb.buffer = r.buffer; }); }
+    const bus = ctx.createGain();
+    bus.connect(ctx.destination);
+    const v = take(ctx, bus, { isConnected: false });
+    begin(v);
+    const start = ctx.currentTime + 0.05;
+    [220, 277.18, 329.63, 440, 554.37, 659.25].forEach((hz, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      const at = start + i * 0.2;
+      o.type = 'triangle';
+      o.frequency.value = hz;
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.16, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.02, at + 1.2);
+      o.connect(g).connect(bus);
+      o.start(at);
+      o.stop(start + 1.6);
+    });
+    await new Promise((done) => { setTimeout(done, 1500); });
+    glide(bus, 0, 0.01, 1);
+    end(v, ctx);
+    sampling = false;
+  };
+  return { feed, set, sample, tune, saved, defaults: DEFAULTS, able, wanted };
 })();
 
 // ── Skipping through items fast ──────────────────────────────────────────────────────────────
@@ -1597,7 +1678,6 @@ window.f0ckSkim = (() => {
     drop();
     const f = feed();
     if (pos === null && !host().busy()) {
-      window.f0ckEcho.ring();
       stop();
       measure();
       target = split(link.href)?.key || null;

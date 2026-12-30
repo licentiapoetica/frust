@@ -7069,6 +7069,7 @@ window.cancelAnimFrame = (function () {
           <p id="reverb-tuner-info" class="f0ck-tuner-note"></p>
         </div>
         <div class="f0ck-tuner-footer">
+          <button type="button" id="reverb-tuner-sample" class="f0ck-tuner-btn-reset" title="A few notes, cut off like a paused video"><i class="fa-solid fa-play"></i> Play a sample</button>
           <button type="button" id="reverb-tuner-save" class="f0ck-tuner-btn-save-default" title="Every visitor gets these values"><i class="fa-solid fa-floppy-disk"></i> Save for everyone</button>
           <button type="button" id="reverb-tuner-undo" class="f0ck-tuner-btn-reset" title="Back to what is saved"><i class="fa-solid fa-rotate-left"></i> Undo</button>
           <button type="button" id="reverb-tuner-reset" class="f0ck-tuner-btn-reset" title="The values a new site starts with">Defaults</button>
@@ -7179,11 +7180,11 @@ window.cancelAnimFrame = (function () {
     (() => {
       const rowsEl = panel.querySelector('#reverb-tuner-rows');
       const infoEl = panel.querySelector('#reverb-tuner-info');
-      const [saveBtn, undoBtn, resetBtn] = ['save', 'undo', 'reset'].map(n => panel.querySelector(`#reverb-tuner-${n}`));
-      const secs = (v) => `${(v / 1000).toFixed(2)} s`;
+      const [saveBtn, undoBtn, resetBtn, sampleBtn] = ['save', 'undo', 'reset', 'sample'].map(n => panel.querySelector(`#reverb-tuner-${n}`));
+      const secs = (v) => `${(v / 1000).toFixed(v % 100 ? 2 : 1)} s`;
       const ROWS = [
         { key: 'level', set: 'websrv.video_echo.level', label: 'Strength', min: 0, max: 100, step: 1, show: (v) => `${v}%` },
-        { key: 'fade', set: 'websrv.video_echo.fade', label: 'Length (how slowly it fades)', min: 50, max: 2000, step: 10, show: secs },
+        { key: 'length', set: 'websrv.video_echo.length', label: 'Length (until it is gone)', min: 300, max: 8000, step: 100, show: secs },
         { key: 'tone', set: 'websrv.video_echo.tone', label: 'Tone (low: muffled, high: clear)', min: 200, max: 20000, step: 100, show: (v) => `${(v / 1000).toFixed(1)} kHz` },
         { key: 'next', set: 'websrv.video_echo.next', label: 'Next video fades in over', min: 0, max: 3000, step: 50, show: secs },
       ];
@@ -7200,10 +7201,11 @@ window.cancelAnimFrame = (function () {
         });
         saveBtn.disabled = undoBtn.disabled = !changed();
         resetBtn.disabled = !a || ROWS.every(r => a.tune[r.key] === a.defaults[r.key]);
+        sampleBtn.disabled = !a || !a.able;
         infoEl.textContent = !a || !a.able ? 'This browser plays no reverb.'
-          : !a.wanted() ? 'You have "Reverb between videos" switched off in your settings: nothing to hear here.'
-          : changed() ? 'Only you hear this so far. Pause a playing video to listen.'
-          : 'Move a slider, then pause a playing video to listen.';
+          : !a.wanted() ? 'You have "Reverb between videos" switched off in your settings.'
+          : changed() ? 'Only you hear this so far. Play the sample, or pause a video.'
+          : 'Move a slider, then play the sample or pause a video.';
       };
       ROWS.forEach(r => {
         const row = document.createElement('div');
@@ -7219,6 +7221,7 @@ window.cancelAnimFrame = (function () {
         row.append(head, r.input);
         rowsEl.appendChild(row);
       });
+      sampleBtn.addEventListener('click', () => api().sample());
       undoBtn.addEventListener('click', () => { api().set(api().saved); render(); });
       resetBtn.addEventListener('click', () => { api().set(api().defaults); render(); });
       saveBtn.addEventListener('click', async () => {
@@ -14193,7 +14196,6 @@ window.cancelAnimFrame = (function () {
     // Reverted to native-only
 
     if (!options.keepMedia) {
-      if (!options.direction) window.f0ckEcho?.ring(); // (a step has done it: f0ckSkim)
       if (!options.direction && !options.cube) {
         stopMedia(); // Abort previous media immediately if not sliding out (or turning: the cube's still)
       } else {

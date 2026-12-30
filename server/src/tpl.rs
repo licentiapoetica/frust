@@ -1056,7 +1056,7 @@ fn bool_or(v: Option<&Value>) -> Option<bool> {
 /// `websrv.video_echo` for the reverb between videos (f0ck-core.js f0ckEcho): the numbers that are set.
 fn video_echo(cfg: &Config) -> Value {
     let set = |k: &str| Some((k.to_string(), json!(cfg.get(&format!("websrv.video_echo.{k}")).as_i64()?)));
-    Value::Object(["level", "fade", "next", "tone"].into_iter().filter_map(set).collect())
+    Value::Object(["level", "length", "next", "tone"].into_iter().filter_map(set).collect())
 }
 
 /// `websrv.bad_apple` for the Konami code: `{ theme, sound }`, or null when `enabled: false`.
@@ -4772,12 +4772,12 @@ mod tests {
     fn video_echo_settings_reach_the_script_tag() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let cfg = crate::media::test_cfg("websrv: { video_echo: { level: 25, fade: 800, tone: \"'><script>\" } }");
+        let cfg = crate::media::test_cfg("websrv: { video_echo: { level: 25, length: 800, tone: \"'><script>\" } }");
         let html = env.get_template("snippets/f0ck-core-script.html").unwrap().render(to_jvalue(json!({ "video_echo": video_echo(&cfg) }))).unwrap();
-        assert!(html.contains(r#"data-echo='{"fade": 800, "level": 25}'"#), "{html}");
+        assert!(html.contains(r#"data-echo='{"length": 800, "level": 25}'"#), "{html}");
         let js = std::fs::read_to_string(root.join("public/s/js/f0ck-core.js")).unwrap();
         let set = |k: &str| crate::site_config::find(&format!("websrv.video_echo.{k}")).unwrap().default;
-        let line = format!("const DEFAULTS = {{ level: {}, fade: {}, next: {}, tone: {} }};", set("level"), set("fade"), set("next"), set("tone"));
+        let line = format!("const DEFAULTS = {{ level: {}, length: {}, next: {}, tone: {} }};", set("level"), set("length"), set("next"), set("tone"));
         assert!(js.contains(&line), "{line}");
     }
 
