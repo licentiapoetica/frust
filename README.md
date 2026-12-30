@@ -58,6 +58,23 @@ made with instead of `f0ckm` (`POSTGRES_USER`/`POSTGRES_DB`/`POSTGRES_PASSWORD` 
 also without a dump). Uploaded files aren't in the dump: copy them into
 `f0ckm-data/` (the folders are listed in `docker-compose.yml`).
 
+Moving from **f0ck-rs** (with Postgres; SQLite and MariaDB aren't supported):
+
+```bash
+pg_dump -Fc f0ck > f0ck.dump                                          # on the f0ck-rs server
+./install.sh --import-db f0ck.dump --import-files /path/to/f0ck-rs    # the folder with public/ and deleted/
+```
+
+This brings accounts with their passwords, items under their old numbers, deleted ones (in the
+trash), ratings, tags, NSFP tags, favorites, avatars and settings, and copies the files. The old
+folder is only read. The dump is converted in a separate database and checked before it is swapped
+in; a list shows what couldn't be kept as it was (two accounts with the same name, for example). Do a trial
+run while the old site is up, then stop it and run the same two commands again: only new files are
+copied. Everything made in f0ckm since the trial is replaced. Everybody logs in again; IRC and
+Telegram accounts linked by name have to be linked again. Old `/users/…`, `/tags/…` and `/f0cks/…`
+links lead to the new pages. Without Docker: load the dump into a database of its own and run
+`DB_NAME=<it> f0ckm import-f0ck-rs --files /path/to/f0ck-rs` (`--check` only shows what would come over).
+
 Postgres (`127.0.0.1:5454`) and the app (`127.0.0.1:1337`) only listen on the server itself; public
 traffic goes through nginx-proxy or your own proxy.
 

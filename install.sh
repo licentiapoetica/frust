@@ -30,6 +30,11 @@
 # separate database and only swapped in once it loaded completely, so a failed import changes nothing.
 # Uploaded files are not in the dump: copy them into f0ckm-data/ (see docker-compose.yml for the folders).
 #
+# Moving from f0ck-rs (Postgres): ./install.sh --import-db f0ck.dump --import-files /path/to/f0ck-rs takes
+# a pg_dump of it the same way, turns it into f0ckm's database before it is swapped in, and copies the
+# files from the f0ck-rs folder (only read, never changed). Works as often as you like: try it while the
+# old site runs, then once more with a fresh dump; files that are here already aren't copied again.
+#
 # Postgres: a new install starts on the current version (PG_TARGET below, kept as PG_MAJOR in .env). An
 # older database is upgraded on the next run, by itself: f0ckm is stopped, the database dumped (into
 # f0ckm-data/pg-upgrade/), restored into a new Postgres, checked table by table, and f0ckm started again.
@@ -48,6 +53,7 @@ warn() { printf '\033[33mwarning: %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
 IMPORT_DB=${IMPORT_DB:-}
+IMPORT_FILES=${IMPORT_FILES:-}
 UPGRADE_DB=
 ROLLBACK_DB=
 UPDATE=
@@ -56,6 +62,8 @@ while [ $# -gt 0 ]; do
         update|--update) UPDATE=1; shift ;;
         --import-db) [ $# -ge 2 ] || die "--import-db needs a dump file"; IMPORT_DB=$2; shift 2 ;;
         --import-db=*) IMPORT_DB=${1#*=}; shift ;;
+        --import-files) [ $# -ge 2 ] || die "--import-files needs the f0ck-rs folder"; IMPORT_FILES=$2; shift 2 ;;
+        --import-files=*) IMPORT_FILES=${1#*=}; shift ;;
         --upgrade-db) UPGRADE_DB=1; shift ;;
         --rollback-db) ROLLBACK_DB=1; shift ;;
         -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
@@ -80,6 +88,12 @@ dump_owner() {
         | sed -E 's/OWNER TO "?//'; } || true
 }
 [ -n "$IMPORT_DB" ] && resolve_dump
+if [ -n "$IMPORT_FILES" ]; then
+    [ -n "$IMPORT_DB" ] || die "--import-files goes with --import-db (a pg_dump of the f0ck-rs database)"
+    IMPORT_FILES=${IMPORT_FILES/#\~/$HOME}
+    [ -d "$IMPORT_FILES/public/b" ] || die "'$IMPORT_FILES' is no f0ck-rs folder (it has no public/b)"
+    IMPORT_FILES=$(cd "$IMPORT_FILES" && pwd)
+fi
 START_DIR=$PWD
 cd "$(dirname "$0")"
 
@@ -115,6 +129,7 @@ if [ -n "$UPDATE" ]; then
     [ "$n" -le 30 ] || echo "    ... and $((n - 30)) more"
     args=()
     [ -z "$IMPORT_DB" ] || args+=(--import-db "$IMPORT_DB")
+    [ -z "$IMPORT_FILES" ] || args+=(--import-files "$IMPORT_FILES")
     [ -z "$UPGRADE_DB" ] || args+=(--upgrade-db)
     [ -z "$ROLLBACK_DB" ] || args+=(--rollback-db)
     UPDATED_FROM=$from UPDATED_TO=$to exec bash ./install.sh ${args[@]+"${args[@]}"}
@@ -599,6 +614,24 @@ case $rc in
 esac
 
 # ── Database import ──────────────────────────────────────────────────────────────
+# The database $1 holds a dump of f0ck-rs: f0ckm converts it there and copies the files. $2: the current
+# database (empty: none); an earlier import's thumbnails keep their names.
+F0CK_RS=
+import_f0ck_rs() {
+    local mount=() args=(import-f0ck-rs --yes) z=
+    F0CK_RS=1
+    say "This is a f0ck-rs database: converting it"
+    if [ -n "$IMPORT_FILES" ]; then
+        # SELinux: containers may only read files labelled for them
+        [ "$(getenforce 2>/dev/null)" = Enforcing ] && z=,z
+        mount=(-v "$IMPORT_FILES:/f0ck-rs:ro$z")
+        args+=(--files /f0ck-rs)
+        # Creates the data folders for the app user
+        compose run --rm --no-deps f0ckm-init
+    fi
+    [ -z "$2" ] || args+=(--keep-names-from "$2")
+    compose run --rm --no-deps -T -e DB_NAME="$1" ${mount[@]+"${mount[@]}"} f0ckm "${args[@]}"
+}
 import_db() {
     local user name tmp tables ans magic owner
     pg() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' f0ckm-db "$@"; }
@@ -653,6 +686,13 @@ import_db() {
     fi || { pg dropdb -U "$user" --if-exists "$tmp"; die "the import failed (see above); the database was not changed"; }
     sql "$tmp" "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'items'" | grep -q 1 \
         || { pg dropdb -U "$user" --if-exists "$tmp"; die "$IMPORT_DB has no items table, is it an f0ckm database dump?"; }
+    # Without comments it is another f0ck's
+    if ! sql "$tmp" "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'comments'" | grep -q 1; then
+        import_f0ck_rs "$tmp" "$([ "$tables" = 0 ] || echo "$name")" \
+            || { pg dropdb -U "$user" --if-exists "$tmp"; die "converting the f0ck-rs database failed (see above); the database was not changed"; }
+    elif [ -n "$IMPORT_FILES" ]; then
+        warn "--import-files is only for f0ck-rs; copy the files of an f0ckm site into f0ckm-data/ yourself"
+    fi
 
     # f0ckm must not use the database while it is swapped (it is started again below)
     docker stop f0ckm >/dev/null 2>&1 || true
@@ -660,6 +700,10 @@ import_db() {
     sql postgres "ALTER DATABASE \"$tmp\" RENAME TO \"$name\""
     say "Imported $(sql "$name" "SELECT count(*) FROM items") items and $(sql "$name" "SELECT count(*) FROM \"user\"") users${PGU_FROM:+ into Postgres $PG_TARGET}"
     [ -n "$PGU_FROM" ] && return
+    if [ -n "$F0CK_RS" ]; then
+        [ -n "$IMPORT_FILES" ] || warn "the files are missing: run it again with --import-files /path/to/f0ck-rs"
+        return 0
+    fi
     echo "    f0ckm updates the schema on its first start."
     echo "    Uploaded files are not part of the dump: copy them into f0ckm-data/ (folders: docker-compose.yml)"
 }
@@ -855,6 +899,13 @@ elif [ -n "$SITE_DOMAIN" ]; then
     echo
 else
     say "Done: http://localhost:1337"
+fi
+if [ -n "$F0CK_RS" ] && [ -n "$IMPORT_FILES" ]; then
+    echo "    f0ckm makes a few pictures f0ck-rs didn't have. Do that once now (the site works meanwhile):"
+    echo "      ${SUDO:+sudo }docker exec f0ckm f0ckm regen --blur --missing    blurred thumbnails"
+    echo "      ${SUDO:+sudo }docker exec f0ckm f0ckm sizes                     widths and heights"
+    echo "      ${SUDO:+sudo }docker exec f0ckm f0ckm previews                  previews of the whole picture"
+    echo "      ${SUDO:+sudo }docker exec f0ckm f0ckm rehash --phash            finding similar uploads"
 fi
 echo "    Logs: ${SUDO:+sudo }$COMPOSE logs -f f0ckm    Settings: config.yaml (picked up live)"
 if [ -n "$PGU_DONE" ]; then
