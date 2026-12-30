@@ -4879,6 +4879,28 @@ mod tests {
         }
     }
 
+    /// Wherever a head has `<meta name="description">`, it also has og:title and og:description:
+    /// Anubis copies the tags into its check page as `<meta property=...>`, where the plain
+    /// description is lost, and link previews then show the check page's own text.
+    #[test]
+    fn descriptions_come_with_og_tags() {
+        let views = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../views");
+        for head in [
+            "snippets/header.html",
+            "frontends/w0bm/partials/head-assets.html",
+            "frontends/f0ckv2/snippets/header.html",
+            "frontends/f0ckgle/snippets/head.html",
+            "frontends/f0ckyou/snippets/head.html",
+            "frontends/chan/snippets/head.html",
+        ] {
+            let html = std::fs::read_to_string(views.join(head)).unwrap();
+            let count = |tag: &str| html.matches(tag).count();
+            assert!(count(r#"<meta name="description""#) > 0, "{head}");
+            assert_eq!(count(r#"<meta name="description""#), count(r#"<meta property="og:description""#), "{head}: og:description");
+            assert!(count(r#"<meta property="og:title""#) >= 2, "{head}: og:title for items and for other pages");
+        }
+    }
+
     /// Every text size has its rule in f0ckm.css, w0bm-fe.css, f0ckv2.css, f0ckgle.css, f0ckyou.css and chan.css.
     #[test]
     fn text_sizes_have_css() {

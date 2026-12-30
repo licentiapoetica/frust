@@ -26,6 +26,7 @@
   {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
   {% if not (no_preview is defined and no_preview) %}
   <meta name="description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
+  <meta property="og:description" content="{% if (page_meta is defined and page_meta and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}">
   {% endif %}
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="theme-color" content="{{ ("#ffffff" if fy_scheme == "light" else "#0f0f0f") }}" data-light="#ffffff" data-dark="#0f0f0f">
@@ -40,6 +41,9 @@
   <meta property="og:url" content="https://{{ domain }}/{{ fy_item_ref }}">
   <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
   <meta property="og:type" content="website">
+  {% else %}
+  <meta property="og:site_name" content="{{ domain }}">
+  <meta property="og:title" content="{{ fy_doc_title }}">
   {% endif %}
   {% endif %}
   <link rel="icon" {% if custom_favicon %}href="{{ custom_favicon }}"{% else %}type="image/svg+xml" href="/s/fe/f0ckyou/img/favicon.svg?v={{ mtime("/public/s/fe/f0ckyou/img/favicon.svg") }}"{% endif %}>
