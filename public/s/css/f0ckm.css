@@ -6851,6 +6851,13 @@ body.layout-legacy .scroll-to-bottom svg {
   line-height: 1;
 }
 
+/* the name's clipped box needs room for g, j, p, y; it takes up as much as a line of 1 */
+.comment-header-left .comment-author {
+  line-height: 1.4;
+  margin-top: -0.2em;
+  margin-bottom: -0.2em;
+}
+
 .pinned-badge {
   background: var(--accent);
   color: var(--nav-bg);
