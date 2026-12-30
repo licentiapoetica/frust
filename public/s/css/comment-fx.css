@@ -320,7 +320,15 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   height: 100%;
 }
 .f0ck-skim-pic:not(.is-whole) > .f0ck-skim-whole,
-.f0ck-skim-pic.is-whole > :not(.f0ck-skim-whole) { visibility: hidden; }
+.f0ck-skim-pic.is-whole:not(.is-late) > :not(.f0ck-skim-whole) { visibility: hidden; }
+.f0ck-skim-pic.is-late > .f0ck-skim-whole { animation: f0ck-skim-in 0.15s linear; }
+/* without the cube: one picture fades into the next (f0ckSkim's blendIn) */
+.f0ck-skim-pic.is-coming { visibility: hidden; }
+.f0ck-skim-pic.is-coming > * { visibility: hidden !important; }
+.f0ck-skim-pic.is-in { animation: f0ck-skim-in 0.14s ease-out; }
+.f0ck-skim-pic.is-out { animation: f0ck-skim-out 0.22s ease-in forwards; }
+@keyframes f0ck-skim-in { from { opacity: 0; } }
+@keyframes f0ck-skim-out { to { opacity: 0; } }
 /* the thumbnail dissolving into the real file (a canvas in the picture's place) */
 .f0ck-skim-fx {
   position: absolute;
@@ -340,17 +348,21 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
   inset: 0;
   transform-style: preserve-3d;
   transform: translateZ(calc(var(--skim-w) / -2)) rotateY(var(--skim-angle, 0deg));
-  transition: transform 0.35s cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 .f0ck-skim-face {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
   transform: rotateY(var(--skim-side, 0deg)) translateZ(calc(var(--skim-w) / 2));
-  filter: brightness(0.45);
-  transition: filter 0.35s ease-out;
 }
-.f0ck-skim-face.is-front { filter: none; }
+/* darker the further it is turned away */
+.f0ck-skim-face > .f0ck-skim-pic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--skim-shade, 0);
+}
 .f0ck-skim-face-1 { --skim-side: 90deg; }
 .f0ck-skim-face-2 { --skim-side: 180deg; }
 .f0ck-skim-face-3 { --skim-side: 270deg; }

@@ -206,6 +206,8 @@
     "thumb_magnet_hint": "Beim Überfahren gleitet ein Rahmen von Thumbnail zu Thumbnail, das Thumbnail neigt sich zum Mauszeiger und lässt sich mit der Maus ziehen.",
     "item_cube": "Würfel zwischen Beiträgen",
     "item_cube_hint": "Weiter und zurück drehen den Beitrag wie einen Desktop-Würfel: der alte bleibt als Seite stehen und dreht sich weg, während der neue hereindreht.",
+    "video_echo": "Hall zwischen Videos",
+    "video_echo_hint": "Der Ton eines Videos verklingt beim Pausieren und Wechseln in einem sanften Hall, der nächste blendet ein.",
     "blur_nsfw": "NSFW weichzeichnen",
     "blur_nsfw_hint": "Zeichnet NSFW-Vorschaubilder weich.",
     "blur_nsfl": "NSFL weichzeichnen",
