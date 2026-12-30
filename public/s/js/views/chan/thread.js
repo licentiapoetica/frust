@@ -156,7 +156,6 @@
     // Shown at once; undone if the server says no
     setFavButton(btn, !wasFaved);
     btn.classList.add('is-busy');
-    if (navigator.vibrate) navigator.vibrate(50);
     try {
       const data = await post(form);
       if (rehostFirst) {

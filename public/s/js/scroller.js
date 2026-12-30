@@ -3966,7 +3966,6 @@
           }
           if (data.type === 'notify') {
             pollNotifCount(); // instant re-fetch on live push
-            if (navigator.vibrate) navigator.vibrate([200, 80, 200]);
           }
         } catch {}
       };

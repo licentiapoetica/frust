@@ -255,7 +255,7 @@
     "receive_user_notifications": "Benutzerhinweise erhalten",
     "receive_user_notifications_hint": "Hinweise für Kommentarantworten, Erwähnungen und Faden-Aktivitäten umschalten.",
     "do_not_disturb": "Ich wünsche keine Störung",
-    "do_not_disturb_hint": "Unterdrückt jegliche Hinweise und haptisches Beben.",
+    "do_not_disturb_hint": "Unterdrückt jegliche Hinweise.",
     "content_filters": "Inhaltsfilter",
     "save": "Speichern",
     "account": "Konto",

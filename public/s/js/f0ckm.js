@@ -19880,9 +19880,6 @@ class NotificationSystem {
         }
         if (data.type === 'notify') {
           this.pollDebounced();
-          const dnd = window.f0ckSession?.do_not_disturb === true;
-          // Haptic feedback on mobile (supported: Chrome for Android, not iOS)
-          if (!dnd && navigator.vibrate) navigator.vibrate([200, 80, 200]);
           // Live Grid Highlight
           if (data.data && data.data.item_id) {
             const itemId = data.data.item_id;
@@ -20055,8 +20052,6 @@ class NotificationSystem {
           }
         } else if (data.type === 'private_message') {
           window.f0ckDebug(`[SSE] Private message received from user ${data.data?.sender_id}`);
-          // Haptic feedback for DMs (distinct double-pulse pattern)
-          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
           // Dispatch event for messages.js thread live-update
           window.dispatchEvent(new CustomEvent('dm:incoming', { detail: data.data }));
           if (window.DMSystem) {
@@ -23724,7 +23719,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 })();
 
-// ── Steuerung haptic & press feedback ─────────────────────────────────────────
+// ── Steuerung press feedback ──────────────────────────────────────────────────
 (function() {
   let lastFeedbackTime = 0;
   let lastPointerDownTime = 0;
@@ -23733,7 +23728,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!el) return null;
     const steuerungEl = el.closest && el.closest('.steuerung a, .steuerung button, .steuerung [role="button"]');
     if (steuerungEl) return steuerungEl;
-    // "Back to top" below the comments: same haptics / press state as the nav controls
+    // "Back to top" below the comments: same press state as the nav controls
     const toTop = el.closest && el.closest('.mobile-scroll-to-top');
     if (toTop) return toTop;
     if (el.id === 'prev' || (el.classList && el.classList.contains('nav-prev')) || (el.closest && el.closest('.arrow-prev, .previous-post'))) {
@@ -23764,10 +23759,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (now - lastFeedbackTime < 15) return;
     lastFeedbackTime = now;
     lastPointerDownTime = now;
-
-    if (navigator.vibrate) {
-      try { navigator.vibrate(25); } catch (e) {}
-    }
 
     if (steuerungTarget.classList) {
       steuerungTarget.classList.remove('is-clicked');
@@ -24010,7 +24001,7 @@ document.addEventListener('click', (e) => {
   const sc = window._f0ckScrollerFor ? window._f0ckScrollerFor(btn) : null;
   if (sc) sc.scrollTo({ top: 0, behavior: 'smooth' });
   else window.scrollTo({ top: 0, behavior: 'smooth' });
-  // Sound + haptics come from the shared steuerung feedback (resolveSteuerungTarget)
+  // Press feedback comes from the shared steuerung feedback (resolveSteuerungTarget)
 });
 
 // ── Spoiler Tags Event Delegation ─────────────────────────────────────────────
@@ -25750,7 +25741,6 @@ window.BulkSelection = (() => {
           if (typeof window.clearHoverPreview === 'function') {
             window.clearHoverPreview();
           }
-          if (navigator.vibrate) try { navigator.vibrate(45); } catch {}
           if (!isSelectionMode) enterSelectionMode();
           toggleThumb(holdThumb);
           holdThumb = null;
@@ -25801,7 +25791,6 @@ window.BulkSelection = (() => {
           if (typeof window.clearHoverPreview === 'function') {
             window.clearHoverPreview();
           }
-          if (navigator.vibrate) try { navigator.vibrate(50); } catch {}
           if (!isSelectionMode) enterSelectionMode();
           toggleThumb(touchHoldThumb);
           touchHoldThumb = null;

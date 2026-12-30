@@ -4785,7 +4785,6 @@ class CommentSystem {
                             holdTimer = setTimeout(() => {
                                 holdFired = true;
                                 lastHoldTime = Date.now();
-                                try { navigator.vibrate?.(40); } catch(err) {}
                                 onHold();
                             }, 500);
                         }

@@ -9,6 +9,8 @@
   window.CAP_CUSTOM_WASM_URL = '/s/cap/cap_wasm_bg.wasm';
   // No tracking parameters on the credits link (in case it ever shows)
   window.CAP_DISABLE_WIDGET_REF = true;
+  // No vibration on phones
+  window.CAP_DISABLE_HAPTICS = true;
 
   // Remove the widget's "Cap" credits link. The widget puts it back with !important inline styles
   // when it starts and on every solve, so each widget's shadow root is watched and the link dropped

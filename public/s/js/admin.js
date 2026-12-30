@@ -330,9 +330,8 @@
       btn.classList.add('fav-pop');
     });
 
-    // Instant flash message & vibration feedback
+    // Instant flash message
     window.flashMessage((window.f0ckI18n && (isNowFav ? window.f0ckI18n.fav_added : window.f0ckI18n.fav_removed)) || (isNowFav ? 'ADDED TO FAVORITES' : 'REMOVED FROM FAVORITES'));
-    if (navigator.vibrate) navigator.vibrate(50);
 
     if (postid && window.invalidateItemCache) {
       window.invalidateItemCache(postid);

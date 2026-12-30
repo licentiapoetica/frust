@@ -263,7 +263,7 @@
     "receive_user_notifications": "Receive User Notifications",
     "receive_user_notifications_hint": "Toggle notifications for comment replies, mentions, and thread activity.",
     "do_not_disturb": "Do Not Disturb",
-    "do_not_disturb_hint": "Simply suppresses all notifications and haptic feedback.",
+    "do_not_disturb_hint": "Simply suppresses all notifications.",
     "content_filters": "Content Filters",
     "save": "Save",
     "prefs_saved": "Settings saved.",

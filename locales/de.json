@@ -263,7 +263,7 @@
     "receive_user_notifications": "Benutzerbenachrichtigungen erhalten",
     "receive_user_notifications_hint": "Benachrichtigungen für Kommentarantworten, Erwähnungen und Thread-Aktivitäten umschalten.",
     "do_not_disturb": "Bitte nicht stören",
-    "do_not_disturb_hint": "Unterdrückt einfach alle Benachrichtigungen und haptisches Feedback.",
+    "do_not_disturb_hint": "Unterdrückt einfach alle Benachrichtigungen.",
     "content_filters": "Inhaltsfilter",
     "save": "Speichern",
     "prefs_saved": "Einstellungen gespeichert.",
