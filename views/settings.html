@@ -741,6 +741,24 @@
       </div>
       {% endif %}
 
+      <script type="application/json" id="passkey-card-data">{{ {
+        "lang": lang,
+        "stored_in": t("settings.passkey_card_stored_in"),
+        "unknown": t("settings.passkey_card_unknown"),
+        "unknown_hint": t("settings.passkey_card_unknown_hint"),
+        "identity": t("settings.passkey_card_identity"),
+        "identity_hint": t("settings.passkey_card_identity_hint"),
+        "synced": t("settings.passkey_card_synced"),
+        "synced_hint": t("settings.passkey_card_synced_hint"),
+        "hardware": t("settings.passkey_card_hardware"),
+        "hardware_hint": t("settings.passkey_card_hardware_hint"),
+        "current": t("settings.passkey_card_current"),
+        "current_hint": t("settings.passkey_card_current_hint"),
+        "credential_id": t("settings.passkey_card_credential_id"),
+        "added": t("settings.passkey_card_added"),
+        "last_used": t("settings.passkey_card_last_used"),
+        "in_use": t("settings.passkey_card_in_use")
+      }|tojson }}</script>
       <script src="/s/js/views/settings.passkey-card.js?v={{ mtime("/public/s/js/views/settings.passkey-card.js") }}"></script>
 
       {% if session.is_anon %}
