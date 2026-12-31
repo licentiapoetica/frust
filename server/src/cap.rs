@@ -96,12 +96,13 @@ pub enum Place {
     Report,
     Upload,
     Comment,
+    Tag,
     /// Guests posting on a board without a captcha of its own
     Board,
 }
 
 impl Place {
-    pub const ALL: [Place; 6] = [Place::Register, Place::Login, Place::Report, Place::Upload, Place::Comment, Place::Board];
+    pub const ALL: [Place; 7] = [Place::Register, Place::Login, Place::Report, Place::Upload, Place::Comment, Place::Tag, Place::Board];
 
     fn config_key(self) -> &'static str {
         match self {
@@ -110,6 +111,7 @@ impl Place {
             Place::Report => "cap.kind_report",
             Place::Upload => "cap.kind_upload",
             Place::Comment => "cap.kind_comment",
+            Place::Tag => "cap.kind_tag",
             Place::Board => "cap.kind_board",
         }
     }
@@ -122,6 +124,7 @@ impl Place {
             Place::Report => "captcha_report",
             Place::Upload => "captcha_upload",
             Place::Comment => "captcha_comment",
+            Place::Tag => "captcha_tag",
             Place::Board => "captcha_board",
         }
     }
@@ -198,9 +201,9 @@ pub fn register(r: &mut Router) {
     r.post(r"^\/api\/cap\/pass\/?$", pass_grant);
 }
 
-// ── Captcha for uploads and comments ────────────────────────────────────────
+// ── Captcha for uploads, comments and tags ────────────────────────────────────────
 //
-// `cap.uploads` / `cap.comments`: "off" (default), "anon" (anonymous accounts only) or "all".
+// `cap.uploads` / `cap.comments` / `cap.tags`: "off" (default), "anon" (anonymous accounts only) or "all".
 // Who [`exempt`] names and API-key uploads never need it. Solving one captcha gives the account a
 // pass for that action for `cap.pass_minutes` (default 10), so a multi-file upload or a few
 // comments in a row don't each need a new one. `pass_minutes: 0` makes every upload and every
@@ -211,15 +214,18 @@ pub fn register(r: &mut Router) {
 pub enum Scope {
     Upload,
     Comment,
+    /// Adding tags to an item (those given with an upload belong to the upload)
+    Tag,
 }
 
 impl Scope {
-    pub const ALL: [Scope; 2] = [Scope::Upload, Scope::Comment];
+    pub const ALL: [Scope; 3] = [Scope::Upload, Scope::Comment, Scope::Tag];
 
     pub fn name(self) -> &'static str {
         match self {
             Scope::Upload => "upload",
             Scope::Comment => "comment",
+            Scope::Tag => "tag",
         }
     }
 
@@ -231,6 +237,7 @@ impl Scope {
         match self {
             Scope::Upload => "cap.uploads",
             Scope::Comment => "cap.comments",
+            Scope::Tag => "cap.tags",
         }
     }
 
@@ -240,6 +247,7 @@ impl Scope {
             match self {
                 Scope::Upload => Place::Upload,
                 Scope::Comment => Place::Comment,
+                Scope::Tag => Place::Tag,
             },
         )
     }
@@ -304,6 +312,17 @@ pub fn take(cfg: &Config, session: &crate::session::Session, scope: Scope) -> bo
     let now = crate::util::now_ms();
     // Atomic, so two parallel requests can't share one pass
     PASSES.remove_if(&(session.id, scope), |_, exp| *exp > now).is_some()
+}
+
+/// [`take`] for a plain form: without JavaScript its picture captcha (cap_image.rs) stands in for the popup.
+pub async fn take_form(cfg: &Config, req: &mut Req, session: &crate::session::Session, scope: Scope) -> bool {
+    if let Some(id) = req.post_str("cap-image-id").await {
+        let answer = req.post_str("cap-image-answer").await;
+        if matches!(verify_form(scope.kind(cfg), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
+            grant(cfg, session, scope);
+        }
+    }
+    take(cfg, session, scope)
 }
 
 /// How long a pass from `pass_minutes: 0` stays usable when nothing uses it.
@@ -551,7 +570,7 @@ mod tests {
         };
         let c = cfg(json!({ "enabled": true, "kind": "letters", "kind_report": "puzzles", "kind_login": "off", "kind_comment": "default" }));
         let kinds: Vec<_> = Place::ALL.into_iter().map(|p| kind(&c, p).name()).collect();
-        assert_eq!(kinds, ["letters", "", "puzzles", "letters", "letters", "letters"]);
+        assert_eq!(kinds, ["letters", "", "puzzles", "letters", "letters", "letters", "letters"]);
         assert!(in_use(&c, Kind::Puzzles) && in_use(&c, Kind::Letters));
         // nothing chosen: puzzles; switched off: none anywhere
         assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": true })), p) == Kind::Puzzles));

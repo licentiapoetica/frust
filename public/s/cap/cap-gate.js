@@ -1,5 +1,5 @@
 /*
- * Captcha popup before uploads and comments (`cap.uploads` / `cap.comments` in the config).
+ * Captcha popup before uploads, comments and adding tags (`cap.uploads` / `cap.comments` / `cap.tags`).
  *
  *   try { await window.f0ckCaptchaGate('upload'); } catch { return; }   // rejects when cancelled
  *
@@ -8,6 +8,9 @@
  * the moving letters, as set for that action) on first use, and after solving trades the token for a
  * pass (POST /api/cap/pass). The server enforces the same rule, so skipping this only gets the
  * request refused.
+ *
+ * Adding tags needs no call: every script's request to /api/v2/tags/… that is refused for the captcha
+ * opens the popup and is sent again once it is solved.
  */
 (() => {
   if (window.f0ckCaptchaGate) return;
@@ -85,5 +88,16 @@
     })();
     pending.set(scope, p);
     try { return await p; } finally { pending.delete(scope); }
+  };
+
+  const send = window.fetch;
+  window.fetch = async function (input, init) {
+    const res = await send.call(this, input, init);
+    if (res.status !== 403 || typeof input !== 'string' || !input.startsWith('/api/v2/tags/')) return res;
+    const data = await res.clone().json().catch(() => null);
+    if (data?.captcha_required !== 'tag') return res;
+    // cancelled: the script gets the refusal and shows its message
+    try { await window.f0ckCaptchaGate('tag'); } catch { return res; }
+    return send.call(this, input, init);
   };
 })();
