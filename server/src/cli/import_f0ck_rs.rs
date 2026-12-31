@@ -121,7 +121,7 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
 
 /// Rows of the old tables next to those of the new ones.
 const COUNTS: [(&str, &str, &str); 6] = [
-    ("accounts", r#"f0ck_rs."user""#, r#"public."user""#),
+    ("accounts", r#"f0ck_rs."user""#, r#"public."user" WHERE id IN (SELECT id FROM m_user)"#),
     ("items", "f0ck_rs.items", "public.items"),
     ("  of them deleted", "f0ck_rs.items WHERE NOT pg_temp.is_on(active::text)", "public.items WHERE is_deleted"),
     ("tags", "f0ck_rs.tags t WHERE slugify(t.tag) NOT IN ('sfw', 'nsfw', 'nsfp', 'nsfl')", "public.tags WHERE id > 4"),
@@ -480,6 +480,7 @@ mod tests {
     async fn a_f0ck_rs_site_comes_over() {
         let Some(b) = crate::testdb::blank().await else { return };
         load(&b.db).await;
+        sqlx::raw_sql("UPDATE items SET mode_tag = 1 WHERE id = 4").execute(&b.db).await.unwrap();
         let st = crate::testdb::state_for(&b.db);
         let root = std::env::temp_dir().join(format!("f0ckm-f0ckrs-{}", crate::util::random_hex(6)));
         let (old, here) = (root.join("old"), root.join("here"));
@@ -519,7 +520,11 @@ mod tests {
         crate::cli::seed(&st).await.unwrap();
 
         assert_eq!(
-            list(&b.db, r#"SELECT concat_ws(' ', id, login, "user", admin, to_char(created_at, 'YYYY-MM-DD')) FROM "user" ORDER BY id"#).await,
+            list(
+                &b.db,
+                r#"SELECT concat_ws(' ', id, login, "user", admin, to_char(created_at, 'YYYY-MM-DD')) FROM "user" WHERE login <> 'deleted_user' ORDER BY id"#
+            )
+            .await,
             ["1 alice Alice t 2020-09-13", "2 bob Bob f 2020-09-13", "5 bob_5 bob_5 f 2020-09-13"]
         );
         let hash: String = sqlx::query_scalar(r#"SELECT password FROM "user" WHERE id = 1"#).fetch_one(&b.db).await.unwrap();
@@ -534,11 +539,12 @@ mod tests {
                 "9 nine.webm c9 Bob t f f"
             ]
         );
-        // The ratings, and "music" (id 1 there) and "cat" (id 2) under new ids; one of a gone account
+        // The ratings, and "music" (id 1 there) and "cat" (id 2) under new ids. What a gone account tagged
+        // and the rating of an upload without an account are the system account's (6), not some user's
         assert_eq!(
             list(&b.db, "SELECT a.item_id || ' ' || t.tag || ' ' || a.user_id FROM tags_assign a JOIN tags t ON t.id = a.tag_id ORDER BY a.item_id, t.tag")
                 .await,
-            ["1 cat 2", "1 music 1", "1 sfw 1", "2 nsfw 2", "3 music 1", "3 sfw 1", "9 gore 2", "9 nsfw 2"]
+            ["1 cat 2", "1 music 1", "1 sfw 1", "2 nsfw 2", "3 music 6", "3 sfw 1", "4 sfw 6", "9 gore 2", "9 nsfw 2"]
         );
         let ids: Vec<i32> = sqlx::query_scalar("SELECT id FROM tags ORDER BY id").fetch_all(&b.db).await.unwrap();
         assert_eq!(ids, [1, 2, 3, 4, 7, 9, 10]);
@@ -546,7 +552,7 @@ mod tests {
         assert_eq!(list(&b.db, "SELECT user_id || ' ' || item_id FROM favorites ORDER BY 1").await, ["1 3", "2 1"]);
         assert_eq!(
             list(&b.db, "SELECT concat_ws(' ', user_id, mode, theme, coalesce(avatar::text, '-')) FROM user_options ORDER BY user_id").await,
-            ["1 3 p1nk 1", "2 0 amoled -", "5 0 amoled -"]
+            ["1 3 p1nk 1", "2 0 amoled -", "5 0 amoled -", "6 0 amoled -"]
         );
         assert_eq!(list(&b.db, "SELECT userid || ' ' || type || ' ' || alias FROM user_alias").await, ["1 telegram 12345"]);
         assert_eq!(list(&b.db, "SELECT nspname::text FROM pg_namespace WHERE nspname = 'f0ck_rs'").await, [""; 0]);
@@ -558,7 +564,7 @@ mod tests {
                 .fetch_all(&b.db)
                 .await
                 .unwrap();
-        assert_eq!(next, [10, 11, 6]);
+        assert_eq!(next, [10, 11, 7]);
 
         let read = |p: String| std::fs::read_to_string(here.join(p)).unwrap_or_default();
         let name = crate::thumbs::file;
