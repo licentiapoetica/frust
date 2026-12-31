@@ -69,6 +69,7 @@ pub fn register(r: &mut Router) {
     r.post(r"\/api\/dm\/conversation\/(?<userId>\d+)\/delete", hide_conversation);
     r.get(r"\/api\/dm\/presence\/(?<userId>\d+)", presence);
     r.exact(Method::GET, "/api/dm/unread", None, unread);
+    r.exact(Method::GET, "/api/dm/people", None, people);
     r.get(r"\/api\/dm\/resolve\/(?<username>[^/]+)", resolve);
     r.exact(Method::GET, "/messages", None, inbox_page);
     r.get(r"\/messages\/(?<username>[^/]+)", conversation_page);
@@ -412,6 +413,35 @@ async fn thread_rows(st: &AppState, me: i32, other: i32, part: Span) -> anyhow::
 async fn unhide(st: &AppState, me: i32, other: i32) -> anyhow::Result<()> {
     sql!("UPDATE user_conversation_states SET is_hidden = false WHERE user_id = ", me, " AND other_id = ", other, " AND is_hidden").execute(&st.db).await?;
     Ok(())
+}
+
+/// `GET /api/dm/people?q=`: people to write to, by the start of their name. All members with the
+/// permission `find_members`, else only those there are messages with (closed conversations too).
+async fn people(st: AppState, req: Req) -> Res {
+    let s = gate!(st, req);
+    let Some(q) = req.query("q").map(str::trim).filter(|q| !q.is_empty()) else { return j(json!({ "success": true, "people": [] }), 200) };
+    let everyone = crate::perms::can(&st, Some(&s), crate::perms::P::FindMembers) && !crate::settings::is_anonymize_session(&st.cfg(), Some(&s));
+    let pat = format!("{}%", crate::util::escape_like(q));
+    let mut sel = sql!(
+        r#"SELECT u."user" AS username, uo.display_name, uo.username_color, uo.avatar, uo.avatar_file
+           FROM "user" u LEFT JOIN user_options uo ON uo.user_id = u.id
+           WHERE u.id <> "#,
+        me(&s),
+        r#" AND (u."user" ILIKE "#,
+        pat.clone(),
+        " OR uo.display_name ILIKE ",
+        pat,
+        ")"
+    );
+    if !everyone {
+        sel.push(" AND u.id IN (SELECT recipient_id FROM private_messages WHERE sender_id = ").bind(me(&s));
+        sel.push(" UNION SELECT sender_id FROM private_messages WHERE recipient_id = ").bind(me(&s)).push(")");
+    }
+    sel.push(r#" ORDER BY u."user" LIMIT 10"#);
+    match sel.fetch_all(&st.db).await {
+        Ok(rows) => j(json!({ "success": true, "people": rows }), 200),
+        Err(e) => db_error(e, "people"),
+    }
 }
 
 async fn thread(st: AppState, req: Req) -> Res {
