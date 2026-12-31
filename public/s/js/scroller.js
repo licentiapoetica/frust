@@ -2744,10 +2744,10 @@
 
   async function fetchShareUsers(q) {
     try {
-      const r = await fetch(`/api/v2/users/suggest?q=${encodeURIComponent(q)}`);
+      const r = await fetch(`/api/dm/people?q=${encodeURIComponent(q)}`);
       const data = await r.json();
       if (!shareUserResults) return;
-      const users = data.suggestions || [];
+      const users = (data.people || []).map(u => ({ ...u, user: u.username }));
       shareUserResults.innerHTML = '';
       if (!users.length) { shareUserResults.classList.remove('show'); return; }
       users.forEach(u => renderShareRow(u, shareUserResults));

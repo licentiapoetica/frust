@@ -492,7 +492,7 @@
       const extra = q ? members.filter((m) => !convos.some((c) => c.username === m.username)) : [];
       const top = list.scrollTop;
       list.replaceChildren(...hit.map(row));
-      if (extra.length) list.append(el('p', 'dm-list-head', T.new_with), ...extra.map(row));
+      if (extra.length) list.append(...(T.new_with ? [el('p', 'dm-list-head', T.new_with)] : []), ...extra.map(row));
       if (!hit.length && !extra.length) list.append(el('p', 'dm-hint', q ? T.none_match : T.none));
       list.scrollTop = top;
     };
@@ -517,7 +517,8 @@
     let listTimer = 0;
     const listSoon = () => { clearTimeout(listTimer); listTimer = setTimeout(loadList, 150); };
 
-    // the field filters the conversations and finds members to write to
+    // the field filters the conversations and finds people to write to (all members with the permission
+    // find_members, else those of closed conversations)
     let findTimer = 0;
     find.addEventListener('input', () => {
       clearTimeout(findTimer);
@@ -526,10 +527,9 @@
       drawList();
       if (!q) return;
       findTimer = setTimeout(async () => {
-        const r = await dm.api('GET', `/api/v2/users/suggest?q=${encodeURIComponent(q)}`).catch(() => ({}));
+        const r = await dm.api('GET', `/api/dm/people?q=${encodeURIComponent(q)}`).catch(() => ({}));
         if (find.value.trim().replace(/^@/, '') !== q) return;
-        const self = String(window.f0ckSession?.user || '').toLowerCase();
-        members = (r.suggestions || []).map((u) => ({ ...u, username: u.user || u.username || u.name })).filter((u) => u.username && u.username.toLowerCase() !== self);
+        members = r.people || [];
         drawList();
       }, 200);
     });

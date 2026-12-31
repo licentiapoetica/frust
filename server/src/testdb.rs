@@ -4159,6 +4159,20 @@ mod tests {
         assert_eq!(t.get("/messages/bob", Some(&bob)).await.location.as_deref(), Some("/messages"));
         assert_eq!(t.get("/messages?to=Alice", Some(&bob)).await.location.as_deref(), Some("/messages/alice"));
 
+        // who can be found: everyone for admins, for others those they have messages with, until they
+        // get the permission
+        let found = |p: &Page| v(p)["people"].as_array().unwrap().iter().map(|u| u["username"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(found(&t.get("/api/dm/people?q=ali", Some(&root)).await), ["alice"]);
+        assert_eq!(found(&t.get("/api/dm/people?q=ali", Some(&bob)).await), ["alice"]);
+        assert!(found(&t.get("/api/dm/people?q=roo", Some(&bob)).await).is_empty());
+        assert!(t.get("/messages", Some(&bob)).await.body.contains("Find a conversation"));
+        sqlx::raw_sql(r#"UPDATE "user" SET permissions = '{"find_members": true}'::jsonb WHERE id = 11"#).execute(t.db()).await.unwrap();
+        let granted = format!("session={}", t.login(11).await);
+        assert_eq!(found(&t.get("/api/dm/people?q=roo", Some(&granted)).await), ["root"]);
+        assert!(found(&t.get("/api/dm/people?q=bo", Some(&granted)).await).is_empty());
+        assert!(t.get("/messages", Some(&granted)).await.body.contains("Find or start a conversation"));
+        assert_ne!(t.get("/api/dm/people?q=ali", None).await.status, 200);
+
         assert_eq!(t.post("/api/dm/read/10", &[csrf], &bob, true).await.status, 200);
         let rows = v(&t.get("/api/dm/thread/11", Some(&alice)).await);
         assert!(rows["messages"].as_array().unwrap().iter().all(|m| m["is_read"] == true));
