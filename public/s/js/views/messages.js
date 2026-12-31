@@ -1095,6 +1095,7 @@
       const seen = $('#dm-presence');
       const showSeen = (online, at) => {
         seen.classList.toggle('is-online', online);
+        $('.dm-head .dm-avatar-wrap').classList.toggle('is-online', online);
         seen.textContent = online ? T.online : at ? say('last_seen', { t: window.f0ckTimeAgo(at * 1000) }) : '';
       };
       const askSeen = async () => {
