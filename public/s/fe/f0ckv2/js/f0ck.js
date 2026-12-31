@@ -283,8 +283,39 @@ window.v2Page.onPage(() => {
       const no = parseInt(box.querySelector('.pagination > span.btn')?.textContent, 10) || 1;
       setGaps(prevUrl ? ((no - 1) * v2PageSize) % columns() : 0);
     };
-    alignPage();
+    // back / forward to this grid: everything it had loaded, as it was left (<navigation> keeps it),
+    // so the same spot is there again. The page just fetched shows whether that still holds: tiles
+    // gone from its middle (deleted, another filter) mean it doesn't, ones gone from its end were
+    // only pushed on by new uploads.
+    const kept = window.v2Nav?.takeGrid();
+    const keptHolds = () => {
+      const fresh = new Map([...infGrid.children].map(a => [a.getAttribute('href'), a]));
+      const old = [];
+      const after = kept.pages[kept.pages.indexOf(kept.shown) + 1]?.el;
+      for(let a = kept.shown.el; a && a !== after; a = a.nextElementSibling) old.push(a);
+      const there = old.filter(a => fresh.has(a.getAttribute('href')));
+      if(there.length < old.length / 2 || there.some((a, i) => a !== old[i])) return false;
+      // marks that changed meanwhile (new comments seen)
+      for(const a of there) {
+        const now = fresh.get(a.getAttribute('href'));
+        if(a.innerHTML !== now.innerHTML) a.replaceChildren(...now.childNodes);
+      }
+      return true;
+    };
+    if(kept && keptHolds()) {
+      infGrid.replaceChildren(...kept.nodes);
+      seen.clear();
+      infGrid.querySelectorAll(':scope > a').forEach(a => seen.add(a.getAttribute('href')));
+      pages.splice(0, 1, ...kept.pages);
+      gaps.push(...kept.gaps);
+      shownPage = kept.shown;
+      nextUrl = kept.nextUrl;
+      prevUrl = kept.prevUrl;
+      window.v2Nav.gridBack();
+    }
+    else alignPage();
     let cols = columns();
+    if(kept && kept.cols !== cols) alignPage(); // another window size meanwhile
     v2On(window, 'resize', () => { if(columns() !== cols) { cols = columns(); alignPage(); } });
     const showPage = () => {
       // the page whose tiles reach the upper third of the screen; at the very bottom the last one in view
@@ -311,6 +342,8 @@ window.v2Page.onPage(() => {
     // how far down the page in view starts, counted from the grid's start: back / forward opens that
     // page alone, so the kept scroll position is counted from there (<navigation>)
     if(window.v2Page) window.v2Page.gridOffset = () => shownPage.el.getBoundingClientRect().top - infGrid.getBoundingClientRect().top;
+    if(window.v2Page) window.v2Page.keepGrid = () => ({ nodes: [...infGrid.childNodes], gaps: [...gaps], pages: [...pages],
+      shown: shownPage, nextUrl, prevUrl, cols });
     // a page of the grid: its tiles that aren't there yet, its address and page links
     const loadPage = async url => {
       const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: window.v2Page.signal });
@@ -342,8 +375,12 @@ window.v2Page.onPage(() => {
       infEnd.classList.add('v2-loading');
       try {
         const got = await loadPage(nextUrl);
+        if(!infGrid.isConnected) return; // page left
         infGrid.appendChild(got.tiles);
         if(got.page.el) pages.push(got.page);
+        // back to a spot near the end of the page: the rest of the way is only there now
+        const below = window.v2Nav?.below() || 0;
+        if(below) window.scrollBy({ top: below, behavior: 'instant' });
         nextUrl = got.next;
       } catch(err) {
         if(err && err.name === 'AbortError') return; // page left
@@ -362,9 +399,11 @@ window.v2Page.onPage(() => {
       busyUp = true;
       try {
         const got = await loadPage(prevUrl);
+        if(!infGrid.isConnected) return; // page left
         if(got.page.el) {
           const keep = pages[0].el;
           const top = keep.getBoundingClientRect().top;
+          const from = window.scrollY;
           const n = got.tiles.childElementCount;
           const per = columns();
           infGrid.insertBefore(got.tiles, keep);
@@ -375,6 +414,7 @@ window.v2Page.onPage(() => {
           // (most browsers did it themselves by now; a needless scrollBy would stop a smooth scroll)
           const by = keep.getBoundingClientRect().top - top - above;
           if(Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
+          window.v2Nav?.moved(window.scrollY - from);
         }
         prevUrl = got.prev;
       } catch(err) {
@@ -392,7 +432,7 @@ window.v2Page.onPage(() => {
     io = new IntersectionObserver(entries => { if(entries.some(e => e.isIntersecting)) more(); },
       { rootMargin: `0px 0px ${AHEAD}px 0px` });
     io.observe(infEnd);
-    window.v2Page.onLeave(() => { io.disconnect(); window.v2Page.gridOffset = null; });
+    window.v2Page.onLeave(() => { io.disconnect(); window.v2Page.gridOffset = window.v2Page.keepGrid = null; });
   }
   // </infinite>
 
@@ -968,6 +1008,7 @@ window.v2Page.onPage(() => {
   // were picked with the old filter; take fresh ones from the page as the server has it now
   document.addEventListener('f0ck:excludedTags', async () => {
     prefetched.clear();
+    grids.clear();
     if(!document.querySelector('#prev, #next')) return;
     const at = location.href;
     const page = await fetchPage(at, { prefetch: true }).catch(() => null);
@@ -1048,6 +1089,11 @@ window.v2Page.onPage(() => {
   // another page must not scroll that one
   let placing = 0;
   let above = 0; // px of the restored position that lie above the page (the grid's previous page)
+  let below = null; // { at, px }: scrolled to `at`, the page's end; the restored position is px further
+  // grids left for another page, by the number in their history entry (v2Grid): back / forward puts
+  // them back whole (<infinite>). The last few only.
+  const grids = new Map();
+  let gridBack = false; // the page being shown got its grid back
   let dropable = false; // a page is loading and nothing of it is shown yet (f0ckSkim)
   // opts: replace (no new history entry), pop (back / forward: scroll restored), keepScroll
   const go = async (url, opts = {}) => {
@@ -1077,7 +1123,15 @@ window.v2Page.onPage(() => {
     dropable = false;
 
     if(!opts.pop) {
-      try { history.replaceState({ ...(history.state || {}), v2Scroll: window.scrollY - (window.v2Page.gridOffset?.() || 0) }, ''); } catch { /* ignore */ }
+      const grid = window.v2Page.keepGrid?.();
+      let gridNo = null;
+      if(grid) {
+        // (not counted up: after a reload the old entries must not find another grid)
+        gridNo = `${Date.now()}-${Math.random()}`;
+        grids.set(gridNo, grid);
+        if(grids.size > 5) grids.delete(grids.keys().next().value);
+      }
+      try { history.replaceState({ ...(history.state || {}), v2Grid: gridNo, v2Scroll: window.scrollY - (window.v2Page.gridOffset?.() || 0) }, ''); } catch { /* ignore */ }
     }
     if('scrollRestoration' in history) history.scrollRestoration = 'manual';
     const final = new URL(page.url);
@@ -1093,6 +1147,7 @@ window.v2Page.onPage(() => {
     placing = mine;
     await swap.scripts(scripts);
     if(placing !== mine) return; // another page took its place meanwhile and sets itself up
+    gridBack = false;
     window.v2Page.show();
     await swap.tail(doc, 'footer-data');
     swap.shown();
@@ -1103,12 +1158,15 @@ window.v2Page.onPage(() => {
       fetch(`/api/notifications/item/${data.itemId}/read`, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' } })
         .then(() => window.f0ckFrontend?.notify?.()).catch(() => {});
     }
-    const saved = opts.pop ? history.state?.v2Scroll : null;
+    // (counted from the page in view: a grid that is back whole has the pages before it, too)
+    const kept = opts.pop ? history.state?.v2Scroll : null;
+    const saved = typeof kept === 'number' && gridBack ? kept + (window.v2Page.gridOffset?.() || 0) : kept;
     const hashEl = final.hash.length > 1 ? document.getElementById(decodeURIComponent(final.hash.slice(1))) : null;
     if(typeof saved === 'number') window.scrollTo(0, saved);
     else if(hashEl) hashEl.scrollIntoView();
     else if(!opts.keepScroll) window.scrollTo(0, 0);
     above = typeof saved === 'number' ? Math.max(0, -saved) : 0;
+    below = typeof saved === 'number' && saved - window.scrollY >= 1 ? { at: window.scrollY, px: saved - window.scrollY } : null;
     placing = 0;
     document.dispatchEvent(new CustomEvent('v2:page', { detail: { url: location.href } }));
     window.f0ckSkim?.ready();
@@ -1122,8 +1180,15 @@ window.v2Page.onPage(() => {
 
   window.v2Nav = { go, reload: () => go(location.href, { replace: true, keepScroll: true }), navigable, prefetch, placing: () => placing !== 0,
     above: () => { const px = above; above = 0; return px; },
+    // (not when the visitor scrolled on meanwhile)
+    below: () => { const b = below; below = null; return b && Math.abs(window.scrollY - b.at) < 2 ? b.px : 0; },
+    // a page put above moved the scroll position by px
+    moved: px => { if(below) below.at += px; },
+    // the grid kept for the history entry shown now, once
+    takeGrid: () => { const no = history.state?.v2Grid; const g = no && grids.get(no); grids.delete(no); return g || null; },
+    gridBack: () => { gridBack = true; },
     // a setting changed by a plain GET (/mode/N): the kept pages are stale
-    forget: () => prefetched.clear(),
+    forget: () => { prefetched.clear(); grids.clear(); },
     // the address was changed in place (the endless grid shows another page's number): back / forward
     // compare against it
     setShown: href => { shownPath = pathKey(href); } };
