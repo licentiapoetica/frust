@@ -322,7 +322,9 @@ html.f0ck-shell[theme="paper"] {
   html.f0ck-shell body {
     background: var(--bg-gradient) fixed !important;
     background-color: var(--bg) !important;
-    min-height: 100vh;
+    /* important: f0ck-shell.css' chrome reset (a later layer) dropped it, and on a short page the
+       gradient ended with the content */
+    min-height: 100vh !important;
     scrollbar-width: thin !important;
     /* the navbar's last dropdown poked a few px past the window: no sideways scrollbar for that */
     overflow-x: clip;
