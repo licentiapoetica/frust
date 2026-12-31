@@ -430,21 +430,71 @@
       img.dataset.fallback = '/a/default.png';
       return img;
     };
-    // The open conversation was closed: the page as /messages shows it, without loading anything. A copy
-    // of the app starts over; this one is off the page then, so its listeners and timers go (left()).
-    const leave = () => {
-      kept.drafts.delete(other.id);
+    // ── From one conversation to another: only the right side changes ────────────────────────
+    // A copy of the app with the other right side starts over; this one is off the page then, so its
+    // listeners and timers go (left()).
+    const here = location.pathname;
+    const swap = (main, find_) => {
       const next = app.cloneNode(true);
       delete next.dataset.running;
-      next.classList.remove('dm-has-thread');
-      const nothing = el('div', 'dm-nothing');
-      nothing.append(icon('envelope'), el('p', '', T.pick));
-      next.querySelector('.dm-main').replaceChildren(next.querySelector('#dm-bar'), nothing);
-      next.querySelector('.dm-find-input').value = find.value;
-      history.replaceState(history.state, '', '/messages');
+      next.classList.toggle('dm-has-thread', !main.querySelector('.dm-nothing') || !!main.querySelector('.dm-back-btn'));
+      main.querySelector('#dm-bar').replaceWith(next.querySelector('#dm-bar')); // stays until it is known again
+      next.querySelector('.dm-main').replaceWith(main);
+      next.querySelector('.dm-find-input').value = find_;
       app.replaceWith(next);
       left();
+      kept.checked = true;
       window.initMessagesPage();
+    };
+    const showList = (find_ = '') => {
+      const main = el('section', 'dm-main');
+      const nothing = el('div', 'dm-nothing');
+      const place = el('div');
+      place.id = 'dm-bar';
+      nothing.append(icon('envelope'), el('p', '', T.pick));
+      main.append(place, nothing);
+      swap(main, find_);
+    };
+    let going = 0;
+    const go = async (path, push = true) => {
+      const run = ++going;
+      if (/^\/messages\/?$/.test(path)) {
+        if (push) history.pushState({}, '', path);
+        showList();
+        return;
+      }
+      // the row lights up right away
+      list.querySelectorAll('.dm-convo').forEach((c) => c.classList.toggle('is-open', new URL(c.querySelector('a').href).pathname === path));
+      let main = null;
+      try {
+        const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+        main = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('#dm-app .dm-main');
+      } catch { /* below */ }
+      if (run !== going || left()) return;
+      if (!main) { location.href = path; return; } // signed out, say
+      if (push) history.pushState({}, '', path);
+      swap(document.adoptNode(main), '');
+    };
+    app.addEventListener('click', (e) => {
+      const a = e.target.closest('a.dm-convo-link, a.dm-back-btn');
+      if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const path = new URL(a.href).pathname;
+      if (path !== here) go(path);
+      else if (going) { going++; drawList(); } // back to the one that is still open
+    });
+    // Back and forward between them
+    on(window, 'popstate', () => {
+      const path = location.pathname;
+      if (path === here || !/^\/messages(\/|$)/.test(path)) return;
+      go(path, false);
+    });
+    // the open one was closed
+    const leave = () => {
+      kept.drafts.delete(other.id);
+      history.replaceState({}, '', '/messages');
+      showList(find.value);
     };
     const row = (c) => {
       const unread = Number(c.unread_count) || 0;
@@ -1145,7 +1195,9 @@
 
     (async () => {
       const emojisReady = thread ? setupThread() : null;
-      await dm.ready({ check: true });
+      const check = !kept.checked; // just did, on the way from another conversation
+      kept.checked = false;
+      await dm.ready({ check });
       if (left()) return;
       await Promise.all([loadList(), emojisReady?.then(() => loadThread())]);
       if (left()) return;
@@ -1153,6 +1205,9 @@
       if (thread) setComposer();
     })();
   };
+
+  // The frontends' own handling of back and forward asks this and leaves such a step to the page
+  window.f0ckPageMoves = (path) => !!document.getElementById('dm-app')?.dataset.running && /^\/messages(\/|$)/.test(path);
 
   // Called here, by messages.js once it is loaded (the first page) and after pages change in place
   window.initMessagesPage = () => {

@@ -1024,6 +1024,7 @@ window.v2Page.onPage(() => {
   });
   window.addEventListener('popstate', () => {
     if(pathKey(location.href) === shownPath) return; // only the #hash changed
+    if(window.f0ckPageMoves?.(location.pathname)) return; // the messages page changes itself
     go(location.href, { pop: true });
   });
 })();

@@ -1374,6 +1374,7 @@
   window.addEventListener('popstate', e => {
     // only a #part changed (a dialog opened or closed): nothing to load
     if (pathKey(location.href) === shown) return;
+    if (window.f0ckPageMoves?.(location.pathname)) return; // the messages page changes itself
     go(location.href, { push: false, scroll: e.state && typeof e.state.fyScroll === 'number' ? e.state.fyScroll : null });
   });
 
