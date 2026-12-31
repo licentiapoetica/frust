@@ -32842,6 +32842,12 @@ div.embed-responsive.embed-responsive-16by9.item-media-pdf {
   margin: 10px auto;
 }
 
+/* the letters are easier to read in a big picture */
+:is(#report-modal, #report-comment-modal) cap-letters.footer-report-captcha {
+  display: block;
+  width: 100%;
+}
+
 /* Report modal — same style rules as the login/info modals: square, flat, accent primary button */
 :is(#report-modal, #report-comment-modal) .report-modal-content {
   --rm-accent: var(--accent, #0096ff);
