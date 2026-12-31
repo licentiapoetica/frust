@@ -293,6 +293,37 @@ env_add() { printf '%s\n' "$1" | { if [ -w .env ]; then cat >> .env; else as_roo
 env_get() { sed -n "s/^$1=//p" .env | tail -n 1; }
 env_set() { env_sed "/^$1=/d"; env_add "$1=$2"; }
 
+# ── Postgres port ────────────────────────────────────────────────────────────────
+# f0ckm-db is published on 127.0.0.1:$DB_HOST_PORT (for tools outside Docker; f0ckm uses the Docker
+# network). Another program there, such as a Postgres of this machine, would keep it from starting:
+# then the next free port is taken and kept in .env.
+port_taken() {
+    if command -v ss >/dev/null 2>&1; then
+        [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]
+    else
+        timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null
+    fi
+}
+db_port_pick() {
+    local want port own
+    want=$(env_get DB_HOST_PORT); want=${want:-5454}
+    [[ $want =~ ^[1-9][0-9]{0,4}$ ]] && [ "$want" -le 65535 ] || die "DB_HOST_PORT in .env is no port: '$want'"
+    # Our own database, running from before, may hold it
+    own=$(docker port f0ckm-db 5432/tcp 2>/dev/null | sed -n 's/.*://p' | head -n 1) || true
+    if [ "$own" = "$want" ] || ! port_taken "$want"; then return 0; fi
+    port=$want
+    while port_taken "$port"; do
+        port=$((port + 1))
+        [ "$port" -le $((want + 100)) ] && [ "$port" -le 65535 ] || die "no free port for the database from $want on; set DB_HOST_PORT in .env"
+    done
+    env_set DB_HOST_PORT "$port"
+    say "Port $want is taken by another program: f0ckm's database gets 127.0.0.1:$port (DB_HOST_PORT in .env)"
+}
+if port_taken 5432; then
+    echo "    A database already runs on port 5432 here. It is left alone; f0ckm's own runs in its container."
+fi
+db_port_pick
+
 # ── Postgres version ─────────────────────────────────────────────────────────────
 # f0ckm-data/postgres only works with the Postgres major version that made it; docker-compose.yml runs
 # postgres:$PG_MAJOR from .env. New databases start on PG_TARGET, older ones are upgraded to it.

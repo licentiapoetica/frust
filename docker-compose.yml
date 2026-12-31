@@ -145,8 +145,10 @@ services:
       - ./f0ckm-data/postgres:/data/postgres:Z
     # Loopback only, for running the server outside Docker during development.
     # Docker's port rules bypass host firewalls (ufw), so never publish this on all interfaces.
+    # f0ckm itself reaches the database on the Docker network, not through this port. ./install.sh
+    # sets another one in .env when 5454 is taken (by another Postgres on this machine).
     ports:
-      - "127.0.0.1:5454:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5454}:5432"
     networks:
       - f0ckm-net
     restart: unless-stopped

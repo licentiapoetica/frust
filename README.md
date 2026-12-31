@@ -76,7 +76,9 @@ links lead to the new pages. Without Docker: load the dump into a database of it
 `DB_NAME=<it> f0ckm import-f0ck-rs --files /path/to/f0ck-rs` (`--check` only shows what would come over).
 
 Postgres (`127.0.0.1:5454`) and the app (`127.0.0.1:1337`) only listen on the server itself; public
-traffic goes through nginx-proxy or your own proxy.
+traffic goes through nginx-proxy or your own proxy. A Postgres that already runs on the machine (on
+5432 or elsewhere) stays untouched: f0ckm's own runs in its container, and when 5454 is taken
+`./install.sh` picks the next free port and keeps it in `.env` (`DB_HOST_PORT`).
 
 For regular building after making changes to the source code
 
