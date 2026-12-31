@@ -16327,6 +16327,7 @@ window.cancelAnimFrame = (function () {
   };
 
   window.addEventListener('popstate', (e) => {
+    if (window.f0ckPageMoves?.(location.pathname)) return; // the messages page changes itself (views/messages.js)
     const url = window.location.href;
     const p = window.location.pathname;
 

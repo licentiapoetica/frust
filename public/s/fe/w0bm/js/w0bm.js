@@ -3021,6 +3021,7 @@
   window.addEventListener('popstate', () => {
     // only the #hash changed: the page stays
     if (pathKey(location.href) === shownPath) return;
+    if (window.f0ckPageMoves?.(location.pathname)) return; // the messages page changes itself
     navigate(location.href, { pop: true });
   });
 
