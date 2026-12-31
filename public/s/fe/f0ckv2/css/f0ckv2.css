@@ -1355,14 +1355,17 @@ html.no-js .v2-md {
 }
 .v2-login-logo { max-width: 220px; max-height: 60px; }
 
-/* ── page width: text and list pages (about, rules, terms, notifications, profiles with their
-   comments, tags and lists) are a centred column like the shared pages (f0ckv2-shell.css);
-   the grids keep the whole window ── */
+/* ── page width: every page is a centred column, as wide as the item page's box and the shared pages
+   (f0ckv2-shell.css); the upload page has its own, narrower one ── */
+#main:not(.v2-upload-page) {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
 #main:has(> .about),
 #main:has(> .profile_head),
 #main:has(> .v2-comments-page) {
-  max-width: 960px;
-  margin: 15px auto 0;
+  margin-top: 15px;
 }
 
 /* ── comment pages ─────────────────────────────────────────────────────────── */
