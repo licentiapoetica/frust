@@ -31,7 +31,7 @@
   color: #aaa;
 }
 
-.cap-gate-box cap-widget {
+.cap-gate-box :is(cap-widget, cap-letters) {
   display: block;
   margin: 0 auto;
 }

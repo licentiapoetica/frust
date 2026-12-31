@@ -15,11 +15,13 @@
 //! The frame only loads without JavaScript: it sits in `.lm-imgcap`, hidden (f0ckm.css) when
 //! JavaScript runs, and is `loading="lazy"`, which browsers don't fetch while hidden.
 //!
-//! With `cap.human` on, the picture is the moving one ([`crate::cap_motion`]) and everybody gets it:
-//! with JavaScript the widget is public/s/cap/human.js, which asks GET /api/cap/human for a picture and
-//! trades the characters for a form token (POST /api/cap/human). Cap's puzzles, which any program
-//! solves, are refused then (cap.rs). A board can ask for moving letters on its own (`boards.captcha`);
-//! the frame and the picture then carry `?letters`.
+//! Where moving letters are chosen (`cap::Kind::Letters`), the picture is the moving one
+//! ([`crate::cap_motion`]) and everybody gets it: with JavaScript the widget is `<cap-letters>`
+//! (public/s/cap/human.js), which asks GET /api/cap/human for a picture and trades the characters for
+//! a form token (POST /api/cap/human). Cap's puzzles, which any program solves, are refused in those
+//! places (cap.rs). A board can ask for moving letters on its own (`boards.captcha`). The frame and
+//! the picture carry `?letters`, and the id is another one than the still picture's
+//! (views/snippets/cap-image-id.html), so forms with either kind can be on one page.
 //!
 //! IPs with repeated failed logins / registrations (`security::needs_hard_captcha`) get 7
 //! characters instead of 5 (6 instead of 4 in the moving picture) and need such an image where a hard Cap challenge is needed.
@@ -68,9 +70,9 @@ fn no_store(v: Value) -> Res {
     Ok(r)
 }
 
-/// Moving letters are asked for somewhere: site-wide, or by a board.
+/// Moving letters are asked for somewhere: in some place of the site, or by a board.
 fn letters_used(st: &AppState) -> bool {
-    crate::cap::human(&st.cfg()) || crate::boards::list(st).iter().any(crate::boards::Board::wants_letters)
+    crate::cap::in_use(&st.cfg(), crate::cap::Kind::Letters) || crate::boards::list(st).iter().any(crate::boards::Board::wants_letters)
 }
 
 /// GET /api/cap/human → { id, length }: a picture for the widget, at /api/cap/image/<id>.
@@ -139,9 +141,9 @@ pub fn check(id: Option<&str>, answer: Option<&str>, need_hard: bool) -> Captcha
 }
 
 /// Like [`check`], but only for moving letters.
-pub fn check_letters(id: Option<&str>, answer: Option<&str>) -> Captcha {
+pub fn check_letters(id: Option<&str>, answer: Option<&str>, need_hard: bool) -> Captcha {
     let still = id.map(str::trim).is_some_and(|id| PENDING.get(id).is_some_and(|p| !p.moving));
-    match check(id, answer, false) {
+    match check(id, answer, need_hard) {
         Captcha::Ok if still => Captcha::Failed,
         r => r,
     }
@@ -150,9 +152,9 @@ pub fn check_letters(id: Option<&str>, answer: Option<&str>) -> Captcha {
 async fn image(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let id = req.param("id").unwrap_or("").to_string();
-    // The widget's, or the frame's for a board with moving letters (`?letters`): not only site-wide
+    // The widget's (known already), or the frame's
     let known = PENDING.contains_key(&id);
-    let letters = crate::cap::human(&cfg) || (req.query("letters").is_some() && letters_used(&st));
+    let letters = req.query("letters").is_some() && letters_used(&st);
     if !known && !letters && !crate::cap::enabled(&cfg) {
         return Ok(raw(404, ""));
     }

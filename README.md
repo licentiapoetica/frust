@@ -185,8 +185,8 @@ The data centre cities (`server/src/cf-colos.json`, code → city) are from
   logs without blocking.
 - **Flash** plays in a sandboxed iframe (`/flash-frame`, `public/s/js/flash-embed.js`): uploaded SWFs
   run without the viewer's session and can only reach this site.
-- **Captcha**: Cap (`cap:` in the config), a self-hosted proof-of-work captcha, on registration and
-  guest reports.
+- **Captcha**: self-hosted, on registration, after failed logins, on reports, uploads, comments and boards:
+  Cap (proof of work) or moving letters, chosen for the whole site or per place (admin panel → Settings → Captcha).
 
 ## Configuration
 

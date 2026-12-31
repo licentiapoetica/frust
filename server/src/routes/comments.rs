@@ -435,7 +435,7 @@ async fn post_comment(st: AppState, mut req: Req) -> Res {
     // No JavaScript: the image captcha in the comment form stands in for the Cap popup (cap_image.rs)
     if let Some(id) = req.post_str("cap-image-id").await {
         let answer = req.post_str("cap-image-answer").await;
-        if matches!(crate::cap_image::check(Some(&id), answer.as_deref(), false), crate::cap::Captcha::Ok) {
+        if matches!(crate::cap::verify_form(crate::cap::Scope::Comment.kind(&cfg), None, Some(&id), answer.as_deref(), false), crate::cap::Captcha::Ok) {
             crate::cap::grant(&cfg, &session, crate::cap::Scope::Comment);
         }
     }

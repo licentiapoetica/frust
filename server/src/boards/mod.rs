@@ -117,9 +117,14 @@ pub const CAPTCHA: [(&str, &str); 3] =
     [("site", "Like the rest of the site"), ("anon", "Moving letters: guests and anonymous accounts"), ("all", "Moving letters: everyone, members too")];
 
 impl Board {
-    /// It asks for moving letters, whatever the site does (`cap.human`).
+    /// It asks for moving letters, whatever the site does.
     pub fn wants_letters(&self) -> bool {
         self.captcha != "site"
+    }
+
+    /// The captcha in its posting form: its own, else the site's for boards.
+    pub fn captcha_kind(&self, cfg: &Config) -> crate::cap::Kind {
+        if self.wants_letters() { crate::cap::Kind::Letters } else { crate::cap::kind(cfg, crate::cap::Place::Board) }
     }
 
     /// This visitor has to solve them to post.

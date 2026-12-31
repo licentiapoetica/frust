@@ -211,7 +211,7 @@
       </label>
       {% endif %}
       <textarea name="reason" class="v2-input" rows="3" maxlength="1000" placeholder="what's wrong?"></textarea>
-      {% if captcha_enabled %}<cap-widget class="cap-dark js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endif %}
+      {% if captcha_report %}{% with cap_kind = captcha_report, cap_class = "cap-dark js-only" %}{% include "snippets/cap-widget.html" %}{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endwith %}{% endif %}
       <div><button type="submit">send report</button> <span class="v2-report-msg" role="status"></span></div>
     </form>
   </div>
@@ -306,7 +306,6 @@
   {% endif %}
   {% endif %}
 </div>
-{% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>{% endif %}
+{% if captcha_report %}{% with cap_kinds = [captcha_report] %}{% include "snippets/cap-scripts.html" %}{% endwith %}{% endif %}
 {#- danmaku (comments flying over the player, f0ckm's), fed by /s/js/comments-shared.js (snippets/footer.html) -#}
 {% if not v2_share %}<script src="/s/js/danmaku.js?v={{ mtime("/public/s/js/danmaku.js") }}"></script>{% endif %}

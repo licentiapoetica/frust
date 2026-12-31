@@ -378,11 +378,11 @@
             {% endif %}
           </div>
 
-          {% if captcha_enabled %}
+          {% if captcha_login %}
           {# Inserted by f0ckCapShow once the server asks for it (after repeated failed logins) #}
-          <template class="cap-on-demand"><cap-widget class="cap-dark lm-captcha" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
+          <template class="cap-on-demand">{% with cap_kind = captcha_login, cap_class = "cap-dark lm-captcha" %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>
           {#- Without JavaScript: the server asked for it (?login_captcha) #}
-          {% if login_captcha %}{% include "snippets/cap-image.html" %}{% endif %}
+          {% if login_captcha %}{% with cap_kind = captcha_login %}{% include "snippets/cap-image.html" %}{% endwith %}{% endif %}
           {% endif %}
 
           <button type="submit" class="lm-btn lm-btn-primary">
@@ -631,9 +631,9 @@
           </label>
         </div>
 
-        {% if captcha_enabled %}
-        <cap-widget class="cap-dark lm-captcha" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-        {% include "snippets/cap-image.html" %}
+        {% if captcha_register %}
+        {% with cap_kind = captcha_register, cap_class = "cap-dark lm-captcha" %}{% include "snippets/cap-widget.html" %}
+        {% include "snippets/cap-image.html" %}{% endwith %}
         {% endif %}
 
         <button type="submit" class="lm-btn lm-btn-primary">{{ t("auth.apply_or_register" if registration_apply else "auth.create_account") }}</button>
@@ -651,10 +651,9 @@
 
 {% include "snippets/upload-modal.html" %}
 
-{% if captcha_enabled %}
+{% if captcha_register or captcha_login or captcha_report %}
 {# Cap captcha for the register modal, the login modal (after repeated failures) and the report modal in footer.html (reports need it for everyone) #}
-<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% with cap_kinds = [captcha_register, captcha_login, captcha_report] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
 {% endif %}
 
 {% if (session and ((session.admin or session._is_impersonating) or session._preview_role)) %}

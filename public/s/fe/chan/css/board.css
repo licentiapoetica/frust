@@ -1049,7 +1049,7 @@ select:not(:has(option[value="custom"]:checked)) + .ban-duration-custom {
   min-width: 100%;
 }
 
-.chx-captcha cap-widget {
+.chx-captcha :is(cap-widget, cap-letters) {
   --cap-focus-ring: transparent;
   --cap-widget-width: 100%;
   --cap-background: var(--ch-field);

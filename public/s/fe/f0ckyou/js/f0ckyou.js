@@ -1198,7 +1198,7 @@
   // links switch in place with scheme-early.js), the upload page.
   const FULL = /^\/(?:api|b|media|t|a|s|ca|tag_image|list_image|user_list_image|logout|login|register|forgot-password|frontend|scheme|settings|messages|admin|mod|pending|privacy|banned|upload|scroller|chan|meme|activity|flash-frame|maintenance)(?:\/|$)/;
   // scripts a page may bring that only need to be there once (custom elements, settings)
-  const ONCE = /\/(?:flash-embed|cap-config|cap\.min)\.js$/;
+  const ONCE = /\/(?:flash-embed|cap-config|cap\.min|human)\.js$/;
   const loaded = new Set([...document.scripts].map(sc => sc.src && new URL(sc.src, location.href).pathname).filter(Boolean));
   const loadOnce = (src) => new Promise(resolve => {
     const path = new URL(src, location.href).pathname;

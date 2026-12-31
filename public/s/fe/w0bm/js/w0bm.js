@@ -24,7 +24,7 @@
     if (!el) return null;
     try { return JSON.parse(el.textContent); } catch { return null; }
   };
-  // Shared by every page: Cap loads once, the emoji list once
+  // Shared by every page: cap-config.js loads once, the emoji list once
   let capLoading = null;
   let emojis = null; // name -> url
 
@@ -682,29 +682,30 @@
   }));
 
   // ── Captcha (Cap) on demand ───────────────────────────────────────────────────────────
-  function loadCap() {
-    if (capLoading) return capLoading;
-    const add = (src) => new Promise((res) => {
+  const CAPS = ':is(cap-widget, cap-letters)';
+  // the scripts of these widgets: Cap and the moving letters each have their own (cap-config.js)
+  async function loadCap(widgets) {
+    if (!widgets.length) return;
+    capLoading ||= new Promise((res) => {
       const s = document.createElement('script');
-      s.src = src;
-      s.onload = res;
-      s.onerror = res;
+      s.src = '/s/cap/cap-config.js';
+      s.onload = s.onerror = res;
       document.head.appendChild(s);
     });
-    capLoading = add('/s/cap/cap-config.js').then(() => add($('cap-widget[data-cap-widget-src]')?.dataset.capWidgetSrc || '/s/cap/cap.min.js'));
-    return capLoading;
+    await capLoading;
+    widgets.forEach((w) => window.f0ckCapLoad?.(w).catch(() => {}));
   }
-  // Widgets in the page load Cap right away, those in modals when the modal opens
-  if ($$('cap-widget').some((w) => !w.closest('.modal'))) loadCap();
-  on(document, 'w0bm:open', (e) => { if (e.target.querySelector('cap-widget')) loadCap(); }, true);
+  // Widgets in the page load right away, those in modals when the modal opens
+  loadCap($$(CAPS).filter((w) => !w.closest('.modal')));
+  on(document, 'w0bm:open', (e) => loadCap([...e.target.querySelectorAll(CAPS)]), true);
   // a modal already open on load (from the URL, e.g. #register-modal after a failed form post, or
   // rendered open by the server) opened before this listener existed
-  if ($$('.modal.w0bm-modal-open cap-widget, .modal:target cap-widget').length) loadCap();
+  loadCap($$(`.modal.w0bm-modal-open ${CAPS}, .modal:target ${CAPS}`));
   function showCap(form) {
     const tpl = form.querySelector('template.w0bm-cap-template');
-    if (tpl && !form.querySelector('cap-widget')) {
+    if (tpl && !form.querySelector(CAPS)) {
       tpl.parentNode.insertBefore(tpl.content.cloneNode(true), tpl);
-      loadCap();
+      loadCap([...form.querySelectorAll(CAPS)]);
     }
   }
 

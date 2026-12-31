@@ -8,7 +8,7 @@
 use super::fail;
 use crate::boards::numbers::{self, quoted};
 use crate::boards::{self, Author, Board, lifetime, trip};
-use crate::cap::{self, Captcha, Scope};
+use crate::cap::{self, Captcha, Kind, Scope};
 use crate::config::Config;
 use crate::db::{RowExt, Sql};
 use crate::http::{Req, Res, Router, json_resp, redirect_code};
@@ -166,12 +166,14 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     // The captcha comes last of the checks: a refused post doesn't use one up
     let scope = if thread.is_some() { Scope::Comment } else { Scope::Upload };
     let image = (form.text("cap-image-id"), form.text("cap-image-answer"));
-    let verify = || cap::verify_form(form.text("cap-token"), image.0, image.1, false);
+    let verify = |kind| matches!(cap::verify_form(kind, form.text("cap-token"), image.0, image.1, false), Captcha::Ok);
+    let kind = board.captcha_kind(cfg);
+    let letters = kind == Kind::Letters;
     let solved = match session {
         // the board's own: only moving letters count
         _ if board.wants_letters() => {
             !board.letters_needed(session) || boards::has_pass(st, req, &who, true) || {
-                let ok = matches!(cap::verify_letters(form.text("cap-token"), image.0, image.1), Captcha::Ok);
+                let ok = verify(kind);
                 if ok {
                     boards::give_pass(st, cfg, req, &who, true);
                 }
@@ -179,16 +181,16 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
             }
         }
         Some(s) => {
-            if !cap::allowed(cfg, s, scope) && matches!(verify(), Captcha::Ok) {
+            if !cap::allowed(cfg, s, scope) && verify(scope.kind(cfg)) {
                 cap::grant(cfg, s, scope);
             }
             cap::take(cfg, s, scope)
         }
         None => {
-            !cap::enabled(cfg) || boards::has_pass(st, req, &who, false) || {
-                let ok = matches!(verify(), Captcha::Ok);
+            kind == Kind::Off || boards::has_pass(st, req, &who, letters) || {
+                let ok = verify(kind);
                 if ok {
-                    boards::give_pass(st, cfg, req, &who, false);
+                    boards::give_pass(st, cfg, req, &who, letters);
                 }
                 ok
             }

@@ -8,8 +8,7 @@
   <link rel="icon" {% if (custom_favicon and (custom_favicon|length > 0)) %}href="{{ custom_favicon }}"{% else %} type="image/gif" href="/s/img/favicon.gif"{% endif %} />
   <link href="/s/css/f0ckm.css?v={{ mtime("/public/s/css/f0ckm.css") }}" rel="stylesheet" />
   {% if captcha %}
-  <script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-  <script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+  {% with cap_kinds = [captcha_login] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
   {% endif %}
 </head>
 <body class="login-page">
@@ -24,7 +23,7 @@
     <p><input type="checkbox" id="kmsi" name="kmsi" /> <label for="kmsi">{{ t("auth.stay_signed_in_label") }}</label></p>
     {% if captcha %}
     {# Repeated failed logins from this IP #}
-    <cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
+    {% with cap_kind = captcha_login, cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}
     {% endif %}
     <button type="submit">{{ t("auth.login_title") }}</button>
     {% if smtp_enabled %}

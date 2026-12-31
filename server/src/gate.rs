@@ -164,7 +164,6 @@ pub fn build_gate_page(st: &AppState, req: &Req) -> String {
 /// The page with `cfg`'s values. `preview`: for the editor, without the sign-in.
 pub fn gate_page(st: &AppState, cfg: &Config, req: &Req, preview: bool) -> String {
     let host = display_host(st, req);
-    let captcha = crate::cap::enabled(cfg);
     let (real_ray, city) = cloudflare_ray(req.header("cf-ray"));
     // a setting's text; left empty (or not loaded), its default
     let text = |key: &str| {
@@ -208,7 +207,8 @@ pub fn gate_page(st: &AppState, cfg: &Config, req: &Req, preview: bool) -> Strin
         "what_happened": text("what_happened"),
         "what_can_i_do": text("what_can_i_do"),
         "footer": { "text": text("footer_text"), "link": text("footer_link") },
-        "captcha": captcha,
+        "captcha_login": crate::cap::kind(cfg, crate::cap::Place::Login).name(),
+        "captcha_register": crate::cap::kind(cfg, crate::cap::Place::Register).name(),
         // The register form also takes an application (routes/register.rs)
         "registration_apply": st.settings.registration_applications(cfg),
         "registration_apply_email": st.settings.applications_require_email(),

@@ -891,7 +891,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("abyss_enabled", json!(cfg.enabled("websrv.abyss_enabled")));
     put("smtp_enabled", json!(crate::smtp::resets_passwords(cfg)));
     put("captcha_enabled", json!(crate::cap::enabled(cfg)));
-    put("captcha_human", json!(crate::cap::human(cfg)));
     put("show_background_cfg", json!(cfg.enabled("websrv.background")));
     put("allowed_mimes", json!(allowed_mimes));
     // the drop zones list these: [{kind: "video", exts: ["webm", "mp4", …]}, …]
@@ -1168,6 +1167,14 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     ctx.insert("lang".into(), json!(lang));
     ctx.insert("__date_lang".into(), Value::Null);
     ctx.insert("captcha_enabled".into(), json!(captcha));
+    // Which captcha each place shows: "puzzles", "letters" or "" (none). A page may bring its own (boards)
+    for place in crate::cap::Place::ALL {
+        let var = place.template_var();
+        if !ctx.get(var).is_some_and(Value::is_string) {
+            let kind = if captcha { crate::cap::chosen(&cfg, place) } else { crate::cap::Kind::Off };
+            ctx.insert(var.into(), json!(kind.name()));
+        }
+    }
     // Image captcha in the login / register modals for visitors without JavaScript (cap_image.rs)
     if captcha {
         ctx.insert("nojs_captcha_id".into(), json!(crate::cap_image::new_id()));
@@ -2388,7 +2395,7 @@ mod tests {
         };
         let page = render(
             &fe("board-thread"),
-            in_thread(serde_json::json!({ "session": session, "ch_staff": true, "captcha_enabled": true, "nojs_captcha_id": "cid" })),
+            in_thread(serde_json::json!({ "session": session, "ch_staff": true, "captcha_report": "puzzles", "nojs_captcha_id": "cid" })),
         );
         dump("thread", &page);
         assert!(page.contains("<input type=\"hidden\" name=\"thread\" value=\"100\">") && page.contains("&gt;&gt;101\n</textarea>"));
@@ -2411,7 +2418,7 @@ mod tests {
                 && !closed.contains("ch-filereply")
                 && !closed.contains("ch-staff")
         );
-        let guest = render(&fe("board-thread"), in_thread(serde_json::json!({ "board_captcha": true, "nojs_captcha_id": "cid" })));
+        let guest = render(&fe("board-thread"), in_thread(serde_json::json!({ "board_captcha": true, "captcha_board": "puzzles", "nojs_captcha_id": "cid" })));
         dump("thread-guest", &guest);
         assert!(guest.contains("name=\"cap-image-id\" value=\"cid\"") && guest.contains("<cap-widget class=\"js-only\""));
 
@@ -4470,7 +4477,8 @@ mod tests {
         assert!(!html.contains("style=\"display: none !important;\""));
         // with Cap on: the image captcha in the register form, in the login form only when asked for
         let mut ctx = ctx;
-        ctx["captcha_enabled"] = serde_json::json!(true);
+        ctx["captcha_register"] = serde_json::json!("puzzles");
+        ctx["captcha_login"] = serde_json::json!("puzzles");
         ctx["nojs_captcha_id"] = serde_json::json!("0123456789abcdef");
         let html = env.get_template("snippets/navbar.html").unwrap().render(to_jvalue(&ctx)).unwrap();
         assert_eq!(html.matches("<iframe src=\"/api/cap/image/0123456789abcdef/frame\"").count(), 1);
@@ -4481,6 +4489,16 @@ mod tests {
             std::fs::write(out, &html).unwrap();
         }
         assert_eq!(html.matches("name=\"cap-image-answer\"").count(), 2);
+        assert!(!html.contains("cap-letters") && !html.contains("/s/cap/human.js"));
+        // each form its own kind: both scripts, and a picture of its own for each
+        ctx["captcha_register"] = serde_json::json!("letters");
+        let html = env.get_template("snippets/navbar.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        assert_eq!((html.matches("<cap-widget ").count(), html.matches("<cap-letters ").count()), (1, 1));
+        assert_eq!((html.matches("src=\"/s/cap/cap.min.js").count(), html.matches("src=\"/s/cap/human.js").count()), (2, 2), "the widget's own and the page's");
+        assert!(html.contains("src=\"/api/cap/image/0123456789abcdef/frame\"") && html.contains("name=\"cap-image-id\" value=\"0123456789abcdef\""));
+        assert!(
+            html.contains("src=\"/api/cap/image/0123456789abcdef1e/frame?letters=1\"") && html.contains("name=\"cap-image-id\" value=\"0123456789abcdef1e\"")
+        );
     }
 
     #[test]

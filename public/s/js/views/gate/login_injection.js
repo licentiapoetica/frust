@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', function() {
     gateSetBtn('gate-register-btn', true);
     // The widget's hidden cap-token input is part of the form
     var fd = new FormData(this);
-    if (this.querySelector('cap-widget') && !fd.get('cap-token')) {
+    if (this.querySelector('cap-widget, cap-letters') && !fd.get('cap-token')) {
       gateSetError('gate-register-error', 'Please complete the captcha.');
       gateSetBtn('gate-register-btn', false);
       return;

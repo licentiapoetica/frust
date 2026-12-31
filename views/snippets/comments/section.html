@@ -114,8 +114,8 @@
             {% for k, label in [["spam", "Spam"], ["harassment", "Harassment"], ["hate_speech", "Hate speech"], ["threats", "Threats"], ["private_info", "Private information"], ["impersonation", "Impersonation"], ["misinformation", "Misinformation"], ["off_topic", "Off topic"], ["illegal", "Illegal content"], ["other", "Something else"]] %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
           </select>
           <input type="text" name="reason" maxlength="1000" placeholder="{{ w.report_reason }}" aria-label="{{ w.report_reason }}">
-          {% if x.captcha %}<template class="cap-on-demand" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}" data-widget-src="{% include "snippets/cap-widget-src.html" %}"><cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
-          {% include "snippets/comments/cap-image.html" %}{% endif %}
+          {% if x.captcha %}<template class="cap-on-demand" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}">{% with cap_kind = x.captcha, cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>
+          {% with cap_kind = x.captcha, nojs_captcha_id = x.captcha_id %}{% include "snippets/comments/cap-image.html" %}{% endwith %}{% endif %}
           <button type="submit">{{ w.report }}</button>
         </form>
       </details>
@@ -139,7 +139,7 @@
   "replied_by": (cm.replied_by or false), "banners": (cm.banners or false),
   "text_class": (cm.text_class or ""), "id_prefix": (cm.id_prefix or "#"), "emoji_icon": (cm.emoji_icon or ""), "poll_in_tools": (cm.poll_in_tools or false),
   "lock_in_tools": ((cm.lock_in_tools or false) and s.can_mod and s.can_post),
-  "captcha": (captcha_enabled if captcha_enabled is defined else false),
+  "captcha": (captcha_report or ""), "captcha_comment": (captcha_comment or ""), "captcha_id": (nojs_captcha_id or ""),
   "polls": (enable_comment_polls if enable_comment_polls is defined else false),
   "attachments": s.can_attach, "max_files": (fileupload_comments_max if fileupload_comments_max is defined else 5),
   "multifile": (fileupload_comments_multifile if fileupload_comments_multifile is defined else false),
@@ -169,7 +169,7 @@
   <textarea name="content" rows="3" placeholder="{{ w.placeholder }}"{% if not x.polls %} required{% endif %}{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %} aria-label="{{ w.placeholder }}"></textarea>
   <div class="cm-files cm-js" hidden></div>
   {% if x.polls %}{% include "snippets/comment-poll-builder.html" %}{% endif %}
-  {% if "comment" in (captcha_scopes or []) %}{% include "snippets/comments/cap-image.html" %}{% endif %}
+  {% if "comment" in (captcha_scopes or []) %}{% with cap_kind = x.captcha_comment, nojs_captcha_id = x.captcha_id %}{% include "snippets/comments/cap-image.html" %}{% endwith %}{% endif %}
   <div class="cm-emoji-box cm-js" hidden></div>
   <div class="cm-form-tools">
     {% if x.max_length %}<span class="cm-counter cm-js" data-max="{{ x.max_length }}">0 / {{ x.max_length }}</span>{% endif %}

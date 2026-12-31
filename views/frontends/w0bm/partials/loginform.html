@@ -8,9 +8,9 @@
     {% if (error is defined and error) %}<div class="alert alert-danger w0bm-form-msg">{{ error }}</div>{% endif %}
     <input type="text" name="username" placeholder="Username" class="form-control usernamelogin" autocomplete="username" required><br>
     <input type="password" name="password" placeholder="Password" class="form-control passwordlogin" autocomplete="current-password" required><br>
-    {% if (captcha_enabled or captcha) %}
-    <template class="w0bm-cap-template"><cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>
-    {% if (login_captcha or captcha) %}{% include "frontends/w0bm/partials/capimage.html" %}{% endif %}
+    {% if captcha_login %}
+    <template class="w0bm-cap-template">{% with cap_kind = captcha_login, cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>
+    {% if (login_captcha or captcha) %}{% with cap_kind = captcha_login %}{% include "frontends/w0bm/partials/capimage.html" %}{% endwith %}{% endif %}
     {% endif %}
     <div class="w0bm-login-error alert alert-danger" hidden></div>
     <div class="w0bm-login-row">

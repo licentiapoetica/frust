@@ -91,7 +91,9 @@ pub async fn run_with(st: &AppState, args: &Args, ask: Ask<'_>) -> Result<i32> {
     let mut changes: Vec<(&'static str, Value)> = vec![("websrv.frontend", json!(frontend))];
     if let Some(c) = &captcha {
         changes.push(("cap.enabled", json!(c != "off")));
-        changes.push(("cap.human", json!(c == "letters")));
+        if c != "off" {
+            changes.push(("cap.kind", json!(c)));
+        }
     }
     crate::site_config::save(st, &changes).await?;
     println!("Visitors get the {frontend} frontend.{}", captcha.map(|c| format!(" Captcha: {c}.")).unwrap_or_default());

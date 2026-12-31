@@ -908,12 +908,12 @@
     const needCaptcha = async () => {
       // Always a new one: the widget draws itself again each time it is put into the page, so one
       // that is moved (or closed and opened with this window) shows everything twice
-      const own = $('.ch-row-cap cap-widget', form);
-      const load = src => new Promise((ok, no) => { document.head.append(el('script', { src, onload: ok, onerror: no })); });
-      if (!own && !customElements.get('cap-widget')) { await load('/s/cap/cap-config.js'); await load(D.capWidget); }
-      const widget = own ? own.cloneNode(false) : el('cap-widget', { 'data-cap-api-endpoint': '/api/cap/' });
+      const own = $('.ch-row-cap :is(cap-widget, cap-letters)', form);
+      if (!own && !D.capWidget) return;
+      if (!window.f0ckCapLoad) await new Promise((ok, no) => { document.head.append(el('script', { src: '/s/cap/cap-config.js', onload: ok, onerror: no })); });
+      const widget = own ? own.cloneNode(false) : new DOMParser().parseFromString(D.capWidget, 'text/html').body.firstElementChild;
       captcha.replaceChildren(widget);
-      window.f0ckCapWatch?.(widget);
+      window.f0ckCapLoad(widget).catch(() => say('The captcha didn\'t load.'));
     };
     const submit = async () => {
       if (sending) { sending.xhr?.abort(); return; }
@@ -999,7 +999,7 @@
     });
     if (name && on('rememberName')) name.value = store.get(nameKey, null) ?? ownName;
     if (on('rememberOptions')) options.value = store.get('options', '');
-    if ($('.ch-row-cap cap-widget', form)) needCaptcha();
+    if ($('.ch-row-cap :is(cap-widget, cap-letters)', form)) needCaptcha();
     addEventListener('beforeunload', e => { if (!leaving && on('leaveWarning') && QR.open && (com.value.trim() || picked)) e.preventDefault(); });
     const insert = text => {
       const [s, end] = [com.selectionStart, com.selectionEnd];

@@ -1344,7 +1344,7 @@ span#halls-user > a {
     position: static;
     opacity: 1;
 }
-.w0bm-pagebox cap-widget {
+.w0bm-pagebox :is(cap-widget, cap-letters) {
     display: block;
     margin: 5px 0;
 }
@@ -3222,7 +3222,7 @@ a.w0bm-iconbtn#w0bm-editbtn {
     background: rgba(231, 76, 60, 0.08);
 }
 /* the captcha centred under the details, the same 10px apart as the reasons above them */
-.w0bm-report-body > cap-widget {
+.w0bm-report-body > :is(cap-widget, cap-letters) {
     display: block;
     width: fit-content;
     margin: 10px auto 0;

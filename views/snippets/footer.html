@@ -88,9 +88,9 @@
       {% endfor %}
     </div>
     <textarea id="{{ rm.p }}-reason" name="reason" class="mod-reason rm-reason" placeholder="{{ t("report.placeholder") }}"></textarea>
-    {% if captcha_enabled %}
-    <cap-widget id="modal-{{ rm.p }}-captcha" class="cap-dark footer-report-captcha" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-    {% include "snippets/cap-image.html" %}
+    {% if captcha_report %}
+    {% with cap_kind = captcha_report, cap_id = "modal-" ~ rm.p ~ "-captcha", cap_class = "cap-dark footer-report-captcha" %}{% include "snippets/cap-widget.html" %}
+    {% include "snippets/cap-image.html" %}{% endwith %}
     {% endif %}
     <div id="{{ rm.p }}-error" class="error-msg rm-error"></div>
     </div>

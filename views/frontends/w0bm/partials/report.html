@@ -34,9 +34,9 @@
                     </div>
                     {% endfor %}
                     <textarea class="form-control" id="reportText" name="reason" rows="3" placeholder="{{ (t("report.placeholder") or "Details (optional)") }}"></textarea>
-                    {% if captcha_enabled %}
-                    <cap-widget class="cap-dark w0bm-cap w0bm-js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-                    {% include "frontends/w0bm/partials/capimage.html" %}
+                    {% if captcha_report %}
+                    {% with cap_kind = captcha_report, cap_class = "cap-dark w0bm-cap w0bm-js-only" %}{% include "snippets/cap-widget.html" %}
+                    {% include "frontends/w0bm/partials/capimage.html" %}{% endwith %}
                     {% endif %}
                 </div>
                 <div class="modal-footer">

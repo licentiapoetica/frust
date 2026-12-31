@@ -357,7 +357,7 @@
     try {
       const res = await send(form.getAttribute('action'), formObject(form), csrf(root));
       // a Cap token works once (the report menu's captcha)
-      if (form.querySelector('cap-widget')) window.f0ckCapReset?.(form);
+      if (form.querySelector('cap-widget, cap-letters')) window.f0ckCapReset?.(form);
       if (!res.ok) { say(failMsg(res), false); return; }
       form.closest('.cm-pop')?.removeAttribute('open');
       if (form.dataset.cmDone === 'report') say(res.data.msg || 'Thanks, the moderators will look at it.', true);
@@ -389,7 +389,7 @@
     if (!tpl) return;
     try {
       if (!window.f0ckCapShow) await loadScript(tpl.dataset.configSrc);
-      if (!window.customElements.get('cap-widget')) await loadScript(tpl.dataset.widgetSrc);
+      await window.f0ckCapLoad(tpl.content.firstElementChild);
       window.f0ckCapShow(form);
     } catch (_) { /* no captcha: the server says so */ }
   }, true);

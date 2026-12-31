@@ -2,6 +2,7 @@
 
 use super::view::{self, Order, Viewer, Which};
 use crate::boards::{self, Board, Page};
+use crate::cap::Kind;
 use crate::db::RowExt;
 use crate::http::{Req, Res, html, redirect, redirect_code};
 use crate::routes::halls::error_page;
@@ -103,8 +104,8 @@ fn base(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> Value {
         "tmp": null,
     });
     if board.wants_letters() {
-        // The whole page uses them (there is one <cap-widget> per page), also with the site's captcha off
-        data["captcha_human"] = json!(true);
+        // its own, also with the site's captcha off
+        data["captcha_board"] = json!(crate::cap::Kind::Letters.name());
         data["nojs_captcha_id"] = json!(crate::cap_image::new_id());
     }
     data
@@ -122,9 +123,9 @@ async fn ban_dialog(st: &AppState, req: &Req, board: &Board, data: &mut Value) -
 /// The visitor has to solve one with the form: guests, and on a board with its own captcha accounts too
 /// (otherwise they get the popup, `captcha_scopes`).
 fn board_captcha(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> bool {
-    let letters = board.wants_letters();
-    let needed = if letters { board.letters_needed(req.session()) } else { req.session().is_none() && crate::cap::enabled(&v.cfg) };
-    needed && !v.author.as_ref().is_some_and(|a| boards::has_pass(st, req, a, letters))
+    let kind = board.captcha_kind(&v.cfg);
+    let needed = if board.wants_letters() { board.letters_needed(req.session()) } else { req.session().is_none() && kind != Kind::Off };
+    needed && !v.author.as_ref().is_some_and(|a| boards::has_pass(st, req, a, kind == Kind::Letters))
 }
 
 async fn thread(st: AppState, req: Req, board: Board, no: i64, chan: bool) -> Res {
