@@ -726,6 +726,7 @@
     "keys_on": "Ingesteld: opent je berichten in elke browser",
     "keys_off": "Niet ingesteld",
     "keys_unable": "Kan geen berichten openen: de wachtwoordmanager of sleutel ondersteunt het niet",
+    "keys_tried": "“{name}” gaf antwoord, maar kan geen berichten openen. De wachtwoordmanager of sleutel ondersteunt dat nog niet.",
     "keys_set_up": "Instellen",
     "keys_settings": "Passkeys beheren",
     "words_get": "Herstelwoorden maken",

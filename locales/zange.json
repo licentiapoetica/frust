@@ -714,6 +714,7 @@
     "keys_on": "Eingerichtet: öffnet Ihre Nachrichten in jedem Netzbetrachter",
     "keys_off": "Nicht eingerichtet",
     "keys_unable": "Kann keine Nachrichten öffnen: der Passwortverwalter oder Schlüssel unterstützt es nicht",
+    "keys_tried": "„{name}“ hat geantwortet, kann aber keine Nachrichten öffnen. Der Passwortverwalter oder Schlüssel unterstützt das noch nicht.",
     "keys_set_up": "Einrichten",
     "keys_settings": "Passkeys verwalten",
     "words_get": "Wörter erstellen",
