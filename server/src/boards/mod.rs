@@ -112,7 +112,7 @@ pub const ACCESS: [(&str, &str); 4] = [
     ("staff", "Moderators and admins"),
 ];
 
-/// `boards.captcha` and its label. Staff never solves one.
+/// `boards.captcha` and its label. Not for whom `cap::exempt` names.
 pub const CAPTCHA: [(&str, &str); 3] =
     [("site", "Like the rest of the site"), ("anon", "Moving letters: guests and anonymous accounts"), ("all", "Moving letters: everyone, members too")];
 
@@ -128,11 +128,11 @@ impl Board {
     }
 
     /// This visitor has to solve them to post.
-    pub fn letters_needed(&self, session: Option<&Session>) -> bool {
+    pub fn letters_needed(&self, cfg: &Config, session: Option<&Session>) -> bool {
         self.wants_letters()
             && match session {
                 None => true,
-                Some(s) if s.is_admin_or_mod() || s.api_key_auth => false,
+                Some(s) if s.api_key_auth || crate::cap::exempt(cfg, session) => false,
                 Some(_) => self.captcha == "all" || crate::settings::is_anon_session(session),
             }
     }

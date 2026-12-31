@@ -297,6 +297,10 @@ fn pick_cap_kind_or_off(_: &AppState) -> Vec<(String, String)> {
     cap_kinds(&[("default", "As the whole site")], &[("off", "None")])
 }
 
+fn pick_cap_exempt(_: &AppState) -> Vec<(String, String)> {
+    [("staff", "Admins and moderators"), ("admins", "Only admins"), ("none", "Nobody")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
     [("off", "Nobody"), ("anon", "Anonymous accounts"), ("all", "Everyone")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
@@ -1132,6 +1136,16 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     Setting {
+        key: "cap.exempt",
+        section: "captcha",
+        group: "",
+        label: "Never asked for a captcha",
+        description: "For reports, uploads, comments and boards. The login after repeated failures asks everyone: nobody is logged in there yet.",
+        kind: Kind::Pick { options: pick_cap_exempt, many: false },
+        default: r#""staff""#,
+        restart: false,
+    },
+    Setting {
         key: "cap.kind_register",
         section: "captcha",
         group: "Which captcha where",
@@ -1196,7 +1210,7 @@ pub const SETTINGS: &[Setting] = &[
         section: "captcha",
         group: "Before uploads and comments",
         label: "Uploads",
-        description: "Who solves one before uploading. Admins, moderators and API-key uploads never do.",
+        description: "Who solves one before uploading. API-key uploads never do.",
         kind: Kind::Pick { options: pick_cap_scope, many: false },
         default: r#""anon""#,
         restart: false,

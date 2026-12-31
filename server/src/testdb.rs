@@ -1020,6 +1020,22 @@ mod tests {
         let puzzles = t.post("/api/cap/challenge", &[("x", "1")], "", true).await.body;
         assert!(puzzles.contains("\"challenge\""), "registration still has them: {puzzles}");
 
+        // staff is spared, or only admins, or nobody
+        sqlx::query(r#"UPDATE "user" SET is_moderator = true WHERE id = 10"#).execute(t.db()).await.unwrap();
+        let (admin, moderator, member) = (ck.clone(), format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
+        for (who, spared) in [("staff", [true, true, false]), ("admins", [true, false, false]), ("none", [false; 3])] {
+            save(&[("set:cap.exempt", who), ("set:cap.uploads", "all")]).await;
+            for (ck, spared) in [&admin, &moderator, &member].into_iter().zip(spared) {
+                let form = [("csrf_token", "testcsrf"), ("item_id", "2"), ("reason", "x")];
+                let p = t.post("/api/v2/report", &form, ck, true).await.body;
+                assert_eq!(p.contains("\"success\":true"), spared, "{who}: {p}");
+                let page = t.get("/2", Some(ck)).await.body;
+                assert_eq!(!page.contains("footer-report-captcha"), spared, "{who}");
+                let upload = t.get("/api/cap/pass?scope=upload", Some(ck)).await.body;
+                assert_eq!(upload.contains("\"required\":false"), spared, "{who}: {upload}");
+            }
+        }
+
         // none for reports; uploads and comments have no such choice (they have "Nobody")
         save(&[("set:cap.kind_report", "off")]).await;
         assert!(report(String::new()).await);

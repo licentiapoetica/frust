@@ -1171,7 +1171,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     for place in crate::cap::Place::ALL {
         let var = place.template_var();
         if !ctx.get(var).is_some_and(Value::is_string) {
-            let kind = if captcha { crate::cap::chosen(&cfg, place) } else { crate::cap::Kind::Off };
+            let spared = place == crate::cap::Place::Report && crate::cap::exempt(&cfg, session);
+            let kind = if captcha && !spared { crate::cap::chosen(&cfg, place) } else { crate::cap::Kind::Off };
             ctx.insert(var.into(), json!(kind.name()));
         }
     }
