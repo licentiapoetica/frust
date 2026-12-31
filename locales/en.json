@@ -755,6 +755,7 @@
     "keys_on": "Set up: opens your messages in any browser",
     "keys_off": "Not set up",
     "keys_unable": "Can't open messages: its password manager or key doesn't support it",
+    "keys_tried": "“{name}” answered, but it can't open messages. Its password manager or key doesn't support that yet.",
     "keys_set_up": "Set up",
     "keys_settings": "Manage passkeys",
     "words_get": "Get recovery words",

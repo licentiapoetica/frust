@@ -424,7 +424,7 @@
               problem.textContent = '';
               try { await dm.passkey.save(c.id); } catch (e) {
                 if (!e.cancelled) console.warn('[DM] passkey:', e);
-                if (!e.unable) problem.textContent = e.cancelled ? T.passkey_none : T.failed;
+                problem.textContent = e.unable ? say('keys_tried', { name: full }) : e.cancelled ? T.passkey_none : T.failed;
               }
               if (left() || !d.isConnected) return;
               draw();
