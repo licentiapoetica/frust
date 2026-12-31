@@ -732,7 +732,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     let mut base: Vec<&str> = vec![];
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
-    base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
+    base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--newline", "--no-colors"]);
     let url = job.url.as_str();
     let last = |s: String| s.trim().split('\n').map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string);
 
