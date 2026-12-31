@@ -15,7 +15,7 @@
 {%- else -%}
 {%- if tmp and tmp.user -%}
   {%- set ch_base = "/user/" ~ (tmp.user|lower|encode_uri_component) ~ "/" ~ (tmp.view_mode or "uploads") ~ "/" -%}
-  {%- set ch_head = ((tmp.user|lower) ~ ("'s favs" if tmp.view_mode == "favs" else "'s uploads")) -%}
+  {%- set ch_head = ((tmp.user_name or tmp.user|lower) ~ ("'s favs" if tmp.view_mode == "favs" else "'s uploads")) -%}
 {%- elif tmp and tmp.tag -%}
   {%- set ch_base = "/tag/" ~ (tmp.tag|encode_uri_component) ~ "/" -%}
   {%- set ch_head = "#" ~ tmp.tag|lower -%}{%- set ch_q = tmp.tag|lower -%}

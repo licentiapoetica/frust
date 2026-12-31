@@ -42,7 +42,7 @@
   <p class="fg-stats">About {{ (total or 0)|locale_number }} results ({{ ((((total or 0) % 89) + 11) / 100)|fixed(2) }} seconds){% if (pagination and pagination.page and pagination.page > 1) %} &middot; Page {{ pagination.page }} of {{ pagination.end }}{% endif %}</p>
   {% if tmp and tmp.hall and tmp.hall.description %}<p class="fg-note">{{ tmp.hall.description }}</p>{% endif %}
   {% if tmp and tmp.userHallOwner %}<p class="fg-note">A list by <a href="/user/{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner)|lower|encode_uri_component }}/lists">{{ (tmp.userHallOwner.user if tmp.userHallOwner.user else tmp.userHallOwner) }}</a></p>{% endif %}
-  {% if tmp and tmp.user %}<p class="fg-note">Results from <a href="/user/{{ tmp.user|lower|encode_uri_component }}">{{ tmp.user|lower }}</a>{% if tmp.view_mode == "favs" %} &middot; <a href="/user/{{ tmp.user|lower|encode_uri_component }}/uploads">uploads</a>{% else %} &middot; <a href="/user/{{ tmp.user|lower|encode_uri_component }}/favs">favs</a>{% endif %}</p>{% endif %}
+  {% if tmp and tmp.user %}<p class="fg-note">Results from <a href="/user/{{ tmp.user|lower|encode_uri_component }}">{{ (tmp.user_name or tmp.user|lower) }}</a>{% if tmp.view_mode == "favs" %} &middot; <a href="/user/{{ tmp.user|lower|encode_uri_component }}/uploads">uploads</a>{% else %} &middot; <a href="/user/{{ tmp.user|lower|encode_uri_component }}/favs">favs</a>{% endif %}</p>{% endif %}
   {% set posts = (items or []) %}{% set posts_link = link.main %}
   {% if posts %}
   {% include "frontends/f0ckgle/snippets/grid.html" %}

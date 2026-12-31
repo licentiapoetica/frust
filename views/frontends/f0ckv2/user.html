@@ -9,7 +9,7 @@
     </div>
     <div class="layersoffear">
       <div class="profile_head_username">
-        <span{% if user.username_color %} class="v2-namecolor" style="--user-color: {{ user.username_color }}"{% endif %}>{% if user.admin %}&#11088;&nbsp;{% endif %}{{ (user.display_name or uname) }}</span>{% if user.display_name and user.display_name != uname %} <span class="v2-dim">@{{ uname }}</span>{% endif %}
+        <span{% if user.username_color %} class="v2-namecolor" style="--user-color: {{ user.username_color }}"{% endif %}>{% if user.admin %}&#11088;&nbsp;{% endif %}{{ (user.display_name or uname) }}</span>{% if user.display_name and user.display_name != uname and not user.is_ghost %} <span class="v2-dim">@{{ uname }}</span>{% endif %}
         {% if user.is_moderator and not user.admin %}<span class="badge badge-light">mod</span>{% endif %}
         {% if user.is_ghost %}<span class="badge badge-light" tooltip="uploads from before accounts existed">legacy</span>{% endif %}
         {% if user.banned %}<span class="badge badge-danger" tooltip="{{ user.ban_duration }}">banned</span>{% endif %}

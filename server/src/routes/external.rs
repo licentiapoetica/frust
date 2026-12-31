@@ -279,7 +279,7 @@ async fn rehost_meta(st: AppState, mut req: Req) -> Res {
     };
     let rows = sql!(
         r#"SELECT i.id, i.username, i.stamp,
-          COALESCE(uo.display_name, i.username) as display_name,
+          COALESCE(uo.display_name, CASE WHEN strpos(i.username, ':') > 0 THEN i.chat_name END, i.username) as display_name,
           uo.avatar_file, uo.avatar,
           (SELECT ta.tag_id FROM tags_assign ta
            WHERE ta.item_id = i.id AND ta.tag_id = ANY("#,

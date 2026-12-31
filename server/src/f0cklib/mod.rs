@@ -87,7 +87,7 @@ impl FeedOpts<'_> {
             return false;
         }
         [&self.user, &self.tagger, &self.user_hall_owner].into_iter().flatten().filter(|n| !n.is_empty()).any(|n| {
-            let name = crate::http::decode_uri(n).to_lowercase();
+            let name = decode_component(n).to_lowercase();
             !self.session.is_some_and(|s| [&s.user, &s.login].into_iter().any(|own| !own.is_empty() && own.to_lowercase() == name))
         })
     }
@@ -470,7 +470,7 @@ pub(crate) async fn check_favorites_access(st: &AppState, raw_user: &str, o: &Fe
     if raw_user.is_empty() {
         return Ok((false, true));
     }
-    let decoded = crate::http::decode_uri(raw_user);
+    let decoded = decode_component(raw_user);
     let target = sql!(
         r#"select u.id, u."user", u.admin, uo.favorites_private
     from "user" u
@@ -872,6 +872,14 @@ pub(crate) fn visibility_filter(session: Option<&Session>) -> Sql {
     }
 }
 
+/// The name to show for an item's uploader, as SQL: the account's display name, or for an upload
+/// from a chat without an account the name there (`items.chat_name`); null: `username` itself.
+/// `items.username` is `tg:name` then (bot/parser.rs), and `:` never occurs in an account's name.
+/// `account` is the display name's column, `items` the items table or its alias.
+pub(crate) fn shown_name_sql(account: &str, items: &str) -> String {
+    format!("COALESCE({account}, CASE WHEN strpos({items}.username, ':') > 0 THEN {items}.chat_name END)")
+}
+
 /// `decodeURIComponent` that keeps the input when it is malformed (the old code threw a 500).
 pub(crate) fn decode_component(s: &str) -> String {
     crate::util::decode_lossy(s)
@@ -914,7 +922,7 @@ pub(crate) async fn hall_obj(st: &AppState, hall: &str) -> anyhow::Result<Option
 
 /// `buildFeedFilters({...})`
 pub(crate) async fn build_feed_filters(st: &AppState, cfg: &Config, o: &FeedOpts<'_>) -> anyhow::Result<Filters> {
-    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(crate::http::decode_uri);
+    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(decode_component);
     let user_like = user.as_deref().map(escape_like);
     let (decoded_tag, is_title_search, title_query, tag) = split_title_tag(o.tag.as_deref());
 

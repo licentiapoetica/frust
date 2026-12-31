@@ -12,7 +12,7 @@
 {% else %}
 {%- if tmp and tmp.user -%}
   {%- set fy_chip_base = "/user/" ~ (tmp.user|lower|encode_uri_component) ~ "/" ~ (tmp.view_mode or "uploads") ~ "/" -%}
-  {%- set fy_title = tmp.user ~ (" - Liked" if tmp.view_mode == "favs" else " - F0cks") -%}
+  {%- set fy_title = (tmp.user_name or tmp.user) ~ (" - Liked" if tmp.view_mode == "favs" else " - F0cks") -%}
   {%- set fy_q = "" -%}
   {%- set fy_page = "channel" -%}
   {%- set fy_is_me = (session and ((session.user|lower) == (tmp.user|lower) or (session.login and (session.login|lower) == (tmp.user|lower)))) -%}
@@ -46,7 +46,7 @@
 <main class="fy-main">
   {% if tmp and tmp.user %}
   {#- list_user: the user's profile bits (routes/index.rs add_list_user); a bare name without an account -#}
-  {%- set ch_user = (list_user if (list_user is defined and list_user) else {"user": tmp.user}) -%}
+  {%- set ch_user = (list_user if (list_user is defined and list_user) else {"user": tmp.user, "display_name": tmp.user_name}) -%}
   {%- set ch_tab = ("favs" if tmp.view_mode == "favs" else "uploads") -%}
   {% include "frontends/f0ckyou/snippets/channel-head.html" %}
   {% elif tmp and tmp.tag %}

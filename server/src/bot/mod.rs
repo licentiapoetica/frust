@@ -558,6 +558,11 @@ impl BotHandle {
         matches!(client.kind(), Kind::Discord | Kind::Tg) && self.settings(cfg, client).is_none_or(|c| config::on_unless_off(c, config::MENU))
     }
 
+    /// Do uploads without an account show the sender's display name (else the username)?
+    pub fn display_names(&self, cfg: &Config, client: &Client) -> bool {
+        self.settings(cfg, client).is_some_and(config::display_names)
+    }
+
     /// The word that uploads with this bot: its own, else the one for all bots.
     pub fn trigger(&self, cfg: &Config, client: &Client) -> String {
         let own = self.settings(cfg, client).and_then(|c| c[config::TRIGGER].as_str()).map(str::trim).filter(|w| !w.is_empty());

@@ -40,7 +40,7 @@
           <a class="badge badge-dark v2-search-ref" href="{{ href }}">{{ ref }}</a>
           {% if line.tag %}<a class="badge badge-dark v2-search-tag" href="/tag/{{ line.tag|encode_uri_component }}">{{ line.tag }}</a>{% elif line.title %}<span class="badge badge-dark v2-search-tag">{{ line.title }}</span>{% else %}<span></span>{% endif %}
           <span class="badge badge-dark v2-search-mime">{{ (line.mime or "") }}</span>
-          {% if line.username %}<a class="badge badge-dark v2-search-user" href="/user/{{ line.username|lower|encode_uri_component }}">{{ line.username }}</a>{% else %}<span></span>{% endif %}
+          {% if line.username %}<a class="badge badge-dark v2-search-user" href="/user/{{ line.username|lower|encode_uri_component }}">{{ (line.uploader_name or line.username) }}</a>{% else %}<span></span>{% endif %}
           <span class="badge badge-dark v2-search-score" title="match score">{% if (line.score is defined and line.score is number) %}{{ line.score|fixed(2) }}{% endif %}</span>
         </li>
         {% endfor %}

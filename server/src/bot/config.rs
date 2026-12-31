@@ -80,8 +80,17 @@ pub fn needs_link(c: &Value) -> bool {
 
 /// Discord's and Telegram's switch: ask for a missing rating and tags with buttons (crate::bot::menu). Missing: on.
 pub const MENU: &str = "upload_menu";
-/// The switches that are on while nothing is saved for them.
-const ON: [&str; 2] = [NEEDS_LINK, MENU];
+/// A bot's switch: uploads without an account show the display name, else the username.
+pub const DISPLAY_NAMES: &str = "display_names";
+
+/// Is this switch on while nothing is saved for it? Matrix always showed display names.
+fn on_by_default(ty: &str, key: &str) -> bool {
+    [NEEDS_LINK, MENU].contains(&key) || (key == DISPLAY_NAMES && ty == "matrix")
+}
+
+pub fn display_names(c: &Value) -> bool {
+    if on_by_default(text(c, "type"), DISPLAY_NAMES) { on_unless_off(c, DISPLAY_NAMES) } else { truthy(&c[DISPLAY_NAMES]) }
+}
 
 pub fn on_unless_off(c: &Value, key: &str) -> bool {
     c[key].is_null() || truthy(&c[key])
@@ -124,7 +133,7 @@ const IRC: &[Info] = &[
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
-        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like irc:nick) and belongs to no account. Nobody has to be logged in to NickServ then, and anyone can take a nick.",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the nick and belongs to no account. Nobody has to be logged in to NickServ then, and anyone can take a nick.",
         Field::Switch,
     ),
 ];
@@ -135,7 +144,13 @@ const TG: &[Info] = &[
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
-        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like tg:name) and belongs to no account. Forwarded messages have their own setting below.",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name and belongs to no account. Forwarded messages have their own setting below.",
+        Field::Switch,
+    ),
+    f(
+        DISPLAY_NAMES,
+        "Show display names",
+        "For uploads without a linked account. On: the site shows the Telegram display name (first and last name, not unique). Off: the username, or the first name of someone without one. Counts for new uploads.",
         Field::Switch,
     ),
     f(
@@ -161,7 +176,13 @@ const MATRIX: &[Info] = &[
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
-        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like matrix:name) and belongs to no account.",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name and belongs to no account.",
+        Field::Switch,
+    ),
+    f(
+        DISPLAY_NAMES,
+        "Show display names",
+        "For uploads without a linked account. On: the site shows the Matrix display name, which anyone can choose freely. Off: the name from the Matrix id (al of @al:matrix.org). Counts for new uploads.",
         Field::Switch,
     ),
 ];
@@ -189,7 +210,13 @@ const DISCORD: &[Info] = &[
     f(
         NEEDS_LINK,
         "Only linked accounts upload",
-        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name (like discord:name) and belongs to no account.",
+        "On: uploading needs a website account linked with !link. Off: everyone can upload; without a linked account the upload carries the chat name and belongs to no account.",
+        Field::Switch,
+    ),
+    f(
+        DISPLAY_NAMES,
+        "Show display names",
+        "For uploads without a linked account. On: the site shows the Discord display name, which anyone can choose freely. Off: the username. Counts for new uploads.",
         Field::Switch,
     ),
     f(
@@ -237,7 +264,7 @@ pub fn name(c: &Value) -> String {
 pub fn connection(c: &Value) -> Value {
     let mut c = c.clone();
     if let Some(m) = c.as_object_mut() {
-        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK, TRIGGER, MENU] {
+        for k in ["upload_channel_id", "notification_channel_id", "webhook_url", NEEDS_LINK, TRIGGER, MENU, DISPLAY_NAMES] {
             m.remove(k);
         }
     }
@@ -367,7 +394,7 @@ pub fn from_form(old: &Value, body: &Value) -> Result<Value, (&'static str, Stri
     for i in fields(&ty) {
         let is_secret = matches!(i.kind, Field::Secret | Field::SecretLink);
         // not sent: stays as it is, rather than letting everyone upload
-        if ON.contains(&i.key) && body.get(i.key).is_none() {
+        if (on_by_default(&ty, i.key) || i.key == DISPLAY_NAMES) && body.get(i.key).is_none() {
             continue;
         }
         if i.kind == Field::Switch {
@@ -430,7 +457,7 @@ pub fn changed(old: &Value, new: &Value) -> Vec<&'static str> {
     let set = |c: &Value, k: &str| Some(c[k].clone()).filter(|v| !v.is_null() && *v != "");
     std::iter::once("enabled")
         .chain(fields(text(new, "type")).iter().map(|i| i.key))
-        .filter(|k| if ON.contains(k) { on_unless_off(old, k) != on_unless_off(new, k) } else { set(old, k) != set(new, k) })
+        .filter(|k| if on_by_default(text(new, "type"), k) { on_unless_off(old, k) != on_unless_off(new, k) } else { set(old, k) != set(new, k) })
         .collect()
 }
 
@@ -477,7 +504,7 @@ pub fn page(st: &AppState) -> Value {
                 .iter()
                 .map(|i| {
                     let (kind, value) = match i.kind {
-                        Field::Switch if ON.contains(&i.key) => ("bool", json!(on_unless_off(c, i.key))),
+                        Field::Switch if on_by_default(text(c, "type"), i.key) => ("bool", json!(on_unless_off(c, i.key))),
                         Field::Switch => ("bool", json!(truthy(&c[i.key]))),
                         Field::Secret | Field::SecretLink => ("secret", json!(!text(c, i.key).is_empty())),
                         Field::Channels | Field::Rooms => ("lines", json!(lines_of(&c[i.key]))),
@@ -645,5 +672,10 @@ mod tests {
         assert!(needs_link(&a) && !needs_link(&b));
         assert!(!needs_link(&from_form(&b, &json!({})).unwrap()), "a form without it changes nothing");
         assert!(needs_link(&from_form(&b, &json!({ NEEDS_LINK: ["off", "on"] })).unwrap()));
+        assert!(!display_names(&json!({ "type": "tg" })) && !display_names(&json!({ "type": "discord" })));
+        assert!(display_names(&json!({ "type": "matrix" })) && !display_names(&json!({ "type": "matrix", DISPLAY_NAMES: false })));
+        let on = from_form(&b, &json!({ DISPLAY_NAMES: ["off", "on"] })).unwrap();
+        assert!(display_names(&on) && display_names(&from_form(&on, &json!({})).unwrap()));
+        assert!(!display_names(&from_form(&on, &json!({ DISPLAY_NAMES: "off" })).unwrap()));
     }
 }
