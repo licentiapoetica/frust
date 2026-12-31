@@ -58,4 +58,16 @@
 </head>
 <body{% if body_type is defined %} type="{{ body_type }}"{% endif %}>
   {% include "frontends/f0ckv2/snippets/navbar.html" %}
+  {#- The page numbers of a grid, fixed at the bottom centre like f0ckm's. Not on an item page (it has
+      its arrows; under the Onara viewer they are the grid's), nor on the search's list view, which
+      has them under the results. -#}
+  {%- set v2_item_page = (item is defined and item and not (is_onara_item is defined and is_onara_item)) -%}
+  {%- set v2_search_list = (search_view is defined and search_view == "list") -%}
+  {% if not (v2_shell or share_view or v2_item_page or v2_search_list) and pagination is defined and pagination and pagination.start and link is defined and link %}
+  <div class="pagination-container-fluid">
+    <div class="pagination-wrapper">
+      {% include "frontends/f0ckv2/snippets/pagination.html" %}
+    </div>
+  </div>
+  {% endif %}
   {% include "frontends/f0ckv2/snippets/flash.html" %}
