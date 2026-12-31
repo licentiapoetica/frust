@@ -193,7 +193,14 @@ html.w0bm-nojs .navbar-collapse .navbar-nav > li.w0bm-dropdown:focus-within {
    comment box, the tags with the page links. The page is exactly the screen high: <body> is a
    column (navbar, then .wrapper filling the rest), .wrapper a column of the parts. The sidebar
    box itself is taken out (display: contents), so its parts are .wrapper's own items and its
-   desktop/phone positioning in w0bmcustom.css has nothing to act on. */
+   desktop/phone positioning in w0bmcustom.css has nothing to act on.
+   Pulling down still reloads, the browser's own gesture. Browsers offer it only when the page itself
+   may scroll, so <html> gets an overflow of its own (else <body>'s hidden counts for the page; there
+   is nothing to scroll, <body> is one screen high) and the boxes inside pass a pull at their top on.
+   :where: the zoom's and the chat's scroll locks on <html> win. */
+html:where(:has(body.w0bm-item-page)) {
+    overflow-y: auto;
+}
 body.w0bm-item-page {
     display: flex;
     flex-direction: column;
@@ -214,7 +221,7 @@ body.w0bm-item-page > .wrapper {
        sideways */
     overflow-x: hidden;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain auto;
 }
 body.w0bm-item-page #sidebar.aside {
     display: contents !important;
@@ -362,7 +369,7 @@ body.w0bm-item-page #sidebar > #comment_container_scrollable {
 body.w0bm-item-page .cm-w0bm > .cm-list {
     order: 1;
     padding: 0;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain auto;
 }
 body.w0bm-item-page .cm-w0bm > .cm-form,
 body.w0bm-item-page .cm-w0bm > .cm-login,
