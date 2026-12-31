@@ -512,7 +512,8 @@
       const bottom = el('span', 'dm-convo-bottom');
       body.append(top);
       if (c.last_id) {
-        const time = el('time', 'dm-convo-time timeago', window.f0ckTimeAgo(c.last_message_at));
+        // no <time>: a click on one copies the page's address (f0ckm.js)
+        const time = el('span', 'dm-convo-time timeago', window.f0ckTimeAgo(c.last_message_at));
         time.dataset.iso = c.last_message_at;
         top.append(time);
         const p = c.preview;
