@@ -22,13 +22,23 @@ fn tags_page_param(req: &Req) -> i64 {
     }
 }
 
-/// Pagination + link in the shape the pagination snippets of every frontend expect. The total is
-/// not counted, so the last page known is the next one.
+/// Pagination + link of a user's tags (`page_links`).
 fn tags_pagination(user_name: &str, page: i64, has_more: bool) -> (Value, Value) {
+    let link = json!({
+        "main": format!("/user/{}/tags/", crate::util::encode_uri_component(user_name)),
+        "path": "p/",
+        "suffix": "",
+    });
+    (page_links(page, has_more), link)
+}
+
+/// Pagination in the shape the pagination snippets of every frontend expect. The total is not
+/// counted, so the last page known is the next one.
+pub fn page_links(page: i64, has_more: bool) -> Value {
     let prev = (page > 1).then_some(page - 1);
     let next = has_more.then_some(page + 1);
     let cheat: Vec<i64> = prev.into_iter().chain([page]).chain(next).collect();
-    let pagination = json!({
+    json!({
         "start": 1,
         "end": next.unwrap_or(page),
         "page": page,
@@ -36,13 +46,7 @@ fn tags_pagination(user_name: &str, page: i64, has_more: bool) -> (Value, Value)
         "prev": prev,
         "next": next,
         "cheat": cheat,
-    });
-    let link = json!({
-        "main": format!("/user/{}/tags/", crate::util::encode_uri_component(user_name)),
-        "path": "p/",
-        "suffix": "",
-    });
-    (pagination, link)
+    })
 }
 
 fn user_param(req: &Req) -> String {

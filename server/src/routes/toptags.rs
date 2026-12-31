@@ -216,9 +216,14 @@ async fn tags_page(st: AppState, req: Req) -> Res {
         }
         None => Value::Null,
     };
-    let toptags = process_tags(tags_query(&st, None, req.mode, 0, TAGS_PER_PAGE, req.session(), strict_param(&req)).await?);
+    // f0ckv2 has page links here as on its grids (its endless scroll follows them). The others load
+    // more from /api/tags; f0ckm writes ?page= into the address, but starts from the first page again.
+    let paged = crate::tpl::frontend_for(&st, &cfg, Some(&req)) == "f0ckv2";
+    let page = if paged { page_param(&req) } else { 1 };
+    let offset = (page - 1) * TAGS_PER_PAGE;
+    let toptags = process_tags(tags_query(&st, None, req.mode, offset, TAGS_PER_PAGE, req.session(), strict_param(&req)).await?);
     let n = toptags.len();
-    let data = json!({
+    let mut data = json!({
         "toptags": toptags,
         "phrase": phrase,
         "tmp": null,
@@ -230,6 +235,11 @@ async fn tags_page(st: AppState, req: Req) -> Res {
             "url": format!("https://{}/tags", cfg.str_or("main.url.domain", "")),
         }
     });
+    if paged {
+        data["pagination"] = super::user_tags::page_links(page, n as i64 == TAGS_PER_PAGE);
+        let suffix = if req.query("strict") == Some("1") { "&strict=1" } else { "" };
+        data["link"] = json!({ "main": "/tags", "path": "?page=", "suffix": suffix });
+    }
     let view = if req.is_xhr() { "tags-partial" } else { "tags" };
     Ok(no_store(html(crate::tpl::render(&st, Some(&req), view, data))))
 }

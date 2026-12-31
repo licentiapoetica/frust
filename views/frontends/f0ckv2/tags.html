@@ -9,6 +9,12 @@
       <p class="v2-empty">no tags</p>
       {% endfor %}
     </div>
+    {% if pagination and pagination.next %}
+    {#- the next tags load by themselves when this comes near (f0ck.js <infinite>) -#}
+    <div id="footbar">
+      &#9660;
+    </div>
+    {% endif %}
   </div>
 </div>
 {% include "frontends/f0ckv2/snippets/footer.html" %}
