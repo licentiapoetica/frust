@@ -361,7 +361,9 @@
         await then();
       } catch (e) {
         if (!e.cancelled) console.warn('[DM] passkey:', e);
-        flash(e.cancelled ? T.passkey_none : e.unable ? T.passkey_unable : e.message || T.failed);
+        // (one that can't isn't offered again: is there another?)
+        flash(e.cancelled ? T.passkey_none : e.unable ? (dm.passkey.canSave ? T.passkey_other : T.passkey_unable) : e.message || T.failed);
+        if (e.unable) showBar();
       } finally { btn.disabled = false; }
     };
     const passkeyUnlock = (cls = 'dm-btn dm-btn-main') => {

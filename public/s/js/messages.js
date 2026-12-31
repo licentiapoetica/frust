@@ -279,7 +279,13 @@
     const host = location.hostname;
     return !!subtle && hasPrf && !!ways?.rp && !!window.f0ckPasskeySecret && !window.f0ckPasskeyUnsupported() && (host === ways.rp || host.endsWith(`.${ways.rp}`));
   };
-  const without = () => ways.credentials.filter((id) => !ways.passkeys.some((p) => p.cred_id === id));
+  // Passkeys that turned out to have no secret in this browser (some password managers' ones). Not asked
+  // for again, so the prompt goes to the others; a login with one that has it by now still counts
+  const unable = () => { try { return JSON.parse(local.get(slot('nosecret'))) || []; } catch { return []; } };
+  const without = () => {
+    const not = unable();
+    return ways.credentials.filter((id) => !not.includes(id) && !ways.passkeys.some((p) => p.cred_id === id));
+  };
   // The answer stays in the browser: the server has nothing to check, the secret either fits or not.
   // Rejects with `cancelled` (nothing picked) or `unable` (this passkey has no secret, or another one)
   const ask = async (ids) => {
@@ -295,7 +301,10 @@
       } });
     } catch (e) { throw Object.assign(new Error(e.message), { cancelled: true }); }
     const got = await window.f0ckPasskeySecret.of(cred);
-    if (!got) throw Object.assign(new Error('No PRF'), { unable: true });
+    if (!got) {
+      local.set(slot('nosecret'), JSON.stringify([...new Set([...unable(), toB64(cred.rawId)])].slice(-20)));
+      throw Object.assign(new Error('No PRF'), { unable: true });
+    }
     return got;
   };
   const passkey = {

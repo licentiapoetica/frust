@@ -755,6 +755,7 @@
     "passkey_save": "Meinen Passkey nehmen",
     "passkey_saved": "Dein Passkey öffnet ab jetzt deine Nachrichten.",
     "passkey_none": "Es wurde kein Passkey benutzt. Versuch es noch einmal.",
+    "passkey_other": "Dieser Passkey kann keine Nachrichten öffnen. Versuch einen anderen von dir oder nimm Wiederherstellungswörter.",
     "passkey_unable": "Dieser Passkey kann deine Nachrichten nicht öffnen. Nimm stattdessen Wiederherstellungswörter.",
     "locked_both": "Deine Nachrichten sind in diesem Browser gesperrt. Dein Passkey oder deine 12 Wiederherstellungswörter öffnen sie.",
     "locked_passkey": "Deine Nachrichten sind in diesem Browser gesperrt. Dein Passkey öffnet sie.",
