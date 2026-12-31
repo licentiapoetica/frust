@@ -3844,3 +3844,16 @@ html.gchat-skin-chan .gchat-reopen-label {
 .f0ck-ask-problem {
   color: var(--ch-danger);
 }
+
+/* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */
+.cap-gate-box {
+  --cap-box-bg: var(--ch-surface);
+  --cap-box-line: var(--ch-border);
+  --cap-box-text: var(--ch-text);
+}
+
+cap-letters {
+  --cap-background: var(--ch-field);
+  --cap-border-color: var(--ch-field-line);
+  --cap-color: var(--ch-text);
+}

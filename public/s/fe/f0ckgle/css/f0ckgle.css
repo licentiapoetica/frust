@@ -4814,3 +4814,16 @@ html.gchat-skin-f0ckgle .gchat-reopen-label {
   --f0ck-ac-accent: var(--fg-blue);
   --f0ck-ac-muted: var(--fg-dim);
 }
+
+/* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */
+.cap-gate-box {
+  --cap-box-bg: var(--fg-bg);
+  --cap-box-line: var(--fg-border);
+  --cap-box-text: var(--fg-text);
+}
+
+cap-letters {
+  --cap-background: var(--fg-field);
+  --cap-border-color: var(--fg-field-line);
+  --cap-color: var(--fg-text);
+}

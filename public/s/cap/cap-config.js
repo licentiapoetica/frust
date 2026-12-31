@@ -67,11 +67,11 @@
   // Current token of the widget inside `root` ('' when unsolved).
   window.f0ckCapToken = (root) => (root || document).querySelector(':is(cap-widget, cap-letters) input[name="cap-token"]')?.value || '';
 
-  // Square corners everywhere; dark look for widgets with class "cap-dark"
+  // Square corners everywhere; dark look for puzzles with class "cap-dark" (the letters follow the theme)
   const style = document.createElement('style');
   style.textContent = `cap-widget, cap-letters { --cap-border-radius: 0px; --cap-checkbox-border-radius: 0px; }
   cap-widget::part(troubleshoot) { border-radius: 0; box-shadow: none; }
-  :is(cap-widget, cap-letters).cap-dark {
+  cap-widget.cap-dark {
     --cap-background: #1b1b1b; --cap-border-color: #3a3a3a; --cap-color: #e0e0e0;
     --cap-checkbox-background: #262626; --cap-checkbox-border: 1px solid #555;
     --cap-spinner-background-color: #333; --cap-spinner-color: #fff; --cap-troubleshoot-color: #6ab0ff;
