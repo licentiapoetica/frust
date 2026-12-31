@@ -291,6 +291,41 @@ pub fn ytdlp_format(cfg: &Config, strict: bool) -> String {
     picks.join("/")
 }
 
+/// The resolutions to pick from: value of [`YTDLP_HEIGHT`], what the pages call it.
+pub const VIDEO_HEIGHTS: &[(i64, &str)] = &[
+    (0, "No limit"),
+    (4320, "4320p (8K)"),
+    (2160, "2160p (4K)"),
+    (1440, "1440p"),
+    (1080, "1080p"),
+    (720, "720p"),
+    (480, "480p"),
+    (360, "360p"),
+    (240, "240p"),
+    (144, "144p"),
+];
+
+/// What the upload form offers for a link: the site's highest resolution (empty: no limit) and the
+/// smaller ones (value, label).
+pub fn heights_to_pick(cfg: &Config) -> (&'static str, Vec<(i64, &'static str)>) {
+    let max = cfg.int(YTDLP_HEIGHT).unwrap_or(1080);
+    let best = VIDEO_HEIGHTS.iter().find(|(h, _)| *h == max && max > 0).map_or("", |(_, l)| *l);
+    (best, VIDEO_HEIGHTS.iter().copied().filter(|(h, _)| *h > 0 && (max <= 0 || *h < max)).collect())
+}
+
+/// The settings for one link whose uploader picked a resolution (`max_height`): never above the site's.
+pub fn at_height(cfg: &Config, picked: Option<i64>) -> std::borrow::Cow<'_, Config> {
+    let max = cfg.int(YTDLP_HEIGHT).unwrap_or(1080);
+    match picked.filter(|p| *p > 0 && (max <= 0 || *p < max)) {
+        None => std::borrow::Cow::Borrowed(cfg),
+        Some(p) => {
+            let mut c = cfg.clone();
+            c.raw["main"]["ytdlp_height"] = serde_json::json!(p);
+            std::borrow::Cow::Owned(c)
+        }
+    }
+}
+
 /// The longest video taken, in minutes.
 pub fn ytdlp_max_minutes(cfg: &Config) -> Option<i64> {
     cfg.int(YTDLP_MAX_MINUTES).filter(|m| *m > 0)
@@ -546,6 +581,19 @@ mod tests {
         assert_eq!((picks.len(), picks[7]), (8, "b[height<=?720][fps<=?30][url^=http]"), "any codec comes last, within the limits");
         assert!(ytdlp_limit_args(&cfg("main: {}")).is_empty());
         assert_eq!(ytdlp_limit_args(&cfg("main: { ytdlp_max_minutes: 10, ytdlp_rate_kb: 500 }")), ["--match-filter", "duration<=?600", "--limit-rate", "500K"]);
+    }
+
+    #[test]
+    fn uploaders_pick_up_to_the_sites_resolution() {
+        let f = |max: i64, picked: Option<i64>| ytdlp_format(&at_height(&cfg(&format!("main: {{ ytdlp_height: {max} }}")), picked), true);
+        assert!(f(1080, Some(480)).starts_with("bv*[height<=?480]"));
+        for p in [None, Some(0), Some(-1), Some(4320)] {
+            assert!(f(1080, p).starts_with("bv*[height<=?1080]"), "{p:?}");
+        }
+        assert!(f(0, Some(4320)).starts_with("bv*[height<=?4320]") && f(0, None).starts_with("bv*[url^=http]"));
+        let (best, less) = heights_to_pick(&cfg("main: { ytdlp_height: 480 }"));
+        assert_eq!((best, less), ("480p", vec![(360, "360p"), (240, "240p"), (144, "144p")]));
+        assert_eq!(heights_to_pick(&cfg("main: { ytdlp_height: 0 }")).1.len(), 9);
     }
 
     #[test]

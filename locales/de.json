@@ -46,6 +46,8 @@
     "url_placeholder": "URL zum Herunterladen einfügen...",
     "url_placeholder_yt": "URL oder YouTube-Link einfügen...",
     "url_placeholder_shitpost": "URL einfügen",
+    "link_quality": "Auflösung",
+    "link_quality_best": "Beste",
     "drop_here": "Datei hier fallen lassen oder auswählen",
     "admin_boost": "Admin-Boost",
     "video_needs_sound": "Videos müssen Ton haben",

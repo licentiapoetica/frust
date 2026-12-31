@@ -46,6 +46,8 @@
     "url_placeholder": "Paste a URL to download...",
     "url_placeholder_yt": "Paste a URL or YouTube link...",
     "url_placeholder_shitpost": "Paste a URL or YouTube link...",
+    "link_quality": "Resolution",
+    "link_quality_best": "Best",
     "drop_here": "Drop your file here",
     "admin_boost": "Admin Boost",
     "video_needs_sound": "Videos must have sound",

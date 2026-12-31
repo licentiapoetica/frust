@@ -1355,6 +1355,29 @@
     color: rgba(255, 255, 255, 0.35);
 }
 
+/* the resolution of a link's video (snippets/link-quality.html) */
+.link-quality {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    margin-top: 8px;
+    font-size: calc(0.85 * var(--u-rem, 1rem));
+}
+
+.link-quality.is-embed {
+    display: none;
+}
+
+.link-quality select {
+    width: auto;
+    padding: 5px 10px;
+    border: 1px solid var(--accent);
+    background: var(--bg);
+    color: var(--white);
+    font: inherit;
+}
+
 .url-type-badge {
     display: none; /* shown via JS */
     margin-top: 6px;

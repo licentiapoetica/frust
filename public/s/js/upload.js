@@ -542,6 +542,8 @@ window.initUploadForm = (selector) => {
     const modeFile = form.querySelector('#mode-file');
     const modeUrl = form.querySelector('#mode-url');
 
+    // The resolution picked for a link (snippets/link-quality.html), '' for the site's highest
+    const linkHeight = () => form.querySelector('select[name="max_height"]')?.value || '';
     const ytRegex = /(?:youtube\.com\/\S*(?:(?:\/e(?:mbed))?\/|watch\/?\?(?:\S*?&?v\=))|youtu\.be\/)([a-zA-Z0-9_-]{6,11})/i;
 
     // Dynamically get min tags requirement from DOM
@@ -1035,6 +1037,10 @@ window.initUploadForm = (selector) => {
                 return;
             }
 
+            // An embedded video has no resolution to pick
+            const quality = form.querySelector('.link-quality');
+            if (quality) quality.classList.toggle('is-embed', ytRegex.test(val) && window.f0ckEnableYoutubeUpload !== false);
+
             // Update badge for URL type (non-shitpost only)
             if (urlBadge && !isShitpost) {
                 if (ytRegex.test(val) && window.f0ckEnableYoutubeUpload !== false) {
@@ -1076,7 +1082,7 @@ window.initUploadForm = (selector) => {
             }
             lines.forEach(url => {
                 if (!selectedFiles.some(item => item.type === 'url' && item.url === url)) {
-                    selectedFiles.push({ type: 'url', url, rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
+                    selectedFiles.push({ type: 'url', url, max_height: linkHeight(), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
                 }
             });
             urlInput.value = '';
@@ -1099,7 +1105,7 @@ window.initUploadForm = (selector) => {
             const val = urlInput.value.trim();
             if (!val || !/^https?:\/\//i.test(val)) return;
             if (!selectedFiles.some(item => item.type === 'url' && item.url === val)) {
-                selectedFiles.push({ type: 'url', url: val, rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
+                selectedFiles.push({ type: 'url', url: val, max_height: linkHeight(), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
             }
             urlInput.value = '';
             if (urlBadge) urlBadge.style.display = 'none';
@@ -3013,6 +3019,7 @@ window.initUploadForm = (selector) => {
                         },
                         body: JSON.stringify({ 
                             url, 
+                            max_height: linkHeight() || undefined,
                             rating: globalRatingEl ? globalRatingEl.value : 'sfw', 
                             visibility: visibilityVal,
                             expiry: expiryVal,
@@ -3308,6 +3315,7 @@ window.initUploadForm = (selector) => {
                 const formData = new FormData();
                 if (isUrlItem) {
                     formData.append('url', item.url);
+                    if (item.max_height) formData.append('max_height', item.max_height);
                 } else {
                     formData.append('file', file);
                 }

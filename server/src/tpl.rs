@@ -908,6 +908,9 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("private_society_gate_location", json!(cfg.str_or("websrv.private_society_gate_location", "Frankfurt")));
     put("show_content_warning", json!(cfg.enabled("websrv.show_content_warning")));
     put("web_url_upload", json!(cfg.truthy("websrv.web_url_upload")));
+    let (best, less) = crate::media::heights_to_pick(cfg);
+    put("link_height_best", json!(best));
+    put("link_heights", json!(less.iter().map(|(h, l)| json!({ "value": h, "label": l })).collect::<Vec<_>>()));
     put("albums_enabled", json!(cfg.enabled("websrv.albums_enabled")));
     put("enable_youtube_upload", json!(cfg.enabled("websrv.enable_youtube_upload")));
     put("upload_limit", if cfg.get("main.upload_limit").is_null() { json!(69) } else { cfg.get("main.upload_limit").clone() });

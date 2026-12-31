@@ -225,6 +225,8 @@ async fn extract_url(st: AppState, mut req: Req) -> Res {
 /// Everything the background job needs from the request.
 struct UrlJob {
     url: String,
+    /// The highest resolution the uploader wants (media::at_height)
+    height: Option<i64>,
     owner: String,
     user_id: i64,
     /// The big upload size (`upload_large` permission)
@@ -359,6 +361,7 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     }
     let job = UrlJob {
         url,
+        height: field("max_height").and_then(|h| h.trim().parse().ok()),
         owner,
         user_id: session.id,
         large: perms::can(st, Some(&session), P::UploadLarge),
@@ -722,6 +725,7 @@ impl Drop for Leftovers {
 }
 
 async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64) -> Result<PathBuf, CmdErr> {
+    let cfg = &*media::at_height(cfg, job.height);
     let tmp = cfg.paths.tmp.clone();
     let out_tpl = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().into_owned();
     let max_k = format!("{}k", crate::util::js_num(max / 1024.0));
