@@ -66,13 +66,15 @@ pg_dump -Fc f0ck > f0ck.dump                                          # on the f
 ```
 
 This brings accounts with their passwords, items under their old numbers, deleted ones (in the
-trash), ratings, tags, NSFP tags, favorites, avatars and settings, and the files. Uploads on the same
-disk are hard linked: they take no space a second time, and f0ck-rs keeps its own, so its folder can be
-deleted later. From another disk they are copied. The dump is converted in a separate database and checked before it is swapped
-in; a list shows what couldn't be kept as it was (two accounts with the same name, for example). Do a trial
-run while the old site is up, then stop it and run the same two commands again: only new files are
-added. Everything made in f0ckm since the trial is replaced. Everybody logs in again; IRC and
-Telegram accounts linked by name have to be linked again. Old `/users/…`, `/tags/…` and `/f0cks/…`
+trash), ratings, tags, NSFP tags, favorites, avatars and settings, and the files. The uploads
+are **moved** out of the f0ck-rs folder, not copied, so they take no space a second time; stop f0ck-rs
+first, it can't show them afterwards. The installer asks before (unattended: `IMPORT_FILES_MOVE=1`).
+Thumbnails and covers are copied, because they get new names. The dump is converted in a separate
+database and checked before any file moves; a list shows what couldn't be kept as it was (two accounts
+with the same name, for example). For a trial run while the old site is up, leave out `--import-files`:
+only the database is imported. Then stop f0ck-rs and run both commands with a fresh dump. Everything
+made in f0ckm since the trial is replaced. Everybody logs in again; IRC and Telegram accounts linked by
+name have to be linked again. Old `/users/…`, `/tags/…` and `/f0cks/…`
 links lead to the new pages. Without Docker: load the dump into a database of its own and run
 `DB_NAME=<it> f0ckm import-f0ck-rs --files /path/to/f0ck-rs` (`--check` only shows what would come over).
 
