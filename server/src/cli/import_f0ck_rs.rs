@@ -101,6 +101,8 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
             }
             old_names = items.into_iter().filter(|i| i.old != i.dest).map(|i| (i.id, i.old)).collect();
             crate::migrations::mark_all_applied(&st.db, &st.cfg().base).await?;
+            // Before the site starts, or its pages mix numbers and slugs until all have one
+            crate::backfill_slugs(st).await;
         }
         Layout::F0ckm if files.is_some() && !check => println!("The database is f0ckm's already; only copying files."),
         Layout::F0ckm => bail!("the database is f0ckm's already"),
@@ -367,7 +369,7 @@ fn copy_one(from: &Path, to: &Path) -> std::io::Result<Option<u64>> {
 
 async fn copy_files(st: &AppState, dir: &Path, old_names: &HashMap<i64, String>) -> Result<()> {
     let rows = sql!("SELECT id, dest, mime, is_deleted FROM items WHERE is_purged IS NOT TRUE ORDER BY id").fetch_all(&st.db).await?;
-    println!("\nCopying the files of {} items from {}", rows.len(), dir.display());
+    println!("\nBringing the files of {} items from {} (what is here already isn't copied)", rows.len(), dir.display());
     let items: Vec<(i64, String, String, bool, bool)> = rows
         .iter()
         .map(|r| {
@@ -548,6 +550,8 @@ mod tests {
         );
         assert_eq!(list(&b.db, "SELECT userid || ' ' || type || ' ' || alias FROM user_alias").await, ["1 telegram 12345"]);
         assert_eq!(list(&b.db, "SELECT nspname::text FROM pg_namespace WHERE nspname = 'f0ck_rs'").await, [""; 0]);
+        let slugs: Vec<i64> = sqlx::query_scalar("SELECT count(DISTINCT slug) FROM items WHERE length(slug) = 11").fetch_all(&b.db).await.unwrap();
+        assert_eq!(slugs, [5], "every item has its slug before the site starts");
         // The next upload and tag don't run into an old id
         let next: Vec<i64> =
             sqlx::query_scalar("SELECT nextval('items_id_seq') UNION ALL SELECT nextval('tags_id_seq') UNION ALL SELECT nextval('user_id_seq')")
