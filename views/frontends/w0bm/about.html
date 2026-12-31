@@ -1,4 +1,4 @@
-{#- about: the admin-edited Markdown in a rulez.blade.php box (w0bm.js renders the Markdown) -#}
+{#- about: the admin-edited Markdown in a rulez.blade.php box (dynamic-page.js renders the Markdown) -#}
 {% extends "frontends/w0bm/layout.html" %}
 {% block title %}About - {{ domain }}{% endblock %}
 {% block content %}
@@ -7,7 +7,10 @@
 </div>
 <div class="box">
     {% if about_text %}
-    <div class="w0bm-prose w0bm-md">{{ about_text }}</div>
+    <div class="w0bm-prose w0bm-md" id="about-dynamic-content">{{ about_text }}</div>
+    <script id="about-raw-data" type="application/json">{{ about_text_b64|safe }}</script>
+    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
+    <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="about" data-heading-shift="3"></script>
     {% else %}
     <p><i>Nothing here yet …</i></p>
     {% endif %}

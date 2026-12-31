@@ -589,13 +589,26 @@ impl PageText {
             PageText::Terms => "terms",
         }
     }
+    fn title(self) -> &'static str {
+        match self {
+            PageText::About => "About",
+            PageText::Rules => "Rules",
+            PageText::Terms => "Terms",
+        }
+    }
 }
 
 async fn text_page(st: AppState, req: Req, page: PageText) -> Res {
     let text = setting_value(&st, page.key()).await?;
-    let mut data = json!({ "session": req.session_value(), "totals": totals(&st).await, "tmp": null });
-    data[page.key()] = json!(text);
-    render(&st, &req, &format!("admin/{}", page.name()), data)
+    let pages = [PageText::About, PageText::Rules, PageText::Terms].map(|p| json!({ "name": p.name(), "title": p.title() }));
+    let data = json!({
+        "session": req.session_value(),
+        "totals": totals(&st).await,
+        "text_page": { "name": page.name(), "title": page.title(), "field": page.key(), "text": text },
+        "text_pages": pages,
+        "tmp": null,
+    });
+    render(&st, &req, "admin/page-text", data)
 }
 
 async fn text_save(st: AppState, mut req: Req, page: PageText) -> Res {

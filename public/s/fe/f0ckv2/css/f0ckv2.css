@@ -1316,6 +1316,18 @@ html.no-js .v2-md {
 .v2-textpage img {
   max-width: 100%;
 }
+
+.v2-textpage table {
+  max-width: 100%;
+  margin: 0 0 1.2em;
+  border-collapse: collapse;
+}
+
+.v2-textpage :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  text-align: left;
+}
 .v2-login-logo { max-width: 220px; max-height: 60px; }
 
 /* ── comment pages ─────────────────────────────────────────────────────────── */

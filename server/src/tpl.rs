@@ -1384,6 +1384,48 @@ mod tests {
         assert!(checked > 10, "{checked}");
     }
 
+    /// The Markdown editor of /about, /rules and /terms: the stored text is in the field without
+    /// JavaScript too (saving would clear the page otherwise), exactly as written.
+    /// `F0CKM_DUMP_PAGE_TEXT=<dir>` writes it out in f0ckm and in every frontend's shell, with their
+    /// rules pages.
+    #[test]
+    fn page_text_editor_renders() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
+        let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
+            "frontends": ["f0ckm", "f0ckgle", "w0bm"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "nsfl_tag_id": 3,
+            "anon_permissions_json": "{}", "captcha_scopes": [], "session": { "user": "bob", "id": 1, "admin": true, "avatar": 5 }, "tmp": {},
+            "url": { "pathname": "/admin/rules", "search": "", "qs": {} }, "rules_text": text, "rules_text_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text),
+            "text_page": { "name": "rules", "title": "Rules", "field": "rules_text", "text": text },
+            "text_pages": [{ "name": "about", "title": "About" }, { "name": "rules", "title": "Rules" }, { "name": "terms", "title": "Terms" }] });
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            let mut ctx = base.clone();
+            ctx["frontend"] = fe.into();
+            let mut rules = "rules.html".to_string();
+            if fe != "f0ckm" {
+                ctx["shell_header"] = format!("frontends/{fe}/shell/header.html").into();
+                ctx["shell_footer"] = format!("frontends/{fe}/shell/footer.html").into();
+                rules = format!("frontends/{fe}/rules.html");
+            }
+            let render = |view: &str| env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe} {view}: {e:#}"));
+            let html = render("admin/page-text.html");
+            let field = html.split("data-pt-text>\n").nth(1).unwrap().split("</textarea>").next().unwrap();
+            assert!(
+                field.starts_with("\n# Rules\n") && field.contains("&lt;b&gt;spam") && field.ends_with("x&lt;&#x2f;a&gt;\n") | field.ends_with("x&lt;/a&gt;\n"),
+                "{fe}: {field}"
+            );
+            assert!(html.contains("name=\"rules_text\"") && html.contains("<form action=\"/admin/rules\" method=\"POST\""), "{fe}");
+            // the page itself is drawn by the same renderer
+            let page = render(&rules);
+            assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
+                std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();
+                std::fs::write(PathBuf::from(&dir).join(format!("{fe}-rules.html")), &page).unwrap();
+            }
+        }
+    }
+
     /// Page scripts run again on every in-place visit, in the same global scope: a top-level let,
     /// const or class is then declared twice, which stops the whole script (use var, or a function).
     #[test]

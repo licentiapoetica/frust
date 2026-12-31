@@ -10585,6 +10585,33 @@ body[type='login'] {
   margin-bottom: 0;
 }
 
+.dynamic-page-content img {
+  max-width: 100%;
+}
+
+.dynamic-page-content table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 1.2em;
+  border-collapse: collapse;
+}
+
+.dynamic-page-content :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--gray);
+  text-align: left;
+}
+
+/* (also in the admin's preview, where table heads are small capitals) */
+.dynamic-page-content th {
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 
 /* Emoji Picker */
 .input-actions {
@@ -26946,7 +26973,7 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
 }
 
 /* ---- admin/mod subpages: shared bits (identical inline styles on several pages) ---- */
-/* Intro line under the page heading: terms, rules, about, motd (admin + mod), cleanup */
+/* Intro line under the page heading: page-text, motd (admin + mod), cleanup */
 #main .adm-page-intro {
   color: #ccc;
   margin-bottom: 20px;
@@ -26972,14 +26999,14 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
   margin-bottom: 10px;
 }
 
-/* Save/clear button row: terms, rules, about, motd (admin + mod), cleanup */
+/* Save/clear button row: page-text, motd (admin + mod), cleanup */
 #main .adm-form-actions {
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-/* ---- admin/terms.html, admin/rules.html, admin/about.html, admin/motd.html, mod/motd.html: Markdown page editors ---- */
+/* ---- admin/motd.html, mod/motd.html: Markdown editor ---- */
 #main .adm-editor-field {
   margin-bottom: 20px;
 }
@@ -27037,6 +27064,242 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
 
 #main .adm-editor-tips-text {
   margin-bottom: 0;
+}
+
+/* ---- admin/page-text.html: Markdown editor of /about, /rules and /terms ---- */
+/* Lines and surfaces from the text colour, so they show in light frontends too */
+#main .adm-pt {
+  --as-border: color-mix(in srgb, var(--as-text) 16%, transparent);
+  --as-surface: color-mix(in srgb, var(--as-text) 4%, transparent);
+}
+
+#main .adm-pt [hidden] {
+  display: none;
+}
+
+#main .adm-pt .adm-page-intro {
+  color: var(--as-muted);
+}
+
+#main .adm-pt-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+#main .adm-pt-pages a {
+  padding: 7px 16px;
+  border: 1px solid var(--as-border);
+  background: var(--as-surface);
+  color: var(--as-text);
+  text-decoration: none;
+}
+
+#main .adm-pt-pages a:hover,
+#main .adm-pt-pages a[aria-current] {
+  border-color: var(--as-accent);
+  color: var(--as-accent);
+}
+
+#main .adm-pt-pages .adm-pt-view {
+  margin-left: auto;
+}
+
+#main .adm-pt-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--as-accent);
+  color: var(--as-text);
+}
+
+#main .adm-pt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 6px;
+  border: 1px solid var(--as-border);
+  border-bottom: 0;
+  background: var(--as-surface);
+}
+
+#main .adm-pt-group {
+  display: flex;
+}
+
+#main .adm-pt-modes {
+  margin-left: auto;
+}
+
+#main .adm-pt button.adm-pt-btn {
+  min-width: 34px;
+  height: 32px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--as-text);
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#main .adm-pt button.adm-pt-btn:hover {
+  border-color: var(--as-border);
+  color: var(--as-accent);
+}
+
+#main .adm-pt button.adm-pt-btn[aria-pressed="true"] {
+  border-color: var(--as-accent);
+  color: var(--as-accent);
+}
+
+#main .adm-pt-draft button.adm-pt-btn {
+  border-color: var(--as-border);
+}
+
+#main .adm-pt-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: max(420px, calc(100vh - 330px));
+}
+
+#main .adm-pt-panes[data-mode="split"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+#main .adm-pt-panes[data-mode="write"] .adm-pt-preview,
+#main .adm-pt-panes[data-mode="preview"] .adm-pt-text {
+  display: none;
+}
+
+#main .adm-pt textarea.adm-pt-text {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 16px;
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace !important;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: none;
+  tab-size: 4;
+}
+
+#main .adm-pt-preview {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--as-border);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+#main .adm-pt-panes[data-mode="split"] .adm-pt-preview {
+  border-left: 0;
+}
+
+#main .adm-pt-empty {
+  color: var(--as-muted);
+}
+
+/* Save and the status: always in view, the field above can be taller than the window */
+#main .adm-pt-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 0;
+  background: var(--bg);
+}
+
+#main .adm-pt-count {
+  margin-left: auto;
+  color: var(--as-muted);
+  font-size: 0.85em;
+}
+
+#main .adm-pt-status.is-ok {
+  color: #28a745;
+}
+
+#main .adm-pt-status.is-error {
+  color: #d9534f;
+}
+
+#main .adm-pt-status.is-dirty {
+  color: var(--as-accent);
+}
+
+#main .adm-pt-help {
+  margin-top: 24px;
+  border: 1px solid var(--as-border);
+}
+
+#main .adm-pt-help summary {
+  padding: 10px 14px;
+  color: var(--as-text);
+  cursor: pointer;
+}
+
+#main .adm-pt-help dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+  padding: 4px 14px 14px;
+}
+
+#main .adm-pt-help dt {
+  color: var(--as-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+#main .adm-pt-help dd {
+  margin: 2px 0 0;
+}
+
+#main .adm-pt-help code {
+  white-space: pre-line;
+}
+
+/* The buttons and the preview need JavaScript: without it, the text field and Save */
+html.no-js #main .adm-pt :is(.adm-pt-bar, .adm-pt-preview, .adm-editor-clear) {
+  display: none;
+}
+
+html.no-js #main .adm-pt-panes[data-mode] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  #main .adm-pt-modes {
+    margin-left: 0;
+  }
+
+  #main .adm-pt-panes[data-mode="split"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    height: max(560px, calc(100vh - 160px));
+  }
+
+  #main .adm-pt-panes[data-mode="split"] .adm-pt-preview {
+    border-top: 0;
+    border-left: 1px solid var(--as-border);
+  }
+
+  /* 16px: iOS zooms into smaller fields */
+  #main .adm-pt textarea.adm-pt-text {
+    font-size: 16px;
+  }
 }
 
 /* ---- admin/chat.html ---- */

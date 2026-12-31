@@ -5,6 +5,7 @@
     {% if about_text %}
     <div class="dynamic-page-content" id="about-dynamic-content"></div>
     <script id="about-raw-data" type="application/json">{{ about_text_b64|safe }}</script>
+    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
     <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="about"></script>
     {% endif %}
   </div>
