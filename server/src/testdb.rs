@@ -3793,16 +3793,21 @@ mod tests {
         assert_eq!(st.cfg().str("main.trigger"), Some("!up"));
 
         // YouTube cookies: checked, kept, never shown again
-        assert!(send("youtube", &[("cookies", "nonsense")]).await.contains("Netscape"));
-        let r = send("youtube", &[("cookies", ".youtube.com\tTRUE\t/\tTRUE\t1893456000\tLOGIN_INFO\tSECRETCOOKIE")]).await;
+        let yt = async |fields: &[(&str, &str)]| {
+            let mut f = vec![("csrf_token", "testcsrf")];
+            f.extend(fields);
+            t.post("/api/v2/admin/settings/youtube", &f, &ck, true).await.body
+        };
+        assert!(yt(&[("cookies", "nonsense")]).await.contains("Netscape"));
+        let r = yt(&[("cookies", ".youtube.com\tTRUE\t/\tTRUE\t1893456000\tLOGIN_INFO\tSECRETCOOKIE")]).await;
         assert!(r.contains("\"success\":true"), "{r}");
         crate::site_config::reload(st).await;
         assert!(crate::media::youtube_cookies::saved(&st.cfg()));
-        let p = page().await.body;
-        assert!(!p.contains("SECRETCOOKIE") && p.contains("Remove the saved ones"));
+        let p = t.get("/admin/settings", Some(&ck)).await.body;
+        assert!(!p.contains("SECRETCOOKIE") && p.contains("Remove the saved cookies"));
         let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE details::text LIKE '%SECRETCOOKIE%'").fetch_one(t.db()).await.unwrap();
         assert_eq!(logged, 0);
-        assert!(send("youtube", &[("clear", "on")]).await.contains("\"success\":true"));
+        assert!(yt(&[("clear", "on")]).await.contains("\"success\":true"));
         assert!(!crate::media::youtube_cookies::saved(&st.cfg()));
 
         // a second start, config.yaml still saying otherwise: the page's bots stay

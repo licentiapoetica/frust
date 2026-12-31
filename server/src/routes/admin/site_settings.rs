@@ -15,6 +15,8 @@ pub fn register(r: &mut Router) {
     r.get_g(r"^\/admin\/settings\/gate-preview\/?$", Guard::Auth, gate_saved);
     r.post_g(r"^\/api\/v2\/admin\/settings\/gate-preview\/?$", Guard::Auth, gate_typed);
     r.post_g(r"^\/api\/v2\/admin\/settings\/gate-preset\/?$", Guard::Auth, gate_preset);
+    // the YouTube account of the link downloads
+    r.post_g(r"^\/api\/v2\/admin\/settings\/youtube\/?$", Guard::Auth, youtube);
     // the note about config.yaml's lines that no longer do anything
     r.post_g(r"^\/api\/v2\/admin\/settings\/config-cleanup\/?$", Guard::Auth, config_cleanup);
 }
@@ -25,6 +27,7 @@ async fn page(st: AppState, req: Req) -> Res {
         m.insert("session".into(), req.session_value());
         m.insert("tmp".into(), Value::Null);
         m.insert("settings_page".into(), json!("/admin/settings"));
+        m.insert("youtube_cookies".into(), json!(crate::media::youtube_cookies::saved(&st.cfg())));
     }
     Ok(html(crate::tpl::render(&st, Some(&req), "admin/site-settings", data)))
 }
@@ -140,4 +143,29 @@ async fn gate_preset(st: AppState, mut req: Req) -> Res {
     };
     let changes: Vec<_> = values.into_iter().filter(|(k, v)| site_config::value(&st, k) != *v).collect();
     store(&st, &req, &changes).await
+}
+
+/// `cookies`: an exported cookies.txt of a YouTube account; `clear`: forget the saved one.
+async fn youtube(st: AppState, mut req: Req) -> Res {
+    use crate::media::youtube_cookies as yt;
+    let clear = req.post_str("clear").await.is_some_and(|v| v == "on");
+    let text = req.post_str("cookies").await.unwrap_or_default();
+    let refuse = |msg: &str| Ok(json_resp(&json!({ "success": false, "msg": msg, "field": "cookies" }), 200));
+    let (value, msg) = if clear {
+        (String::new(), "The cookies are removed.")
+    } else if text.trim().is_empty() {
+        return refuse("Paste the cookies first.");
+    } else {
+        match yt::parse(&text) {
+            Ok(c) => (c, "The cookies are saved."),
+            Err(why) => return refuse(why),
+        }
+    };
+    if let Err(e) = crate::site_config::save(&st, &[(yt::KEY, json!(value))]).await {
+        tracing::error!("[YOUTUBE] saving the cookies failed: {e:#}");
+        return refuse("Saving failed. The server log says why.");
+    }
+    let me = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, me, "update_settings", "system", None, json!({ "youtube_cookies": if clear { "removed" } else { "saved" } })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
 }

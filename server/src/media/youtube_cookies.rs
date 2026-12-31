@@ -1,4 +1,4 @@
-//! Cookies of a YouTube account for yt-dlp (set at /admin/chatbots): YouTube refuses servers it takes
+//! Cookies of a YouTube account for yt-dlp (set at /admin/settings): YouTube refuses servers it takes
 //! for bots, Tor above all, unless someone is logged in. Kept in `site_settings` (`config:youtube_cookies`)
 //! next to the bots' logins and laid over the config the same way (crate::site_config). They never
 //! come back out in a page, an answer or a log.
@@ -64,9 +64,9 @@ pub fn refusal(err: &str, cookies: bool) -> Option<String> {
     let why = line.split_once(": ").map_or(line, |(_, w)| w);
     if why.contains("not a bot") {
         let hint = if cookies {
-            "the YouTube cookies on /admin/chatbots don't help (any more)"
+            "the YouTube cookies in /admin/settings don't help (any more)"
         } else {
-            "it does that to Tor and many proxies; an admin can let YouTube go without the proxy (/admin/settings) or add YouTube cookies (/admin/chatbots)"
+            "it does that to Tor and many proxies; an admin can let YouTube go without the proxy or add YouTube cookies (/admin/settings, Link downloads)"
         };
         return Some(format!("it takes this server for a bot ({hint})"));
     }
