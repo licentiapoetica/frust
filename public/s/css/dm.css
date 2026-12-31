@@ -1260,6 +1260,71 @@ audio.dm-file-media {
   gap: 8px;
 }
 
+.dm-ways {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--dm-line);
+  list-style: none;
+}
+
+.dm-ways li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 12px;
+}
+
+.dm-ways li + li {
+  border-top: 1px solid var(--dm-line);
+}
+
+.dm-ways li > i {
+  flex: none;
+  width: 20px;
+  color: var(--dm-muted);
+  text-align: center;
+}
+
+.dm-ways li.is-on > i {
+  color: var(--accent);
+}
+
+.dm-way-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dm-way-body span {
+  color: var(--dm-muted);
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+
+.dm-ways .dm-btn {
+  flex: none;
+}
+
+.dm-ways-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: .8125rem;
+}
+
+.dm-ways-foot a {
+  color: var(--accent);
+}
+
+.dm-ways-foot .dm-link {
+  color: #e06c6c;
+}
+
 .dm-unlock {
   margin: 0;
 }
