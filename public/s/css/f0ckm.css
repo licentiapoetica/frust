@@ -20,6 +20,8 @@
   --emoji-fav-color: #f5c518;
   --nav-bg: #2b2b2b;
   --motd-bg: var(--nav-bg);   /* the navbar's colour in every theme */
+  /* the right sidebar's footer bar (rules, about, privacy, ...) and the chat button beside it */
+  --sidebar-foot-bg: linear-gradient(rgba(0, 0, 0, .3), rgba(0, 0, 0, .3)) var(--nav-bg);
   --nav-brand-border: inset 1px #242424;
   --nav-brand-bg: #171717;
   --navigation-links-bg: #2b2b2b;
@@ -350,6 +352,7 @@ html[theme='paper'],
   --text: black;
   --text-muted: #64748b;
   --nav-bg: #ffffff;
+  --sidebar-foot-bg: #f8fafc;
   --nav-brand-border: 1px solid #e2e8f0;
   --nav-brand-bg: #ffffff;
   --navigation-links-bg: #f1f5f9;
@@ -1715,6 +1718,7 @@ html[theme='f0ck95'] {
   --gray: rgba(255, 255, 255, .05);
   ;
   --nav-bg: silver;
+  --sidebar-foot-bg: silver;
   --nav-brand-border: inset 1px black;
   --nav-brand-bg: silver;
   --navigation-links-bg: silver;
@@ -1934,6 +1938,8 @@ html[theme="xd"] {
   --white: #fff;
   --gray: #262626;
   --nav-bg: #101010;
+  /* the sidebar has its own colour here */
+  --sidebar-foot-bg: linear-gradient(rgba(0, 0, 0, .3), rgba(0, 0, 0, .3)) #131313;
   --nav-brand-border: inset 1px #242424;
   --nav-brand-bg: #171717;
   --navigation-links-bg: rgb(32, 32, 32);
@@ -2728,6 +2734,7 @@ html[theme='95'] {
   --gray: #808080;
   --silver: #c0c0c0;
   --nav-bg: #c0c0c0;
+  --sidebar-foot-bg: #c0c0c0;
   --nav-brand-border: outset 2px #dfdfdf;
   --nav-brand-bg: #c0c0c0;
   --navigation-links-bg: #c0c0c0;
@@ -18017,7 +18024,7 @@ body.layout-modern .tag-ac-input {
   align-content: center;
   border-top: 1px solid var(--nav-border-color);
   flex-shrink: 0;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--sidebar-foot-bg);
   min-height: 30px;
   text-align: center;
 }
@@ -20762,8 +20769,15 @@ html.gchat-skin-f0ckm body.sidebar-right-dragging :is(#gchat-widget, #gchat-reop
   --gc-float-right: var(--motd-room, 0px);
 }
 
+/* the button has the sidebar footer's background, solid: only its icon is dimmed, like the links there */
 html.gchat-skin-f0ckm #gchat-reopen-bubble {
+  background: var(--sidebar-foot-bg);
   color: var(--accent, #9f0);
+  opacity: 1;
+}
+
+html.gchat-skin-f0ckm #gchat-reopen-bubble:not(:hover) > :first-child {
+  opacity: .8;
 }
 
 /* phones: the chat button sits higher, clear of the comment form's buttons at the bottom */
