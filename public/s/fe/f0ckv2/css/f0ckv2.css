@@ -11,6 +11,12 @@ html:not(.no-js) .nojs-only {
   display: none !important;
 }
 
+/* The browser's own pull-to-reload on touch screens: f0ck.css turns it off */
+html,
+body {
+  overscroll-behavior-y: auto;
+}
+
 /* dropdowns also open with the keyboard (and on touch, where :hover is sticky anyway) */
 .navbar .nav-item:focus-within .dropdown-menu {
   display: block;
