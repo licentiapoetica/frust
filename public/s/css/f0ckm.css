@@ -5334,7 +5334,7 @@ html[theme='95'] .sidebar-video-title {
 }
 
 /* The sidebar's comments in the page's text sizes (the item comments' smaller header is not for
-   here): links like the comment text, the name a little smaller (15px), the time like
+   here): links like the comment text, the name a little smaller (13.5px), the time like
    the item infobox's (14px). Also in the no-JavaScript activity frame (views/activity-frame.html), same classes. */
 #sidebar-activity-container.sidebar-comments-list .comment-header {
   font-size: 1em;
@@ -5354,7 +5354,7 @@ html[theme='95'] .sidebar-video-title {
 }
 
 #sidebar-activity-container.sidebar-comments-list .comment-author {
-  font-size: 0.9375em;
+  font-size: 0.84375em;
   flex-shrink: 1;
   min-width: 0;
   white-space: normal;
