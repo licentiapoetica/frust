@@ -288,14 +288,20 @@ async fn keyvault_upload(st: AppState, mut req: Req) -> Res {
 }
 
 /// What brings the key back: the copy locked with the recovery words (404 without one) and the ones
-/// locked with passkeys. `credentials`: the account's passkeys, which could get one; `rp_id`: the
+/// locked with passkeys. `credentials`: the account's passkeys (id, name, provider), which could get one; `rp_id`: the
 /// domain they belong to.
 async fn keyvault_get(st: AppState, req: Req) -> Res {
     let s = gate!(st, req);
     let r: anyhow::Result<_> = async {
         let vault = sql!("SELECT salt, iv, ciphertext, version FROM user_dm_keyvault WHERE user_id = ", me(&s)).fetch_optional(&st.db).await?;
         let passkeys = sql!("SELECT cred_id, iv, ciphertext FROM user_dm_passkeys WHERE user_id = ", me(&s), " ORDER BY updated_at").fetch_all(&st.db).await?;
-        Ok((vault, passkeys, crate::webauthn::credential_ids(&st, s.id).await?))
+        let credentials =
+            sql!("SELECT cred_id, name, aaguid FROM webauthn_credentials WHERE user_id = ", me(&s), " ORDER BY created_at").fetch_all(&st.db).await?;
+        let credentials: Vec<Value> = credentials
+            .iter()
+            .map(|c| json!({ "id": c.val("cred_id"), "name": c.val("name"), "provider": crate::webauthn::aaguid_provider(c.str("aaguid")) }))
+            .collect();
+        Ok((vault, passkeys, credentials))
     }
     .await;
     match r {

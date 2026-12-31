@@ -305,10 +305,11 @@
       } finally { btn.disabled = false; }
     };
 
-    const wordsDialog = async () => {
+    // `then`: where to go afterwards (the key dialog)
+    const wordsDialog = async (then = null) => {
       let words;
       try { words = await dm.makeWords(); } catch { flash(T.failed); return; }
-      const { d, close, problem, show } = dialog(T.words_title, T.words_text);
+      const { d, close, problem, show } = dialog(T.words_title, dm.ways?.words ? `${T.words_text} ${T.words_replace}` : T.words_text);
       const list = el('ol', 'dm-words');
       words.forEach((w) => list.append(el('li', '', w)));
       const copy = button('dm-btn', T.words_copy, () => navigator.clipboard?.writeText(words.join(' ')).then(() => { copy.textContent = T.copied; }).catch(() => {}));
@@ -316,6 +317,7 @@
         await dm.saveWords(words);
         close();
         showBar();
+        then?.();
       }));
       const row = el('div', 'dm-dialog-buttons');
       row.append(copy, done);
@@ -370,9 +372,8 @@
       const b = button(cls, T.passkey_unlock, () => withPasskey(b, dm.passkey.unlock, unlocked));
       return b;
     };
-    const passkeySave = (then = () => {}) => {
-      const b = button('dm-btn dm-btn-main', T.passkey_save, () => withPasskey(b, dm.passkey.save, async () => {
-        then();
+    const passkeySave = () => {
+      const b = button('dm-btn dm-btn-main', T.passkey_save, () => withPasskey(b, () => dm.passkey.save(), async () => {
         flash(T.passkey_saved, 'success');
         await showBar();
       }));
@@ -395,15 +396,51 @@
       if (dm.status === 'locked' && !dm.ways?.words) { bar.querySelector('button')?.focus(); return; }
       if (dm.status === 'locked' || dm.status === 'elsewhere') { unlockDialog(); return; }
       if (dm.status !== 'ready') { flash(dm.crypto ? T.failed : T.no_crypto); return; }
-      await dm.hasBackup();
-      const words = dm.ways?.words;
-      const passkeys = dm.ways?.passkeys.length || 0;
-      const { d, close, show } = dialog(T.keys_title, words ? T.keys_ok : passkeys ? T.keys_passkey : T.keys_unsaved);
-      if (passkeys) d.append(el('p', 'dm-dialog-text', say('keys_passkeys', { n: passkeys })));
-      const row = el('div', 'dm-dialog-buttons');
-      row.append(button(dm.passkey.canSave ? 'dm-btn' : 'dm-btn dm-btn-main', words ? T.words_new : T.backup_btn, () => { close(); wordsDialog(); }));
-      if (dm.passkey.canSave) row.append(passkeySave(close));
-      d.append(row);
+      await dm.readWays().catch(() => {}); // passkeys may have come and gone in the settings
+      if (!dm.ways) { flash(T.failed); return; }
+      const { d, close, problem, show } = dialog(T.keys_title, T.keys_text);
+      const list = el('ul', 'dm-ways');
+      const way = (sign, name, state, on, btn) => {
+        const li = el('li', on ? 'is-on' : '');
+        const body = el('div', 'dm-way-body');
+        body.append(el('b', '', name), el('span', '', state));
+        li.append(icon(sign), body);
+        if (btn) li.append(btn);
+        return li;
+      };
+      const draw = () => {
+        const { words } = dm.ways;
+        const rows = [
+          way('display', T.keys_here, T.keys_here_on, true),
+          way('list-ol', T.keys_words, words ? T.keys_on : T.keys_off, words, button('dm-btn', words ? T.words_new : T.words_get, () => wordsDialog(keysDialog))),
+        ];
+        dm.passkey.list.forEach((c) => {
+          const name = c.name || 'Passkey';
+          const full = c.provider && c.provider !== 'Undisclosed' && !name.toLowerCase().includes(c.provider.toLowerCase()) ? `${name} (${c.provider})` : name;
+          let btn = null;
+          if (c.state !== 'on' && dm.passkey.canAsk) {
+            btn = button('dm-btn', c.state === 'unable' ? T.retry : T.keys_set_up, async () => {
+              btn.disabled = true;
+              problem.textContent = '';
+              try { await dm.passkey.save(c.id); } catch (e) {
+                if (!e.cancelled) console.warn('[DM] passkey:', e);
+                if (!e.unable) problem.textContent = e.cancelled ? T.passkey_none : T.failed;
+              }
+              if (left() || !d.isConnected) return;
+              draw();
+              showBar();
+            });
+          }
+          rows.push(way('fingerprint', full, { on: T.keys_on, off: T.keys_off, unable: T.keys_unable }[c.state], c.state === 'on', btn));
+        });
+        list.replaceChildren(...rows);
+      };
+      draw();
+      const foot = el('div', 'dm-ways-foot');
+      const settings = el('a', '', T.keys_settings);
+      settings.href = '/settings#passkeys';
+      foot.append(settings, button('dm-link', T.start_over, () => { close(); startOver(); }));
+      d.append(list, problem, foot);
       show();
     };
     $('.dm-keys-btn')?.addEventListener('click', keysDialog);
@@ -438,7 +475,7 @@
           buttons = [button('dm-btn', T.later, () => {
             try { localStorage.setItem(laterKey, String(Date.now() + LATER_MS)); } catch { /* ignore */ }
             bar.hidden = true;
-          }), button(canSave ? 'dm-btn' : 'dm-btn dm-btn-main', T.backup_btn, wordsDialog)];
+          }), button(canSave ? 'dm-btn' : 'dm-btn dm-btn-main', T.words_get, () => wordsDialog())];
           if (canSave) buttons.push(passkeySave());
         }
       }

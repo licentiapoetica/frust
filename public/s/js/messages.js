@@ -80,7 +80,7 @@
   let mine = null; // the current key
   let older = []; // the ones it replaced, newest first
   // what brings it back: { words, passkeys: [{ cred_id, iv, ciphertext }], credentials, rp }; null: not
-  // asked yet. credentials: the account's passkeys, rp: the domain they belong to
+  // asked yet. credentials: the account's passkeys ({ id, name, provider }), rp: the domain they belong to
   let ways = null;
 
   const readOlder = async () => {
@@ -172,7 +172,7 @@
     if (!ways) await readVault();
     if (!ways) return;
     if (status === 'locked') await openWith(got);
-    else if (status === 'ready' && ways.credentials.includes(got.id) && !ways.passkeys.some((p) => p.cred_id === got.id)) await lockWith(got);
+    else if (status === 'ready' && ways.credentials.some((c) => c.id === got.id) && !ways.passkeys.some((p) => p.cred_id === got.id)) await lockWith(got);
   };
   // One tab at a time: two at once would make two keys
   const load = (check) => {
@@ -284,7 +284,7 @@
   const unable = () => { try { return JSON.parse(local.get(slot('nosecret'))) || []; } catch { return []; } };
   const without = () => {
     const not = unable();
-    return ways.credentials.filter((id) => !not.includes(id) && !ways.passkeys.some((p) => p.cred_id === id));
+    return ways.credentials.map((c) => c.id).filter((id) => !not.includes(id) && !ways.passkeys.some((p) => p.cred_id === id));
   };
   // The answer stays in the browser: the server has nothing to check, the secret either fits or not.
   // Rejects with `cancelled` (nothing picked) or `unable` (this passkey has no secret, or another one)
@@ -313,7 +313,18 @@
     unlock: async () => {
       if (!await openWith(await ask(ways.passkeys.map((p) => p.cred_id)))) throw Object.assign(new Error('Wrong secret'), { unable: true });
     },
-    save: async () => lockWith(await ask(without())),
+    // `id`: that one (also when it couldn't before), else any that has no copy yet
+    save: async (id) => {
+      const got = await ask(id ? [id] : without());
+      await lockWith(got);
+      local.set(slot('nosecret'), JSON.stringify(unable().filter((x) => x !== got.id)));
+    },
+    get canAsk() { return canAsk(); },
+    // the account's passkeys: { id, name, provider, state: 'on' | 'off' | 'unable' }
+    get list() {
+      const not = unable();
+      return (ways?.credentials || []).map((c) => ({ ...c, state: ways.passkeys.some((p) => p.cred_id === c.id) ? 'on' : not.includes(c.id) ? 'unable' : 'off' }));
+    },
   };
   // A new key: what was written to the old one can't be read here any more
   const startOver = async () => {
@@ -433,6 +444,7 @@
     get plain() { return plainMode(); },
     WORDS,
     get ways() { return ways; },
+    readWays: readVault,
     passkey,
     api, ready, hasBackup, makeWords, saveWords, recover, startOver,
     peer, decrypt, encrypt, sealFile, openFile,
