@@ -4,12 +4,22 @@
       (function() {
         if (window.f0ckPasskeyCard) return;
         function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-        var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }) : null;
+        // the texts and the language, both the site's (settings.html, #passkey-card-data)
+        var T = {}, lang, rtf = null;
+        function setup() {
+          var data = document.getElementById('passkey-card-data');
+          if (data) T = JSON.parse(data.textContent);
+          lang = T.lang === 'zange' ? 'de' : T.lang || undefined;
+          try { rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }); } catch (e) { lang = undefined; rtf = null; }
+        }
+        function chip(cls, title, icon, text) {
+          return '<span class="pk-chip' + cls + '" title="' + esc(title) + '">' + (icon ? '<i class="fa-solid fa-' + icon + '"></i> ' : '') + esc(text) + '</span>';
+        }
         function rel(d) {
           var t = new Date(d).getTime();
           if (!t) return '—';
           var diff = (t - Date.now()) / 1000, a = Math.abs(diff);
-          if (!rtf) return new Date(t).toLocaleDateString();
+          if (!rtf) return new Date(t).toLocaleDateString(lang);
           if (a < 60) return rtf.format(Math.round(diff), 'second');
           if (a < 3600) return rtf.format(Math.round(diff / 60), 'minute');
           if (a < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
@@ -17,32 +27,33 @@
           if (a < 86400 * 365) return rtf.format(Math.round(diff / (86400 * 30)), 'month');
           return rtf.format(Math.round(diff / (86400 * 365)), 'year');
         }
-        function full(d) { var t = new Date(d); return isNaN(t) ? '' : t.toLocaleString(); }
+        function full(d) { var t = new Date(d); return isNaN(t) ? '' : t.toLocaleString(lang); }
         function shortId(id) { id = String(id || ''); return id.length > 14 ? id.slice(0, 6) + '…' + id.slice(-6) : id; }
 
         // opts.actions: extra HTML at the end of the card (e.g. a delete button)
         window.f0ckPasskeyCard = function(pk, opts) {
           opts = opts || {};
+          setup();
           var provider = pk.provider && pk.provider !== 'Undisclosed'
-            ? '<span class="pk-chip" title="Stored in"><i class="fa-solid fa-vault"></i> ' + esc(pk.provider) + '</span>'
-            : '<span class="pk-chip" title="This site doesn\'t recognise the app or key that stores this passkey">Provider unknown</span>';
-          var primary = pk.primary ? '<span class="pk-chip is-primary" title="Your anonymous identity (fingerprint) comes from this passkey">Identity</span>' : '';
-          if (pk.synced === true) provider += '<span class="pk-chip" title="A password manager or account can copy this passkey to your other devices"><i class="fa-solid fa-cloud"></i> Synced</span>';
-          if (pk.synced === false) provider += '<span class="pk-chip" title="This passkey can\'t leave the key or device it was made on"><i class="fa-solid fa-microchip"></i> Hardware</span>';
-          if (pk.current) primary += '<span class="pk-chip is-current" title="You are signed in with this passkey right now; it cannot be removed from this session"><i class="fa-solid fa-circle"></i> This session</span>';
+            ? chip('', T.stored_in, 'vault', pk.provider)
+            : chip('', T.unknown_hint, '', T.unknown);
+          var primary = pk.primary ? chip(' is-primary', T.identity_hint, '', T.identity) : '';
+          if (pk.synced === true) provider += chip('', T.synced_hint, 'cloud', T.synced);
+          if (pk.synced === false) provider += chip('', T.hardware_hint, 'microchip', T.hardware);
+          if (pk.current) primary += chip(' is-current', T.current_hint, 'circle', T.current);
           return '<div class="pk-card">' +
             '<i class="fa-solid fa-key pk-icon"></i>' +
             '<div class="pk-main">' +
               '<div class="pk-title">' + esc(pk.name || 'Passkey') + provider + primary + '</div>' +
               '<div class="pk-meta">' +
-                '<span title="Credential ID: ' + esc(pk.credential_id || '') + '"><i class="fa-solid fa-hashtag"></i><code>' + esc(shortId(pk.credential_id)) + '</code></span>' +
-                '<span title="' + esc(full(pk.created_at)) + '"><i class="fa-solid fa-calendar-plus"></i> Added ' + esc(rel(pk.created_at)) + '</span>' +
-                '<span title="' + esc(full(pk.last_used)) + '"><i class="fa-solid fa-clock-rotate-left"></i> Last used ' + esc(rel(pk.last_used)) + '</span>' +
+                '<span title="' + esc(T.credential_id) + ': ' + esc(pk.credential_id || '') + '"><i class="fa-solid fa-hashtag"></i><code>' + esc(shortId(pk.credential_id)) + '</code></span>' +
+                '<span title="' + esc(full(pk.created_at)) + '"><i class="fa-solid fa-calendar-plus"></i> ' + esc(T.added.replace('{t}', rel(pk.created_at))) + '</span>' +
+                '<span title="' + esc(full(pk.last_used)) + '"><i class="fa-solid fa-clock-rotate-left"></i> ' + esc(T.last_used.replace('{t}', rel(pk.last_used))) + '</span>' +
               '</div>' +
             '</div>' +
             // The passkey this session runs on can't be removed (the server refuses it too)
             (pk.current
-              ? '<span class="pk-locked" title="In use by this session"><i class="fa-solid fa-lock"></i></span>'
+              ? '<span class="pk-locked" title="' + esc(T.in_use) + '"><i class="fa-solid fa-lock"></i></span>'
               : (opts.actions || '')) +
           '</div>';
         };
