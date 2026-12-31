@@ -38,12 +38,15 @@
     const widget = document.importNode(own.content.firstElementChild, true);
     own.replaceWith(widget);
     const errorEl = overlay.querySelector('.cap-gate-error');
+    const before = document.activeElement;
     let done = false;
     const finish = (ok, err) => {
       if (done) return;
       done = true;
       document.removeEventListener('keydown', onKey, true);
       overlay.remove();
+      // back to the comment or the tag being typed
+      if (before?.isConnected && before !== document.body) before.focus({ preventScroll: true });
       ok ? resolve() : reject(err || new Error('Captcha cancelled'));
     };
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); finish(false); } };
@@ -70,7 +73,10 @@
     });
 
     document.body.appendChild(overlay);
-    loadCap(widget).catch((err) => {
+    loadCap(widget).then(() => {
+      // moving letters: ready to type
+      if (!done && widget.localName === 'cap-letters') widget.input?.focus();
+    }).catch((err) => {
       errorEl.textContent = 'Captcha failed to load.';
       console.error('[captcha]', err);
     });
