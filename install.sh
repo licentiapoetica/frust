@@ -34,7 +34,8 @@
 # a pg_dump of it the same way and turns it into f0ckm's database before it is swapped in. The uploads are
 # moved out of the f0ck-rs folder (asked first; unattended: IMPORT_FILES_MOVE=1), so stop f0ck-rs before.
 # Without --import-files only the database is imported: try that while the old site runs, then once more
-# with a fresh dump and the files.
+# with a fresh dump and the files. Add --dry-run to only see what would come over and which files are
+# missing: it uses a database of its own that is deleted again, and changes nothing here or there.
 #
 # Postgres: a new install starts on the current version (PG_TARGET below, kept as PG_MAJOR in .env). An
 # older database is upgraded on the next run, by itself: f0ckm is stopped, the database dumped (into
@@ -58,6 +59,7 @@ IMPORT_FILES=${IMPORT_FILES:-}
 UPGRADE_DB=
 ROLLBACK_DB=
 UPDATE=
+DRY_RUN=
 while [ $# -gt 0 ]; do
     case $1 in
         update|--update) UPDATE=1; shift ;;
@@ -65,6 +67,7 @@ while [ $# -gt 0 ]; do
         --import-db=*) IMPORT_DB=${1#*=}; shift ;;
         --import-files) [ $# -ge 2 ] || die "--import-files needs the f0ck-rs folder"; IMPORT_FILES=$2; shift 2 ;;
         --import-files=*) IMPORT_FILES=${1#*=}; shift ;;
+        --dry-run) DRY_RUN=1; shift ;;
         --upgrade-db) UPGRADE_DB=1; shift ;;
         --rollback-db) ROLLBACK_DB=1; shift ;;
         -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
@@ -94,6 +97,10 @@ if [ -n "$IMPORT_FILES" ]; then
     IMPORT_FILES=${IMPORT_FILES/#\~/$HOME}
     [ -d "$IMPORT_FILES/public/b" ] || die "'$IMPORT_FILES' is no f0ck-rs folder (it has no public/b)"
     IMPORT_FILES=$(cd "$IMPORT_FILES" && pwd)
+fi
+if [ -n "$DRY_RUN" ]; then
+    [ -n "$IMPORT_DB" ] || die "--dry-run goes with --import-db (it shows what an import would bring)"
+    [ -z "$UPDATE$UPGRADE_DB$ROLLBACK_DB" ] || die "--dry-run only goes with --import-db and --import-files"
 fi
 START_DIR=$PWD
 cd "$(dirname "$0")"
@@ -197,6 +204,74 @@ elif command -v docker-compose >/dev/null 2>&1 && \
 else
     die "Docker Compose is missing (neither 'docker compose' nor 'docker-compose' works)"
 fi
+
+# The Postgres version new databases start on
+PG_TARGET=19
+
+# ── Import: shared parts and --dry-run ───────────────────────────────────────────
+# The dump into the empty database $2 as user $1, in one transaction; pg runs a command next to Postgres
+load_dump() {
+    local magic
+    magic=$(dump_cat 2>/dev/null | head -c 5 || true)
+    if [ "$magic" = PGDMP ]; then
+        dump_cat | pg pg_restore -U "$1" -d "$2" --no-owner --no-acl --single-transaction --exit-on-error
+    else
+        # Drop the OWNER TO lines (outside COPY data), so this install's database user owns everything
+        dump_cat \
+            | awk '/^COPY .* FROM stdin;$/ { c = 1 } c { print; if ($0 == "\\.") c = 0; next } /^ALTER .* OWNER TO [^ ]+;$/ { next } { print }' \
+            | pg psql -U "$1" -d "$2" -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
+    fi
+}
+# Uploads that move to another disk ($1: a folder on it) have to fit there
+files_fit() {
+    local need free
+    [ "$(stat -Lc %d "$IMPORT_FILES/public/b")" != "$(stat -Lc %d "$1")" ] || return 0
+    need=$(du -sck "$IMPORT_FILES/public/b/" "$IMPORT_FILES/deleted/b/" 2>/dev/null | tail -n 1 | cut -f 1) || true
+    free=$(df -Pk "$1" | awk 'NR == 2 { print $4 }')
+    warn "f0ckm-data is on another disk, so moving takes a while: $((need / 1048576)) GB, $((free / 1048576)) GB free there"
+    [ "$need" -lt "$free" ] || { warn "that doesn't fit"; return 1; }
+}
+# Everything in containers of its own, with the f0ck-rs folder read-only: no .env, config.yaml or
+# f0ckm-data is written, and a running f0ckm isn't touched
+dry_run() {
+    local cfg=config_example.yaml mount=() args=(import-f0ck-rs --check) rc=0
+    DRY=f0ckm-dry-run-$$
+    pg() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DRY" "$@"; }
+    trap 'docker rm -fv "$DRY" >/dev/null 2>&1; docker network rm "$DRY" >/dev/null 2>&1; docker image rm "$DRY" >/dev/null 2>&1' EXIT
+    trap 'exit 130' INT TERM
+    say "Dry run: building f0ckm (the first build compiles the server and takes a few minutes)"
+    $SUDO scripts/docker-build.sh -t "$DRY" || die "the build failed"
+    say "Loading $IMPORT_DB into a temporary database"
+    docker image inspect "postgres:$PG_TARGET" >/dev/null 2>&1 || docker pull -q "postgres:$PG_TARGET" >/dev/null
+    docker network create "$DRY" >/dev/null
+    docker run -d --name "$DRY" --network "$DRY" -e POSTGRES_USER=f0ckm -e POSTGRES_PASSWORD=f0ckm "postgres:$PG_TARGET" >/dev/null
+    # Over TCP: while Postgres sets itself up, it only listens on its socket
+    for i in $(seq 1 60); do
+        pg pg_isready -q -h 127.0.0.1 -U f0ckm && break
+        [ "$i" = 60 ] && die "the temporary database did not start"
+        sleep 1
+    done
+    load_dump f0ckm f0ckm || die "the dump can't be loaded (see above)"
+    q() { pg psql -U f0ckm -d f0ckm -Atqc "$1"; }
+    [ "$(q "SELECT to_regclass('public.items') IS NOT NULL")" = t ] || die "$IMPORT_DB has no items table, is it an f0ckm or f0ck-rs database dump?"
+    if [ "$(q "SELECT to_regclass('public.comments') IS NOT NULL")" = t ]; then
+        [ -z "$IMPORT_FILES" ] || warn "--import-files is only for f0ck-rs, this is the dump of an f0ckm site"
+        say "It is an f0ckm database and loads: $(q 'SELECT count(*) FROM items') items, $(q 'SELECT count(*) FROM "user"') users"
+    else
+        [ ! -r config.yaml ] || cfg=config.yaml
+        if [ -n "$IMPORT_FILES" ]; then
+            mount=(-v "$IMPORT_FILES:/f0ck-rs:ro")
+            args+=(--files /f0ck-rs)
+        fi
+        # label=disable: SELinux would have the files relabelled otherwise
+        docker run --rm --user 0:0 --security-opt label=disable --network "$DRY" -v "$PWD/$cfg:/opt/f0ckm/config.yaml:ro" ${mount[@]+"${mount[@]}"} \
+            -e CONTAINER=true -e DB_HOST="$DRY" -e DB_PORT=5432 -e DB_USER=f0ckm -e DB_PASS=f0ckm -e DB_NAME=f0ckm "$DRY" "${args[@]}" || rc=$?
+        [ -z "$IMPORT_FILES" ] || files_fit "$([ -d f0ckm-data ] && echo f0ckm-data || echo .)" || rc=1
+    fi
+    [ "$rc" = 0 ] || die "dry run: the import would fail (see above); nothing was changed"
+    say "Dry run finished: nothing was changed. Without --dry-run the same command imports it."
+}
+if [ -n "$DRY_RUN" ]; then dry_run; exit 0; fi
 
 [ -d config.yaml ] && die "config.yaml is a directory (Docker creates one when the file is missing). Remove it: rmdir config.yaml"
 
@@ -327,8 +402,7 @@ db_port_pick
 
 # ── Postgres version ─────────────────────────────────────────────────────────────
 # f0ckm-data/postgres only works with the Postgres major version that made it; docker-compose.yml runs
-# postgres:$PG_MAJOR from .env. New databases start on PG_TARGET, older ones are upgraded to it.
-PG_TARGET=19
+# postgres:$PG_MAJOR from .env. New databases start on PG_TARGET (above), older ones are upgraded to it.
 PGDATA_DIR=f0ckm-data/postgres
 PGU_DIR=f0ckm-data/pg-upgrade
 PGU_FROM=       # set while an upgrade has moved the old folder away (the EXIT trap puts it back)
@@ -653,17 +727,12 @@ F0CK_RS=
 # Done here and not in the container, where the two folders are different mounts and a move is a copy.
 # The import then finds them in place and copies only thumbnails and covers, which get new names.
 move_f0ck_rs_files() {
-    local d first ids to need free ans
+    local d first ids to ans
     # Docker makes f0ckm-data itself as root, the folders in it are the app user's: root only if needed
     either() { "$@" 2>/dev/null || as_root "$@"; }
     first=$(find "$IMPORT_FILES/public/b/" "$IMPORT_FILES/deleted/b/" -type f -print -quit 2>/dev/null) || true
     [ -n "$first" ] || return 0        # moved by an earlier run
-    if [ "$(stat -c %d "$IMPORT_FILES/public/b/")" != "$(stat -c %d f0ckm-data/b/)" ]; then
-        need=$(du -sck "$IMPORT_FILES/public/b/" "$IMPORT_FILES/deleted/b/" 2>/dev/null | tail -n 1 | cut -f 1) || true
-        free=$(df -Pk f0ckm-data/b | awk 'NR == 2 { print $4 }')
-        warn "f0ckm-data is on another disk, so moving takes a while: $((need / 1048576)) GB, $((free / 1048576)) GB free there"
-        [ "$need" -lt "$free" ] || { warn "that doesn't fit"; return 1; }
-    fi
+    files_fit f0ckm-data/b || return 1
     if [ "${IMPORT_FILES_MOVE:-}" != 1 ]; then
         warn "the uploads are moved out of $IMPORT_FILES (public/b and deleted/b): f0ck-rs can't show them any more, stop it first"
         ans=; [ -t 0 ] && read -r -p "Type 'move' to continue: " ans
@@ -700,7 +769,7 @@ import_f0ck_rs() {
     compose run --rm --no-deps -T -e DB_NAME="$1" ${mount[@]+"${mount[@]}"} f0ckm "${args[@]}"
 }
 import_db() {
-    local user name tmp tables ans magic owner
+    local user name tmp tables ans owner
     pg() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' f0ckm-db "$@"; }
     sql() { pg psql -U "$user" -d "$1" -v ON_ERROR_STOP=1 -Atqc "$2"; }
 
@@ -742,15 +811,7 @@ import_db() {
     # Loaded into a separate database in one transaction; the current one is only replaced once it worked
     pg dropdb -U "$user" --if-exists "$tmp"
     pg createdb -U "$user" "$tmp"
-    magic=$(dump_cat 2>/dev/null | head -c 5 || true)
-    if [ "$magic" = PGDMP ]; then
-        dump_cat | pg pg_restore -U "$user" -d "$tmp" --no-owner --no-acl --single-transaction --exit-on-error
-    else
-        # Drop the OWNER TO lines (outside COPY data), so this install's database user owns everything
-        dump_cat \
-            | awk '/^COPY .* FROM stdin;$/ { c = 1 } c { print; if ($0 == "\\.") c = 0; next } /^ALTER .* OWNER TO [^ ]+;$/ { next } { print }' \
-            | pg psql -U "$user" -d "$tmp" -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
-    fi || { pg dropdb -U "$user" --if-exists "$tmp"; die "the import failed (see above); the database was not changed"; }
+    load_dump "$user" "$tmp" || { pg dropdb -U "$user" --if-exists "$tmp"; die "the import failed (see above); the database was not changed"; }
     sql "$tmp" "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'items'" | grep -q 1 \
         || { pg dropdb -U "$user" --if-exists "$tmp"; die "$IMPORT_DB has no items table, is it an f0ckm database dump?"; }
     # Without comments it is another f0ck's
