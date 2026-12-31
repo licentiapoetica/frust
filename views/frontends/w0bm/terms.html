@@ -1,4 +1,4 @@
-{#- terms: the admin-edited Markdown in a rulez.blade.php box (w0bm.js renders the Markdown) -#}
+{#- terms: the admin-edited Markdown in a rulez.blade.php box (dynamic-page.js renders the Markdown) -#}
 {% extends "frontends/w0bm/layout.html" %}
 {% block title %}Terms of Service - {{ domain }}{% endblock %}
 {% block content %}
@@ -7,7 +7,10 @@
 </div>
 <div class="box">
     {% if terms_text %}
-    <div class="w0bm-prose w0bm-md">{{ terms_text }}</div>
+    <div class="w0bm-prose w0bm-md" id="terms-dynamic-content">{{ terms_text }}</div>
+    <script id="terms-raw-data" type="application/json">{{ terms_text_b64|safe }}</script>
+    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
+    <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="terms" data-heading-shift="3"></script>
     {% else %}
     <p><i>Nothing here yet …</i></p>
     {% endif %}

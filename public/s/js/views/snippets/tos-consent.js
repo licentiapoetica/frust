@@ -19,23 +19,6 @@
   var steps = null;     // [{ title, text }], loaded once
   var step = 0;
 
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-  // As on the /rules and /terms pages (dynamic-page.js)
-  function sanitizeHtml(html) {
-    var tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    tmp.querySelectorAll('script,iframe,object,embed,form,input,button,select,meta,link,base,style').forEach(function (el) { el.remove(); });
-    tmp.querySelectorAll('*').forEach(function (node) {
-      Array.from(node.attributes).forEach(function (attr) {
-        if (/^on/i.test(attr.name) || /^data-(on|args?)$/i.test(attr.name) || (attr.name === 'href' && /^javascript:/i.test(attr.value.trim()))) {
-          node.removeAttribute(attr.name);
-        }
-      });
-    });
-    return tmp.innerHTML;
-  }
   function loadMarked() {
     if (typeof marked !== 'undefined' || !markedSrc) return Promise.resolve();
     return new Promise(function (resolve) {
@@ -53,22 +36,15 @@
       box.textContent = 'Nothing here yet …';
       return box;
     }
-    if (typeof marked === 'undefined') {
+    // As on the /rules and /terms pages (page-markdown.js)
+    var html = window.f0ckPageMarkdown(text);
+    if (html === null) {
       // No Markdown renderer: the text as written
       box.classList.add('pc-md-plain');
       box.textContent = text;
       return box;
     }
-    var renderer = new marked.Renderer();
-    renderer.code = function (code, lang) {
-      var escaped = escapeHtml(typeof code === 'object' ? (code.text || '') : code);
-      var langAttr = (typeof code === 'object' ? code.lang : lang) || '';
-      return '<pre><code' + (langAttr ? ' class="language-' + escapeHtml(langAttr) + '"' : '') + '>' + escaped + '</code></pre>';
-    };
-    renderer.codespan = function (code) {
-      return '<code>' + escapeHtml(typeof code === 'object' ? (code.text || '') : code) + '</code>';
-    };
-    box.innerHTML = sanitizeHtml(marked.parse(text, { gfm: true, breaks: true, renderer: renderer }));
+    box.innerHTML = html;
     box.querySelectorAll('a[href]').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener'; });
     return box;
   }

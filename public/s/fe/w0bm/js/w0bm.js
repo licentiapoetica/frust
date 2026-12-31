@@ -2424,50 +2424,6 @@
     onLeave(() => io.disconnect());
   }
 
-  // Markdown of rules/about/terms (admin-written; rendered escaped, then a small Markdown subset)
-  function renderMarkdown(src) {
-    const esc = (t) => escapeHTML(t).replace(/&#x2F;/g, '/').replace(/&#x3D;/g, '=').replace(/&#x60;/g, '`');
-    const inline = (t) => esc(t)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/|#|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
-      .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, '$1<a href="$2" rel="extern noopener noreferrer" target="_blank">$2</a>');
-    const out = [];
-    let list = null, para = [], code = null;
-    const flushPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
-    const flushList = () => { if (list) { out.push('<' + list.tag + '>' + list.items.map((i) => '<li>' + inline(i) + '</li>').join('') + '</' + list.tag + '>'); list = null; } };
-    for (const line of String(src).split(/\r?\n/)) {
-      if (code !== null) {
-        if (/^```/.test(line)) { out.push('<pre>' + esc(code.join('\n')) + '</pre>'); code = null; } else code.push(line);
-        continue;
-      }
-      if (/^```/.test(line)) { flushPara(); flushList(); code = []; continue; }
-      let m;
-      if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flushPara(); flushList(); const n = Math.min(6, m[1].length + 3); out.push('<h' + n + '>' + inline(m[2]) + '</h' + n + '>'); continue; }
-      if ((m = line.match(/^\s*[-*+]\s+(.*)$/)) || (m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
-        flushPara();
-        const tag = /^\s*\d/.test(line) ? 'ol' : 'ul';
-        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
-        list.items.push(m[1]);
-        continue;
-      }
-      if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushPara(); flushList(); out.push('<hr>'); continue; }
-      if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); flushList(); out.push('<blockquote>' + inline(m[1]) + '</blockquote>'); continue; }
-      if (!line.trim()) { flushPara(); flushList(); continue; }
-      flushList();
-      para.push(line);
-    }
-    if (code !== null) out.push('<pre>' + esc(code.join('\n')) + '</pre>');
-    flushPara();
-    flushList();
-    return out.join('');
-  }
-  $$('.w0bm-md').forEach((el) => {
-    el.innerHTML = renderMarkdown(el.textContent);
-    el.classList.add('w0bm-md-done');
-  });
-
   // Subscriptions page: unsubscribe without reload
   $$('form.w0bm-unsub').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -1119,6 +1119,18 @@ span#halls-user > a {
 .box .w0bm-prose img {
     max-width: 100%;
 }
+
+.box .w0bm-md table {
+  max-width: 100%;
+  margin: 0 0 1.2em;
+  border-collapse: collapse;
+}
+
+.box .w0bm-md :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  text-align: left;
+}
 .w0bm-centerbox {
     max-width: 600px;
     margin: 20px auto;
@@ -1337,7 +1349,8 @@ span#halls-user > a {
 .w0bm-md {
     white-space: pre-wrap;
 }
-.w0bm-md.w0bm-md-done {
+.w0bm-md.w0bm-md-done,
+.w0bm-md.is-rendered {
     white-space: normal;
 }
 .w0bm-privacy .box h6 {

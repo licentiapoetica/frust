@@ -2869,6 +2869,18 @@ form.pk-signup-done .reg-fields {
   max-width: 100%;
 }
 
+.ch-md table {
+  max-width: 100%;
+  margin: 0 0 1.2em;
+  border-collapse: collapse;
+}
+
+.ch-md :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  text-align: left;
+}
+
 /* ── more cards (tags), notifications ── */
 .ch-more-wrap {
   display: flex;
