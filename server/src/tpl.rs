@@ -1392,7 +1392,7 @@ mod tests {
     fn page_text_editor_renders() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
+        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nplain\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontends": ["f0ckm", "f0ckgle", "w0bm"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "nsfl_tag_id": 3,
             "anon_permissions_json": "{}", "captcha_scopes": [], "session": { "user": "bob", "id": 1, "admin": true, "avatar": 5 }, "tmp": {},

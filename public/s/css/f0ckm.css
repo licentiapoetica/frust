@@ -10550,6 +10550,10 @@ body[type='login'] {
   color: #789922;
 }
 
+.dynamic-page-content .greentext {
+  color: #789922;
+}
+
 .dynamic-page-content pre {
   background: #222;
   padding: 10px;
