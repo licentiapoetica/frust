@@ -191,8 +191,12 @@ static YT_SRC_RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::n
 });
 
 /// Takes what only the file tells (its original name, checksum, image hash) out of an item's row,
-/// unless the site shares it (`websrv.api_raw_data`) or the visitor is its uploader or staff.
+/// unless the site shares it (`websrv.api_raw_data`) or the visitor is its uploader or staff; and the
+/// chat it came through, where the viewer may not see that.
 fn hide_raw(cfg: &crate::config::Config, session: Option<&crate::session::Session>, row: &mut Row) {
+    let (network, channel) = f0cklib::came_from(cfg, session, row);
+    row.insert("usernetwork".into(), network);
+    row.insert("userchannel".into(), channel);
     row.shift_remove("uploader_ip"); // nobody's: the uploader's address (or its hash) is for the ban tools
     let own = session.is_some_and(|x| x.is_admin_or_mod() || (!x.user.is_empty() && x.user.to_lowercase() == row.string("username").to_lowercase()));
     if !own && !cfg.truthy("websrv.api_raw_data") {

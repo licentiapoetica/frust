@@ -366,7 +366,7 @@ fn default_anon_permissions() -> Map<String, Value> {
         "filter": true,
         "exclude_tags": true,
         "chan": false,
-        "anonymize_users": false,
+        "anonymize_users": true,
         "allowed_modes": ["sfw", "nsfw", "untagged", "all", "nsfl"],
         "allowed_mimes": ["image", "video", "audio", "flash", "pdf"]
     }) {

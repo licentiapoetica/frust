@@ -2194,6 +2194,23 @@ mod tests {
         t.finish().await;
     }
 
+    /// With names shown too, a Telegram chat isn't named: a private one is called like the person.
+    #[tokio::test]
+    async fn telegram_chats_are_not_named() {
+        let Some(t) = open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "UPDATE items SET usernetwork = 'telegram', userchannel = 'zqchat' WHERE id = 2;
+             UPDATE items SET usernetwork = 'irc.example', userchannel = '#zqroom' WHERE id = 3;",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        for (page, room) in [("/2", "zqchat"), ("/api/v2/item/2", "zqchat"), ("/3", "#zqroom"), ("/api/v2/item/3", "#zqroom")] {
+            let r = t.get(page, Some("frontend=f0ckv2")).await;
+            assert_eq!((r.status, r.body.contains(room)), (200, room == "#zqroom"), "{page}");
+        }
+    }
+
     /// With names hidden from guests, no page, API answer or frontend tells who uploaded, favourited,
     /// tagged or commented.
     #[tokio::test]
@@ -2216,6 +2233,9 @@ mod tests {
                INSERT INTO favorites (user_id, item_id) VALUES (10, 2), (10, 3) ON CONFLICT DO NOTHING;
                INSERT INTO comments (item_id, user_id, content) VALUES (2, 10, 'hello there'), (3, 10, 'hi');
                UPDATE tags_assign SET user_id = 10;
+               -- a private chat is named after the person; f0ck-rs wrote the network in lower case
+               UPDATE items SET usernetwork = 'telegram', userchannel = 'zqname' WHERE id = 2;
+               UPDATE items SET usernetwork = 'irc.example', userchannel = 'zqname' WHERE id = 3;
                INSERT INTO "user" (id, login, "user", password, admin, is_moderator, activated) VALUES (77, 'anon_77', 'anon_77', '!', false, false, true);
                INSERT INTO user_options (user_id, mode, theme) VALUES (77, 3, 'f0ck');
                INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (77, 'c77', 'f77');

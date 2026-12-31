@@ -827,11 +827,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
     let slug_val = actitem.val("slug").clone();
     let has_slug = slugs && crate::config::truthy(&slug_val);
     let pick = |rows: &Vec<Row>, fallback: Value| nav_ref(rows.first(), slugs, fallback);
-    let channel = if actitem.str("usernetwork") == Some("Telegram") && actitem.str("userchannel") != cfg.str("websrv.domain") {
-        json!("anonymous")
-    } else {
-        actitem.val("userchannel").clone()
-    };
+    let (network, channel) = came_from(&cfg, session, &actitem);
     // Printed raw into <script type="application/json">: `</script>` in a tag name must not end it
     let album_json = crate::util::json_for_script(&json!(album));
     let album_count = if !album.is_empty() {
@@ -919,7 +915,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             "id": actitem.val("author_id"),
             "color": actitem.val("author_color"),
             "channel": channel,
-            "network": actitem.val("usernetwork"),
+            "network": network,
         },
         "item": item_v,
         "title": format!("{} - {}", if has_slug { crate::tpl::js_to_string(&crate::tpl::to_jvalue(&slug_val)) } else { itemid.to_string() }, cfg.str_or("websrv.domain", "")),
@@ -935,6 +931,18 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         "link": link,
         "tmp": tmp,
     }))
+}
+
+/// The network and channel an upload came through, as the viewer may see them. A private chat is named
+/// after the person: nothing with names hidden, and a Telegram chat never by its name (f0ck-rs wrote
+/// that network in lower case).
+pub fn came_from(cfg: &Config, session: Option<&Session>, item: &Row) -> (Value, Value) {
+    if crate::settings::is_anonymize_session(cfg, session) {
+        return (Value::Null, Value::Null);
+    }
+    let telegram = item.str("usernetwork").is_some_and(|n| n.eq_ignore_ascii_case("telegram"));
+    let channel = if telegram && item.str("userchannel") != cfg.str("websrv.domain") { json!("anonymous") } else { item.val("userchannel").clone() };
+    (item.val("usernetwork").clone(), channel)
 }
 
 fn slug_or_null(actitem: &Row) -> Value {
