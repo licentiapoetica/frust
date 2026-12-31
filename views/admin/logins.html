@@ -75,7 +75,7 @@
                         <form method="post" action="/api/v2/admin/bans/ip/ban" class="adm-login-ban" data-done="Banned.">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="back" value="{{ here }}">
-                            <input type="text" name="reason" class="adm-text" maxlength="300" placeholder="Reason (they see it)" aria-label="Reason" autocomplete="off">
+                            <input type="text" name="reason" class="adm-text" maxlength="300" placeholder="Reason (optional)" aria-label="Reason" autocomplete="off">
                             <select name="duration" class="adm-text adm-select" aria-label="How long">
                                 <option value="permanent">Permanent</option>
                                 <option value="24h">1 day</option>

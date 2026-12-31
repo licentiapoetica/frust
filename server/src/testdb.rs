@@ -2675,6 +2675,32 @@ mod tests {
         }
     }
 
+    /// A banned address can't log in, register or reset a password without a session either, and is
+    /// told why; its tries never reach the password check.
+    #[tokio::test]
+    async fn banned_guests_cant_try_passwords() {
+        let Some(t) = open(|c| c["test_ban_localhost"] = true.into()).await else { return };
+        let fields = [("username", "alice"), ("password", "wrong-guess")];
+        let tries = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM login_attempts").fetch_one(t.db()).await.unwrap() };
+        assert!(!t.post("/login", &fields, "", true).await.body.contains("banned"));
+        assert_eq!(tries().await, 1);
+
+        sqlx::query("INSERT INTO banned_ips (ip, ip_hash, reason) VALUES ($1, $1, 'guessing')")
+            .bind(crate::security::hash_ip(&t.st.cfg(), "127.0.0.1"))
+            .execute(t.db())
+            .await
+            .unwrap();
+        for path in ["/login", "/login/", "/register", "/register/passkey", "/forgot-password", "/reset-password"] {
+            let p = t.post(path, &fields, "", true).await;
+            assert!(p.body.contains("\"banned\":true") && p.body.contains("guessing"), "{path}: {} {}", p.status, p.body);
+            let p = t.post(path, &fields, "", false).await;
+            assert_eq!((p.status, p.location.as_deref()), (303, Some("/banned")), "{path}");
+        }
+        assert_eq!(tries().await, 1, "nothing was checked");
+        assert!(t.get("/banned", None).await.body.contains("guessing"));
+        t.finish().await;
+    }
+
     /// Address ranges can be banned and unbanned, with hashed IPs as well.
     #[tokio::test]
     async fn subnet_bans() {
