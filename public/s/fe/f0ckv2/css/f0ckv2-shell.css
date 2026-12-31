@@ -246,6 +246,9 @@ html.f0ck-shell[theme="paper"] {
   html.f0ck-shell .f0ck-shell-chrome .navbar-brand {
     display: inline-block !important;
     height: auto !important;
+    /* f0ckm's calc(100% - 38rem) is for its own flex navbar: in f0ckv2's auto-wide grid column it
+       came to 0, the box shrank to its padding and the text stood outside its background */
+    max-width: none !important;
     align-items: normal !important;
   }
 
