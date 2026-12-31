@@ -1370,6 +1370,52 @@ mod tests {
         t.finish().await;
     }
 
+    /// Köpfe are uploaded, shown and deleted on the settings page, with and without JavaScript; an
+    /// address from the old list shows next to them until it is deleted.
+    #[tokio::test]
+    async fn koepfe_are_managed_on_the_settings_page() {
+        let Some(t) = open(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let ck = format!("session={}", t.login(12).await);
+        let up = "/api/v2/admin/koepfe/upload";
+        const GIF: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+        crate::site_config::save(&t.st, &[("websrv.koepfe", serde_json::json!(["/s/img/404.gif"]))]).await.unwrap();
+
+        let p = t.multipart_as(up, Some(("file", "kopf.png", GIF)), &ck).await;
+        assert!(p.body.contains("Picture uploaded"), "{}", p.body);
+        let files = crate::koepfe::files(&t.st.cfg());
+        assert!(files.len() == 1 && files[0].ends_with(".gif"), "named after what it is: {files:?}");
+        let p = t.multipart_as(up, Some(("file", "x.png", b"<svg/>")), &ck).await;
+        assert!(p.body.contains("x.png: not a PNG"), "{}", p.body);
+        // a plain form: its own token, back to the page
+        let back = "/admin/settings#set-websrv-koepfe";
+        let p = t.multipart(up, &[("csrf_token", "testcsrf"), ("back", back)], Some(("file", "b.gif", GIF)), &ck, false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some(back)), "{}", p.body);
+        let p = t.multipart(up, &[("csrf_token", "wrong"), ("back", back)], Some(("file", "b.gif", GIF)), &ck, false).await;
+        assert_eq!(p.status, 403);
+        let alice = format!("session={}", t.login(10).await);
+        assert_eq!(t.multipart_as(up, Some(("file", "b.gif", GIF)), &alice).await.status, 403);
+        assert_eq!(crate::koepfe::files(&t.st.cfg()).len(), 2);
+
+        let page = t.get("/admin/settings", Some(&ck)).await.body;
+        assert_eq!(page.matches("form=\"koepfe-delete\"").count(), 3);
+        assert!(page.contains(&format!("src=\"/s/koepfe/{}\"", files[0])) && page.contains("src=\"/s/img/404.gif\""));
+        assert!(!page.contains("name=\"set:websrv.koepfe\""), "no list of addresses any more");
+        let old = t.get("/admin/koepfe", Some(&ck)).await;
+        assert_eq!(old.location.as_deref(), Some("/admin/settings#set-websrv-show-koepfe"));
+
+        let del = "/api/v2/admin/koepfe/delete";
+        for name in [files[0].as_str(), "/s/img/404.gif"] {
+            let p = t.post(del, &[("csrf_token", "testcsrf"), ("filename", name), ("back", back)], &ck, false).await;
+            assert_eq!(p.location.as_deref(), Some(back), "{}", p.body);
+        }
+        let p = t.post(del, &[("csrf_token", "testcsrf"), ("filename", "../config.yaml")], &ck, true).await;
+        assert!(p.body.contains("no such picture"), "{}", p.body);
+        assert_eq!(crate::koepfe::pictures(&t.st.cfg()).len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+        t.finish().await;
+    }
+
     const NAV: [&str; 4] = ["class=\"first", "id=\"prev\"", "id=\"next\"", "class=\"last"];
 
     /// w0bm's ← first, ← prev, next →, last → of a page ("#": switched off).

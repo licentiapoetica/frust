@@ -28,6 +28,7 @@ mod geocode;
 mod hidden_items;
 mod http;
 mod i18n;
+mod koepfe;
 mod maintenance;
 mod media;
 mod media_gate;

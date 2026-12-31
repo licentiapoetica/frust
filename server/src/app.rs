@@ -1046,6 +1046,7 @@ const CSRF_EXEMPT: &[&str] = &[
     // (multipart forms without JavaScript: the handlers check the token in the form)
     "/admin/fy_brand_image/upload",
     "/admin/settings/image/upload",
+    "/api/v2/admin/koepfe/upload",
     "/api/v2/admin/boards/banners",
     "/admin/favicon/upload",
     "/admin/fonts/upload",

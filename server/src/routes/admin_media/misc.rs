@@ -2,6 +2,8 @@
 
 use super::{admin_session, csrf_header_ok, read_form, send};
 use crate::http::{Req, Res, Router};
+use crate::media::multipart::{FilePart, Form};
+use crate::session::Session;
 use crate::state::AppState;
 use axum::http::Method;
 use serde_json::json;
@@ -16,8 +18,9 @@ fn msg(code: u16, m: &str) -> Res {
 
 // ── Köpfe ────────────────────────────────────────────────────────────────────
 
-const KOEPFE_EXTS: &[&str] = &[".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"];
-const MAX_KOEPFE: u64 = 20 * 1024 * 1024 + 64 * 1024;
+/// One picture, and all of them in one request (without JavaScript the form sends them together).
+const MAX_KOPF: u64 = 20 * 1024 * 1024;
+const MAX_KOEPFE: u64 = 5 * MAX_KOPF + 64 * 1024;
 
 /// `path.extname(name).toLowerCase()` (a leading dot alone is no extension).
 pub(crate) fn extname(name: &str) -> String {
@@ -28,10 +31,12 @@ pub(crate) fn extname(name: &str) -> String {
     }
 }
 
+/// `file` (one or more): kept unchanged under a random name. The token comes as a header or, without
+/// JavaScript, as the form's `csrf_token`; `back` then leads back to the settings page.
 async fn koepfe_upload(st: AppState, mut req: Req) -> Res {
     let Some(session) = admin_session(&req) else { return msg(403, "Forbidden") };
     let cfg = st.cfg();
-    // The admin page sends the token as a header; the old handler read a `csrf_token` form field.
+    let ajax = crate::auth::is_ajax(&req);
     let header_ok = csrf_header_ok(&req, &session);
     let form = match read_form(&mut req, &cfg, MAX_KOEPFE, "msg").await {
         Ok(f) => f,
@@ -44,31 +49,53 @@ async fn koepfe_upload(st: AppState, mut req: Req) -> Res {
     if !header_ok && !field_ok {
         return msg(403, "Invalid CSRF");
     }
-    let r: anyhow::Result<String> = async {
-        let file = form.file("file").filter(|f| f.size > 0).ok_or_else(|| anyhow::anyhow!("No file data"))?;
-        let ext = extname(if file.filename.is_empty() { ".png" } else { &file.filename });
-        if !KOEPFE_EXTS.contains(&ext.as_str()) {
-            anyhow::bail!("Unsupported format");
+    let back = form.text("back").and_then(crate::nojs::safe_back);
+    let resp = koepfe_store(&st, &session, &form).await;
+    drop(form);
+    crate::routes::profile_media::finish_form(&st, ajax, back, resp).await
+}
+
+async fn koepfe_store(st: &AppState, session: &Session, form: &Form) -> Res {
+    let files: Vec<&FilePart> = form.files("file").into_iter().filter(|f| f.size > 0).collect();
+    if files.is_empty() {
+        return msg(400, "No picture picked");
+    }
+    // all checked before the first is kept
+    let mut checked = Vec::new();
+    for f in files {
+        if f.size > MAX_KOPF {
+            return msg(413, &format!("{}: too large (20 MB max)", f.filename));
         }
-        let mime = crate::media::mime::detect(&file.path).await?;
-        if !super::RASTER_IMAGES.contains(&mime.as_str()) {
-            anyhow::bail!("Unsupported format");
+        let ext = match crate::media::mime::detect(&f.path).await?.as_str() {
+            "image/png" | "image/apng" => "png",
+            "image/jpeg" => "jpg",
+            "image/gif" => "gif",
+            "image/webp" => "webp",
+            "image/avif" => "avif",
+            _ => return msg(400, &format!("{}: not a PNG, JPG, GIF, WebP or AVIF picture", f.filename)),
+        };
+        checked.push((f, ext));
+    }
+    let dir = &st.cfg().paths.koepfe;
+    let mut urls = Vec::new();
+    for (f, ext) in checked {
+        let name = format!("{}.{ext}", crate::util::random_hex(8));
+        let dest = dir.join(&name);
+        let kept = async {
+            tokio::fs::create_dir_all(dir).await?;
+            tokio::fs::copy(&f.path, &dest).await
+        };
+        if let Err(e) = kept.await {
+            tracing::error!("[KOEPFE] {}: {e}", dest.display());
+            let _ = tokio::fs::remove_file(&dest).await;
+            return msg(500, "The picture could not be saved");
         }
-        tokio::fs::create_dir_all(&cfg.paths.koepfe).await?;
-        let name = format!("{}{ext}", crate::util::random_hex(8));
-        let dest = cfg.paths.koepfe.join(&name);
-        tokio::fs::copy(&file.path, &dest).await?;
         crate::media::make_public(&dest).await;
-        Ok(format!("/s/koepfe/{name}"))
+        urls.push(format!("/s/koepfe/{name}"));
     }
-    .await;
-    match r {
-        Ok(url) => send(json!({ "success": true, "file": url }), 200),
-        Err(e) => {
-            tracing::error!("[KOEPFE] {e:#}");
-            msg(500, &super::err_msg(&e))
-        }
-    }
+    crate::audit::log(st, session.id, "update_settings", "system", None, json!({ "koepfe_uploaded": urls })).await;
+    let done = if urls.len() == 1 { "Picture uploaded".to_string() } else { format!("{} pictures uploaded", urls.len()) };
+    send(json!({ "success": true, "file": urls[0], "files": urls, "msg": done }), 200)
 }
 
 #[cfg(test)]

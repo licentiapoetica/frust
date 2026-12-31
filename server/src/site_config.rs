@@ -959,27 +959,21 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     toggle("websrv.show_content_warning", "appearance", "Extras", "Content warning", "Visitors see a content warning before the site.", false),
-    toggle(
-        "websrv.show_koepfe",
-        "appearance",
-        "Extras",
-        "Köpfe",
-        "A random picture from the köpfe folder (or the list below) peeks in; visitors can hide it.",
-        false,
-    ),
+    toggle("websrv.bad_apple.enabled", "appearance", "Extras", "Bad Apple", "The Konami code (and links to #bad-apple) plays Bad Apple.", true),
+    pick("websrv.bad_apple.theme", "Extras", "Bad Apple window", "The window it plays in.", pick_bad_apple, false, r#""classic""#),
+    toggle("websrv.bad_apple.sound", "appearance", "Extras", "Bad Apple sound", "Off: it plays silently.", true),
+    toggle("websrv.show_koepfe", "appearance", "Köpfe", "Show Köpfe", "A random one of the pictures below peeks in; visitors can hide it.", false),
+    // shown as the pictures themselves, with upload and delete (crate::koepfe, `koepfe_row`)
     Setting {
         key: "websrv.koepfe",
         section: "appearance",
-        group: "Extras",
-        label: "Köpfe pictures",
-        description: "Picture URLs, one per line; only used while the köpfe folder has none.",
+        group: "Köpfe",
+        label: "Pictures",
+        description: "PNG, JPG, GIF, WebP or AVIF, up to 20 MB each.",
         kind: Kind::Lines { max_items: 500, max_len: 500, item: Item::Any },
         default: "[]",
         restart: false,
     },
-    toggle("websrv.bad_apple.enabled", "appearance", "Extras", "Bad Apple", "The Konami code (and links to #bad-apple) plays Bad Apple.", true),
-    pick("websrv.bad_apple.theme", "Extras", "Bad Apple window", "The window it plays in.", pick_bad_apple, false, r#""classic""#),
-    toggle("websrv.bad_apple.sound", "appearance", "Extras", "Bad Apple sound", "Off: it plays silently.", true),
     // f0ck-core.js f0ckEcho; a visitor switches it off in their settings
     Setting {
         key: "websrv.video_echo.level",
@@ -2262,6 +2256,9 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
                     })
                 })
                 .collect();
+            if let Some(row) = items.iter_mut().find(|i| i["key"] == json!("websrv.koepfe")) {
+                koepfe_row(&cfg, row);
+            }
             if let Some(i) = items.iter().position(|i| i["key"] == json!("websrv.log_user_ips")) {
                 items.insert(i + 1, ip_hashing_row(&cfg));
             }
@@ -2270,6 +2267,14 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
             json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed, "unused": unused })
         })
         .collect()
+}
+
+/// The Köpfe: the pictures instead of a list of addresses.
+fn koepfe_row(cfg: &Config, row: &mut Value) {
+    let pictures = crate::koepfe::pictures(cfg);
+    row["kind"] = json!("koepfe");
+    row["changed"] = json!(!pictures.is_empty());
+    row["value"] = json!(pictures);
 }
 
 /// Whether stored IPs are hashed, next to the switch for storing them: only shown, since config.yaml
