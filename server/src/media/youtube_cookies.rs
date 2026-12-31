@@ -51,10 +51,27 @@ pub fn parse(text: &str) -> Result<String, &'static str> {
     }
 }
 
-fn is_youtube(link: &str) -> bool {
+pub fn is_youtube(link: &str) -> bool {
     let Ok(u) = url::Url::parse(link) else { return false };
     let host = u.host_str().unwrap_or("").to_lowercase();
     ["youtube.com", "youtu.be"].iter().any(|d| host == *d || host.strip_suffix(d).is_some_and(|h| h.ends_with('.')))
+}
+
+/// Why YouTube gave no video, from what yt-dlp printed. `cookies`: it had an account's.
+pub fn refusal(err: &str, cookies: bool) -> Option<String> {
+    let line = err.lines().map(str::trim).find_map(|l| l.strip_prefix("ERROR: [youtube] ").or_else(|| l.split_once("ERROR: [youtube] ").map(|(_, r)| r)))?;
+    // ("<video id>: <reason>")
+    let why = line.split_once(": ").map_or(line, |(_, w)| w);
+    if why.contains("not a bot") {
+        let hint = if cookies {
+            "the YouTube cookies on /admin/chatbots don't help (any more)"
+        } else {
+            "it does that to Tor and many proxies; an admin can let YouTube go without the proxy (/admin/settings) or add YouTube cookies (/admin/chatbots)"
+        };
+        return Some(format!("it takes this server for a bot ({hint})"));
+    }
+    let why = why.split("; please report").next().unwrap_or(why).trim();
+    Some(why.chars().take(300).collect::<String>()).filter(|w| !w.is_empty())
 }
 
 /// The cookies as a file for one run of yt-dlp, which writes to it: each run gets its own, gone
@@ -104,6 +121,19 @@ mod tests {
         );
         assert!(parse("{\"json\": 1}").unwrap_err().contains("Netscape"));
         assert!(parse(".youtube.com\tTRUE\t/\tTRUE\t1\tPREF\ta").unwrap_err().contains("no YouTube login"));
+    }
+
+    #[test]
+    fn says_why_youtube_refused() {
+        let err = |l: &str| format!("Command 'yt-dlp --proxy http://u:p@127.0.0.1:1' failed with code Some(1): WARNING: [youtube] x: hm\n{l}");
+        let bot = refusal(&err("ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you’re not a bot. Use --cookies"), false).unwrap();
+        assert!(bot.contains("without the proxy") && !bot.contains("127.0.0.1"), "{bot}");
+        assert_eq!(
+            refusal(&err("ERROR: [youtube] x: No video formats found!; please report this issue on  https://e.org"), false).unwrap(),
+            "No video formats found!"
+        );
+        assert_eq!(refusal("Command 'yt-dlp' failed with code Some(1): ERROR: [youtube] x: Video unavailable", true).unwrap(), "Video unavailable");
+        assert_eq!(refusal("Command 'yt-dlp' timed out", false), None);
     }
 
     #[test]

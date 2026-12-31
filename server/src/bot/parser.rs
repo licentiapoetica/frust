@@ -48,8 +48,6 @@ static RE_T_FLAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\s*-t\b").unwrap()
 const PC_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
 use crate::media::youtube_cookies::CookieFile;
 
-const FMT: &str = crate::media::YTDLP_FORMAT;
-const FMT_IMGUR: &str = "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http]";
 const TG_MEDIA_KEYS: [&str; 7] = ["video", "audio", "photo", "document", "animation", "voice", "video_note"];
 
 /// Media groups (Telegram albums) whose first message carried `!w`.
@@ -299,8 +297,8 @@ fn yt_dlp_base(cfg: &Config) -> Vec<String> {
 }
 
 /// `--proxy` for sites that go through `main.socks` when it's configured (by way of the SSRF guard).
-fn socks_or_guard(cfg: &Config) -> Vec<String> {
-    vec!["--proxy".into(), crate::media::proxy_url(cfg)]
+fn socks_or_guard(cfg: &Config, link: &str) -> Vec<String> {
+    vec!["--proxy".into(), crate::media::proxy_url_for(cfg, link)]
 }
 
 /// `--proxy` for the other sites: always the SSRF guard (they never used the SOCKS proxy).
@@ -314,30 +312,34 @@ fn strings(v: &[&str]) -> Vec<String> {
 
 /// yt-dlp arguments for the metadata probe (`--dump-json`).
 pub fn meta_args(cfg: &Config, s: Site, link: &str) -> Vec<String> {
-    let proxy = socks_or_guard(cfg);
+    let proxy = socks_or_guard(cfg, link);
     let base = yt_dlp_base(cfg);
+    let fmt = crate::media::ytdlp_format(cfg, s == Site::Imgur);
     let mut a: Vec<String> = match s {
         Site::Pornhub => [guard(), base, strings(&["--referer", "https://www.pornhub.com", "--no-progress", "--no-warnings", "--user-agent", PC_UA])].concat(),
-        Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", FMT])].concat(),
+        Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", &fmt])].concat(),
         Site::Imgur => [proxy, base].concat(),
-        Site::YouTube => [proxy, base, strings(&["-f", FMT, "-I", "1"])].concat(),
-        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", FMT])].concat(),
+        Site::YouTube => [proxy, base, strings(&["-f", &fmt, "--no-playlist", "-I", "1"])].concat(),
+        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", &fmt])].concat(),
     };
-    a.extend(strings(&["--skip-download", "--dump-json", "--", link]));
+    // (as the download does: else a mix of formats is announced as mkv)
+    a.extend(strings(&["--merge-output-format", "mp4", "--skip-download", "--dump-json", "--", link]));
     a
 }
 
 /// yt-dlp arguments for the download.
 pub fn download_args(cfg: &Config, s: Site, link: &str, max_bytes: f64, out_template: &str) -> Vec<String> {
-    let proxy = socks_or_guard(cfg);
+    let proxy = socks_or_guard(cfg, link);
     let base = yt_dlp_base(cfg);
+    let fmt = crate::media::ytdlp_format(cfg, s == Site::Imgur);
     let mut a: Vec<String> = match s {
-        Site::Pornhub => [guard(), strings(&["--no-playlist", "--referer", "https://www.pornhub.com", "--user-agent", PC_UA, "-f", FMT])].concat(),
-        Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", FMT])].concat(),
-        Site::Imgur => [proxy, base, strings(&["-f", FMT_IMGUR])].concat(),
-        Site::YouTube => [proxy, base, strings(&["-f", FMT, "-I", "1"])].concat(),
-        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", FMT])].concat(),
+        Site::Pornhub => [guard(), strings(&["--no-playlist", "--referer", "https://www.pornhub.com", "--user-agent", PC_UA, "-f", &fmt])].concat(),
+        Site::Instagram | Site::FourChan => [proxy, base, strings(&["-f", &fmt])].concat(),
+        Site::Imgur => [proxy, base, strings(&["-f", &fmt])].concat(),
+        Site::YouTube => [proxy, base, strings(&["-f", &fmt, "--no-playlist", "-I", "1"])].concat(),
+        Site::Generic | Site::Mxc | Site::Discord => [guard(), base, strings(&["-f", &fmt])].concat(),
     };
+    a.extend(crate::media::ytdlp_limit_args(cfg));
     a.extend([
         "--max-filesize".to_string(),
         format!("{}k", crate::util::js_num(max_bytes / 1024.0)),
@@ -367,23 +369,6 @@ pub fn extract_json(stdout: &str) -> Option<Value> {
         .or_else(|| serde_json::from_str(stdout).ok())
 }
 
-/// Why YouTube gave no video, from what yt-dlp printed. `cookies`: it had an account's.
-fn youtube_refusal(err: &str, cookies: bool) -> Option<String> {
-    let line = err.lines().map(str::trim).find_map(|l| l.strip_prefix("ERROR: [youtube] ").or_else(|| l.split_once("ERROR: [youtube] ").map(|(_, r)| r)))?;
-    // ("<video id>: <reason>")
-    let why = line.split_once(": ").map_or(line, |(_, w)| w);
-    if why.contains("not a bot") {
-        let hint = if cookies {
-            "the YouTube cookies on /admin/chatbots don't help (any more)"
-        } else {
-            "it does that to Tor and many proxies; an admin can add YouTube cookies on /admin/chatbots"
-        };
-        return Some(format!("it takes this server for a bot ({hint})"));
-    }
-    let why = why.split("; please report").next().unwrap_or(why).trim();
-    Some(trunc(why, 300)).filter(|w| !w.is_empty())
-}
-
 fn referer_for(link: &str, force_host: Option<&str>) -> String {
     match url::Url::parse(link) {
         Ok(u) => {
@@ -402,7 +387,7 @@ fn referer_for(link: &str, force_host: Option<&str>) -> String {
 async fn ext_via_curl(cfg: &Config, link: &str) -> Option<String> {
     let referer = referer_for(link, None);
     let mut args = vec!["-I", "-s", "-f", "-L", "--max-time", "60", "--user-agent", PC_UA, "--referer", &referer];
-    let proxy = crate::media::proxy_url(cfg);
+    let proxy = crate::media::proxy_url_for(cfg, link);
     args.extend(["--proxy", proxy.as_str()]);
     args.extend(["--", link]);
     let out = crate::proc::spawn("curl", &args).await.ok()?.stdout_str();
@@ -1001,11 +986,18 @@ impl Upload {
                 )
                 .await
                 {
-                    Ok(out) => extract_json(&out.stdout_str()).and_then(|m| m["ext"].as_str().map(str::to_string)),
+                    Ok(out) => {
+                        let meta = extract_json(&out.stdout_str()).unwrap_or(Value::Null);
+                        if let Some(max) = crate::media::ytdlp_max_minutes(cfg).filter(|m| meta["duration"].as_f64().is_some_and(|d| d > (m * 60) as f64)) {
+                            self.say(e, &format!("too long lol (at most {max} minutes)")).await;
+                            return Ok(true);
+                        }
+                        meta["ext"].as_str().map(str::to_string)
+                    }
                     Err(err) => {
                         tracing::warn!("[METADATA ERROR] yt-dlp failed for {shown}: {}", super::telegram::sanitize_url(&err.to_string()));
                         if s == Site::YouTube {
-                            refused = youtube_refusal(&err.to_string(), cookies.is_some());
+                            refused = crate::media::youtube_cookies::refusal(&err.to_string(), cookies.is_some());
                         }
                         None
                     }
@@ -1171,7 +1163,7 @@ impl Upload {
             "-H",
             "Accept-Language: en-US,en;q=0.9",
         ];
-        let proxy = crate::media::proxy_url(cfg);
+        let proxy = crate::media::proxy_url_for(cfg, link);
         args.extend(["--proxy", proxy.as_str()]);
         args.extend(["--", link]);
         if crate::proc::spawn_with("curl", &args, self.download_opts(uuid, max_bytes, 600)).await.is_err() {
@@ -1636,19 +1628,6 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["--max-filesize", "358400k"]));
         assert_eq!(a.last().unwrap(), "https://e.org/v");
         assert_eq!(referer_for("https://i.imgur.com/a.mp4", None), "https://imgur.com/");
-    }
-
-    #[test]
-    fn says_why_youtube_refused() {
-        let err = |l: &str| format!("Command 'yt-dlp --proxy http://u:p@127.0.0.1:1' failed with code Some(1): WARNING: [youtube] x: hm\n{l}");
-        let bot = youtube_refusal(&err("ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you’re not a bot. Use --cookies"), false).unwrap();
-        assert!(bot.contains("can add YouTube cookies") && !bot.contains("127.0.0.1"), "{bot}");
-        assert_eq!(
-            youtube_refusal(&err("ERROR: [youtube] x: No video formats found!; please report this issue on  https://e.org"), false).unwrap(),
-            "No video formats found!"
-        );
-        assert_eq!(youtube_refusal("Command 'yt-dlp' failed with code Some(1): ERROR: [youtube] x: Video unavailable", true).unwrap(), "Video unavailable");
-        assert_eq!(youtube_refusal("Command 'yt-dlp' timed out", false), None);
     }
 
     #[test]

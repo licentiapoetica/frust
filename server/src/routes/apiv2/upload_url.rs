@@ -198,7 +198,7 @@ async fn extract_url(st: AppState, mut req: Req) -> Res {
     }
     // Title/description via yt-dlp, only for public http(s) URLs (the old code passed anything on)
     if validate_remote_url(&url).is_some() {
-        let proxy = media::proxy_url(&st.cfg());
+        let proxy = media::proxy_url_for(&st.cfg(), &url);
         let mut a: Vec<&str> = vec![];
         a.extend(["--proxy", proxy.as_str()]);
         a.extend(["--get-title", "--get-description", "--no-playlist", "--skip-download", "--", &url]);
@@ -728,7 +728,7 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     // `--max-filesize` only knows the size the server announces; this one watches what arrives
     let limit = crate::proc::SizeLimit { dir: tmp.clone(), prefix: format!("{uuid}."), max: max as u64 };
     // The SSRF guard (crate::net_guard), which goes out through main.socks when set
-    let proxy = media::proxy_url(cfg);
+    let proxy = media::proxy_url_for(cfg, job.url.as_str());
     let mut base: Vec<&str> = vec![];
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
@@ -741,7 +741,8 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 1 (constrained) download for {url} (user: {})", job.owner);
     set_progress(job_id, json!({ "stage": "downloading", "percent": 0 }));
     let mut a1 = base.clone();
-    a1.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, true));
+    let d = media::ytdlp_download_args(cfg, url, &out_tpl, &max_k, true);
+    a1.extend(d.iter().map(String::as_str));
     let printed = match ytdlp_with_progress(&a1, job_id, &limit).await {
         Ok(o) => last(o),
         Err(e) if e.too_large => return Err(e),
@@ -752,12 +753,20 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
             }
             set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
             let mut a2 = base.clone();
-            a2.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, false));
+            let d = media::ytdlp_download_args(cfg, url, &out_tpl, &max_k, false);
+            a2.extend(d.iter().map(String::as_str));
             match ytdlp_with_progress(&a2, job_id, &limit).await {
                 Ok(o) => last(o),
                 Err(e2) if e2.too_large => return Err(e2),
                 Err(e2) => {
                     tracing::warn!("[UPLOAD-URL-ASYNC] Stage 2 failed: {}", e2.msg);
+                    // (curl would only get YouTube's page)
+                    if media::youtube_cookies::is_youtube(url) {
+                        let why = e2.stderr.as_deref().and_then(|e| media::youtube_cookies::refusal(e, cookies.is_some()));
+                        return Err(CmdErr::plain(
+                            why.map_or("YouTube won't hand over the video".into(), |w| format!("YouTube won't hand over the video: {w}")),
+                        ));
+                    }
                     tracing::info!("[UPLOAD-URL-ASYNC] Starting Stage 3 (curl) fallback for {url}");
                     set_progress(job_id, json!({ "stage": "downloading", "percent": 0, "speed": null, "eta": null }));
                     return curl_fallback(cfg, url, uuid, &limit, &proxy).await;
@@ -766,9 +775,9 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
         }
     };
     let Some(p) = printed.filter(|p| !p.contains("larger than")) else {
-        return Err(CmdErr::plain("File too large or download failed"));
+        return Err(CmdErr::plain(media::ytdlp_nothing(cfg)));
     };
-    own_tmp_file(&tmp, uuid, &p).await.ok_or_else(|| CmdErr::plain("File too large or download failed"))
+    own_tmp_file(&tmp, uuid, &p).await.ok_or_else(|| CmdErr::plain(media::ytdlp_nothing(cfg)))
 }
 
 async fn curl_fallback(cfg: &Config, url: &str, uuid: &str, limit: &crate::proc::SizeLimit, proxy: &str) -> Result<PathBuf, CmdErr> {
