@@ -3346,6 +3346,35 @@ mod tests {
         assert!(shell.contains("<a href=\"/settings\" class=\"active\" aria-current=\"page\">"), "Settings is the active guide entry");
     }
 
+    /// f0ckm's profile shows uploads and favorites with the main page's tiles: albums with their
+    /// count. F0CKM_DUMP_PROFILE=<file> writes the page out.
+    #[test]
+    fn f0ckm_profile_tiles_show_albums() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let item = |id: i64, files: i64| {
+            serde_json::json!({ "id": id, "username": "al", "mime": "image/png", "dest": "/b/x.png", "tag_id": 1, "thumb": "/s/img/favicon.png",
+                "is_album": files > 1, "album_count": files, "thumb_size": 2 })
+        };
+        let ctx = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "captcha_scopes": [], "nsfl_tag_id": 3, "enable_dynamic_thumbs": true,
+            "url": { "pathname": "/user/al", "search": "", "qs": {} }, "tmp": {}, "session": { "user": "bob", "id": 1 },
+            "user": { "user": "al", "user_id": 2, "age_days": 3, "timestamp": { "timeago": "now", "timefull": "x" } },
+            "count": { "f0cks": 2, "favs": 1, "comments": 0, "tags": 0, "halls": 0 },
+            "f0cks": { "items": [item(7, 4), item(8, 1)], "link": { "main": "/user/al/uploads/", "suffix": "" } },
+            "favs": { "items": [item(9, 3)], "link": { "main": "/user/al/favs/", "suffix": "" } } });
+        let html = env.get_template("user.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        if let Ok(out) = std::env::var("F0CKM_DUMP_PROFILE") {
+            std::fs::write(out, &html).unwrap();
+        }
+        assert_eq!(html.matches("class=\"album-indicator\"").count(), 2);
+        assert!(html.contains("<i class=\"fa-solid fa-images\"></i> 4</span>") && html.contains("<i class=\"fa-solid fa-images\"></i> 3</span>"));
+        for href in ["/user/al/uploads/7", "/user/al/uploads/8", "/user/al/favs/9"] {
+            assert!(html.contains(&format!("<a href=\"{href}\"")), "{href}");
+        }
+        // all tiles in one size here, also with the main page's dynamic ones on
+        assert!(!html.contains("data-size=\"2\""));
+    }
+
     /// comments_user-partial.html: a user's comments server-rendered for visitors without
     /// JavaScript, with links to the newer / older pages, under the profile sub-page head.
     #[test]
