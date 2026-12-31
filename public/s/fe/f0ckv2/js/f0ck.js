@@ -1092,10 +1092,11 @@ window.v2Page.onPage(() => {
     // then the setups of the scripts at the end of the page (f0ck.js starts the player, the Flash frame)
     placing = mine;
     await swap.scripts(scripts);
+    if(placing !== mine) return; // another page took its place meanwhile and sets itself up
     window.v2Page.show();
     await swap.tail(doc, 'footer-data');
     swap.shown();
-    if(placing !== mine) return; // another page took its place meanwhile
+    if(placing !== mine) return;
     // a prefetched item page didn't mark its notifications read (the server skips that for prefetches)
     const data = readData() || {};
     if(page.prefetched && data.itemId && data.loggedIn) {
