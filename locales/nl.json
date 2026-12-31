@@ -727,6 +727,7 @@
     "passkey_save": "Mijn passkey gebruiken",
     "passkey_saved": "Je passkey opent vanaf nu je berichten.",
     "passkey_none": "Er is geen passkey gebruikt. Probeer het opnieuw.",
+    "passkey_other": "Deze passkey kan geen berichten openen. Probeer een andere van jou of gebruik herstelwoorden.",
     "passkey_unable": "Deze passkey kan je berichten niet openen. Gebruik in plaats daarvan herstelwoorden.",
     "locked_both": "Je berichten zijn in deze browser vergrendeld. Je passkey of je 12 herstelwoorden openen ze.",
     "locked_passkey": "Je berichten zijn in deze browser vergrendeld. Je passkey opent ze.",

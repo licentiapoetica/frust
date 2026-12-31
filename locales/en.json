@@ -756,6 +756,7 @@
     "passkey_save": "Use my passkey",
     "passkey_saved": "Your passkey opens your messages from now on.",
     "passkey_none": "No passkey was used. Try again.",
+    "passkey_other": "This passkey can't open messages. Try another one of yours, or use recovery words.",
     "passkey_unable": "This passkey can't open your messages. Use recovery words instead.",
     "locked_both": "Your messages are locked in this browser. Your passkey or your 12 recovery words open them.",
     "locked_passkey": "Your messages are locked in this browser. Your passkey opens them.",
