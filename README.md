@@ -71,7 +71,8 @@ are **moved** out of the f0ck-rs folder, not copied, so they take no space a sec
 first, it can't show them afterwards. The installer asks before (unattended: `IMPORT_FILES_MOVE=1`).
 Thumbnails and covers are copied, because they get new names. The dump is converted in a separate
 database and checked before any file moves; a list shows what couldn't be kept as it was (two accounts
-with the same name, for example). For a trial run while the old site is up, leave out `--import-files`:
+with the same name, for example). `--dry-run` at the end of the command only shows all of that, and which
+files are missing: it uses a temporary database and changes nothing. For a trial run while the old site is up, leave out `--import-files`:
 only the database is imported. Then stop f0ck-rs and run both commands with a fresh dump. Everything
 made in f0ckm since the trial is replaced. Everybody logs in again; IRC and Telegram accounts linked by
 name have to be linked again. Old `/users/…`, `/tags/…` and `/f0cks/…`

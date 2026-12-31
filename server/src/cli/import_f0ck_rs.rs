@@ -26,7 +26,8 @@ pg_dump of the f0ck-rs site, never its live database: the old tables are replace
 
   f0ckm import-f0ck-rs [--check] [--files <f0ck-rs folder>] [--yes]
 
-  --check          Only show what would come over; nothing is changed
+  --check          Only show what would come over (with --files: also which files are missing);
+                   nothing is changed
   --files <dir>    Also copy the files from the f0ck-rs folder (the one with public/ and deleted/).
                    Works again later on the converted database, for files that were missing
   --keep-names-from <database>
@@ -90,11 +91,15 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
             if !check && !args.flag(&["--yes", "-y"]) && !confirm("Turn this f0ck-rs database into f0ckm's? Its old tables are replaced; use a copy.") {
                 return Ok(1);
             }
-            old_names = convert(st, check).await?;
+            let items = convert(st, check).await?;
             if check {
+                if let Some(dir) = files {
+                    tokio::task::spawn_blocking(move || check_files(&dir, &items)).await?;
+                }
                 println!("Nothing was changed (--check).");
                 return Ok(0);
             }
+            old_names = items.into_iter().filter(|i| i.old != i.dest).map(|i| (i.id, i.old)).collect();
             crate::migrations::mark_all_applied(&st.db, &st.cfg().base).await?;
         }
         Layout::F0ckm if files.is_some() && !check => println!("The database is f0ckm's already; only copying files."),
@@ -142,7 +147,7 @@ async fn count(db: &mut PgConnection, from: &str) -> Result<i64> {
 
 /// Converts the database (or, with `check`, tries it and takes it back). Returns the names the
 /// files of some items had, where they couldn't be kept.
-async fn convert(st: &AppState, check: bool) -> Result<HashMap<i64, String>> {
+async fn convert(st: &AppState, check: bool) -> Result<Vec<Item>> {
     let cfg = st.cfg();
     let schema = cfg.base.join("migrations/f0ckm_schema.sql");
     let schema = std::fs::read_to_string(&schema).with_context(|| format!("Cannot read {}", schema.display()))?;
@@ -212,14 +217,56 @@ async fn convert(st: &AppState, check: bool) -> Result<HashMap<i64, String>> {
     if !differ.is_empty() {
         bail!("not everything came over ({}); nothing was changed", differ.join(", "));
     }
-    let renamed = sql!("SELECT id, old_dest FROM m_item WHERE old_dest <> dest").fetch_all(&mut *tx).await?;
+    let items = sql!("SELECT id, live, old_dest, dest FROM m_item ORDER BY id").fetch_all(&mut *tx).await?;
     if check {
         tx.rollback().await?;
     } else {
         run_script(&mut tx, "DROP SCHEMA f0ck_rs CASCADE;".into()).await?;
         tx.commit().await?;
     }
-    Ok(renamed.iter().filter_map(|r| r.i64("id").map(|id| (id, r.string("old_dest")))).collect())
+    Ok(items.iter().map(|r| Item { id: r.i64("id").unwrap_or(0), live: r.bool("live"), old: r.string("old_dest"), dest: r.string("dest") }).collect())
+}
+
+/// An item's file in f0ck-rs and here.
+struct Item {
+    id: i64,
+    live: bool,
+    old: String,
+    dest: String,
+}
+
+/// A name with a folder in it isn't followed out of the f0ck-rs folder.
+fn plain(name: &str) -> bool {
+    !name.is_empty() && name != ".." && !name.contains(['/', '\\'])
+}
+
+/// What of the items' files is in the f0ck-rs folder, and what isn't.
+fn check_files(dir: &Path, items: &[Item]) -> Copied {
+    let (mut files, mut thumbs) = (Copied::default(), 0);
+    for i in items {
+        let from = dir.join(if i.live { "public" } else { "deleted" });
+        match std::fs::metadata(from.join("b").join(&i.old)) {
+            Ok(m) if m.is_file() && plain(&i.old) => {
+                files.there += 1;
+                files.bytes += m.len();
+            }
+            _ => files.missing.push(i.id),
+        }
+        thumbs += usize::from(!from.join("t").join(format!("{}.webp", i.id)).is_file());
+    }
+    println!("\nFiles in the f0ck-rs folder: {} of {} items ({} MB)", files.there, items.len(), files.bytes / 1_048_576);
+    print_missing(&files.missing);
+    if thumbs > 0 {
+        println!("  {thumbs} without a thumbnail (after the import: f0ckm regen --all --missing)");
+    }
+    files
+}
+
+fn print_missing(missing: &[i64]) {
+    if !missing.is_empty() {
+        let ids: Vec<String> = missing.iter().take(20).map(|i| i.to_string()).collect();
+        println!("  missing in the f0ck-rs folder: {} item(s): {}{}", missing.len(), ids.join(", "), if missing.len() > 20 { ", ..." } else { "" });
+    }
 }
 
 /// Themes of f0ck-rs, all of them here too.
@@ -344,8 +391,6 @@ async fn copy_files(st: &AppState, dir: &Path, old_names: &HashMap<i64, String>)
                 (dir.join("public"), paths.b.clone(), paths.t.clone(), paths.ca.clone())
             };
             let webp = format!("{id}.webp");
-            // A name with a folder in it isn't followed out of the f0ck-rs folder
-            let plain = !old.is_empty() && old != ".." && !old.contains(['/', '\\']);
             let one = |c: &mut Copied, src: PathBuf, to: PathBuf| match copy_one(&src, &to) {
                 Ok(Some(bytes)) => {
                     c.new += 1;
@@ -368,7 +413,7 @@ async fn copy_files(st: &AppState, dir: &Path, old_names: &HashMap<i64, String>)
                     false
                 }
             };
-            if plain {
+            if plain(&old) {
                 // Moved here by hand or by install.sh, it still has the old name
                 let (src, moved, to) = (from.join("b").join(&old), b.join(&old), b.join(&dest));
                 if old != dest && !src.exists() && !to.exists() && moved.is_file() {
@@ -394,10 +439,7 @@ async fn copy_files(st: &AppState, dir: &Path, old_names: &HashMap<i64, String>)
 
     for (what, c) in [("files", &files), ("thumbnails", &thumbs)] {
         println!("{what}: {} copied ({} MB), {} already here, {} missing, {} failed", c.new, c.bytes / 1_048_576, c.there, c.missing.len(), c.failed);
-        if !c.missing.is_empty() {
-            let ids: Vec<String> = c.missing.iter().take(20).map(|i| i.to_string()).collect();
-            println!("  missing in the f0ck-rs folder: items {}{}", ids.join(", "), if c.missing.len() > 20 { ", ..." } else { "" });
-        }
+        print_missing(&c.missing);
     }
     if files.failed + thumbs.failed > 0 {
         bail!("{} file(s) couldn't be copied (disk full, or not readable?); run it again, what is here stays", files.failed + thumbs.failed);
@@ -458,10 +500,14 @@ mod tests {
         }
         st.cfg.store(std::sync::Arc::new(cfg));
 
+        let item = |id, live, old: &str| Item { id, live, old: old.into(), dest: old.into() };
+        let seen = check_files(&old, &[item(1, true, "one.png"), item(2, false, "gone.png"), item(4, true, "../four.png"), item(9, true, "nine.webm")]);
+        assert_eq!((seen.there, seen.missing), (2, vec![4, 9]));
+
         // The server doesn't start on it, and a check changes nothing
         assert_eq!(layout(&b.db).await.unwrap(), Layout::F0ckRs);
         assert!(crate::prepare_db(&st).await.is_err());
-        assert_eq!(run(&st, &args(&["--check"])).await.unwrap(), 0);
+        assert_eq!(run(&st, &args(&["--check", "--files", &old.to_string_lossy()])).await.unwrap(), 0);
         assert_eq!(layout(&b.db).await.unwrap(), Layout::F0ckRs);
 
         let dir = old.to_string_lossy().into_owned();
