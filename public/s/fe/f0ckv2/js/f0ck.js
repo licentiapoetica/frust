@@ -237,7 +237,7 @@ window.v2Page.onPage(() => {
 
   // <infinite> grid pages (main page, tag, user, hall) load on endlessly: when the end of the grid
   // comes near, the next page is fetched and its tiles appended, until the last page. Like f0ckm, the
-  // address and the navbar's page links follow the page in view (each fetched page's first tile marks
+  // address and the page links follow the page in view (each fetched page's first tile marks
   // where it starts; its address and page links are kept with it). Without JavaScript the page links
   // are the way through.
   let infinite = false;
@@ -388,8 +388,8 @@ window.v2Page.onPage(() => {
     let el;
     if(Math.abs(swipeRT.xDiff) > Math.abs(swipeRT.yDiff)) {
       if(Math.abs(swipeRT.xDiff) > swipeOpt.treshold && timeDiff < swipeOpt.timeout) {
-        // in the Onara viewer the navbar pagination is the grid's: swipe through the items instead
-        if(onara)
+        // an item (its own page or the Onara viewer over a grid): on through the items
+        if(document.querySelector('a#next, a#prev'))
           el = document.querySelector(swipeRT.xDiff > 0 ? "a#next:not([href='#'])" : "a#prev:not([href='#'])");
         else if(swipeRT.xDiff > 0) // left
           el = document.querySelector(".pagination > .next:not(.disabled)");
@@ -549,8 +549,8 @@ window.v2Page.onPage(() => {
   // </touch dropdowns>
 
   // <soft view switch> filter and mode change the listing in place, without reloading the page.
-  // Listings load again (<navigation>); on an item page they only refresh prev/next and the
-  // pagination (the player keeps playing).
+  // Listings load again (<navigation>); on an item page they only refresh prev/next
+  // (the player keeps playing).
   // The links stay plain links without JavaScript (/mode/<n> and /mime?<type>=1&back=… redirect).
   const softSwap = (doc, sels) => sels.forEach(sel => {
     const cur = document.querySelector(sel), next = doc.querySelector(sel);
@@ -567,7 +567,7 @@ window.v2Page.onPage(() => {
   const softLoad = (url, push) => window.v2Nav.go(url, push ? {} : { replace: true, keepScroll: true });
   // an item page: the new prev / next (and the menu's marks), loaded ahead again
   const softItem = async doc => {
-    softSwap(doc, ['.pagination-wrapper', '#view-settings', 'a#prev', 'a#next']);
+    softSwap(doc, ['#view-settings', 'a#prev', 'a#next']);
     ['#next', '#prev'].forEach(sel => {
       const n = document.querySelector(sel);
       if(n && window.v2Nav.navigable(n)) window.v2Nav.prefetch(n.href);

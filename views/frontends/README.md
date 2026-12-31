@@ -104,9 +104,8 @@ The route's data is named by id, the other way round: previous is `pagination.ne
 items around it) is in page order, newest first. Keys, wheel, swipes,
 media keys and autonext follow the links (`v0ck.js` clicks `#next` when a video ends), and deleting
 an item goes on to its next one. Grid pages aren't turned around: there `pagination.next` is the
-next page (f0ckv2's navbar shows either, `snippets/pagination.html`). f0ckv2's navbar « » on an item
-page go to the newest (`pagination.end`) and the oldest (`pagination.start`) item, like its arrows;
-w0bm's "← first" is the very first upload (`pagination.start`, the oldest) and "last →" the latest
+next page (f0ckv2 shows them at the bottom centre like f0ckm, and none on an item page:
+`snippets/header.html`). w0bm's "← first" is the very first upload (`pagination.start`, the oldest) and "last →" the latest
 (`pagination.end`), each hidden on that item. `pagination.start` is never item 0 (kept for meme
 reasons; prev / next still reach it): "first" is item 1 then. Item ids in `pagination` are strings,
 so item 0 isn't false in `{% if pagination.prev %}`. Covered by `tpl::tests::item_nav_goes_newest_first_in_every_frontend`.
