@@ -2204,6 +2204,10 @@ pub async fn reload(st: &AppState) {
                 _ => tracing::warn!("[SETTINGS] the stored {key} isn't a list: keeping the current one"),
             }
         }
+        let cookies = crate::media::youtube_cookies::KEY;
+        if let Some(Ok(c @ Value::String(_))) = rows.iter().find(|(k, _)| *k == db_key(cookies)).map(|(_, text)| serde_json::from_str(text)) {
+            v.insert(cookies, c);
+        }
     }
     apply(st).await;
 }

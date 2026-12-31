@@ -46,6 +46,8 @@ static RE_FLAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\s*-(nsfw|sfw|nsfl)
 static RE_T_FLAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\s*-t\b").unwrap());
 
 const PC_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
+use crate::media::youtube_cookies::CookieFile;
+
 const FMT: &str = crate::media::YTDLP_FORMAT;
 const FMT_IMGUR: &str = "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http]";
 const TG_MEDIA_KEYS: [&str; 7] = ["video", "audio", "photo", "document", "animation", "voice", "video_note"];
@@ -365,13 +367,18 @@ pub fn extract_json(stdout: &str) -> Option<Value> {
         .or_else(|| serde_json::from_str(stdout).ok())
 }
 
-/// Why YouTube gave no video, from what yt-dlp printed.
-fn youtube_refusal(err: &str) -> Option<String> {
+/// Why YouTube gave no video, from what yt-dlp printed. `cookies`: it had an account's.
+fn youtube_refusal(err: &str, cookies: bool) -> Option<String> {
     let line = err.lines().map(str::trim).find_map(|l| l.strip_prefix("ERROR: [youtube] ").or_else(|| l.split_once("ERROR: [youtube] ").map(|(_, r)| r)))?;
     // ("<video id>: <reason>")
     let why = line.split_once(": ").map_or(line, |(_, w)| w);
     if why.contains("not a bot") {
-        return Some("it takes this server for a bot (it does that to Tor and many proxies, see main.socks)".into());
+        let hint = if cookies {
+            "the YouTube cookies on /admin/chatbots don't help (any more)"
+        } else {
+            "it does that to Tor and many proxies; an admin can add YouTube cookies on /admin/chatbots"
+        };
+        return Some(format!("it takes this server for a bot ({hint})"));
     }
     let why = why.split("; please report").next().unwrap_or(why).trim();
     Some(trunc(why, 300)).filter(|w| !w.is_empty())
@@ -982,7 +989,10 @@ impl Upload {
                 }
             }
             _ => {
-                let args = meta_args(cfg, s, link);
+                let mut args = meta_args(cfg, s, link);
+                // (removed again once yt-dlp is through)
+                let cookies = CookieFile::for_link(cfg, link);
+                args.splice(0..0, cookies.iter().flat_map(CookieFile::args));
                 let argv: Vec<&str> = args.iter().map(String::as_str).collect();
                 let probed = match crate::proc::spawn_with(
                     "yt-dlp",
@@ -995,7 +1005,7 @@ impl Upload {
                     Err(err) => {
                         tracing::warn!("[METADATA ERROR] yt-dlp failed for {shown}: {}", super::telegram::sanitize_url(&err.to_string()));
                         if s == Site::YouTube {
-                            refused = youtube_refusal(&err.to_string());
+                            refused = youtube_refusal(&err.to_string(), cookies.is_some());
                         }
                         None
                     }
@@ -1077,7 +1087,9 @@ impl Upload {
         };
         let _own = crate::proc::own_download_turn(cfg, &who).await;
         let template = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().to_string();
-        let args = download_args(cfg, s, link, max_bytes, &template);
+        let mut args = download_args(cfg, s, link, max_bytes, &template);
+        let cookies = CookieFile::for_link(cfg, link);
+        args.splice(0..0, cookies.iter().flat_map(CookieFile::args));
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
         let res = crate::proc::spawn_with("yt-dlp", &argv, self.download_opts(uuid, max_bytes, 1800)).await;
         let path = match res {
@@ -1629,14 +1641,14 @@ mod tests {
     #[test]
     fn says_why_youtube_refused() {
         let err = |l: &str| format!("Command 'yt-dlp --proxy http://u:p@127.0.0.1:1' failed with code Some(1): WARNING: [youtube] x: hm\n{l}");
-        let bot = youtube_refusal(&err("ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you’re not a bot. Use --cookies")).unwrap();
-        assert!(bot.contains("main.socks") && !bot.contains("127.0.0.1"), "{bot}");
+        let bot = youtube_refusal(&err("ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you’re not a bot. Use --cookies"), false).unwrap();
+        assert!(bot.contains("can add YouTube cookies") && !bot.contains("127.0.0.1"), "{bot}");
         assert_eq!(
-            youtube_refusal(&err("ERROR: [youtube] x: No video formats found!; please report this issue on  https://e.org")).unwrap(),
+            youtube_refusal(&err("ERROR: [youtube] x: No video formats found!; please report this issue on  https://e.org"), false).unwrap(),
             "No video formats found!"
         );
-        assert_eq!(youtube_refusal("Command 'yt-dlp' failed with code Some(1): ERROR: [youtube] x: Video unavailable").unwrap(), "Video unavailable");
-        assert_eq!(youtube_refusal("Command 'yt-dlp' timed out"), None);
+        assert_eq!(youtube_refusal("Command 'yt-dlp' failed with code Some(1): ERROR: [youtube] x: Video unavailable", true).unwrap(), "Video unavailable");
+        assert_eq!(youtube_refusal("Command 'yt-dlp' timed out", false), None);
     }
 
     #[test]

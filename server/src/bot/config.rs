@@ -518,7 +518,7 @@ pub fn page(st: &AppState) -> Value {
         })
         .collect();
     let types: Vec<Value> = TYPES.iter().map(|(t, n)| json!({ "type": t, "name": n })).collect();
-    json!({ "console": console(st), "bots": bots, "types": types, "bot_admins": list(ADMINS), "max_level": MAX_LEVEL })
+    json!({ "console": console(st), "bots": bots, "types": types, "bot_admins": list(ADMINS), "youtube_cookies": crate::media::youtube_cookies::saved(&cfg), "max_level": MAX_LEVEL })
 }
 
 /// A list field as lines (config.yaml also took IRC channels as one comma-separated text).
