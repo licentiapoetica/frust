@@ -148,6 +148,21 @@ pub fn proxy_url(cfg: &Config) -> String {
     crate::net_guard::proxy_url_via(configured_proxy(cfg).as_deref())
 }
 
+/// Setting: YouTube is reached without `main.socks`, from the server's own address.
+pub const YOUTUBE_DIRECT: &str = "main.youtube_direct";
+
+/// [`proxy_url`] for fetching this link: YouTube refuses Tor, so it can go without `main.socks`
+/// ([`YOUTUBE_DIRECT`]), still through the SSRF guard.
+pub fn proxy_url_for(cfg: &Config, link: &str) -> String {
+    crate::net_guard::proxy_url_via(proxy_behind_guard(cfg, link).as_deref())
+}
+
+/// The proxy the guard goes on to for this link, `None` for a direct connection.
+fn proxy_behind_guard(cfg: &Config, link: &str) -> Option<String> {
+    let direct = cfg.truthy(YOUTUBE_DIRECT) && youtube_cookies::is_youtube(link);
+    configured_proxy(cfg).filter(|_| !direct)
+}
+
 /// Startup notes about `main.socks`: a value the SSRF guard can't dial through (link uploads fail
 /// then), and proxies that aren't Tor, whose host names are resolved here (see `net_guard`).
 pub fn check_socks(cfg: &Config) {
@@ -224,25 +239,83 @@ pub fn resolve_custom_expiry(expiry: Option<String>, amount: Option<&str>, unit:
     Ok(Some(secs.to_string()))
 }
 
-/// yt-dlp's `-f` for downloads: up to 1080p, else the smallest there is. Only formats with an http(s)
+// The admin's settings for link downloads (/admin/settings, "Link downloads"), for the site and the bots.
+pub const YTDLP_HEIGHT: &str = "main.ytdlp_height";
+pub const YTDLP_FPS: &str = "main.ytdlp_fps";
+pub const YTDLP_CODEC: &str = "main.ytdlp_codec";
+pub const YTDLP_MAX_MINUTES: &str = "main.ytdlp_max_minutes";
+pub const YTDLP_RATE: &str = "main.ytdlp_rate_kb";
+
+/// yt-dlp's `-f` for downloads: the best up to the resolution and frame rate set, else the smallest
+/// there is (not with `strict`). Only formats with an http(s)
 /// address: yt-dlp leaves live streams to ffmpeg, which knows the proxy (crate::net_guard) for http
 /// only. A playlist naming `tcp://10.0.0.1:5432` or `file:///…` would make it connect past the guard
 /// (and past main.socks), or turn a file of this server into the upload.
-pub const YTDLP_FORMAT: &str = "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http] / wv*[url^=http]+ba[url^=http]/w[url^=http]";
-/// yt-dlp's own default choice, with the same restriction as [`YTDLP_FORMAT`].
+pub fn ytdlp_format(cfg: &Config, strict: bool) -> String {
+    let mut c = String::new();
+    match cfg.int(YTDLP_HEIGHT).unwrap_or(1080) {
+        0 => {}
+        h => c += &format!("[height<={h}]"),
+    }
+    if let Some(f) = cfg.int(YTDLP_FPS).filter(|f| *f > 0) {
+        // (`?`: a frame rate the site doesn't tell is fine)
+        c += &format!("[fps<=?{f}]");
+    }
+    let best = format!("bv*{c}[url^=http]+ba[url^=http]/b{c}[url^=http]");
+    let best = match cfg.int(YTDLP_CODEC) {
+        // (asked for by name: as a sort order (-S) YouTube's 360p file wins, the only one with sound)
+        Some(1) => format!("bv*[vcodec~='^(avc|h264)']{c}[url^=http]+ba[ext=m4a][url^=http]/b[vcodec~='^(avc|h264)']{c}[url^=http]/{best}"),
+        _ => best,
+    };
+    if strict { best } else { format!("{best} / wv*[url^=http]+ba[url^=http]/w[url^=http]") }
+}
+
+/// The longest video taken, in minutes.
+pub fn ytdlp_max_minutes(cfg: &Config) -> Option<i64> {
+    cfg.int(YTDLP_MAX_MINUTES).filter(|m| *m > 0)
+}
+
+/// How long and how fast a download may be. Too long: yt-dlp skips it and prints no path.
+pub fn ytdlp_limit_args(cfg: &Config) -> Vec<String> {
+    let mut a = vec![];
+    if let Some(m) = ytdlp_max_minutes(cfg) {
+        // (`?`: many sites don't tell)
+        a.extend(["--match-filter".into(), format!("duration<=?{}", m * 60)]);
+    }
+    if let Some(k) = cfg.int(YTDLP_RATE).filter(|k| *k > 0) {
+        a.extend(["--limit-rate".into(), format!("{k}K")]);
+    }
+    a
+}
+
+/// What a link upload says when yt-dlp gave no file.
+pub fn ytdlp_nothing(cfg: &Config) -> String {
+    match ytdlp_max_minutes(cfg) {
+        Some(m) => format!("The video is longer than {m} minutes, the file is too large, or the download failed"),
+        None => "File too large or download failed".into(),
+    }
+}
+
+/// yt-dlp's own default choice, with the same restriction as [`ytdlp_format`].
 pub const YTDLP_FORMAT_ANY: &str = "bv*[url^=http]+ba[url^=http]/b[url^=http]";
 /// `--downloader-args` with them: what ffmpeg may open while downloading (no files, no UDP).
 pub const YTDLP_FFMPEG_INPUT: &str = "ffmpeg_i:-protocol_whitelist http,https,tls,tcp,crypto,httpproxy,data";
 
 /// yt-dlp arguments to download `url` for a link upload (after `--proxy` and the like). `preferred`:
-/// [`YTDLP_FORMAT`] as MP4, otherwise whatever there is.
-pub fn ytdlp_download_args<'a>(url: &'a str, out_template: &'a str, max_filesize: &'a str, preferred: bool) -> Vec<&'a str> {
-    let mut a = vec!["-f", if preferred { YTDLP_FORMAT } else { YTDLP_FORMAT_ANY }, "--downloader-args", YTDLP_FFMPEG_INPUT];
-    a.extend(["--max-filesize", max_filesize, "-o", out_template, "--print", "after_move:filepath"]);
+/// [`ytdlp_format`] as MP4, otherwise whatever there is.
+pub fn ytdlp_download_args(cfg: &Config, url: &str, out_template: &str, max_filesize: &str, preferred: bool) -> Vec<String> {
+    let format = if preferred { ytdlp_format(cfg, false) } else { YTDLP_FORMAT_ANY.into() };
+    let mut a = vec!["-f".to_string(), format];
+    a.extend(ytdlp_limit_args(cfg));
+    let mut more = vec!["--downloader-args", YTDLP_FFMPEG_INPUT];
+    // one video, also from a link that names a playlist
+    more.extend(["--no-playlist", "-I", "1"]);
+    more.extend(["--max-filesize", max_filesize, "-o", out_template, "--print", "after_move:filepath"]);
     if preferred {
-        a.extend(["--postprocessor-args", "ffmpeg:-bitexact", "--merge-output-format", "mp4"]);
+        more.extend(["--postprocessor-args", "ffmpeg:-bitexact", "--merge-output-format", "mp4"]);
     }
-    a.extend(["--", url]);
+    more.extend(["--", url]);
+    a.extend(more.into_iter().map(str::to_string));
     a
 }
 
@@ -444,13 +517,32 @@ mod tests {
 
     /// Every download, of the bot too, takes http(s) formats only, in each alternative
     #[test]
+    fn ytdlp_follows_the_settings() {
+        let f = |yaml: &str| ytdlp_format(&cfg(yaml), true);
+        assert_eq!(f("main: {}"), "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http]");
+        assert_eq!(f("main: { ytdlp_height: 0, ytdlp_fps: 30 }"), "bv*[fps<=?30][url^=http]+ba[url^=http]/b[fps<=?30][url^=http]");
+        assert!(f("main: { ytdlp_height: 720, ytdlp_codec: 1 }").starts_with("bv*[vcodec~='^(avc|h264)'][height<=720][url^=http]+ba"));
+        assert!(ytdlp_limit_args(&cfg("main: {}")).is_empty());
+        assert_eq!(ytdlp_limit_args(&cfg("main: { ytdlp_max_minutes: 10, ytdlp_rate_kb: 500 }")), ["--match-filter", "duration<=?600", "--limit-rate", "500K"]);
+    }
+
+    #[test]
+    fn youtube_can_go_around_the_proxy() {
+        let via = |direct: bool, link: &str| {
+            proxy_behind_guard(&cfg(&format!("main: {{ socks: 'socks5h://127.0.0.1:9050', youtube_direct: {direct} }}")), link).is_some()
+        };
+        assert!(via(false, "https://youtu.be/x") && !via(true, "https://youtu.be/x"));
+        assert!(via(true, "https://imgur.com/x") && via(true, "https://youtube.com.evil.example/x"));
+    }
+
+    #[test]
     fn ytdlp_downloads_take_http_formats_only() {
         use crate::bot::parser::{Site, download_args};
         let c = cfg("main: {}");
         let sites = [Site::Pornhub, Site::Instagram, Site::FourChan, Site::Imgur, Site::YouTube, Site::Generic, Site::Mxc];
         let mut all: Vec<Vec<String>> = sites.into_iter().map(|s| download_args(&c, s, "https://e.test/a", 1e6, "/tmp/x")).collect();
         for preferred in [true, false] {
-            all.push(ytdlp_download_args("https://e.test/a", "/tmp/x", "1k", preferred).iter().map(|a| a.to_string()).collect());
+            all.push(ytdlp_download_args(&c, "https://e.test/a", "/tmp/x", "1k", preferred));
         }
         for a in all {
             let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].clone()).unwrap_or_else(|| panic!("no {flag}: {a:?}"));

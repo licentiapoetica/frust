@@ -664,7 +664,7 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     let out_tpl = tmp.join(format!("{uuid}.%(ext)s")).to_string_lossy().into_owned();
     let max_k = format!("{}k", crate::util::js_num(max / 1024.0));
     // The SSRF guard (crate::net_guard), which goes out through main.socks when set
-    let proxy = media::proxy_url(cfg);
+    let proxy = media::proxy_url_for(cfg, url);
     let mut base: Vec<&str> = Vec::new();
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
@@ -677,17 +677,25 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     const TOO_LARGE: Download = Download::Failed("File too large");
 
     let mut a1 = base.clone();
-    a1.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, true));
+    let d = media::ytdlp_download_args(cfg, url, &out_tpl, &max_k, true);
+    a1.extend(d.iter().map(String::as_str));
     let mut downloaded = match crate::proc::spawn_with("yt-dlp", &a1, quiet()).await {
         Ok(o) => last_line(&o),
         Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
         Err(_) if url.to_lowercase().contains("instagram.com") => return Download::Failed("Failed to download Instagram URL"),
         Err(_) => {
             let mut a2 = base.clone();
-            a2.extend(media::ytdlp_download_args(url, &out_tpl, &max_k, false));
+            let d = media::ytdlp_download_args(cfg, url, &out_tpl, &max_k, false);
+            a2.extend(d.iter().map(String::as_str));
             match crate::proc::spawn_with("yt-dlp", &a2, quiet()).await {
                 Ok(o) => last_line(&o),
                 Err(e) if e.is::<crate::proc::TooLarge>() => return TOO_LARGE,
+                // (curl would only get YouTube's page)
+                Err(e) if media::youtube_cookies::is_youtube(url) => {
+                    let why = media::youtube_cookies::refusal(&e.to_string(), cookies.is_some()).unwrap_or_default();
+                    tracing::warn!("[UPLOAD] YouTube refused {url}: {why}");
+                    return Download::Failed("YouTube won't hand over the video");
+                }
                 Err(_) => {
                     let fallback = tmp.join(format!("{uuid}.curl_tmp"));
                     let fb = fallback.to_string_lossy().into_owned();

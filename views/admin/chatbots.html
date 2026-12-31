@@ -118,7 +118,7 @@
 
         <section class="adm-section adm-site-section" id="youtube-account">
             <h3 class="adm-section-title">YouTube account</h3>
-            <p class="adm-site-intro">YouTube refuses servers it takes for bots, Tor above all. With the cookies of an account, downloads can get through. Use a throwaway account: YouTube may ban it. Only needed when YouTube videos are downloaded, not embedded.</p>
+            <p class="adm-site-intro">YouTube refuses servers it takes for bots, Tor above all. With the cookies of an account, downloads can get through. Use a throwaway account: YouTube may ban it. Used by the bots and by URL uploads on the site, whenever a YouTube video is downloaded instead of embedded: for the bots with "Download YouTube videos" on, for the upload page with "YouTube items" off in the site settings.</p>
             <div class="adm-panel" data-youtube>
                 <form method="post" action="/api/v2/admin/chatbots/youtube" class="adm-bot-form">
                     {{ hidden(csrf_token, "youtube-account") }}

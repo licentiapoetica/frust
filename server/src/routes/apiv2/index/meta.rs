@@ -529,7 +529,7 @@ async fn fetch_meta(st: &AppState, url: &str, may_fetch: bool) -> (Value, u16) {
     }
     let is_large = LARGE_SITE_RE.is_match(&url);
     let is_yt = YT_HOST_RE.is_match(&url);
-    let guard = crate::media::proxy_url(&cfg);
+    let guard = crate::media::proxy_url_for(&cfg, &url);
     let js_runtime = crate::media::ytdlp_js_runtime(&cfg);
     let proxy: Vec<&str> = vec!["--proxy", guard.as_str()];
 
