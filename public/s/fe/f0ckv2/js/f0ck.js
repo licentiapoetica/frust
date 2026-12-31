@@ -236,7 +236,8 @@ window.v2Page.onPage(() => {
   // </image-responsive>
 
   // <infinite> grid pages (main page, tag, user, hall) load on endlessly: when the end of the grid
-  // comes near, the next page is fetched and its tiles appended, until the last page. Like f0ckm, the
+  // comes near, the next page is fetched and its tiles appended, until the last page; opened on a later
+  // page, the ones before it are put above it the same way, until the first. Like f0ckm, the
   // address and the navbar's page links follow the page in view (each fetched page's first tile marks
   // where it starts; its address and page links are kept with it). Without JavaScript the page links
   // are the way through.
@@ -244,10 +245,13 @@ window.v2Page.onPage(() => {
   const infGrid = document.querySelector('.index-container > div.posts');
   const infEnd = document.getElementById('footbar');
   const firstNext = document.querySelector('.pagination > a.next:not(.disabled)');
-  if(infGrid && infEnd && firstNext && !onara && 'IntersectionObserver' in window) {
+  const firstPrev = document.querySelector('.pagination > a.prev:not(.disabled)');
+  if(infGrid && infEnd && infGrid.firstElementChild && (firstNext || firstPrev) && !onara && 'IntersectionObserver' in window) {
     infinite = true;
-    let nextUrl = firstNext.href;
+    let nextUrl = firstNext ? firstNext.href : null;
+    let prevUrl = firstPrev ? firstPrev.href : null;
     let busy = false;
+    let busyUp = false;
     const seen = new Set([...infGrid.children].map(a => a.getAttribute('href')));
     // where each loaded page starts in the grid, with its address and page links
     const pagerBox = document.querySelector('.pagination-wrapper');
@@ -273,33 +277,44 @@ window.v2Page.onPage(() => {
     v2On(window, 'scroll', () => {
       if(showQueued) return;
       showQueued = true;
-      requestAnimationFrame(() => { showQueued = false; showPage(); });
+      requestAnimationFrame(() => { showQueued = false; if(infGrid.isConnected) { showPage(); less(); } });
     }, { passive: true });
-    const AHEAD = 800; // px below the screen at which the next page is fetched
+    // how far down the page in view starts, counted from the grid's start: back / forward opens that
+    // page alone, so the kept scroll position is counted from there (<navigation>)
+    if(window.v2Page) window.v2Page.gridOffset = () => shownPage.el.getBoundingClientRect().top - infGrid.getBoundingClientRect().top;
+    // a page of the grid: its tiles that aren't there yet, its address and page links
+    const loadPage = async url => {
+      const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: window.v2Page.signal });
+      if(!res.ok) throw new Error(res.status);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const tiles = document.createDocumentFragment();
+      doc.querySelectorAll('.index-container > div.posts > a').forEach(a => {
+        const href = a.getAttribute('href');
+        if(seen.has(href)) return;
+        seen.add(href);
+        a.classList.remove('v2-onara-active');
+        tiles.appendChild(document.adoptNode(a));
+        v2CheckThumb(a);
+      });
+      const link = dir => {
+        const a = doc.querySelector(`.pagination > a.${dir}:not(.disabled)`);
+        return a ? new URL(a.getAttribute('href'), url).href : null;
+      };
+      return { tiles, next: link('next'), prev: link('prev'),
+        page: { el: tiles.firstElementChild, url: new URL(url, location.href).href, pager: doc.querySelector('.pagination-wrapper')?.innerHTML || '' } };
+    };
+    const AHEAD = 800; // px below / above the screen at which the next / previous page is fetched
     const near = () => infEnd.getBoundingClientRect().top < window.innerHeight + AHEAD;
     let io = null;
     const more = async () => {
       if(busy || !nextUrl) return;
       busy = true;
       infEnd.classList.add('v2-loading');
-      const url = nextUrl;
       try {
-        const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, signal: window.v2Page.signal });
-        if(!res.ok) throw new Error(res.status);
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        let first = null;
-        doc.querySelectorAll('.index-container > div.posts > a').forEach(a => {
-          const href = a.getAttribute('href');
-          if(seen.has(href)) return;
-          seen.add(href);
-          a.classList.remove('v2-onara-active');
-          infGrid.appendChild(document.adoptNode(a));
-          v2CheckThumb(a);
-          first = first || a;
-        });
-        if(first) pages.push({ el: first, url: new URL(url, location.href).href, pager: doc.querySelector('.pagination-wrapper')?.innerHTML || '' });
-        const n = doc.querySelector('.pagination > a.next:not(.disabled)');
-        nextUrl = n ? new URL(n.getAttribute('href'), url).href : null;
+        const got = await loadPage(nextUrl);
+        infGrid.appendChild(got.tiles);
+        if(got.page.el) pages.push(got.page);
+        nextUrl = got.next;
       } catch(err) {
         if(err && err.name === 'AbortError') return; // page left
         nextUrl = null; // the page links still go on
@@ -311,10 +326,38 @@ window.v2Page.onPage(() => {
       // still near the end (tall screen, few tiles): the observer won't fire again by itself
       if(near()) more();
     };
+    // the page before the first one loaded, above it; what is on the screen stays where it is
+    const less = async () => {
+      if(busyUp || !prevUrl || window.scrollY > AHEAD || window.v2Nav?.placing()) return;
+      busyUp = true;
+      try {
+        const got = await loadPage(prevUrl);
+        if(got.page.el) {
+          const keep = pages[0].el;
+          const top = keep.getBoundingClientRect().top;
+          infGrid.insertBefore(got.tiles, keep);
+          pages.unshift(got.page);
+          // back to a spot where the page started below the screen's top: that part is only there now
+          const above = window.scrollY <= 0 ? (window.v2Nav?.above() || 0) : 0;
+          window.scrollBy({ top: keep.getBoundingClientRect().top - top - above, behavior: 'instant' });
+        }
+        prevUrl = got.prev;
+      } catch(err) {
+        if(err && err.name === 'AbortError') return; // page left
+        prevUrl = null; // the page links still go on
+      } finally {
+        busyUp = false;
+      }
+      less(); // still near the top (few tiles)
+    };
+    // changed to in place: once <navigation> has set the scroll position; else right away
+    v2On(document, 'v2:page', less);
+    less();
+    if(!nextUrl) infEnd.classList.add('v2-end');
     io = new IntersectionObserver(entries => { if(entries.some(e => e.isIntersecting)) more(); },
       { rootMargin: `0px 0px ${AHEAD}px 0px` });
     io.observe(infEnd);
-    window.v2Page.onLeave(() => io.disconnect());
+    window.v2Page.onLeave(() => { io.disconnect(); window.v2Page.gridOffset = null; });
   }
   // </infinite>
 
@@ -342,7 +385,7 @@ window.v2Page.onPage(() => {
         }
       }
       else if(window.scrollY <= 0 && e.deltaY < 0) { // up
-        const el = document.querySelector(".pagination > .prev:not(.disabled)");
+        const el = infinite ? null : document.querySelector(".pagination > .prev:not(.disabled)");
         if(el) {
           if(tts < scroll_treshold) {
             navbar.classList.add("v2-armed");
@@ -966,6 +1009,10 @@ window.v2Page.onPage(() => {
 
   let seq = 0;
   let abort = null;
+  // the go() whose page is shown but whose scroll position isn't set yet (0: none); one overtaken by
+  // another page must not scroll that one
+  let placing = 0;
+  let above = 0; // px of the restored position that lie above the page (the grid's previous page)
   let dropable = false; // a page is loading and nothing of it is shown yet (f0ckSkim)
   // opts: replace (no new history entry), pop (back / forward: scroll restored), keepScroll
   const go = async (url, opts = {}) => {
@@ -995,7 +1042,7 @@ window.v2Page.onPage(() => {
     dropable = false;
 
     if(!opts.pop) {
-      try { history.replaceState({ ...(history.state || {}), v2Scroll: window.scrollY }, ''); } catch { /* ignore */ }
+      try { history.replaceState({ ...(history.state || {}), v2Scroll: window.scrollY - (window.v2Page.gridOffset?.() || 0) }, ''); } catch { /* ignore */ }
     }
     if('scrollRestoration' in history) history.scrollRestoration = 'manual';
     const final = new URL(page.url);
@@ -1008,10 +1055,12 @@ window.v2Page.onPage(() => {
     shownPath = pathKey(location.href);
     // the same order as a full load: the page's scripts (flash-embed.js, danmaku.js) first,
     // then the setups of the scripts at the end of the page (f0ck.js starts the player, the Flash frame)
+    placing = mine;
     await swap.scripts(scripts);
     window.v2Page.show();
     await swap.tail(doc, 'footer-data');
     swap.shown();
+    if(placing !== mine) return; // another page took its place meanwhile
     // a prefetched item page didn't mark its notifications read (the server skips that for prefetches)
     const data = readData() || {};
     if(page.prefetched && data.itemId && data.loggedIn) {
@@ -1023,6 +1072,8 @@ window.v2Page.onPage(() => {
     if(typeof saved === 'number') window.scrollTo(0, saved);
     else if(hashEl) hashEl.scrollIntoView();
     else if(!opts.keepScroll) window.scrollTo(0, 0);
+    above = typeof saved === 'number' ? Math.max(0, -saved) : 0;
+    placing = 0;
     document.dispatchEvent(new CustomEvent('v2:page', { detail: { url: location.href } }));
     window.f0ckSkim?.ready();
   };
@@ -1033,7 +1084,8 @@ window.v2Page.onPage(() => {
     go: url => go(url),
   };
 
-  window.v2Nav = { go, reload: () => go(location.href, { replace: true, keepScroll: true }), navigable, prefetch,
+  window.v2Nav = { go, reload: () => go(location.href, { replace: true, keepScroll: true }), navigable, prefetch, placing: () => placing !== 0,
+    above: () => { const px = above; above = 0; return px; },
     // a setting changed by a plain GET (/mode/N): the kept pages are stale
     forget: () => prefetched.clear(),
     // the address was changed in place (the endless grid shows another page's number): back / forward
