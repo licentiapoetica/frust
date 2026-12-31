@@ -634,55 +634,54 @@ fn parse_ytdlp_line(line: &str) -> Option<Value> {
     None
 }
 
-/// yt-dlp with its stderr progress lines (split on `\r` and `\n`) fed into the job state.
-async fn ytdlp_with_progress(args: &[&str], job_id: &str, limit: &crate::proc::SizeLimit) -> Result<String, CmdErr> {
+/// Read yt-dlp's output: progress lines (split on `\r` and `\n`) go into the job state, the others
+/// are returned.
+async fn read_ytdlp(mut from: impl tokio::io::AsyncRead + Unpin, job_id: String) -> String {
     use tokio::io::AsyncReadExt;
+    let mut rest = String::new();
+    let mut handle = |l: &[u8]| {
+        let s = String::from_utf8_lossy(l);
+        let clean = ANSI_RE.replace_all(&s, "");
+        if let Some(p) = parse_ytdlp_line(clean.trim()) {
+            set_progress(&job_id, p);
+        } else if !clean.trim_start().starts_with("[download]") && rest.len() < 1 << 20 {
+            rest.push_str(&clean);
+            rest.push('\n');
+        }
+    };
+    let mut line = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = match from.read(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        for &b in &buf[..n] {
+            if b == b'\n' || b == b'\r' {
+                handle(&line);
+                line.clear();
+            } else if line.len() < 8192 {
+                line.push(b);
+            }
+        }
+    }
+    if !line.is_empty() {
+        handle(&line);
+    }
+    rest
+}
+
+/// yt-dlp with its progress fed into the job state → what it printed besides (the file's path).
+async fn ytdlp_with_progress(args: &[&str], job_id: &str, limit: &crate::proc::SizeLimit) -> Result<String, CmdErr> {
     let _turn = crate::proc::download_turn().await;
     let mut cmd = tokio::process::Command::new("yt-dlp");
     cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     // with the ffmpeg it starts: dropped on the failures below, which kills both
     let (mut child, group) = crate::proc::Group::spawn(&mut cmd).map_err(|e| CmdErr::plain(format!("failed to start yt-dlp: {e}")))?;
-    let mut stdout = child.stdout.take().ok_or_else(|| CmdErr::plain("no stdout"))?;
-    let mut stderr = child.stderr.take().ok_or_else(|| CmdErr::plain("no stderr"))?;
-    let out_task = tokio::spawn(async move {
-        let mut b = Vec::new();
-        let _ = stdout.read_to_end(&mut b).await;
-        b
-    });
-    let id = job_id.to_string();
-    let err_task = tokio::spawn(async move {
-        let mut all = Vec::new();
-        let mut line = Vec::new();
-        let mut buf = [0u8; 4096];
-        let handle = |l: &[u8]| {
-            let s = String::from_utf8_lossy(l);
-            let clean = ANSI_RE.replace_all(&s, "");
-            if let Some(p) = parse_ytdlp_line(clean.trim()) {
-                set_progress(&id, p);
-            }
-        };
-        loop {
-            let n = match stderr.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => n,
-            };
-            if all.len() < 1 << 20 {
-                all.extend_from_slice(&buf[..n]);
-            }
-            for &b in &buf[..n] {
-                if b == b'\n' || b == b'\r' {
-                    handle(&line);
-                    line.clear();
-                } else if line.len() < 8192 {
-                    line.push(b);
-                }
-            }
-        }
-        if !line.is_empty() {
-            handle(&line);
-        }
-        String::from_utf8_lossy(&all).into_owned()
-    });
+    let stdout = child.stdout.take().ok_or_else(|| CmdErr::plain("no stdout"))?;
+    let stderr = child.stderr.take().ok_or_else(|| CmdErr::plain("no stderr"))?;
+    let out_task = tokio::spawn(read_ytdlp(stdout, job_id.to_string()));
+    let err_task = tokio::spawn(read_ytdlp(stderr, job_id.to_string()));
     let status = tokio::select! {
         s = child.wait() => s?,
         _ = tokio::time::sleep(Duration::from_secs(3600)) => return Err(CmdErr::plain("Command 'yt-dlp' timed out")),
@@ -694,7 +693,7 @@ async fn ytdlp_with_progress(args: &[&str], job_id: &str, limit: &crate::proc::S
     if !status.success() {
         return Err(CmdErr { msg: format!("Command 'yt-dlp' failed with code {}", status.code().unwrap_or(1)), stderr: Some(err), too_large: false });
     }
-    Ok(String::from_utf8_lossy(&out).into_owned())
+    Ok(out)
 }
 
 /// Accept a path yt-dlp printed only inside our temp dir and with our prefix.
@@ -737,6 +736,8 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--newline", "--no-colors"]);
+    // (without it `--print` keeps yt-dlp quiet)
+    base.push("--progress");
     let cookies = media::youtube_cookies::CookieFile::for_link(cfg, job.url.as_str()).map(|c| (c.args(), c));
     base.extend(cookies.iter().flat_map(|(a, _)| a.iter().map(String::as_str)));
     let url = job.url.as_str();
@@ -849,9 +850,9 @@ async fn background(st: &AppState, job: UrlJob, job_id: &str) {
     let _leftovers = Leftovers { dir: cfg.paths.tmp.clone(), prefix: format!("{uuid}.") };
     match process(st, &cfg, &job, job_id, &uuid).await {
         Ok(Some(item_id)) => {
-            set_progress(job_id, json!({ "stage": "done", "percent": 100, "done": true, "error": null, "itemId": item_id }));
+            set_progress(job_id, json!({ "stage": "done", "percent": 100, "done": true, "error": null, "itemId": item_id, "manual": job.manual }));
             cleanup_job(job_id);
-            notify_user(st, job.user_id, "upload_success", Some(item_id), json!({ "jobId": job_id })).await;
+            notify_user(st, job.user_id, "upload_success", Some(item_id), json!({ "jobId": job_id, "manual": job.manual })).await;
         }
         Ok(None) => {} // duplicate: already reported
         Err(e) => {
@@ -1032,6 +1033,13 @@ mod tests {
         assert_eq!(p["eta"], "00:13");
         assert_eq!(parse_ytdlp_line("[Merger] Merging").unwrap()["percent"], json!(99));
         assert!(parse_ytdlp_line("random").is_none());
+    }
+
+    #[tokio::test]
+    async fn the_file_ytdlp_prints_is_told_from_its_progress() {
+        let out = b"[download]   0.1% of  2.00MiB at  1.00MiB/s ETA 00:01\r[download]  Unknown size\n[download] 100% of 2.00MiB in 00:00:01 at 2.00MiB/s\n/tmp/a.mp4\n";
+        assert_eq!(read_ytdlp(&out[..], "no-such-job".into()).await, "/tmp/a.mp4\n");
+        assert_eq!(read_ytdlp(&b"ERROR: [youtube] x: gone"[..], "no-such-job".into()).await, "ERROR: [youtube] x: gone\n");
     }
 
     #[test]
