@@ -108,7 +108,7 @@
             <form class="adm-user-form adm-user-line" method="post" action="/api/v2/admin/users/reset-login-attempts">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ row_back }}">
                 <input type="hidden" name="username" value="{{ u.login }}">
-                <span class="adm-user-line-label">{{ u.failed_attempts }} failed login{{ ("s" if u.failed_attempts != 1 else "") }} in the last 10 hours</span>
+                <span class="adm-user-line-label"><a href="/admin/logins?q={{ u.login|urlencode }}">{{ u.failed_attempts }} failed login{{ ("s" if u.failed_attempts != 1 else "") }}</a> in the last 10 hours</span>
                 <button type="submit" class="adm-btn"><i class="fa fa-rotate-left"></i> Reset</button>
             </form>
             {% endif %}

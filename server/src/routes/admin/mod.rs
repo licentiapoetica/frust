@@ -6,6 +6,7 @@
 //! * `maintenance` — maintenance mode and its page
 //! * `scrapers` — scraper guard: settings, live clients, blocks, activity statistics
 //! * `errors` — the server errors of the last 30 days (errlog.rs)
+//! * `logins` — failed logins, and the locks they lead to
 //! * `site_settings` — /admin/settings, the settings config.yaml used to set (crate::site_config)
 //! * `chatbots` — /admin/chatbots, the chat bots and who may use their admin commands
 //!   (crate::bot::config)
@@ -22,6 +23,7 @@ pub(crate) mod bans;
 mod chatbots;
 mod dashboard;
 mod errors;
+mod logins;
 mod maintenance;
 pub(crate) mod permissions;
 mod scrapers;
@@ -41,6 +43,7 @@ pub fn register(r: &mut Router) {
     dashboard::register(r);
     applications::register(r);
     errors::register(r);
+    logins::register(r);
     maintenance::register(r);
     scrapers::register(r);
     site_settings::register(r);

@@ -2563,6 +2563,67 @@ mod tests {
         t.finish().await;
     }
 
+    /// /admin/logins lists the locks as the login enforces them, finds an address by its IP, and its
+    /// button lets that address (only that one) in again.
+    #[tokio::test]
+    async fn admins_remove_login_locks() {
+        use crate::security::{AuthGate, auth_gate, record_attempt};
+        let Some(t) = open(|_| {}).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let captcha = crate::cap::kind(&t.st.cfg(), crate::cap::Place::Login) != crate::cap::Kind::Off;
+        let max = if captcha { 30 } else { 5 };
+        for _ in 0..max {
+            record_attempt(&t.st, "203.0.113.9", Some("alice"), "login", false).await;
+        }
+        assert!(matches!(auth_gate(&t.st, "203.0.113.9", "login", captcha, false).await, AuthGate::Locked));
+        let rule = crate::security::lock_rules(&t.st.cfg()).into_iter().find(|r| r.kind == "login" && r.column == "ip_hash").unwrap();
+        assert_eq!(rule.locked, Some(max), "the page's limit is the login's");
+        for _ in 0..30 {
+            record_attempt(&t.st, "203.0.113.10", Some("bob"), "login", false).await;
+        }
+        // older than the window: listed, but no part of the lock
+        sqlx::query("INSERT INTO login_attempts (ip_hash, username, type, success, attempted_at) SELECT ip_hash, 'old-try', 'login', false, now() - interval '3 days' FROM login_attempts WHERE username = 'alice' LIMIT 1")
+            .execute(t.db())
+            .await
+            .unwrap();
+        let hash = &crate::security::attempt_hashes(&t.st.cfg(), "203.0.113.9").unwrap()[0];
+
+        let all = t.get("/admin/logins", Some(&ck)).await;
+        assert_eq!(all.status, 200);
+        assert!(all.body.contains(">alice</span>") && all.body.contains(">bob</span>") && all.body.matches("Unlock</button>").count() == 2);
+        assert!(!all.body.contains(" older</span>"), "every attempt is accounted for");
+        for q in ["203.0.113.9", "alice", hash] {
+            let p = t.get(&format!("/admin/logins?q={q}"), Some(&ck)).await.body;
+            assert!(p.contains(">alice</span>") && !p.contains(">bob</span>"), "{q}");
+        }
+        let p = t.get("/admin/logins?q=old-try", Some(&ck)).await.body;
+        assert!(p.contains("old-try") && p.contains("no such account"));
+        assert!(t.get("/admin/logins?q=203.0.113.77", Some(&ck)).await.body.contains("Nothing matches these filters."));
+
+        let fields = [("by", "ip"), ("value", hash.as_str()), ("csrf_token", "testcsrf")];
+        let alice = format!("session={}", t.login(10).await);
+        t.post("/api/v2/admin/logins/unlock", &fields, &alice, true).await;
+        assert!(matches!(auth_gate(&t.st, "203.0.113.9", "login", captcha, false).await, AuthGate::Locked), "only admins");
+        assert_ne!(t.get("/admin/logins", Some(&alice)).await.status, 200);
+
+        let p = t.post("/api/v2/admin/logins/unlock", &fields, &ck, true).await;
+        assert!(p.body.contains("Unlocked."), "{} {}", p.status, p.body);
+        assert!(matches!(auth_gate(&t.st, "203.0.113.9", "login", captcha, false).await, AuthGate::Open { failures: 0, .. }));
+        assert!(matches!(auth_gate(&t.st, "203.0.113.10", "login", captcha, false).await, AuthGate::Locked));
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM login_attempts WHERE username = 'old-try'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(left, 1, "older attempts stay in the list");
+        let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'admin_remove_login_lock'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(logged, 1);
+
+        // the board password's limit counts the running try too, so it locks at four stored ones
+        for _ in 0..4 {
+            record_attempt(&t.st, "203.0.113.11", None, "board_delete", false).await;
+        }
+        let p = t.get("/admin/logins?kind=board_delete", Some(&ck)).await.body;
+        assert!(p.contains("Unlock</button>"));
+        t.finish().await;
+    }
+
     /// Address ranges can be banned and unbanned, with hashed IPs as well.
     #[tokio::test]
     async fn subnet_bans() {

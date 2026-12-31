@@ -130,6 +130,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("admin_set_role", "users", "Changed role"),
     ("admin_reset_password", "users", "Reset password"),
     ("admin_reset_login_attempts", "users", "Reset login attempts"),
+    ("admin_remove_login_lock", "users", "Removed login lock"),
     ("admin_reassign_uploads", "users", "Moved uploads"),
     ("admin_bulk_delete_items", "users", "Deleted all items of a user"),
     ("admin_bulk_delete_comments", "users", "Deleted all comments of a user"),
