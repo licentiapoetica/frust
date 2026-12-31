@@ -202,6 +202,19 @@
       return esc(plaintext).replace(/\n/g, '<br>');
     }
   };
+  // Text (not markup) with the custom emojis in it as pictures
+  const withEmojis = (text, emojis) => {
+    const t = document.createElement('template');
+    t.innerHTML = window.f0ckEmojify(esc(text), emojis);
+    t.content.querySelectorAll('img.f0ck-emoji').forEach((img) => {
+      img.classList.add('emoji'); // in a line of text, and not a picture to open (f0ckm.css, f0ckm.js)
+      if (!/\.webm(?:$|\?)/i.test(img.getAttribute('src'))) return;
+      const v = document.createElement('video');
+      Object.assign(v, { src: img.getAttribute('src'), className: 'f0ck-emoji emoji', autoplay: true, loop: true, muted: true, playsInline: true, title: img.title });
+      img.replaceWith(v);
+    });
+    return t.content;
+  };
   // (braille art is set aside around the renderer, where braille-art.js is loaded)
   const render = (text, emojis) => {
     const html = window.f0ckBrailleArt ? window.f0ckBrailleArt(text, markup) : markup(text);
@@ -211,18 +224,7 @@
       const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       const nodes = [];
       while (walk.nextNode()) if (/:[a-z0-9_-]+:/.test(walk.currentNode.data)) nodes.push(walk.currentNode);
-      for (const n of nodes) {
-        const t = document.createElement('template');
-        t.innerHTML = window.f0ckEmojify(esc(n.data), emojis);
-        t.content.querySelectorAll('img.f0ck-emoji').forEach((img) => {
-          img.classList.add('emoji'); // in a line of text, and not a picture to open (f0ckm.css, f0ckm.js)
-          if (!/\.webm(?:$|\?)/i.test(img.getAttribute('src'))) return;
-          const v = document.createElement('video');
-          Object.assign(v, { src: img.getAttribute('src'), className: 'f0ck-emoji emoji', autoplay: true, loop: true, muted: true, playsInline: true, title: img.title });
-          img.replaceWith(v);
-        });
-        n.replaceWith(t.content);
-      }
+      for (const n of nodes) n.replaceWith(withEmojis(n.data, emojis));
     }
     return box.childNodes;
   };
@@ -465,7 +467,8 @@
         top.append(time);
         const p = c.preview;
         const text = p == null ? T.locked_preview : `${c.last_sender_id === me ? `${T.you}: ` : ''}${p}`;
-        const preview = el('span', `dm-convo-preview${p == null ? ' is-locked' : ''}`, text);
+        const preview = el('span', `dm-convo-preview${p == null ? ' is-locked' : ''}`);
+        preview.append(emojis && window.f0ckEmojify ? withEmojis(text, emojis) : text);
         bottom.append(preview);
         if (unread) bottom.append(el('span', 'dm-convo-badge', unread > 99 ? '99+' : unread));
         body.append(bottom);
@@ -512,6 +515,7 @@
       convos = r.conversations;
       if (other && !document.hidden) convos.forEach((c) => { if (c.user_id === other.id) c.unread_count = 0; });
       await readPreviews();
+      if (!emojis && convos.some((c) => /:[a-z0-9_-]+:/.test(c.preview || ''))) emojis = await window.f0ckLoadEmojis?.();
       if (run === listRun && !left()) drawList();
     };
     let listTimer = 0;

@@ -181,14 +181,15 @@ html:not(.no-js) .dm-app .dm-nojs {
 .dm-convo-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 14px 9px 11px;
+  gap: 12px;
+  height: 64px;
+  padding: 0 14px 0 11px;
   border-left: 3px solid transparent;
   color: var(--white);
   text-decoration: none;
 }
 
-.dm-convo-link:hover {
+.dm-convo:hover .dm-convo-link {
   background: var(--dm-surface);
   color: var(--white);
   text-decoration: none;
@@ -197,6 +198,11 @@ html:not(.no-js) .dm-app .dm-nojs {
 .dm-convo.is-open .dm-convo-link {
   background: var(--dm-raised);
   border-left-color: var(--accent);
+}
+
+.dm-convo .dm-avatar {
+  width: 40px;
+  height: 40px;
 }
 
 .dm-avatar {
@@ -226,7 +232,7 @@ html:not(.no-js) .dm-app .dm-nojs {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -239,8 +245,9 @@ html:not(.no-js) .dm-app .dm-nojs {
   min-width: 0;
 }
 
+.dm-convo-top,
 .dm-convo-bottom {
-  min-height: 1.3em;
+  height: 22px;
 }
 
 .dm-convo-name,
@@ -262,6 +269,15 @@ html:not(.no-js) .dm-app .dm-nojs {
   flex: none;
   color: var(--dm-muted);
   font-size: .75rem;
+}
+
+.dm-convo-preview .f0ck-emoji {
+  display: inline-block;
+  width: auto;
+  max-width: 40px;
+  height: 18px;
+  margin: 0 1px;
+  vertical-align: -4px;
 }
 
 .dm-convo-preview {
@@ -290,30 +306,33 @@ html:not(.no-js) .dm-app .dm-nojs {
   text-align: center;
 }
 
-/* close: its own place at the end of the row */
-.dm-convo:has(.dm-convo-close) .dm-convo-link {
-  padding-right: 50px;
+/* close: under the time, at the end of the second line, which stops before it */
+.dm-convo:has(.dm-convo-close) .dm-convo-bottom {
+  padding-right: 28px;
 }
 
 .dm-convo-close {
   position: absolute;
-  top: 50%;
   right: 11px;
+  bottom: 9px;
+  display: flex;
   margin: 0;
-  transform: translateY(-50%);
 }
 
 .dm-convo-close .dm-icon-btn {
-  width: 28px;
-  height: 28px;
-  background: var(--dm-surface);
-  border: 1px solid var(--dm-line);
+  width: 22px;
+  height: 22px;
+  font-size: .9375rem;
 }
 
-.dm-convo-close .dm-icon-btn:hover,
-.dm-convo-close .dm-icon-btn:focus-visible {
+.dm-convo:hover .dm-convo-close .dm-icon-btn,
+.dm-convo.is-open .dm-convo-close .dm-icon-btn {
+  color: var(--white);
+}
+
+.dm-convo .dm-convo-close .dm-icon-btn:hover,
+.dm-convo .dm-convo-close .dm-icon-btn:focus-visible {
   background: #b93636;
-  border-color: #b93636;
   color: #fff;
 }
 
