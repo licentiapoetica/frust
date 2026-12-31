@@ -100,7 +100,9 @@
       "comment_failed": {{ t("scroller.comment_failed")|string|tojson }},
       "tag_failed": {{ t("scroller.tag_failed")|string|tojson }}
     },
+    "dm_unencrypted": {{ (dm_unencrypted is defined and dm_unencrypted)|tojson }},
     "session": {% if (session is defined and session) %}{
+      "id": {{ session.id|tojson }},
       "username": {{ (session.user or "")|string|tojson }},
       "display_name": {{ ((session.display_name or session.user) or "")|string|tojson }},
       "avatar": {{ ("/a/" ~ session.avatar_file if session.avatar_file else (thumb_url(session.avatar) if session.avatar else "/a/default.png"))|string|tojson }},

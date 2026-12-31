@@ -2672,7 +2672,17 @@
 
   // User search for DM
   // ── Silent DM send with Web Crypto (E2E, same scheme as messages.js) ────────
-  const DM_KEY_NAME = 'f0ck_dm_privkey';
+  // This account's key in this browser (one per account; the plain name is from before that). Only one
+  // that is still the registered one: with another the member couldn't read the message.
+  async function dmKey() {
+    const me = window.f0ckSession?.id;
+    const own = await fetch(`/api/dm/pubkey/${me}`).then((r) => r.json()).catch(() => ({}));
+    if (!own.success) return null;
+    const pub = JSON.parse(own.pubkey);
+    return [`f0ck_dm_privkey:${me}`, 'f0ck_dm_privkey'].map((k) => localStorage.getItem(k)).find((jwk) => {
+      try { const k = JSON.parse(jwk); return k.x === pub.x && k.y === pub.y; } catch { return false; }
+    });
+  }
 
   function b64u(buf) {
     const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -2687,8 +2697,18 @@
     const resolveData = await resolveResp.json();
     if (!resolveData.success) throw new Error(resolveData.msg || 'User not found');
     const recipientId = resolveData.user_id;
+    const post = async (fields) => {
+      const sendResp = await fetch(`/api/dm/send/${recipientId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': window.f0ckSession?.csrf_token || '' },
+        body: new URLSearchParams(fields).toString()
+      });
+      const sendData = await sendResp.json();
+      if (!sendData.success) throw new Error(sendData.msg || 'Failed to send');
+    };
+    if (window.f0ckSession?.dm_unencrypted) { await post({ text }); return; }
     // 2. Load own private key
-    const privJwk = localStorage.getItem(DM_KEY_NAME);
+    const privJwk = await dmKey();
     if (!privJwk) throw new Error('No encryption key — open Messages to set one up first');
     // 3. Fetch recipient public key
     const pubResp = await fetch(`/api/dm/pubkey/${recipientId}`);
@@ -2702,14 +2722,7 @@
     const iv  = crypto.getRandomValues(new Uint8Array(12));
     const enc = await subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, new TextEncoder().encode(text));
     // 6. Send
-    const csrf = window.f0ckSession?.csrf_token || '';
-    const sendResp = await fetch(`/api/dm/send/${recipientId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf },
-      body: new URLSearchParams({ ciphertext: b64u(enc), iv: b64u(iv) }).toString()
-    });
-    const sendData = await sendResp.json();
-    if (!sendData.success) throw new Error(sendData.msg || 'Failed to send');
+    await post({ ciphertext: b64u(enc), iv: b64u(iv) });
   }
 
   function showShareToast(msg, isError = false) {
