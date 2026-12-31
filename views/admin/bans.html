@@ -241,7 +241,7 @@
                                             <i class="fa-regular fa-copy"></i>
                                         </button>
                                     </div>
-                                    {% if item.subnet %}
+                                    {% if item.subnet or "/" in item.ip %}
                                         <div class="adm-bans-ip-hash">Range</div>
                                     {% endif %}
                                     {% if (item.ip_hash and item.ip_hash != item.ip) %}

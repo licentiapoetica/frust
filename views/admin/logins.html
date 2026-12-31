@@ -6,7 +6,7 @@
         <header class="adm-header">
             <div>
                 <h1 class="adm-title">Failed logins</h1>
-                <p class="adm-subtitle" data-logins-live="sum"><strong>{{ locked|locale_number }}</strong> locked · {{ total|locale_number }} {{ ("attempt" if total == 1 else "attempts") }} from {{ addresses|locale_number }} {{ ("address" if addresses == 1 else "addresses") }}</p>
+                <p class="adm-subtitle" data-logins-live="sum"><strong>{{ locked|locale_number }}</strong> locked · {{ total|locale_number }} {{ ("attempt" if total == 1 else "attempts") }} from {{ found|locale_number }} {% if filter.subnets %}{{ ("subnet" if found == 1 else "subnets") }}{% else %}{{ ("address" if found == 1 else "addresses") }}{% endif %}</p>
             </div>
         </header>
 
@@ -23,48 +23,89 @@
                 <option value="{{ k.key }}"{% if filter.kind == k.key %} selected{% endif %}>{{ k.label }}</option>
                 {% endfor %}
             </select>
+            <select name="view" class="adm-text adm-select adm-users-filter" aria-label="List">
+                <option value="">By address</option>
+                <option value="subnets"{% if filter.subnets %} selected{% endif %}>By subnet</option>
+            </select>
+            <select name="sort" class="adm-text adm-select adm-users-filter" aria-label="Order">
+                <option value="">Newest first</option>
+                <option value="most"{% if filter.most %} selected{% endif %}>Worst offenders first</option>
+            </select>
             <button type="submit" class="adm-btn adm-users-apply">Filter</button>
         </form>
 
         <div data-logins-live="list">
             <div class="adm-users-list">
                 {% for r in rows %}
-                {#- one line inside would only repeat the row: nothing to open then -#}
-                {% set folds = (r.attempts|length > 1 or r.older or r.by == "name") %}
-                <{{ ("details" if folds else "div") }} class="adm-user{% if r.level == 3 %} is-banned{% elif r.level == 2 %} is-captcha{% endif %}" id="{{ r.id }}">
-                    <{{ ("summary" if folds else "div") }} class="adm-user-row">
+                {% set banned = (r.ban or r.subnet_ban) %}
+                <details class="adm-user{% if banned or r.level == 3 %} is-banned{% elif r.level == 2 %} is-captcha{% endif %}" id="{{ r.id }}">
+                    <summary class="adm-user-row">
                         <span class="adm-user-who">
                             <span class="adm-user-name-line">
                                 {% for n in r.names %}<span class="adm-user-name">{{ n }}</span>{% else %}<span class="adm-user-login">no name</span>{% endfor %}
                                 {% if r.more_names %}<span class="adm-user-login">+{{ r.more_names }} more</span>{% endif %}
-                                {% if not folds and r.names and not r.attempts[0].known %}<span class="adm-user-chip">no such account</span>{% endif %}
                                 {% if r.by == "name" %}<span class="adm-user-chip" title="Tried from several addresses">account</span>{% endif %}
                             </span>
-                            <span class="adm-user-meta">{% if r.what %}{{ r.what }} · {% endif %}{{ r.count }}&times; · {{ r.last|locale_string(lang) }} ({{ r.last|time_ago }}){% if r.by == "ip" %} · address <span title="The IP address, hashed: {{ r.value }}">{{ r.value[:12] }}</span>{% endif %}</span>
+                            <span class="adm-user-meta">{% if r.what %}{{ r.what }} · {% endif %}{{ r.count }}&times;{% if r.by == "net" %} from {{ r.addresses }} {{ ("address" if r.addresses == 1 else "addresses") }}{% endif %} · {{ r.last|locale_string(lang) }} ({{ r.last|time_ago }})</span>
+                            {% if r.by != "name" %}<code class="adm-login-hash">{{ r.value }}</code>{% endif %}
                         </span>
                         <span class="adm-user-status">
+                            {% if r.ban %}<span class="adm-user-badge is-banned" title="{{ r.ban.reason }}{% if r.ban.until %}, until {{ r.ban.until|locale_string(lang) }}{% endif %}">IP banned</span>{% endif %}
+                            {% if r.subnet_ban %}<span class="adm-user-badge is-banned" title="{{ r.subnet_ban.reason }}{% if r.subnet_ban.until %}, until {{ r.subnet_ban.until|locale_string(lang) }}{% endif %}">Subnet banned</span>{% endif %}
                             {% if r.level == 3 %}<span class="adm-user-badge is-locked" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">Locked until {{ r.until|locale_time(lang) }}</span>
                             {% elif r.level == 2 %}<span class="adm-user-badge is-tries" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">Needs captcha</span>
                             {% elif r.level == 1 %}<span class="adm-user-badge" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">No more resets</span>{% endif %}
                         </span>
-                        <span class="adm-login-act">{% if r.level %}<button type="submit" form="unlock-{{ r.id }}" class="adm-btn adm-login-unlock">Unlock</button>{% endif %}</span>
-                        <span class="adm-user-toggle" aria-hidden="true">{% if folds %}<i class="fa fa-chevron-down"></i>{% endif %}</span>
-                    </{{ ("summary" if folds else "div") }}>
+                        <span class="adm-login-act">
+                            {% if r.level %}<button type="submit" form="unlock-{{ r.id }}" class="adm-btn adm-login-unlock">Unlock</button>{% endif %}
+                        </span>
+                        <span class="adm-user-toggle" aria-hidden="true"><i class="fa fa-chevron-down"></i></span>
+                    </summary>
                     {% if r.level %}
-                    <form method="post" action="/api/v2/admin/logins/unlock" id="unlock-{{ r.id }}" class="adm-login-form">
+                    <form method="post" action="/api/v2/admin/logins/unlock" id="unlock-{{ r.id }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <input type="hidden" name="back" value="{{ here }}">
                         <input type="hidden" name="by" value="{{ r.by }}">
                         <input type="hidden" name="value" value="{{ r.value }}">
                     </form>
                     {% endif %}
-                    {% if folds %}<ul class="adm-login-tries">
+                    {% if r.by != "name" %}
+                    <div class="adm-login-bans">
+                        {% if (r.by == "ip" and not r.ban) or (r.subnet and not r.subnet_ban) %}
+                        <form method="post" action="/api/v2/admin/bans/ip/ban" class="adm-login-ban" data-done="Banned.">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="back" value="{{ here }}">
+                            <input type="text" name="reason" class="adm-text" maxlength="300" placeholder="Reason (they see it)" aria-label="Reason" autocomplete="off">
+                            <select name="duration" class="adm-text adm-select" aria-label="How long">
+                                <option value="permanent">Permanent</option>
+                                <option value="24h">1 day</option>
+                                <option value="7d">7 days</option>
+                                <option value="30d">30 days</option>
+                                <option value="1y">1 year</option>
+                            </select>
+                            {% if r.by == "ip" and not r.ban %}<button type="submit" name="ip" value="{{ r.value }}" class="adm-btn adm-btn-danger">Ban IP</button>{% endif %}
+                            {% if r.subnet and not r.subnet_ban %}<button type="submit" name="ip" value="{{ r.subnet }}" class="adm-btn adm-btn-danger" title="{{ r.subnet }}">Ban subnet /{{ r.subnet[65:] }}</button>{% endif %}
+                        </form>
+                        {% endif %}
+                        {% for b in [r.ban, r.subnet_ban] %}{% if b %}
+                        <form method="post" action="/api/v2/admin/bans/ip/unban" class="adm-login-ban" data-done="Unbanned.">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="back" value="{{ here }}">
+                            <input type="hidden" name="ip" value="{{ b.ip }}">
+                            <span class="adm-user-meta">{{ ("IP" if loop.first else "Subnet") }} banned {% if b.until %}until {{ b.until|locale_string(lang) }}{% else %}permanently{% endif %}{% if b.reason %}: {{ b.reason }}{% endif %}</span>
+                            <button type="submit" class="adm-btn">Unban {{ ("IP" if loop.first else "subnet") }}</button>
+                        </form>
+                        {% endif %}{% endfor %}
+                        {% if r.by == "ip" and not r.subnet %}<span class="adm-user-meta">Subnet unknown: these attempts are from before subnets were recorded.</span>{% endif %}
+                    </div>
+                    {% endif %}
+                    <ul class="adm-login-tries">
                         {% for a in r.attempts %}
-                        <li><strong>{% if r.by == "name" %}<span title="The IP address, hashed: {{ a.name }}">address {{ a.name[:12] }}</span>{% else %}{{ (a.name or "no name") }}{% if a.name and not a.known %} <span class="adm-user-chip">no such account</span>{% endif %}{% endif %}</strong><span>{{ a.label }}</span><span>{{ a.count }}&times;</span><time datetime="{{ a.last }}">{{ a.last|locale_string(lang) }}</time></li>
+                        <li><strong>{% if r.by == "ip" %}{{ (a.name or "no name") }}{% if a.name and not a.known %} <span class="adm-user-chip">no such account</span>{% endif %}{% else %}<code class="adm-login-hash">{{ a.name }}</code>{% endif %}</strong><span>{{ a.label }}</span><span>{{ a.count }}&times;</span><time datetime="{{ a.last }}">{{ a.last|locale_string(lang) }}</time></li>
                         {% endfor %}
                         {% if r.older %}<li><span>and {{ r.older }} older</span></li>{% endif %}
-                    </ul>{% endif %}
-                </{{ ("details" if folds else "div") }}>
+                    </ul>
+                </details>
                 {% endfor %}
             </div>
             {% if not rows %}<p class="adm-users-empty">{% if filter_active %}Nothing matches these filters.{% else %}No failed logins.{% endif %}</p>{% endif %}

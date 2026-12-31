@@ -1,5 +1,6 @@
 // Failed logins (views/admin/logins.html). Without JavaScript: a filter form, page links and unlock
-// forms. Here they work in place, and the list refreshes every 30 s (opened rows stay open).
+// and ban forms. Here they work in place, and the list refreshes every 30 s while no row is open (so
+// a reason being typed stays).
 (function () {
   'use strict';
   var root = document.getElementById('adm-logins');
@@ -63,6 +64,8 @@
     if (e.target === filters) { apply(); return; }
     var form = e.target;
     var button = e.submitter;
+    // with the button: it says whether the address or its subnet is banned
+    var body = new FormData(form, button);
     if (button) button.disabled = true;
     fetch(form.getAttribute('action'), {
       method: 'POST',
@@ -73,12 +76,12 @@
         'X-CSRF-Token': (window.getCsrfToken && window.getCsrfToken()) || form.elements.csrf_token.value,
         'Content-Type': 'application/x-www-form-urlencoded'
       },
-      body: new URLSearchParams(new FormData(form))
+      body: new URLSearchParams(body)
     })
       .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
       .then(function (data) {
-        flash(data.msg || 'Failed', data.success ? 'success' : 'error');
-        return refresh();
+        flash(data.msg || (data.success && form.getAttribute('data-done')) || 'Failed', data.success ? 'success' : 'error');
+        if (data.success) return refresh();
       })
       .catch(function () { flash('Network error', 'error'); })
       .then(function () { if (button) button.disabled = false; });
@@ -87,6 +90,6 @@
   // This runs again on every visit: the timer goes with its page
   var timer = setInterval(function () {
     if (!root.isConnected) clearInterval(timer);
-    else if (!document.hidden) refresh();
+    else if (!document.hidden && !root.querySelector('details[open]')) refresh();
   }, 30000);
 })();

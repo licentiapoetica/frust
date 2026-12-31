@@ -1315,7 +1315,8 @@ CREATE TABLE public.login_attempts (
     username text,
     type text NOT NULL,
     attempted_at timestamp with time zone DEFAULT now(),
-    success boolean NOT NULL
+    success boolean NOT NULL,
+    subnet text
 );
 
 

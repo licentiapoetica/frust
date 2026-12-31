@@ -551,7 +551,7 @@ pub fn send_with_perm(st: &AppState, p: crate::perms::P, ev: &Value) {
 }
 
 /// Push a `banned` event to every client matching the ban (user, fingerprints, IP), then close them.
-pub fn broadcast_ban(data: &Value) {
+pub fn broadcast_ban(st: &AppState, data: &Value) {
     let mut user_ids: Vec<i64> = vec![];
     if let Some(u) = data.get("userId").filter(|v| crate::config::truthy(v)).and_then(crate::config::as_int) {
         user_ids.push(u);
@@ -565,6 +565,10 @@ pub fn broadcast_ban(data: &Value) {
     let ip_hashes = str_set(data, "ipHash", "ipHashes");
     let subnet = data["subnet"].as_str().and_then(crate::security::Subnet::parse).and_then(Result::ok);
 
+    // (hashed subnets and IPv6 networks, from the failed logins)
+    let cfg = st.cfg();
+    let by_hash = |ip: &str| !ips.is_empty() && !ip.is_empty() && crate::security::ban_hashes(&cfg, ip).iter().any(|h| ips.contains(h));
+
     let reason = data.get("reason").filter(|v| crate::config::truthy(v)).cloned().unwrap_or(json!("Violation of community rules"));
     let ev = json!({ "type": "banned", "data": { "reason": reason, "expires": fmt_expires(data.get("expires")), "until": data.get("expires"), "redirect": "/banned" } });
     for c in HUB.snapshot() {
@@ -575,6 +579,7 @@ pub fn broadcast_ban(data: &Value) {
                     || c.hw_fingerprint.as_ref().map(|h| hws.contains(h)).unwrap_or(false)
                     || (!c.ip.is_empty() && ips.contains(&c.ip))
                     || subnet.is_some_and(|n| n.contains(&c.ip))
+                    || by_hash(&c.ip)
                     || (!c.ip_hash.is_empty() && (ip_hashes.contains(&c.ip_hash) || ips.contains(&c.ip_hash)))));
         if hit {
             tracing::info!("[WS] Delivering instant ban to client (userId: {:?}, ip: {}, tab: {})", c.user_id, c.ip, c.tab_id);
@@ -1013,7 +1018,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
                 }
             }
         }
-        "bans" => broadcast_ban(&data),
+        "bans" => broadcast_ban(st, &data),
         "profile_update" => {
             const PUBLIC: [&str; 9] =
                 ["user_id", "user", "display_name", "banner_file", "banner_position", "banner_size", "avatar_file", "username_color", "description"];

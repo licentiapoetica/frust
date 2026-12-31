@@ -2624,6 +2624,57 @@ mod tests {
         t.finish().await;
     }
 
+    /// Bans from /admin/logins: the hash of an address or of its subnet is enough, for IPv6 too.
+    #[tokio::test]
+    async fn bans_from_the_failed_logins() {
+        use crate::security::{is_ip_banned, record_attempt};
+        for hashed in [true, false] {
+            let Some(t) = open(|c| c["websrv"]["hash_user_ips"] = hashed.into()).await else { return };
+            let ck = format!("session={}", t.login(12).await);
+            for ip in ["203.0.113.9", "203.0.113.9", "203.0.113.20", "198.51.100.1", "2001:db8:1:2::1"] {
+                record_attempt(&t.st, ip, Some("alice"), "login", false).await;
+            }
+            let stored: Vec<(String, String)> = sqlx::query_as("SELECT ip_hash, subnet FROM login_attempts ORDER BY id").fetch_all(t.db()).await.unwrap();
+            assert_eq!(stored[0].1, stored[2].1, "one subnet");
+            assert_ne!(stored[0].1, stored[3].1);
+            assert!(stored[0].1.ends_with("/24") && stored[4].1.ends_with("/48"));
+
+            let p = t.get("/admin/logins?view=subnets&sort=most", Some(&ck)).await.body;
+            assert!(p.contains("3&times; from 2 addresses") && p.contains("from 3 subnets"));
+            assert!(p.find(&stored[0].1) < p.find(&stored[3].1), "the worst first");
+            // a real address finds its subnet
+            let p = t.get("/admin/logins?view=subnets&q=203.0.113.77", Some(&ck)).await.body;
+            assert!(p.contains(&stored[0].1) && !p.contains(&stored[3].1));
+
+            let send = |path: &'static str, ip: String| {
+                let (t, ck) = (&t, &ck);
+                async move { t.post(path, &[("ip", ip.as_str()), ("duration", "permanent"), ("csrf_token", "testcsrf")], ck, true).await.body }
+            };
+            let (ban, unban) = ("/api/v2/admin/bans/ip/ban", "/api/v2/admin/bans/ip/unban");
+            // one address
+            assert!(send(ban, stored[0].0.clone()).await.contains("true"));
+            assert!(is_ip_banned(&t.st, "203.0.113.9").await.is_some() && is_ip_banned(&t.st, "203.0.113.20").await.is_none());
+            assert!(t.get("/admin/logins", Some(&ck)).await.body.contains(">IP banned<"));
+            // its subnet
+            assert!(send(ban, stored[0].1.clone()).await.contains("true"));
+            assert!(is_ip_banned(&t.st, "203.0.113.200").await.is_some() && is_ip_banned(&t.st, "203.0.114.9").await.is_none());
+            assert!(t.get("/admin/logins", Some(&ck)).await.body.contains(">Subnet banned<"));
+            assert!(t.get("/admin/bans", Some(&ck)).await.body.contains(&stored[0].1));
+            for ip in [&stored[0].0, &stored[0].1] {
+                assert!(send(unban, ip.clone()).await.contains("true"));
+            }
+            assert!(is_ip_banned(&t.st, "203.0.113.9").await.is_none());
+            // an IPv6 row stands for a /64
+            assert!(send(ban, stored[4].0.clone()).await.contains("true"));
+            assert!(is_ip_banned(&t.st, "2001:db8:1:2:ffff::9").await.is_some() && is_ip_banned(&t.st, "2001:db8:1:3::1").await.is_none());
+            // never the admin's own
+            let own = crate::security::hash_ip(&t.st.cfg(), "127.0.0.1");
+            assert!(send(ban, own).await.contains("your own address"));
+            assert!(crate::security::subnet_hash(&t.st.cfg(), "127.0.0.1").is_none());
+            t.finish().await;
+        }
+    }
+
     /// Address ranges can be banned and unbanned, with hashed IPs as well.
     #[tokio::test]
     async fn subnet_bans() {

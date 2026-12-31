@@ -28793,11 +28793,12 @@ html.no-js :where(.adm-users) .adm-users-modal:target,
 
 #main .adm-logins .adm-login-act {
   grid-area: act;
-  min-width: 82px;
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
-#main .adm-logins button.adm-login-unlock {
+#main .adm-logins .adm-login-unlock {
   width: auto;
   height: 26px;
   padding: 0 10px;
@@ -28808,8 +28809,33 @@ html.no-js :where(.adm-users) .adm-users-modal:target,
   border-left-color: #fab005;
 }
 
-#main .adm-logins div.adm-user > .adm-user-row {
-  cursor: default;
+#main .adm-logins .adm-login-hash {
+  padding: 0;
+  background: none;
+  font-size: 0.8em;
+  color: var(--adm-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#main .adm-logins .adm-login-bans {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--adm-border);
+}
+
+#main .adm-logins .adm-login-ban {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+#main .adm-logins .adm-login-ban input.adm-text {
+  flex: 0 1 300px;
 }
 
 #main .adm-logins .adm-user-meta {

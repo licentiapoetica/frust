@@ -1,6 +1,8 @@
 //! Failed logins (`login_attempts`, see security.rs) for admins: one row per address, the locked ones
-//! first, with its attempts folded in and a button that lifts what they led to. Addresses are only
-//! stored hashed: the search takes a real one and looks for its hash.
+//! first, with its attempts folded in, a button that lifts what they led to, and bans for the address
+//! and its subnet (`/api/v2/admin/bans/ip/…`). `?view=subnets` lists subnets, `?sort=most` the worst
+//! first. Addresses and subnets are only stored hashed: the search takes a real address and looks
+//! for its hashes.
 //!
 //! Plain links and forms (`back`, see crate::nojs); public/s/js/views/admin/logins.js filters,
 //! unlocks and refreshes in place. The look is the user manager's (`adm-users`).
@@ -55,12 +57,17 @@ enum Search {
 struct Filter {
     q: String,
     kind: String,
+    /// One row per subnet instead of per address
+    subnets: bool,
+    /// The most attempts first
+    most: bool,
     search: Search,
 }
 
 /// Enough hex digits to be a hash and not a name.
 fn is_hash(s: &str) -> bool {
-    s.len() >= 12 && s.bytes().all(|b| b.is_ascii_hexdigit())
+    let hex = s.split('/').next().unwrap_or("");
+    hex.len() >= 12 && hex.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Filter {
@@ -74,7 +81,7 @@ impl Filter {
         } else {
             Search::Text(q.to_lowercase())
         };
-        Filter { q, kind, search }
+        Filter { q, kind, subnets: req.query("view") == Some("subnets"), most: req.query("sort") == Some("most"), search }
     }
 
     /// `WHERE` for the attempts listed (`l`, with the session's account `su`).
@@ -83,15 +90,18 @@ impl Filter {
         if !self.kind.is_empty() {
             w.push(" AND l.type = ").bind(self.kind.clone());
         }
+        if self.subnets {
+            w.push(" AND l.subnet IS NOT NULL");
+        }
         match &self.search {
             Search::None => {}
             Search::Address(hashes) => {
-                w.push(" AND l.ip_hash = ANY(").bind(hashes.clone()).push(")");
+                w.push(" AND l.").push(self.column()).push(" = ANY(").bind(hashes.clone()).push(")");
             }
             Search::Text(t) => {
                 w.push(" AND (coalesce(su.login, l.username) ILIKE ").bind(format!("%{}%", crate::util::escape_like(t)));
                 if is_hash(t) {
-                    w.push(" OR l.ip_hash LIKE ").bind(format!("{t}%"));
+                    w.push(" OR l.ip_hash LIKE ").bind(format!("{t}%")).push(" OR l.subnet LIKE ").bind(format!("{t}%"));
                 }
                 w.push(")");
             }
@@ -99,13 +109,24 @@ impl Filter {
         w
     }
 
+    /// What the rows are.
+    fn column(&self) -> &'static str {
+        if self.subnets { "subnet" } else { "ip_hash" }
+    }
+
     fn href(&self, page: i64) -> String {
         let page = if page > 1 { page.to_string() } else { String::new() };
-        let qs: Vec<String> = [("q", &self.q), ("kind", &self.kind), ("page", &page)]
-            .iter()
-            .filter(|(_, v)| !v.is_empty())
-            .map(|(k, v)| format!("{k}={}", crate::util::encode_uri_component(v)))
-            .collect();
+        let qs: Vec<String> = [
+            ("q", self.q.as_str()),
+            ("kind", &self.kind),
+            ("view", if self.subnets { "subnets" } else { "" }),
+            ("sort", if self.most { "most" } else { "" }),
+            ("page", &page),
+        ]
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, v)| format!("{k}={}", crate::util::encode_uri_component(v)))
+        .collect();
         if qs.is_empty() { "/admin/logins".to_string() } else { format!("/admin/logins?{}", qs.join("&")) }
     }
 }
@@ -206,7 +227,22 @@ async fn attempts(st: &AppState, f: &Filter, column: &str, values: Vec<String>) 
     Ok(out)
 }
 
-/// A row of the list. `lock`: what is in force for it.
+/// The bans in force on these hashes (addresses and subnets), by hash.
+async fn bans(st: &AppState, hashes: Vec<String>) -> anyhow::Result<HashMap<String, Value>> {
+    let mut out = HashMap::new();
+    let mut q = sql!("SELECT ip, ip_hash, reason, expires_at FROM banned_ips WHERE (expires_at IS NULL OR expires_at > now()) AND (ip = ANY(");
+    q.bind(hashes.clone()).push(") OR ip_hash = ANY(").bind(hashes).push("))");
+    for r in q.fetch_all(&st.db).await? {
+        let ban = json!({ "ip": r.val("ip"), "reason": r.val("reason"), "until": r.val("expires_at") });
+        for key in ["ip", "ip_hash"].iter().filter_map(|k| r.str(k)) {
+            out.insert(key.to_string(), ban.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// A row of the list: an address, a subnet, or an account tried from several addresses (`by`: ip,
+/// net, name). `lock`: what is in force for it.
 fn row(by: &str, value: &str, lock: Option<&Lock>, count: i64, last: &Value, names: &[String], attempts: Vec<Value>) -> Value {
     json!({
         "id": format!("{by}-{}", &crate::util::sha256(value)[..12]),
@@ -228,50 +264,72 @@ fn row(by: &str, value: &str, lock: Option<&Lock>, count: i64, last: &Value, nam
 async fn page(st: AppState, req: Req) -> Res {
     let f = Filter::of(&st, &req);
     let locks = locks(&st).await?;
+    let column = f.column();
 
-    let mut cq = sql!("SELECT count(*) AS total, count(DISTINCT l.ip_hash) AS addresses");
-    cq.push(FROM).append(&f.sql());
+    let mut cq = sql!("SELECT count(*) AS total, count(DISTINCT l.");
+    cq.push(column).push(") AS found").push(FROM).append(&f.sql());
     let sum = cq.fetch_optional(&st.db).await?.unwrap_or_default();
-    let addresses = sum.i64("addresses").unwrap_or(0);
-    let pages = ((addresses + PER_PAGE - 1) / PER_PAGE).max(1);
+    let found = sum.i64("found").unwrap_or(0);
+    let pages = ((found + PER_PAGE - 1) / PER_PAGE).max(1);
     let page = req.query("page").and_then(|p| p.parse::<i64>().ok()).unwrap_or(1).clamp(1, pages);
 
-    // the addresses: locked, captcha, then the newest
-    let of_level = |n: i32| -> Vec<String> { locks.iter().filter(|((c, _), l)| *c == "ip_hash" && l.level == n).map(|((_, v), _)| v.clone()).collect() };
-    let mut q = sql!("SELECT l.ip_hash, count(*) AS count, max(l.attempted_at) AS last, array_remove(array_agg(DISTINCT ");
-    q.push(NAME).push("), NULL) AS names").push(FROM).append(&f.sql());
-    q.push(" GROUP BY l.ip_hash ORDER BY l.ip_hash = ANY(").bind(of_level(3)).push(") DESC, l.ip_hash = ANY(").bind(of_level(2));
-    q.push(") DESC, last DESC, l.ip_hash LIMIT ").bind(PER_PAGE).push(" OFFSET ").bind((page - 1) * PER_PAGE);
-    let found = q.fetch_all(&st.db).await?;
-    let mut tries = attempts(&st, &f, "ip_hash", found.iter().map(|r| r.string("ip_hash")).collect()).await?;
+    let mut q = sql!("SELECT l.");
+    q.push(column).push(" AS value, max(l.subnet) AS subnet, count(DISTINCT l.ip_hash) AS addresses, count(*) AS count, max(l.attempted_at) AS last, ");
+    q.push("array_remove(array_agg(DISTINCT ").push(NAME).push("), NULL) AS names").push(FROM).append(&f.sql());
+    q.push(" GROUP BY l.").push(column).push(" ORDER BY ");
+    if f.most {
+        q.push("count DESC, ");
+    } else if !f.subnets {
+        // locked, captcha, then the newest
+        for level in [3, 2] {
+            let of_level: Vec<String> = locks.iter().filter(|((c, _), l)| *c == "ip_hash" && l.level == level).map(|((_, v), _)| v.clone()).collect();
+            q.push("l.ip_hash = ANY(").bind(of_level).push(") DESC, ");
+        }
+    }
+    q.push("last DESC, value LIMIT ").bind(PER_PAGE).push(" OFFSET ").bind((page - 1) * PER_PAGE);
+    let list = q.fetch_all(&st.db).await?;
+    let mut tries = attempts(&st, &f, column, list.iter().map(|r| r.string("value")).collect()).await?;
+    let bans = bans(&st, list.iter().flat_map(|r| [r.string("value"), r.string("subnet")]).filter(|v| !v.is_empty()).collect()).await?;
 
+    let mut rows: Vec<Value> = Vec::new();
     // accounts tried from several addresses (with one, its row says it all), on the first page
-    let mut accounts: Vec<(&String, &Lock)> = locks.iter().filter(|((c, _), l)| *c == "username" && l.addresses > 1).map(|((_, v), l)| (v, l)).collect();
-    accounts.sort_by(|a, b| (b.1.level, b.1.last.as_str()).cmp(&(a.1.level, a.1.last.as_str())));
-    let mut account_tries = if page == 1 { attempts(&st, &f, "username", accounts.iter().map(|(v, _)| (*v).clone()).collect()).await? } else { HashMap::new() };
-    let mut rows: Vec<Value> = accounts
-        .into_iter()
-        .filter_map(|(v, l)| account_tries.remove(v).map(|t| row("name", v, Some(l), l.count, &l.last, std::slice::from_ref(v), t)))
-        .collect();
-    rows.extend(found.iter().map(|r| {
-        let ip = r.string("ip_hash");
+    if page == 1 && !f.most && !f.subnets {
+        let mut accounts: Vec<(&String, &Lock)> = locks.iter().filter(|((c, _), l)| *c == "username" && l.addresses > 1).map(|((_, v), l)| (v, l)).collect();
+        accounts.sort_by(|a, b| (b.1.level, b.1.last.as_str()).cmp(&(a.1.level, a.1.last.as_str())));
+        let mut tries = attempts(&st, &f, "username", accounts.iter().map(|(v, _)| (*v).clone()).collect()).await?;
+        for (v, l) in accounts {
+            if let Some(t) = tries.remove(v) {
+                rows.push(row("name", v, Some(l), l.count, &l.last, std::slice::from_ref(v), t));
+            }
+        }
+    }
+    for r in &list {
+        let (value, subnet) = (r.string("value"), r.string("subnet"));
         let names: Vec<String> = serde_json::from_value(r.val("names").clone()).unwrap_or_default();
-        let t = tries.remove(&ip).unwrap_or_default();
-        row("ip", &ip, locks.get(&("ip_hash", ip.clone())), r.i64("count").unwrap_or(0), r.val("last"), &names, t)
-    }));
-    // (stable: accounts before addresses, each newest first)
-    rows.sort_by_key(|r| -r["level"].as_i64().unwrap_or(0).max(1));
+        let lock = if f.subnets { None } else { locks.get(&("ip_hash", value.clone())) };
+        let t = tries.remove(&value).unwrap_or_default();
+        let mut row = row(if f.subnets { "net" } else { "ip" }, &value, lock, r.i64("count").unwrap_or(0), r.val("last"), &names, t);
+        row["addresses"] = json!(r.i64("addresses"));
+        row["ban"] = json!(if f.subnets { None } else { bans.get(&value) });
+        row["subnet_ban"] = json!(bans.get(&subnet));
+        row["subnet"] = json!(subnet);
+        rows.push(row);
+    }
+    if !f.most {
+        // (stable: accounts before addresses, each newest first)
+        rows.sort_by_key(|r| -r["level"].as_i64().unwrap_or(0).max(1));
+    }
 
     let data = json!({
         "session": req.session_value(),
         "here": f.href(page),
-        "filter": { "q": f.q, "kind": f.kind },
+        "filter": { "q": f.q, "kind": f.kind, "subnets": f.subnets, "most": f.most },
         "filter_active": !(f.q.is_empty() && f.kind.is_empty()),
         "kinds": KINDS.iter().map(|(k, l)| json!({ "key": k, "label": l })).collect::<Vec<_>>(),
         "rows": rows,
         "locked": locks.values().filter(|l| l.level == 3).count(),
         "total": sum.i64("total").unwrap_or(0),
-        "addresses": addresses,
+        "found": found,
         "page": page,
         "pages": pages,
         "prev_href": (page > 1).then(|| f.href(page - 1)),
