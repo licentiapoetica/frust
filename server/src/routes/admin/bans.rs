@@ -326,7 +326,9 @@ async fn ip_ban(st: AppState, mut req: Req) -> Res {
         let expires = ban_expiry(duration.as_deref())?;
         // A range (198.51.100.0/24). It isn't one person's address: stored as it is, even with
         // hashing on (a hash couldn't be matched against a visitor's address)
-        let subnet = crate::security::Subnet::parse(&ip).transpose().map_err(|e| anyhow::anyhow!(e))?;
+        // (a subnet from the failed logins comes hashed: matched by the hash of the visitor's own one)
+        let hashed_subnet = crate::security::is_subnet_hash(&ip);
+        let subnet = (if hashed_subnet { None } else { crate::security::Subnet::parse(&ip) }).transpose().map_err(|e| anyhow::anyhow!(e))?;
         if let Some(msg) = subnet.filter(|_| !req.session().is_some_and(|s| s.admin)).and_then(|n| n.too_big_for_mods()) {
             anyhow::bail!(msg);
         }
@@ -339,12 +341,13 @@ async fn ip_ban(st: AppState, mut req: Req) -> Res {
             anyhow::bail!("Your own address is in this range.");
         }
         if subnet.is_none() && crate::security::is_own_ip(&cfg, &req, &ip) {
-            anyhow::bail!("This is your own address.");
+            anyhow::bail!(if hashed_subnet { "Your own address is in this subnet." } else { "This is your own address." });
         }
         // Already a stored hash (banned from the IP list) or a raw address typed by the moderator
         let is_hash = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
         let ip_hash = match subnet {
             Some(_) => None,
+            None if hashed_subnet => None,
             None if is_hash => Some(ip.to_lowercase()),
             None => Some(crate::security::hash_ip(&cfg, &ip)),
         };

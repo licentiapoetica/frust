@@ -92,6 +92,41 @@ fn attempt_hash(cfg: &Config, ip: &str) -> String {
     hash_ip(cfg, &rate_key(ip))
 }
 
+/// The network of an address as it is stored with attempts and bans: hashed, with the size of the
+/// range (`<hash>/24`, IPv6 `<hash>/48`), so subnets can be listed and banned without keeping
+/// addresses. `None`: this machine and Tor circuits, whose "neighbours" are everyone else.
+fn subnet_of(ip: &str) -> Option<(String, u8)> {
+    let addr = plain_addr(ip)?;
+    if addr.is_loopback() || matches!(addr, std::net::IpAddr::V6(v6) if crate::tor_listener::is_circuit_addr(v6)) {
+        return None;
+    }
+    let prefix = if addr.is_ipv4() { 24 } else { 48 };
+    Some((format!("{}/{prefix}", mask(addr, prefix)), prefix))
+}
+
+pub fn subnet_hash(cfg: &Config, ip: &str) -> Option<String> {
+    subnet_of(ip).map(|(net, prefix)| format!("{}/{prefix}", hash_ip(cfg, &net)))
+}
+
+/// Is this a hashed subnet ([`subnet_hash`])?
+pub fn is_subnet_hash(s: &str) -> bool {
+    s.split_once('/').is_some_and(|(h, p)| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(p, "24" | "48"))
+}
+
+/// Every hash a ban on this visitor may be stored as: the address, the network its attempts are
+/// counted under (IPv6, see [`rate_key`]), its subnet.
+pub fn ban_hashes(cfg: &Config, ip: &str) -> Vec<String> {
+    let mut all = hash_ip_candidates(cfg, ip);
+    let key = rate_key(ip);
+    if key != ip {
+        all.extend(hash_ip_candidates(cfg, &key));
+    }
+    if let Some((net, prefix)) = subnet_of(ip) {
+        all.extend(hash_ip_candidates(cfg, &net).into_iter().map(|h| format!("{h}/{prefix}")));
+    }
+    all
+}
+
 /// An address range that can be banned: `198.51.100.0/24`, `2001:db8:1::/48`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Subnet {
@@ -162,7 +197,7 @@ pub fn is_own_ip(cfg: &Config, req: &crate::http::Req, ip: &str) -> bool {
     let own = req.real_ip();
     match plain_addr(ip) {
         Some(a) => plain_addr(&own) == Some(a),
-        None => hash_ip_candidates(cfg, &own).iter().any(|h| h.eq_ignore_ascii_case(ip.trim())),
+        None => ban_hashes(cfg, &own).iter().any(|h| h.eq_ignore_ascii_case(ip.trim())),
     }
 }
 
@@ -225,11 +260,12 @@ pub fn lock_rules(cfg: &Config) -> Vec<LockRule> {
     rules
 }
 
-/// What an address may be stored as in `login_attempts` (with older secrets too). `None`: not an address.
+/// What an address and its subnet may be stored as in `login_attempts` (with older secrets too).
+/// `None`: not an address.
 pub fn attempt_hashes(cfg: &Config, ip: &str) -> Option<Vec<String>> {
     // (an IPv6 network as rate_key writes it: 2001:db8:1:2::/64)
     let addr = plain_addr(ip.trim().trim_end_matches("/64"))?;
-    Some(hash_ip_candidates(cfg, &rate_key(&addr.to_string())))
+    Some(ban_hashes(cfg, &addr.to_string()))
 }
 
 /// Longest account name stored with an attempt (an email address has at most 254 characters).
@@ -259,10 +295,21 @@ pub async fn record_attempt(st: &AppState, ip: &str, username: Option<&str>, kin
     let cfg = st.cfg();
     let ip_hash = attempt_hash(&cfg, ip);
     let uname = attempt_name(username);
-    if let Err(e) =
-        sql!("insert into login_attempts (ip_hash, username, type, success) values (", ip_hash.clone(), ", ", uname.clone(), ", ", kind, ", ", success, ")")
-            .execute(&st.db)
-            .await
+    if let Err(e) = sql!(
+        "insert into login_attempts (ip_hash, subnet, username, type, success) values (",
+        ip_hash.clone(),
+        ", ",
+        subnet_hash(&cfg, ip),
+        ", ",
+        uname.clone(),
+        ", ",
+        kind,
+        ", ",
+        success,
+        ")"
+    )
+    .execute(&st.db)
+    .await
     {
         tracing::error!("[SECURITY] Failed to record {kind} attempt: {e}");
     }
@@ -305,8 +352,10 @@ pub async fn begin_attempt(st: &AppState, ip: &str, username: Option<&str>, kind
     let cfg = st.cfg();
     let uname = attempt_name(username);
     let q = sql!(
-        "insert into login_attempts (ip_hash, username, type, success) values (",
+        "insert into login_attempts (ip_hash, subnet, username, type, success) values (",
         attempt_hash(&cfg, ip),
+        ", ",
+        subnet_hash(&cfg, ip),
         ", ",
         uname,
         ", ",
@@ -489,7 +538,7 @@ pub async fn is_ip_banned(st: &AppState, ip: &str) -> Option<Row> {
         return None;
     }
     // Ranges are compared with the address itself: they work with hashed IPs too
-    let hashes = hash_ip_candidates(&cfg, ip);
+    let hashes = ban_hashes(&cfg, ip);
     sql!(
         "select id, ip, ip_hash, reason, created_at as since, expires_at as expires from banned_ips where (ip = ",
         ip,

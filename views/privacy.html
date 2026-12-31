@@ -77,7 +77,7 @@
       <p><strong>Hashing:</strong> <code>HMAC-SHA256</code> keyed with a server-side secret, stored as 64 hex characters. The same IP always produces the same hash, which is what lets bans and rate limits work. Without the secret a hash can't be reversed or even recomputed, so a leaked database reveals no IP addresses.{% if pv.ip_secret_env %} The secret is supplied through the server environment and is not part of the configuration file or database backups.{% endif %}</p>
       <p class="pv-small">Legally, hashed IPs are still <em>pseudonymised</em> personal data (GDPR Art. 4(5)), not anonymous: the operator, who holds the secret, can check whether a given IP matches a stored hash. That is how a ban recognises a returning address, and it is why hashed IPs are also subject to the retention period above.</p>
       {% endif %}
-      <p><strong>Always, regardless of the logging setting:</strong> login and registration attempts store an HMAC of the IP in <code>login_attempts</code> for brute-force rate limiting, and a moderator ban stores the banned IP's hash in <code>banned_ips</code>.</p>
+      <p><strong>Always, regardless of the logging setting:</strong> login and registration attempts store an HMAC of the IP and one of its subnet (<code>/24</code>, IPv6 <code>/48</code>) in <code>login_attempts</code> for brute-force rate limiting and bans, and a moderator ban stores the banned IP's or subnet's hash in <code>banned_ips</code>.</p>
     </section>
     {% endif %}
 
