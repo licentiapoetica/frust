@@ -747,6 +747,7 @@ mod tests {
     async fn password_guesses_are_limited() {
         let Some(t) = crate::testdb::open(|c| c["websrv"]["admin_confirm"] = "confirm".into()).await else { return };
         let mut b = root(&t).await;
+        assert_eq!(b.post("/api/v2/admin/confirm", &[("current_password", PASSWORD)]).await["success"], true);
         let mut last = Value::Null;
         for _ in 0..30 {
             last = b.post("/api/v2/admin/confirm", &[("current_password", "wrong")]).await;
@@ -756,6 +757,9 @@ mod tests {
         }
         assert!(last["msg"].as_str().unwrap().starts_with("Too many"), "{last}");
         assert_eq!(b.post("/api/v2/admin/confirm", &[("current_password", PASSWORD)]).await["success"], false);
+        // an open dashboard isn't enough to lift that limit and guess on (/admin/logins)
+        let asked = b.post("/api/v2/admin/logins/unlock", &[("by", "name"), ("value", "root")]).await;
+        assert_eq!((&asked["reauth"], &asked["confirm"]["fresh"]), (&json!("admin"), &json!(true)), "{asked}");
         t.finish().await;
     }
 

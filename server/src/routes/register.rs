@@ -58,7 +58,7 @@ async fn login_page(st: AppState, req: Req) -> Res {
 }
 
 /// Reset requests per account and day (see `forgot_password`).
-const RESET_REQUESTS_PER_ACCOUNT: i64 = 3;
+pub(crate) const RESET_REQUESTS_PER_ACCOUNT: i64 = 3;
 
 /// Something that can be an email address: `local@domain`, no spaces or control characters.
 fn valid_email(e: &str) -> bool {

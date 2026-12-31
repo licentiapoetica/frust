@@ -183,6 +183,55 @@ fn window(kind: &str) -> (i64, i64, bool) {
     }
 }
 
+/// One of the limits on `login_attempts`, as /admin/logins shows and lifts it.
+pub struct LockRule {
+    pub kind: &'static str,
+    /// Counted per address (`ip_hash`) or per account name (`username`).
+    pub column: &'static str,
+    /// Attempts from which it applies.
+    pub from: i64,
+    /// Attempts from which the visitor is refused; `None`: they only get a captcha.
+    pub locked: Option<i64>,
+    pub minutes: i64,
+    pub only_failures: bool,
+}
+
+/// Every limit that outlives its request ([`is_rate_limited`], [`auth_gate`], the reset requests per
+/// account). `session_password` isn't one: it ends the session instead.
+pub fn lock_rules(cfg: &Config) -> Vec<LockRule> {
+    let captcha = |place| crate::cap::kind(cfg, place) != crate::cap::Kind::Off;
+    let (login_captcha, register_captcha) = (captcha(crate::cap::Place::Login), captcha(crate::cap::Place::Register));
+    let rule = |kind: &'static str, column: &'static str, from: i64, locked: Option<i64>| {
+        let (minutes, _, only_failures) = window(kind);
+        LockRule { kind, column, from, locked, minutes, only_failures }
+    };
+    let max = |kind: &str| window(kind).1;
+    let lockout = |captcha: bool| if captcha { LOCKOUT_WITH_CAPTCHA } else { MAX_ATTEMPTS };
+    let account_resets = crate::routes::register::RESET_REQUESTS_PER_ACCOUNT;
+    let mut rules = vec![
+        rule("login", "ip_hash", MAX_ATTEMPTS, Some(lockout(login_captcha))),
+        rule("register", "ip_hash", MAX_ATTEMPTS, Some(lockout(register_captcha))),
+        rule("admin_confirm", "ip_hash", max("admin_confirm"), Some(max("admin_confirm"))),
+        rule("admin_confirm", "username", max("admin_confirm"), Some(max("admin_confirm"))),
+        rule("password_reset_request", "ip_hash", max("password_reset_request"), Some(max("password_reset_request"))),
+        rule("password_reset_request", "username", account_resets, Some(account_resets)),
+        rule("password_reset_execution", "ip_hash", max("password_reset_execution"), Some(max("password_reset_execution"))),
+        // (recorded before it is counted, so the next try is one more than what is stored)
+        rule("board_delete", "ip_hash", max("board_delete") - 1, Some(max("board_delete") - 1)),
+    ];
+    if login_captcha {
+        rules.push(rule("login", "username", CAPTCHA_AFTER_FAILURES, None));
+    }
+    rules
+}
+
+/// What an address may be stored as in `login_attempts` (with older secrets too). `None`: not an address.
+pub fn attempt_hashes(cfg: &Config, ip: &str) -> Option<Vec<String>> {
+    // (an IPv6 network as rate_key writes it: 2001:db8:1:2::/64)
+    let addr = plain_addr(ip.trim().trim_end_matches("/64"))?;
+    Some(hash_ip_candidates(cfg, &rate_key(&addr.to_string())))
+}
+
 /// Longest account name stored with an attempt (an email address has at most 254 characters).
 const ATTEMPT_NAME_MAX: usize = 254;
 

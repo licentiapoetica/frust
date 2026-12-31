@@ -1,0 +1,84 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-users adm-logins" id="adm-logins">
+        <header class="adm-header">
+            <div>
+                <h1 class="adm-title">Failed logins</h1>
+                <p class="adm-subtitle" data-logins-live="sum"><strong>{{ locked|locale_number }}</strong> locked · {{ total|locale_number }} {{ ("attempt" if total == 1 else "attempts") }} from {{ addresses|locale_number }} {{ ("address" if addresses == 1 else "addresses") }}</p>
+            </div>
+        </header>
+
+        {#- a plain GET form without JavaScript; with it, results update as you type -#}
+        <form class="adm-users-filters" id="login-filters" method="get" action="/admin/logins" role="search">
+            <label class="adm-users-search">
+                <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+                <input type="search" name="q" value="{{ filter.q }}" maxlength="254" autocomplete="off" placeholder="Name or IP address" aria-label="Search">
+                <span class="adm-users-spinner" aria-hidden="true"></span>
+            </label>
+            <select name="kind" class="adm-text adm-select adm-users-filter" aria-label="What failed">
+                <option value="">Everything</option>
+                {% for k in kinds %}
+                <option value="{{ k.key }}"{% if filter.kind == k.key %} selected{% endif %}>{{ k.label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="adm-btn adm-users-apply">Filter</button>
+        </form>
+
+        <div data-logins-live="list">
+            <div class="adm-users-list">
+                {% for r in rows %}
+                {#- one line inside would only repeat the row: nothing to open then -#}
+                {% set folds = (r.attempts|length > 1 or r.older or r.by == "name") %}
+                <{{ ("details" if folds else "div") }} class="adm-user{% if r.level == 3 %} is-banned{% elif r.level == 2 %} is-captcha{% endif %}" id="{{ r.id }}">
+                    <{{ ("summary" if folds else "div") }} class="adm-user-row">
+                        <span class="adm-user-who">
+                            <span class="adm-user-name-line">
+                                {% for n in r.names %}<span class="adm-user-name">{{ n }}</span>{% else %}<span class="adm-user-login">no name</span>{% endfor %}
+                                {% if r.more_names %}<span class="adm-user-login">+{{ r.more_names }} more</span>{% endif %}
+                                {% if not folds and r.names and not r.attempts[0].known %}<span class="adm-user-chip">no such account</span>{% endif %}
+                                {% if r.by == "name" %}<span class="adm-user-chip" title="Tried from several addresses">account</span>{% endif %}
+                            </span>
+                            <span class="adm-user-meta">{% if r.what %}{{ r.what }} · {% endif %}{{ r.count }}&times; · {{ r.last|locale_string(lang) }} ({{ r.last|time_ago }}){% if r.by == "ip" %} · address <span title="The IP address, hashed: {{ r.value }}">{{ r.value[:12] }}</span>{% endif %}</span>
+                        </span>
+                        <span class="adm-user-status">
+                            {% if r.level == 3 %}<span class="adm-user-badge is-locked" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">Locked until {{ r.until|locale_time(lang) }}</span>
+                            {% elif r.level == 2 %}<span class="adm-user-badge is-tries" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">Needs captcha</span>
+                            {% elif r.level == 1 %}<span class="adm-user-badge" title="{{ r.lock_labels }}, until {{ r.until|locale_string(lang) }}">No more resets</span>{% endif %}
+                        </span>
+                        <span class="adm-login-act">{% if r.level %}<button type="submit" form="unlock-{{ r.id }}" class="adm-btn adm-login-unlock">Unlock</button>{% endif %}</span>
+                        <span class="adm-user-toggle" aria-hidden="true">{% if folds %}<i class="fa fa-chevron-down"></i>{% endif %}</span>
+                    </{{ ("summary" if folds else "div") }}>
+                    {% if r.level %}
+                    <form method="post" action="/api/v2/admin/logins/unlock" id="unlock-{{ r.id }}" class="adm-login-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="back" value="{{ here }}">
+                        <input type="hidden" name="by" value="{{ r.by }}">
+                        <input type="hidden" name="value" value="{{ r.value }}">
+                    </form>
+                    {% endif %}
+                    {% if folds %}<ul class="adm-login-tries">
+                        {% for a in r.attempts %}
+                        <li><strong>{% if r.by == "name" %}<span title="The IP address, hashed: {{ a.name }}">address {{ a.name[:12] }}</span>{% else %}{{ (a.name or "no name") }}{% if a.name and not a.known %} <span class="adm-user-chip">no such account</span>{% endif %}{% endif %}</strong><span>{{ a.label }}</span><span>{{ a.count }}&times;</span><time datetime="{{ a.last }}">{{ a.last|locale_string(lang) }}</time></li>
+                        {% endfor %}
+                        {% if r.older %}<li><span>and {{ r.older }} older</span></li>{% endif %}
+                    </ul>{% endif %}
+                </{{ ("details" if folds else "div") }}>
+                {% endfor %}
+            </div>
+            {% if not rows %}<p class="adm-users-empty">{% if filter_active %}Nothing matches these filters.{% else %}No failed logins.{% endif %}</p>{% endif %}
+            {% if pages > 1 %}
+            <nav class="adm-users-pager" aria-label="Pages">
+                {% if prev_href %}<a class="adm-btn adm-btn-ghost" data-logins-nav href="{{ prev_href }}"><i class="fa fa-arrow-left"></i> Newer</a>{% endif %}
+                <span class="adm-users-pager-page">Page {{ page }} of {{ pages }}</span>
+                {% if next_href %}<a class="adm-btn adm-btn-ghost" data-logins-nav href="{{ next_href }}">Older <i class="fa fa-arrow-right"></i></a>{% endif %}
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+    {#- inside #main: in-page navigation swaps only that -#}
+    <script src="/s/js/views/admin/logins.js?v={{ mtime("/public/s/js/views/admin/logins.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}
