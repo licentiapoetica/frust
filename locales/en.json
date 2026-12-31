@@ -726,7 +726,7 @@
     "download": "Download",
     "gone": "This file is no longer available",
     "drop": "Drop files to attach them",
-    "no_key": "{name} hasn't been here since messages are encrypted. You can write as soon as they visit the site.",
+    "no_key": "{name} hasn't set up messages yet.",
     "locked": "Your messages are locked in this browser. Enter your 12 recovery words to read and write them.",
     "locked_btn": "Enter recovery words",
     "elsewhere": "Your key is in another browser. Open your messages there and save your recovery words, then enter them here.",

@@ -591,6 +591,8 @@ html:is([theme='light'], [theme='paper']) .dm-presence.is-online {
 
 .dm-bubble .f0ck-emoji {
   display: inline-block;
+  width: auto;
+  height: auto;
   max-width: 100%;
   max-height: 64px;
   vertical-align: middle;

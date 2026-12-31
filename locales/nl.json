@@ -697,7 +697,7 @@
     "download": "Downloaden",
     "gone": "Dit bestand is niet meer beschikbaar",
     "drop": "Laat bestanden los om ze toe te voegen",
-    "no_key": "{name} is hier niet geweest sinds berichten versleuteld zijn. Je kunt schrijven zodra de site weer wordt bezocht.",
+    "no_key": "{name} heeft berichten nog niet ingesteld.",
     "locked": "Je berichten zijn in deze browser vergrendeld. Voer je 12 herstelwoorden in om ze te lezen en te schrijven.",
     "locked_btn": "Herstelwoorden invoeren",
     "elsewhere": "Je sleutel zit in een andere browser. Open daar je berichten, bewaar je herstelwoorden en voer ze dan hier in.",

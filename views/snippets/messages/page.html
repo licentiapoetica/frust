@@ -99,12 +99,11 @@
         <textarea id="dm-input" class="dm-input" name="text" placeholder="{{ t("messages.input_placeholder") }}" aria-label="{{ t("messages.input_placeholder") }}" rows="2" maxlength="4000"></textarea>
         <div id="dm-emoji-box" class="dm-emoji-box" hidden></div>
         <div class="input-actions">
+            <button type="button" id="dm-emoji" class="emoji-trigger dm-js" title="Emoji" aria-label="Emoji"><i class="fa-regular fa-face-smile"></i></button>
             {% if dm_attachments and (not session.can is defined or not session.can or session.can.message_files is not defined or session.can.message_files) %}
             <button type="button" id="dm-attach" class="dm-js" title="{{ t("messages.attach") }}" aria-label="{{ t("messages.attach") }}"><i class="fa-solid fa-paperclip"></i></button>
             <input type="file" id="dm-files" accept="audio/*,video/*,image/*" multiple hidden>
             {% endif %}
-            <button type="button" id="dm-spoiler" class="spoiler-trigger dm-js" title="[spoiler]">[spoiler]</button>
-            <button type="button" id="dm-emoji" class="emoji-trigger dm-js" title="Emoji" aria-label="Emoji">☺</button>
             <button type="submit" id="dm-send-btn" class="submit-comment dm-send-btn">{{ t("messages.send") }}</button>
         </div>
     </form>
