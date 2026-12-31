@@ -35,7 +35,7 @@
       {% endif %}
       {% endif %}
       <a href="/tfull/" class="v2-iconlink" id="a_tfull" title="fullscreen"><svg class="iconset"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#window-{{ ("minimize" if (session and session.fullscreen == 1) else "maximize") }}"></use></svg></a>
-      {% if can_replace_file %}<a href="#replace" class="v2-iconlink" id="a_replace" title="replace {{ can_replace_file if can_replace_file in ["video", "image", "audio"] else "file" }}"><svg class="iconset"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#layers"></use></svg></a>{% endif %}
+      <a href="#info" class="v2-iconlink" id="a_info" title="info and tools"><svg class="iconset"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#info"></use></svg></a>
       {% if is_mod_or_admin %}<svg class="iconset js-only" id="a_delete"><title>delete</title><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cross"></use></svg><a href="#delete" class="v2-iconlink nojs-only" title="delete"><svg class="iconset" id="a_delete_nojs"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#cross"></use></svg></a>{% endif %}
     </div>
   </div>
@@ -153,7 +153,7 @@
       {% if (halls_enabled and item.primaryHall) %}<a class="badge badge-light" href="/list/{{ item.primaryHall.slug }}">list: {{ item.primaryHall.name }}</a>{% for h in (item.otherHalls or []) %} <a class="badge badge-light" href="/list/{{ h.slug }}">{{ h.name }}</a>{% endfor %}{% endif %}
       {% if item.expires_in %}<span class="badge badge-light" tooltip="{{ item.expires_at }}">expires {{ item.expires_in }}</span>{% endif %}
       {% if item.burn_after_read %}<span class="badge badge-light" tooltip="{{ ("Opened by its first viewer: it's being deleted" if item.burn_claimed else "Only the first person to open it sees it, then it's deleted") }}">burn after read</span>{% endif %}
-      {% if (item.visibility and item.visibility > 0) %}<span class="badge badge-light">private</span>{% endif %}
+      {% if (item.visibility and item.visibility > 0) %}<span class="badge badge-light">{{ ["", "unlisted", "private", "unavailable"][(item.visibility|int)] }}</span>{% endif %}
     </span>
     <span class="badge badge-dark" id="tags">
       {%- set v2_rating = (item.tags or [])|selectattr("normalized", "in", ["sfw", "nsfw", "nsfl"])|list %}
@@ -281,15 +281,7 @@
     </div>
   </div>
   {% endif %}
-  {% if can_replace_file %}
-  <div id="replace" class="v2-modal">
-    <a href="#_" class="v2-modal-bg" aria-label="close"></a>
-    <div class="v2-modal-box">
-      <div class="f0cks-header"><span>replace file of f0ck {{ item_ref }}</span><a href="#_">&#215;</a></div>
-      {% set rv = { "form": "v2-form v2-replace", "btn": "v2-btn", "hint": "v2-replace-hint" } %}{% include "snippets/replace-file.html" %}
-    </div>
-  </div>
-  {% endif %}
+  {% include "frontends/f0ckv2/snippets/info.html" %}
   {% if is_mod_or_admin %}
   <div id="delete" class="v2-modal">
     <a href="#_" class="v2-modal-bg" aria-label="close"></a>

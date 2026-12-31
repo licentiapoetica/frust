@@ -1,0 +1,139 @@
+{#- The item's details and tools (the "i" icon in item-body.html), f0ckm's info box (snippets/info-modal.html)
+    in f0ckv2's look: visibility, expiration, the file, similar uploads; for whoever may manage the item
+    also changing them, a new thumbnail, tag suggestions and another file. Plain forms; f0ck.js sends
+    them (.v2-live-form) and swaps the data-v2-live parts. -#}
+{%- set v2_vis = ((item.visibility or 0)|int) -%}
+{%- set v2_vis_names = ["public", "unlisted", "private", "unavailable (451)"] -%}
+{%- set v2_meta_href = (url.pathname ~ (url.search ~ "&" if url.search else "?") ~ "meta=1") if (url and url.pathname and "meta=1" not in (url.search or "")) else here -%}
+<div id="info" class="v2-modal">
+  <a href="#_" class="v2-modal-bg" aria-label="close"></a>
+  <div class="v2-modal-box v2-infobox" role="dialog" aria-labelledby="v2-info-title">
+    <div class="f0cks-header"><span id="v2-info-title">info: f0ck {{ item_ref }}</span><a href="#_" aria-label="close">&#215;</a></div>
+    <div class="v2-hallbox-head">post</div>
+    <dl class="v2-facts">
+      <dt>id</dt><dd>{{ item.id }}{% if item.slug %} / {{ item.slug }}{% endif %}</dd>
+      <dt>visibility</dt>
+      <dd data-v2-live="info-vis">
+        {% if (can_manage_item and (v2_vis != 3 or is_mod_or_admin)) %}
+        <form method="post" action="/api/v2/item/visibility" class="v2-form v2-live-form v2-info-form" data-done="visibility saved">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="{{ here }}#info">
+          <input type="hidden" name="postid" value="{{ item.id }}">
+          <input type="hidden" name="id" value="{{ item.id }}">
+          <select name="visibility" class="v2-input" aria-label="visibility">{% for v in ([0, 1, 2] + ([3] if is_mod_or_admin else [])) %}<option value="{{ v }}"{% if v == v2_vis %} selected{% endif %}>{{ v2_vis_names[v] }}</option>{% endfor %}</select>
+          <button type="submit">save</button>
+        </form>
+        {% else %}{{ v2_vis_names[v2_vis] }}{% endif %}
+      </dd>
+      {% if enable_expiring_uploads != false %}
+      <dt>expires</dt>
+      <dd data-v2-live="info-exp">
+        {% if item.expires_at %}<span data-countdown="{{ item.expires_at }}" title="{{ ((item.expires_at|int) * 1000)|locale_string }} {{ ((item.expires_at|int) * 1000)|tz_label }}" data-local-time="{{ item.expires_at }}" data-local-time-attr="title">{{ item.expires_countdown }}</span>{% else %}never{% endif %}
+        {% if can_manage_item %}
+        <form method="post" action="/api/v2/items/{{ item.id }}/expiry" class="v2-form v2-live-form v2-info-form" data-done="expiration saved">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="{{ here }}#info">
+          <select name="expiry" class="v2-input" aria-label="expiration">
+            <option value="permanent"{% if not item.expires_at %} selected{% endif %}>permanent</option>
+            <option value="30minutes">30 minutes</option>
+            <option value="1hour">1 hour</option>
+            <option value="24hours">24 hours</option>
+            <option value="1week">1 week</option>
+            <option value="1month">1 month</option>
+            <option value="custom">custom&hellip;</option>
+          </select>
+          {#- only while "custom…" is picked (f0ckv2.css, :has()) -#}
+          <span class="v2-info-custom">
+            <input type="number" name="expiry_amount" class="v2-input" min="0" step="any" placeholder="5" aria-label="custom expiration">
+            <select name="expiry_unit" class="v2-input" aria-label="custom expiration unit">
+              <option value="minutes" selected>minutes</option>
+              <option value="hours">hours</option>
+              <option value="days">days</option>
+              <option value="weeks">weeks</option>
+            </select>
+          </span>
+          <button type="submit">save</button>
+        </form>
+        {% endif %}
+      </dd>
+      {% endif %}
+    </dl>
+    <div class="v2-hallbox-head">file</div>
+    <dl class="v2-facts">
+      <dt>size</dt><dd data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</dd>
+      {% if (item.width and item.height) %}<dt>dimensions</dt><dd data-f0ck-file="dims" data-item="{{ item.id }}">{{ item.width }} &times; {{ item.height }} px</dd>{% endif %}
+      <dt>type</dt><dd data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</dd>
+      <dt>link</dt><dd><a href="{{ (item.external_thread_url or (("https://www.youtube.com/watch?v=" ~ item.dest.replace("yt:", "", 1)) if item.mime == "video/youtube" else item.dest)) }}" target="_blank" rel="noopener noreferrer">open file</a></dd>
+      {% if (item.src and item.src.short) %}<dt>source</dt><dd>{% if item.src.long and (item.src.short|lower) != (domain|lower) %}<a href="{{ item.src.long }}" target="_blank" rel="noopener noreferrer">{{ item.src.short }}</a>{% else %}{{ item.src.short }}{% endif %}</dd>{% endif %}
+    </dl>
+    {% if item.show_repost_row %}
+    <div class="v2-hallbox-head">similar and duplicate uploads</div>
+    <div class="v2-info-row">
+      {% for key, rp in item.reposts|entries %}
+      <a class="badge badge-dark" href="/{{ (rp.slug or rp.id) }}" title="{{ ("looks the same" if rp.match_type == "phash" else "the same file") }}">{{ ("~#" if rp.match_type == "phash" else "#") }}{{ (rp.slug or rp.id) }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if can_manage_item %}
+    <div class="v2-hallbox-head">tools</div>
+    <div class="v2-info-row">
+      <form method="post" action="/api/v2/items/{{ item.id }}/rethumb" class="v2-form v2-live-form" data-done="new thumbnail made">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}#info">
+        <button type="submit">new thumbnail</button>
+      </form>
+      {% if can_extract_meta %}<a class="v2-btn" href="{{ v2_meta_href }}#meta" data-v2-meta>tag suggestions</a>{% endif %}
+      {% set rv = { "form": "v2-form v2-replace", "btn": "v2-btn", "hint": "v2-replace-hint" } %}{% include "snippets/replace-file.html" %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% if (can_manage_item and can_extract_meta) %}
+{#- Tag suggestions: the server reads the file's metadata for ?meta=1 (meta_fields / meta_error,
+    routes/index.rs); without it this is the box f0ck.js fills from that page -#}
+<div id="meta" class="v2-modal">
+  <a href="#info" class="v2-modal-bg" aria-label="back"></a>
+  <div class="v2-modal-box v2-infobox">
+    <div class="f0cks-header"><span>tag suggestions</span><a href="#info" aria-label="back">&#215;</a></div>
+    {% if (meta_fields is defined and meta_fields is sequence) %}
+    {% if meta_fields %}
+    {%- set v2_tagnames = (item.tags or [])|map(attribute="tag")|map("lower")|list %}
+    <div>from the file's metadata, pick one to add it as a tag</div>
+    {% if "tag" in (captcha_scopes or []) %}
+    {#- without JavaScript: one form, so one captcha does for all of them (its first button is off: Enter adds nothing) -#}
+    <form method="post" action="/api/v2/tags/{{ item.id }}" class="v2-form nojs-only">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}#meta">
+      <button type="submit" disabled hidden></button>
+      {% with cap_kind = captcha_tag %}{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endwith %}
+      <div class="v2-info-row">
+        {% for f in meta_fields if (f|lower) not in v2_tagnames %}<button type="submit" name="tagname" value="{{ f }}">{{ f }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    {% endif %}
+    <div class="v2-info-row{% if "tag" in (captcha_scopes or []) %} js-only{% endif %}">
+      {% for f in meta_fields %}
+      {% if (f|lower) in v2_tagnames %}
+      <span class="badge badge-dark">&#10003; {{ f }}</span>
+      {% else %}
+      <form method="post" action="/api/v2/tags/{{ item.id }}" class="v2-form v2-live-form" data-done="tag added" data-added="{{ f }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ here }}#meta">
+        <input type="hidden" name="tagname" value="{{ f }}">
+        <button type="submit">{{ f }}</button>
+      </form>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <div>the file has no metadata to suggest tags from</div>
+    {% endif %}
+    {% elif meta_error is defined %}
+    <div>{{ meta_error }}</div>
+    {% else %}
+    <div>reading the file's metadata&hellip;</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
