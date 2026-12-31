@@ -328,9 +328,9 @@ html.f0ck-shell[theme="paper"] {
     overflow-x: clip;
   }
 
-  /* messages (inbox and conversation): a centred column, not the whole window width */
-  html.f0ck-shell .f0ck-shell-page #main.messages-page,
-  html.f0ck-shell .f0ck-shell-page #main.messages-convo-page {
+  /* every shared page (messages, settings, admin, mod, ...): a centred column, not the whole window
+     width; f0ckv2's own text and list pages have the same one (f0ckv2.css, "page width") */
+  html.f0ck-shell .f0ck-shell-page #main {
     max-width: 960px !important;
     margin: 15px auto 0 !important;
   }
