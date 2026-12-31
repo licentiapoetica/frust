@@ -668,7 +668,7 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     let mut base: Vec<&str> = Vec::new();
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
-    base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web", "--newline", "--no-colors"]);
+    base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--newline", "--no-colors"]);
     // `--max-filesize` only knows the size the server announces; this one watches what arrives
     let size_limit = crate::proc::SizeLimit { dir: tmp.clone(), prefix: format!("{uuid}."), max: max as u64 };
     let quiet = || crate::proc::Opts { quiet: true, size_limit: Some(size_limit.clone()), ..Default::default() };

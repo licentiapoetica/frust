@@ -290,9 +290,10 @@ pub fn parse_w_args(message: &str, trigger: &str, rules: Rules) -> WArgs {
     WArgs::Ok { rating, tags }
 }
 
+// (no `youtube:player-client` here: YouTube keeps changing which clients get formats, yt-dlp's default keeps up)
 fn yt_dlp_base(cfg: &Config) -> Vec<String> {
     let runtime = crate::media::ytdlp_js_runtime(cfg);
-    ["--js-runtimes", runtime.as_str(), "--geo-bypass", "--extractor-args", "youtube:player-client=ios,web"].iter().map(|s| s.to_string()).collect()
+    ["--js-runtimes", runtime.as_str(), "--geo-bypass"].iter().map(|s| s.to_string()).collect()
 }
 
 /// `--proxy` for sites that go through `main.socks` when it's configured (by way of the SSRF guard).
@@ -362,6 +363,18 @@ pub fn extract_json(stdout: &str) -> Option<Value> {
         .filter(|l| l.starts_with('{') || l.starts_with('['))
         .find_map(|l| serde_json::from_str(l).ok())
         .or_else(|| serde_json::from_str(stdout).ok())
+}
+
+/// Why YouTube gave no video, from what yt-dlp printed.
+fn youtube_refusal(err: &str) -> Option<String> {
+    let line = err.lines().map(str::trim).find_map(|l| l.strip_prefix("ERROR: [youtube] ").or_else(|| l.split_once("ERROR: [youtube] ").map(|(_, r)| r)))?;
+    // ("<video id>: <reason>")
+    let why = line.split_once(": ").map_or(line, |(_, w)| w);
+    if why.contains("not a bot") {
+        return Some("it takes this server for a bot (it does that to Tor and many proxies, see main.socks)".into());
+    }
+    let why = why.split("; please report").next().unwrap_or(why).trim();
+    Some(trunc(why, 300)).filter(|w| !w.is_empty())
 }
 
 fn referer_for(link: &str, force_host: Option<&str>) -> String {
@@ -952,6 +965,7 @@ impl Upload {
         let max_bytes = st.settings.upload_limit(cfg, level > 50 || self.large);
 
         // extension probe
+        let mut refused = None;
         let ext = match s {
             // decided by what is in it, once it is here
             Site::Discord => None,
@@ -980,6 +994,9 @@ impl Upload {
                     Ok(out) => extract_json(&out.stdout_str()).and_then(|m| m["ext"].as_str().map(str::to_string)),
                     Err(err) => {
                         tracing::warn!("[METADATA ERROR] yt-dlp failed for {shown}: {}", super::telegram::sanitize_url(&err.to_string()));
+                        if s == Site::YouTube {
+                            refused = youtube_refusal(&err.to_string());
+                        }
                         None
                     }
                 };
@@ -995,6 +1012,10 @@ impl Upload {
             .map(str::to_lowercase)
             .is_some_and(|x| cfg.mimes().values().any(|v| v.as_str() == Some(x.as_str())) || (x == "mpg" && cfg.mimes().contains_key("video/mpeg")));
         if !matches!(s, Site::Mxc | Site::Discord) && !ext_ok {
+            if let Some(why) = refused {
+                self.say(e, &format!("YouTube won't hand over the video: {why}")).await;
+                return Ok(false);
+            }
             // fix: the old message echoed the raw link — for Telegram files that includes the bot token
             let msg = trunc(&format!("lol, go f0ck yourself (mime schmime: {} for {shown})", ext.as_deref().unwrap_or("undefined")), 1024);
             self.say(e, &msg).await;
@@ -1595,12 +1616,27 @@ mod tests {
         assert!(a[0] == "--proxy" && a[1].starts_with("http://") && !a[1].contains("9050"), "{}", a[1]);
         assert_eq!(&a[a.len() - 2..], &["--", "https://youtu.be/x"]);
         assert!(a.windows(2).any(|w| w == ["-I", "1"]));
+        // naming YouTube clients breaks once YouTube cuts one off
+        assert!(!a.iter().any(|x| x.contains("player-client")));
         let a = download_args(&cfg, Site::Generic, "https://e.org/v", 104857600.0 * 3.5, "/tmp/u.%(ext)s");
         // Sites that never used main.socks still go through the SSRF guard, not the SOCKS proxy
         assert!(!a.iter().any(|x| x.contains("9050")));
         assert!(a.windows(2).any(|w| w == ["--max-filesize", "358400k"]));
         assert_eq!(a.last().unwrap(), "https://e.org/v");
         assert_eq!(referer_for("https://i.imgur.com/a.mp4", None), "https://imgur.com/");
+    }
+
+    #[test]
+    fn says_why_youtube_refused() {
+        let err = |l: &str| format!("Command 'yt-dlp --proxy http://u:p@127.0.0.1:1' failed with code Some(1): WARNING: [youtube] x: hm\n{l}");
+        let bot = youtube_refusal(&err("ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you’re not a bot. Use --cookies")).unwrap();
+        assert!(bot.contains("main.socks") && !bot.contains("127.0.0.1"), "{bot}");
+        assert_eq!(
+            youtube_refusal(&err("ERROR: [youtube] x: No video formats found!; please report this issue on  https://e.org")).unwrap(),
+            "No video formats found!"
+        );
+        assert_eq!(youtube_refusal("Command 'yt-dlp' failed with code Some(1): ERROR: [youtube] x: Video unavailable").unwrap(), "Video unavailable");
+        assert_eq!(youtube_refusal("Command 'yt-dlp' timed out"), None);
     }
 
     #[test]
