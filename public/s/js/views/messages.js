@@ -428,6 +428,22 @@
       img.dataset.fallback = '/a/default.png';
       return img;
     };
+    // The open conversation was closed: the page as /messages shows it, without loading anything. A copy
+    // of the app starts over; this one is off the page then, so its listeners and timers go (left()).
+    const leave = () => {
+      kept.drafts.delete(other.id);
+      const next = app.cloneNode(true);
+      delete next.dataset.running;
+      next.classList.remove('dm-has-thread');
+      const nothing = el('div', 'dm-nothing');
+      nothing.append(icon('envelope'), el('p', '', T.pick));
+      next.querySelector('.dm-main').replaceChildren(next.querySelector('#dm-bar'), nothing);
+      next.querySelector('.dm-find-input').value = find.value;
+      history.replaceState(history.state, '', '/messages');
+      app.replaceWith(next);
+      left();
+      window.initMessagesPage();
+    };
     const row = (c) => {
       const unread = Number(c.unread_count) || 0;
       const box = el('div', `dm-convo${unread ? ' is-unread' : ''}${other?.id === c.user_id ? ' is-open' : ''}`);
@@ -464,8 +480,7 @@
           if (!r.success) { flash(r.msg || T.failed); return; }
           convos = convos.filter((x) => x !== c);
           drawList();
-          // the open one: its messages go too, back to the list
-          if (other?.id === c.user_id && !left()) $('.dm-back-btn').click();
+          if (other?.id === c.user_id && !left()) leave();
         }));
         box.append(close);
       }

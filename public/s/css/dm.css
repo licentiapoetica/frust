@@ -290,38 +290,31 @@ html:not(.no-js) .dm-app .dm-nojs {
   text-align: center;
 }
 
-/* close: over the time, while the row is pointed at */
+/* close: its own place at the end of the row */
+.dm-convo:has(.dm-convo-close) .dm-convo-link {
+  padding-right: 50px;
+}
+
 .dm-convo-close {
   position: absolute;
-  top: 4px;
-  right: 6px;
+  top: 50%;
+  right: 11px;
   margin: 0;
-  opacity: 0;
+  transform: translateY(-50%);
 }
 
 .dm-convo-close .dm-icon-btn {
-  width: 26px;
-  height: 26px;
-  background: var(--dm-raised);
+  width: 28px;
+  height: 28px;
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
 }
 
-.dm-convo:hover .dm-convo-close,
-.dm-convo-close:focus-within {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .dm-convo.is-open .dm-convo-close {
-    opacity: 1;
-  }
-
-  .dm-convo.is-open .dm-convo-time {
-    margin-right: 24px;
-  }
-
-  html.no-js .dm-convo-close {
-    opacity: 1;
-  }
+.dm-convo-close .dm-icon-btn:hover,
+.dm-convo-close .dm-icon-btn:focus-visible {
+  background: #b93636;
+  border-color: #b93636;
+  color: #fff;
 }
 
 /* ── The open conversation ── */
@@ -593,8 +586,8 @@ html:is([theme='light'], [theme='paper']) .dm-presence.is-online {
   display: inline-block;
   width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: 64px;
+  max-width: min(200px, 100%);
+  max-height: 200px;
   vertical-align: middle;
 }
 
