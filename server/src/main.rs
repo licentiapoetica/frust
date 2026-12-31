@@ -176,10 +176,15 @@ pub(crate) async fn backfill_slugs(st: &state::AppState) {
             continue;
         }
         tracing::info!("[SLUG_BACKFILL] Found {} {table} row(s) missing slugs. Backfilling...", ids.len());
-        for id in ids {
+        // Many at a time: until an item has its slug, its links show the number
+        for ids in ids.chunks(2000) {
+            let slugs: Vec<String> = ids.iter().map(|_| util::generate_slug(11)).collect();
             let mut q = sql!("UPDATE ");
-            q.push(table).push(" SET slug = ").bind(util::generate_slug(11)).push(" WHERE id = ").bind(id).push(" AND (slug IS NULL OR slug = '')");
-            let _ = q.execute(&st.db).await;
+            q.push(table).push(" t SET slug = n.slug FROM unnest(").bind(ids.to_vec()).push("::int4[], ").bind(slugs);
+            q.push("::text[]) AS n(id, slug) WHERE t.id = n.id AND (t.slug IS NULL OR t.slug = '')");
+            if let Err(e) = q.execute(&st.db).await {
+                tracing::error!("[SLUG_BACKFILL] {table}: {e}");
+            }
         }
     }
 }
