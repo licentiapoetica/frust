@@ -31,10 +31,10 @@
 # Uploaded files are not in the dump: copy them into f0ckm-data/ (see docker-compose.yml for the folders).
 #
 # Moving from f0ck-rs (Postgres): ./install.sh --import-db f0ck.dump --import-files /path/to/f0ck-rs takes
-# a pg_dump of it the same way, turns it into f0ckm's database before it is swapped in, and brings the
-# files of the f0ck-rs folder. Uploads on the same disk are hard linked: they take no space a second time,
-# and f0ck-rs keeps its own. From another disk they are copied. Works as often as you like: try it while
-# the old site runs, then once more with a fresh dump; files that are here already are left alone.
+# a pg_dump of it the same way and turns it into f0ckm's database before it is swapped in. The uploads are
+# moved out of the f0ck-rs folder (asked first; unattended: IMPORT_FILES_MOVE=1), so stop f0ck-rs before.
+# Without --import-files only the database is imported: try that while the old site runs, then once more
+# with a fresh dump and the files.
 #
 # Postgres: a new install starts on the current version (PG_TARGET below, kept as PG_MAJOR in .env). An
 # older database is upgraded on the next run, by itself: f0ckm is stopped, the database dumped (into
@@ -649,45 +649,42 @@ esac
 # The database $1 holds a dump of f0ck-rs: f0ckm converts it there and copies the files. $2: the current
 # database (empty: none); an earlier import's thumbnails keep their names.
 F0CK_RS=
-# The uploads are most of a site's disk space. On the same disk they are hard linked: there at once,
-# without taking space a second time, and f0ck-rs keeps its own (deleting one leaves the other). Done
-# here and not in the container, whose mounts can't be linked across. The import then finds them in
-# place and only copies thumbnails and covers, which get new names.
-link_f0ck_rs_files() {
-    local d first ids to need here free
+# The uploads are most of a site's disk space, so they are moved, not copied: f0ck-rs has none afterwards.
+# Done here and not in the container, where the two folders are different mounts and a move is a copy.
+# The import then finds them in place and copies only thumbnails and covers, which get new names.
+move_f0ck_rs_files() {
+    local d first ids to need free ans
     # Docker makes f0ckm-data itself as root, the folders in it are the app user's: root only if needed
     either() { "$@" 2>/dev/null || as_root "$@"; }
-    ids="$(env_get UID):$(env_get GID)"
-    first=$(find "$IMPORT_FILES/public/b/" -type f -print -quit 2>/dev/null) || true
-    [ -n "$first" ] || return 0
-    to=f0ckm-data/b/.link-test
-    if ! either ln -f "$first" "$to"; then
-        need=$(du -sckL "$IMPORT_FILES/public/b" "$IMPORT_FILES/public/t" "$IMPORT_FILES/deleted" 2>/dev/null | tail -n 1 | cut -f 1) || true
-        # What an earlier run copied is left alone
-        here=$(du -sck f0ckm-data/b f0ckm-data/t f0ckm-data/deleted 2>/dev/null | tail -n 1 | cut -f 1) || true
-        need=$((need > here ? need - here : 0))
-        free=$(df -Pk f0ckm-data | awk 'NR == 2 { print $4 }')
-        warn "the uploads can't be linked into f0ckm-data (on another disk?), so they have to be copied: $((need / 1048576)) GB, $((free / 1048576)) GB free"
+    first=$(find "$IMPORT_FILES/public/b/" "$IMPORT_FILES/deleted/b/" -type f -print -quit 2>/dev/null) || true
+    [ -n "$first" ] || return 0        # moved by an earlier run
+    if [ "$(stat -c %d "$IMPORT_FILES/public/b/")" != "$(stat -c %d f0ckm-data/b/)" ]; then
+        need=$(du -sck "$IMPORT_FILES/public/b/" "$IMPORT_FILES/deleted/b/" 2>/dev/null | tail -n 1 | cut -f 1) || true
+        free=$(df -Pk f0ckm-data/b | awk 'NR == 2 { print $4 }')
+        warn "f0ckm-data is on another disk, so moving takes a while: $((need / 1048576)) GB, $((free / 1048576)) GB free there"
         [ "$need" -lt "$free" ] || { warn "that doesn't fit"; return 1; }
-        return 0
     fi
-    either rm -f "$to"
-    say "Linking the uploads (they take no space a second time; f0ck-rs keeps its own)"
+    if [ "${IMPORT_FILES_MOVE:-}" != 1 ]; then
+        warn "the uploads are moved out of $IMPORT_FILES (public/b and deleted/b): f0ck-rs can't show them any more, stop it first"
+        ans=; [ -t 0 ] && read -r -p "Type 'move' to continue: " ans
+        [ "$ans" = move ] || { warn "cancelled, no file was moved (unattended: IMPORT_FILES_MOVE=1; without --import-files only the database is imported)"; return 1; }
+    fi
+    say "Moving the uploads"
+    ids="$(env_get UID):$(env_get GID)"
     for d in public/b deleted/b; do
         [ -d "$IMPORT_FILES/$d" ] || continue
         to=f0ckm-data/${d#public/}
-        if [ ! -d "$to" ]; then
-            either mkdir -p "$to" || return 1
-            [ "$(stat -c %u:%g "$to")" = "$ids" ] || as_root chown "$ids" "$to" || return 1
-        fi
-        # Linking somebody else's files takes root
-        either cp -rlf "$IMPORT_FILES/$d/." "$to/" || return 1
+        [ -d "$to" ] || either mkdir -p "$to" || return 1
+        either find "$IMPORT_FILES/$d/" -mindepth 1 -maxdepth 1 ! -type d -exec mv -f -t "$to/" {} + || return 1
+        # f0ck-rs may have run as another user
+        [ -z "$(find "$to" ! \( -uid "${ids%%:*}" -gid "${ids#*:}" \) -print -quit)" ] || as_root chown -hR "$ids" "$to" || return 1
     done
 }
 import_f0ck_rs() {
     local mount=() args=(import-f0ck-rs --yes) z=
     F0CK_RS=1
     say "This is a f0ck-rs database: converting it"
+    [ -z "$2" ] || args+=(--keep-names-from "$2")
     if [ -n "$IMPORT_FILES" ]; then
         # SELinux: containers may only read files labelled for them
         [ "$(getenforce 2>/dev/null)" = Enforcing ] && z=,z
@@ -695,9 +692,11 @@ import_f0ck_rs() {
         args+=(--files /f0ck-rs)
         # Creates the data folders for the app user
         compose run --rm --no-deps f0ckm-init || return 1
-        link_f0ck_rs_files || return 1
+        # Files only move for a database that can be converted
+        say "Checking what comes over (nothing is changed yet)"
+        compose run --rm --no-deps -T -e DB_NAME="$1" f0ckm import-f0ck-rs --check </dev/null || return 1
+        move_f0ck_rs_files || return 1
     fi
-    [ -z "$2" ] || args+=(--keep-names-from "$2")
     compose run --rm --no-deps -T -e DB_NAME="$1" ${mount[@]+"${mount[@]}"} f0ckm "${args[@]}"
 }
 import_db() {

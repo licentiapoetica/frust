@@ -292,9 +292,13 @@ struct Copied {
 }
 
 /// Copies `from` to `to` unless a file of that size is there. Over a temporary name, so an
-/// interrupted copy never looks like a whole file.
+/// interrupted copy never looks like a whole file. What `to` has and `from` doesn't was moved here.
 fn copy_one(from: &Path, to: &Path) -> std::io::Result<Option<u64>> {
-    let size = std::fs::metadata(from)?.len();
+    let size = match std::fs::metadata(from) {
+        Ok(m) => m.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && to.is_file() => return Ok(None),
+        Err(e) => return Err(e),
+    };
     if std::fs::metadata(to).is_ok_and(|m| m.len() == size) {
         return Ok(None);
     }
@@ -365,7 +369,12 @@ async fn copy_files(st: &AppState, dir: &Path, old_names: &HashMap<i64, String>)
                 }
             };
             if plain {
-                one(&mut files, from.join("b").join(&old), b.join(&dest));
+                // Moved here by hand or by install.sh, it still has the old name
+                let (src, moved, to) = (from.join("b").join(&old), b.join(&old), b.join(&dest));
+                if old != dest && !src.exists() && !to.exists() && moved.is_file() {
+                    std::fs::rename(&moved, &to).with_context(|| format!("Cannot rename {}", moved.display()))?;
+                }
+                one(&mut files, src, to);
             } else {
                 files.missing.push(id);
             }
@@ -512,6 +521,35 @@ mod tests {
         assert_eq!(run(&st, &args(&["--files", &dir])).await.unwrap(), 0);
         assert_eq!(read("b/nine.webm".into()), "nine");
         assert!(run(&st, &args(&["--yes"])).await.is_err(), "not twice");
+        std::fs::remove_dir_all(&root).unwrap();
+        b.finish().await;
+    }
+
+    /// Files moved into f0ckm's folders before the import are found there, also one whose name changes.
+    #[tokio::test]
+    async fn moved_files_are_found() {
+        let Some(b) = crate::testdb::blank().await else { return };
+        load(&b.db).await;
+        sqlx::raw_sql("UPDATE items SET dest = 'bad name.webm' WHERE id = 9").execute(&b.db).await.unwrap();
+        let st = crate::testdb::state_for(&b.db);
+        let root = std::env::temp_dir().join(format!("f0ckm-f0ckrs-{}", crate::util::random_hex(6)));
+        let (old, here) = (root.join("old"), root.join("here"));
+        for d in [old.join("public/b"), here.join("b"), here.join("deleted/b")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        for f in ["b/one.png", "b/bad name.webm", "deleted/b/gone.png"] {
+            std::fs::write(here.join(f), f).unwrap();
+        }
+        let mut cfg = (*st.cfg()).clone();
+        for (d, name) in [(&mut cfg.paths.b, "b"), (&mut cfg.paths.t, "t"), (&mut cfg.paths.ca, "ca"), (&mut cfg.paths.deleted, "deleted")] {
+            *d = here.join(name);
+        }
+        st.cfg.store(std::sync::Arc::new(cfg));
+
+        assert_eq!(run(&st, &args(&["--yes", "--files", &old.to_string_lossy()])).await.unwrap(), 0);
+        let read = |p: &str| std::fs::read_to_string(here.join(p)).unwrap_or_default();
+        assert_eq!([read("b/one.png"), read("b/f0ck_9.webm"), read("deleted/b/gone.png")], ["b/one.png", "b/bad name.webm", "deleted/b/gone.png"]);
+        assert!(!here.join("b/bad name.webm").exists());
         std::fs::remove_dir_all(&root).unwrap();
         b.finish().await;
     }
