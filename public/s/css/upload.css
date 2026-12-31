@@ -1071,6 +1071,10 @@
 
 .upload-form .tag-suggestions {
     position: absolute !important;
+    /* above the field, in every frontend (only f0ckm loads f0ckm.css, which says the same) */
+    top: auto;
+    bottom: 100%;
+    left: 0;
     min-width: 220px;
     max-width: 320px;
     max-height: 260px;
@@ -1079,7 +1083,7 @@
     border: 1px solid var(--black, #000) !important;
     border-radius: 6px !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;
-    margin-top: 8px !important; /* Spacing from input */
+    margin: 0 0 8px !important; /* Spacing from input */
     display: none; /* Controlled by JS .style.display */
     z-index: 200000 !important;
     animation: tagDropIn 0.15s ease-out !important;
