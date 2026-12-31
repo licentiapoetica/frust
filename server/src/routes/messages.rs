@@ -5,6 +5,13 @@
 //! opaque ciphertext. Live delivery: the `private_messages` insert trigger sends
 //! `pg_notify('private_message', …)`, which the notifications hub forwards to the recipient.
 //!
+//! Keys: every account has one public key (`user_pubkeys`); its private half is in the member's
+//! browser and, locked with their recovery words, in `user_dm_keyvault`. A replaced key moves to
+//! `user_pubkey_history`, so the other side can still read what was written with it.
+//!
+//! Without JavaScript nothing can be decrypted: the pages then list the conversations and show
+//! messages that were stored unencrypted (`websrv.dm_unencrypted`), which also makes the form work.
+//!
 //! Changes from the old code:
 //! * `/api/dm/send` no longer sends its own `pg_notify` on top of the insert trigger (the recipient
 //!   got every message event twice).
@@ -32,6 +39,14 @@ use std::time::Duration;
 
 /// 50 MB plaintext; the ciphertext is sent as binary, framing etc. ×1.4 like before.
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
+/// The `iv` of a message or file that is stored as it is.
+const UNENCRYPTED: &str = "unencrypted";
+/// Seen this recently: online.
+const ONLINE_SECS: i64 = 300;
+/// How many replaced public keys of an account are kept.
+const OLD_KEYS: i32 = 20;
+/// Messages per page of a conversation.
+const PAGE: usize = 50;
 const MAX_CIPHERTEXT: u64 = (MAX_BYTES as f64 * 1.4) as u64 + 1;
 
 pub fn register(r: &mut Router) {
@@ -122,37 +137,111 @@ async fn pubkey_upload(st: AppState, mut req: Req) -> Res {
         Some(Value::String(f)) if !f.is_empty() => Some(f.chars().take(256).collect()),
         _ => None,
     };
-    match serde_json::from_str::<Value>(pubkey) {
-        Ok(Value::Object(k)) => {
-            if k.get("kty").and_then(Value::as_str) != Some("EC") || k.get("crv").and_then(Value::as_str) != Some("P-256") {
-                return jfail(400, "Invalid key type — expected EC P-256");
-            }
-        }
+    let key_id = match serde_json::from_str::<Value>(pubkey) {
+        Ok(k @ Value::Object(_)) => match key_id(&k) {
+            Some(id) => id,
+            None => return jfail(400, "Invalid key type — expected EC P-256"),
+        },
         Ok(Value::Null) | Err(_) => return jfail(400, "Invalid JSON"),
         Ok(_) => return jfail(400, "Invalid key type — expected EC P-256"),
+    };
+    // `replace`: the member chose this key (recovery words, a fresh start). Without it a browser
+    // only registers the first key: a second one would lock the browser that has the other out.
+    let replace = body.get("replace").is_some_and(crate::config::truthy);
+    let r: anyhow::Result<bool> = async {
+        let mut tx = st.db.begin().await?;
+        // one at a time per account, also when it has no key yet
+        sql!(r#"SELECT id FROM "user" WHERE id = "#, me(&s), " FOR UPDATE").execute(&mut *tx).await?;
+        let current = sql!("SELECT pubkey FROM user_pubkeys WHERE user_id = ", me(&s)).fetch_optional(&mut *tx).await?;
+        if let Some(old) = current.as_ref().map(|c| c.string("pubkey")) {
+            let old_id = serde_json::from_str::<Value>(&old).ok().as_ref().and_then(self::key_id);
+            if old_id.as_deref() == Some(key_id.as_str()) {
+                return Ok(true);
+            }
+            if !replace {
+                let used = sql!(
+                    "SELECT 1 WHERE EXISTS (SELECT 1 FROM user_dm_keyvault WHERE user_id = ",
+                    me(&s),
+                    ") OR EXISTS (SELECT 1 FROM private_messages WHERE sender_id = ",
+                    me(&s),
+                    " OR recipient_id = ",
+                    me(&s),
+                    ")"
+                );
+                if used.fetch_optional(&mut *tx).await?.is_some() {
+                    return Ok(false);
+                }
+            }
+            if let Some(old_id) = old_id {
+                sql!(
+                    "INSERT INTO user_pubkey_history (user_id, key_id, pubkey) VALUES (",
+                    me(&s),
+                    ", ",
+                    old_id,
+                    ", ",
+                    old,
+                    ") ON CONFLICT (user_id, key_id) DO UPDATE SET replaced_at = now()"
+                )
+                .execute(&mut *tx)
+                .await?;
+                sql!(
+                    "DELETE FROM user_pubkey_history WHERE user_id = ",
+                    me(&s),
+                    " AND (key_id = ",
+                    key_id.as_str(),
+                    " OR key_id NOT IN (SELECT key_id FROM user_pubkey_history WHERE user_id = ",
+                    me(&s),
+                    " ORDER BY replaced_at DESC LIMIT ",
+                    OLD_KEYS,
+                    "))"
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        sql!(
+            "INSERT INTO user_pubkeys (user_id, pubkey, fingerprint, updated_at) VALUES (",
+            me(&s),
+            ", ",
+            pubkey,
+            ", ",
+            fingerprint,
+            ", NOW()) ON CONFLICT (user_id) DO UPDATE SET pubkey = EXCLUDED.pubkey, fingerprint = EXCLUDED.fingerprint, updated_at = NOW()"
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
     }
-    let r = sql!(
-        "INSERT INTO user_pubkeys (user_id, pubkey, fingerprint, updated_at) VALUES (",
-        me(&s),
-        ", ",
-        pubkey,
-        ", ",
-        fingerprint,
-        ", NOW()) ON CONFLICT (user_id) DO UPDATE SET pubkey = EXCLUDED.pubkey, fingerprint = EXCLUDED.fingerprint, updated_at = NOW()"
-    )
-    .execute(&st.db)
     .await;
     match r {
-        Ok(_) => j(json!({ "success": true }), 200),
+        Ok(true) => j(json!({ "success": true }), 200),
+        Ok(false) => j(json!({ "success": false, "conflict": true, "msg": "This account has another key" }), 409),
         Err(e) => db_error(e, "pubkey upsert"),
     }
+}
+
+/// What makes a public key the same one, however its JSON is written: its point. None for anything
+/// that isn't a public P-256 key (a private one has `d` and must never get here).
+fn key_id(k: &Value) -> Option<String> {
+    let part = |n: &str| k.get(n).and_then(Value::as_str).filter(|p| p.len() == 43 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+    let ec = k.get("kty").and_then(Value::as_str) == Some("EC") && k.get("crv").and_then(Value::as_str) == Some("P-256");
+    if !ec || k.get("d").is_some() {
+        return None;
+    }
+    Some(format!("{}.{}", part("x")?, part("y")?))
 }
 
 async fn pubkey_get(st: AppState, req: Req) -> Res {
     gate!(st, req);
     let Some(uid) = param_i32(&req, "userId") else { return jfail(404, "No key registered for this user") };
+    let old = sql!("SELECT pubkey FROM user_pubkey_history WHERE user_id = ", uid, " ORDER BY replaced_at DESC").fetch_scalar_list::<String, _>(&st.db).await;
+    let old = match old {
+        Ok(o) => o,
+        Err(e) => return db_error(e, "old pubkeys fetch"),
+    };
     match sql!("SELECT pubkey, fingerprint FROM user_pubkeys WHERE user_id = ", uid).fetch_optional(&st.db).await {
-        Ok(Some(r)) => j(json!({ "success": true, "pubkey": r.val("pubkey"), "fingerprint": r.val("fingerprint") }), 200),
+        Ok(Some(r)) => j(json!({ "success": true, "pubkey": r.val("pubkey"), "fingerprint": r.val("fingerprint"), "old": old }), 200),
         Ok(None) => jfail(404, "No key registered for this user"),
         Err(e) => db_error(e, "pubkey fetch"),
     }
@@ -211,10 +300,11 @@ async fn keyvault_delete(st: AppState, req: Req) -> Res {
 
 // ── Conversations ───────────────────────────────────────────────────────────
 
-async fn conversations(st: AppState, req: Req) -> Res {
-    let s = gate!(st, req);
-    let id = me(&s);
-    let q = sql!(
+/// The conversations of an account, newest first: who with, how many unread, and the last message as
+/// it is stored (the browser decrypts it for the preview; a very long one is left out).
+async fn conversation_rows(st: &AppState, id: i32) -> anyhow::Result<Vec<Row>> {
+    let online_since = crate::util::now_secs() - ONLINE_SECS;
+    sql!(
         "WITH convos AS (
             SELECT CASE WHEN sender_id = ",
         id,
@@ -232,7 +322,12 @@ async fn conversations(st: AppState, req: Req) -> Res {
         " AND is_read = false GROUP BY sender_id
         )
         SELECT u.id AS user_id, u.user AS username, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name,
-               pm.created_at AS last_message_at, COALESCE(uc.unread, 0) AS unread_count
+               pm.created_at AS last_message_at, COALESCE(uc.unread, 0) AS unread_count,
+               pm.id AS last_id, pm.sender_id AS last_sender_id, pm.is_read AS last_read, pm.edited_at AS last_edited_at, pm.iv AS last_iv,
+               CASE WHEN length(pm.ciphertext) <= 8192 THEN pm.ciphertext END AS last_ciphertext,
+               (NOT u.banned AND COALESCE(u.last_seen, 0) > ",
+        online_since,
+        ") AS online
         FROM convos c
         JOIN \"user\" u ON u.id = c.other_id
         LEFT JOIN user_options uo ON uo.user_id = u.id
@@ -242,9 +337,15 @@ async fn conversations(st: AppState, req: Req) -> Res {
         id,
         " AND ucs.other_id = c.other_id
         WHERE (ucs.is_hidden IS NULL OR ucs.is_hidden = false)
-        ORDER BY pm.created_at DESC"
-    );
-    match q.fetch_all(&st.db).await {
+        ORDER BY pm.id DESC"
+    )
+    .fetch_all(&st.db)
+    .await
+}
+
+async fn conversations(st: AppState, req: Req) -> Res {
+    let s = gate!(st, req);
+    match conversation_rows(&st, me(&s)).await {
         Ok(rows) => j(json!({ "success": true, "conversations": rows }), 200),
         Err(e) => db_error(e, "conversations"),
     }
@@ -255,65 +356,94 @@ fn qs_id(req: &Req, name: &str) -> Option<i64> {
     req.query(name).and_then(js_parse_int).filter(|n| *n != 0)
 }
 
-async fn thread(st: AppState, req: Req) -> Res {
-    let s = gate!(st, req);
-    let Some(other_id) = param_i32(&req, "userId") else { return jfail(404, "User not found") };
-    let before = qs_id(&req, "before");
-    let after = qs_id(&req, "after");
-    let limit: usize = 50;
+/// Which part of a conversation: the newest messages, those older / newer than a message, or one.
+enum Span {
+    Last,
+    Before(i64),
+    After(i64),
+    Only(i64),
+}
 
-    let Some(other) = sql!(r#"SELECT id, "user" FROM "user" WHERE id = "#, other_id, " LIMIT 1").fetch_optional(&st.db).await? else {
-        return jfail(404, "User not found");
-    };
-    let r: anyhow::Result<Vec<Row>> = async {
-        sql!(
-            "INSERT INTO user_conversation_states (user_id, other_id, is_hidden) VALUES (",
-            me(&s),
-            ", ",
-            other_id,
-            ", false) ON CONFLICT (user_id, other_id) DO UPDATE SET is_hidden = false"
-        )
-        .execute(&st.db)
-        .await?;
-        let mut q = sql!(
-            "SELECT pm.id, pm.sender_id, pm.recipient_id, pm.ciphertext, pm.iv, pm.is_read, pm.created_at, pm.edited_at
-             FROM private_messages pm
-             WHERE ((pm.sender_id = ",
-            me(&s),
-            " AND pm.recipient_id = ",
-            other_id,
-            ") OR (pm.sender_id = ",
-            other_id,
-            " AND pm.recipient_id = ",
-            me(&s),
-            "))"
-        );
-        if let Some(a) = after {
-            q.push(" AND pm.id > ").bind(a);
+/// Messages between two accounts, oldest first, and whether there are older ones.
+async fn thread_rows(st: &AppState, me: i32, other: i32, part: Span) -> anyhow::Result<(Vec<Row>, bool)> {
+    let mut q = sql!(
+        "SELECT pm.id, pm.sender_id, pm.recipient_id, pm.ciphertext, pm.iv, pm.is_read, pm.created_at, pm.edited_at
+         FROM private_messages pm
+         WHERE ((pm.sender_id = ",
+        me,
+        " AND pm.recipient_id = ",
+        other,
+        ") OR (pm.sender_id = ",
+        other,
+        " AND pm.recipient_id = ",
+        me,
+        "))"
+    );
+    let newest_first = matches!(part, Span::Last | Span::Before(_));
+    match part {
+        Span::Last => {}
+        Span::Before(id) => {
+            q.push(" AND pm.id < ").bind(id);
         }
-        if let Some(b) = before {
-            q.push(" AND pm.id < ").bind(b);
+        Span::After(id) => {
+            q.push(" AND pm.id > ").bind(id);
         }
-        if after.is_some() {
-            q.push(" ORDER BY pm.id ASC LIMIT 200");
-        } else {
-            q.push(&format!(" ORDER BY pm.id DESC LIMIT {}", limit + 1));
+        Span::Only(id) => {
+            q.push(" AND pm.id = ").bind(id);
         }
-        q.fetch_all(&st.db).await
     }
-    .await;
-    let mut messages = match r {
-        Ok(m) => m,
-        Err(e) => return db_error(e, "thread fetch"),
-    };
-    let has_more = after.is_none() && messages.len() > limit;
+    if newest_first {
+        q.push(&format!(" ORDER BY pm.id DESC LIMIT {}", PAGE + 1));
+    } else {
+        q.push(" ORDER BY pm.id ASC LIMIT 200");
+    }
+    let mut messages = q.fetch_all(&st.db).await?;
+    let has_more = newest_first && messages.len() > PAGE;
     if has_more {
         messages.pop();
     }
-    if after.is_none() {
+    if newest_first {
         messages.reverse();
     }
-    j(json!({ "success": true, "messages": messages, "hasMore": has_more, "other": other }), 200)
+    Ok((messages, has_more))
+}
+
+/// An opened conversation is back in the list.
+async fn unhide(st: &AppState, me: i32, other: i32) -> anyhow::Result<()> {
+    sql!("UPDATE user_conversation_states SET is_hidden = false WHERE user_id = ", me, " AND other_id = ", other, " AND is_hidden").execute(&st.db).await?;
+    Ok(())
+}
+
+async fn thread(st: AppState, req: Req) -> Res {
+    let s = gate!(st, req);
+    let Some(other_id) = param_i32(&req, "userId") else { return jfail(404, "User not found") };
+    let part = match (qs_id(&req, "only"), qs_id(&req, "after"), qs_id(&req, "before")) {
+        (Some(id), ..) => Span::Only(id),
+        (_, Some(id), _) => Span::After(id),
+        (.., Some(id)) => Span::Before(id),
+        _ => Span::Last,
+    };
+    let Some(other) = sql!(r#"SELECT id, "user" FROM "user" WHERE id = "#, other_id, " LIMIT 1").fetch_optional(&st.db).await? else {
+        return jfail(404, "User not found");
+    };
+    if matches!(part, Span::Last)
+        && let Err(e) = unhide(&st, me(&s), other_id).await
+    {
+        return db_error(e, "thread fetch");
+    }
+    match thread_rows(&st, me(&s), other_id, part).await {
+        Ok((messages, has_more)) => j(json!({ "success": true, "messages": messages, "hasMore": has_more, "other": other }), 200),
+        Err(e) => db_error(e, "thread fetch"),
+    }
+}
+
+/// Tell the open message pages of both sides about a change (`kind`: edit, delete, read) that the
+/// insert trigger doesn't. Only ids travel; pages fetch what they show.
+async fn tell(st: &AppState, kind: &str, by: i32, sender: i32, recipient: i32, id: Option<i64>) {
+    let ev = json!({ "kind": kind, "by": by, "sender_id": sender, "recipient_id": recipient, "id": id });
+    if let Err(e) = sql!("SELECT pg_notify('private_message', ", ev.to_string(), ")").execute(&st.db).await {
+        tracing::error!("[DM] pg_notify {kind} failed: {e}");
+    }
 }
 
 /// Ciphertext + IV from the body, with the old bounds; `Err` is the response.
@@ -340,9 +470,17 @@ async fn send(st: AppState, mut req: Req) -> Res {
         return jfail(400, "Can't DM yourself");
     }
     let body = req.post_value().await;
-    let (ct, iv) = match cipher_fields(&body) {
-        Ok(x) => x,
-        Err(r) => return r,
+    // `text`: the plain form (no JavaScript), only where messages are stored unencrypted anyway
+    let plain = body_str(&body, "text").map(|t| t.replace("\r\n", "\n").trim().to_string());
+    let (ct, iv) = match plain {
+        Some(_) if !st.settings.dm_unencrypted() => return jfail(400, "Messages on this site are encrypted in the browser"),
+        Some(t) if t.is_empty() => return jfail(400, "Write something first"),
+        Some(t) if t.chars().count() > 4000 => return jfail(413, "This message is too long"),
+        Some(t) => (t, UNENCRYPTED.to_string()),
+        None => match cipher_fields(&body) {
+            Ok(x) => x,
+            Err(r) => return r,
+        },
     };
     if sql!(r#"SELECT id FROM "user" WHERE id = "#, recipient, " LIMIT 1").fetch_optional(&st.db).await?.is_none() {
         return jfail(404, "Recipient not found");
@@ -394,7 +532,12 @@ async fn mark_read(st: AppState, req: Req) -> Res {
         .execute(&st.db)
         .await
     {
-        Ok(_) => j(json!({ "success": true }), 200),
+        Ok(n) => {
+            if n > 0 {
+                tell(&st, "read", me(&s), other_id, me(&s), None).await;
+            }
+            j(json!({ "success": true }), 200)
+        }
         Err(e) => db_error(e, "read mark"),
     }
 }
@@ -419,12 +562,15 @@ async fn edit_message(st: AppState, mut req: Req) -> Res {
         msg_id,
         " AND sender_id = ",
         me(&s),
-        " RETURNING id, edited_at"
+        " RETURNING id, edited_at, recipient_id"
     )
     .fetch_optional(&st.db)
     .await;
     match r {
-        Ok(Some(row)) => j(json!({ "success": true, "id": row.val("id"), "edited_at": row.val("edited_at") }), 200),
+        Ok(Some(row)) => {
+            tell(&st, "edit", me(&s), me(&s), row.i64("recipient_id").unwrap_or(0) as i32, Some(msg_id)).await;
+            j(json!({ "success": true, "id": row.val("id"), "edited_at": row.val("edited_at") }), 200)
+        }
         Ok(None) => jfail(404, "Not found or not yours"),
         Err(e) => db_error(e, "edit message"),
     }
@@ -451,9 +597,11 @@ async fn delete_message(st: AppState, mut req: Req) -> Res {
     let Some(msg_id) = req.param("msgId").and_then(|m| m.parse::<i64>().ok()) else { return jfail(404, "Not found or not yours") };
     let body = req.post_value().await;
     let ids = attachment_ids(&body);
-    if sql!("SELECT id FROM private_messages WHERE id = ", msg_id, " AND sender_id = ", me(&s), " LIMIT 1").fetch_optional(&st.db).await?.is_none() {
+    let Some(msg) =
+        sql!("SELECT recipient_id FROM private_messages WHERE id = ", msg_id, " AND sender_id = ", me(&s), " LIMIT 1").fetch_optional(&st.db).await?
+    else {
         return jfail(404, "Not found or not yours");
-    }
+    };
     let r: anyhow::Result<()> = async {
         if !ids.is_empty() {
             let own: Vec<i64> = sql!("SELECT id FROM dm_attachments WHERE id = ANY(", ids, ") AND sender_id = ", me(&s)).fetch_scalar_list(&st.db).await?;
@@ -469,7 +617,10 @@ async fn delete_message(st: AppState, mut req: Req) -> Res {
     }
     .await;
     match r {
-        Ok(()) => j(json!({ "success": true }), 200),
+        Ok(()) => {
+            tell(&st, "delete", me(&s), me(&s), msg.i64("recipient_id").unwrap_or(0) as i32, Some(msg_id)).await;
+            j(json!({ "success": true }), 200)
+        }
         Err(e) => db_error(e, "delete message"),
     }
 }
@@ -503,7 +654,7 @@ async fn presence(st: AppState, req: Req) -> Res {
     match sql!(r#"SELECT last_seen FROM "user" WHERE id = "#, uid, " AND banned = false LIMIT 1").fetch_optional(&st.db).await {
         Ok(Some(r)) => {
             let last_seen = r.i64("last_seen").unwrap_or(0);
-            let online = crate::util::now_secs() - last_seen < 300;
+            let online = crate::util::now_secs() - last_seen < ONLINE_SECS;
             j(json!({ "success": true, "online": online, "last_seen": last_seen }), 200)
         }
         Ok(None) => jfail(404, "User not found"),
@@ -541,34 +692,38 @@ fn not_found_page(msg: &str) -> Res {
     Ok(reply(404, "text/html", msg.to_string()))
 }
 
-fn page_data(st: &AppState, req: &Req) -> serde_json::Map<String, Value> {
+/// What both pages show: the conversation list, and for a conversation (`other`) its newest messages
+/// (used without JavaScript; the script loads and decrypts them itself).
+async fn page_data(st: &AppState, req: &Req, me: i32) -> anyhow::Result<serde_json::Map<String, Value>> {
     let cfg = st.cfg();
     let mut m = serde_json::Map::new();
     m.insert("session".into(), req.session_value());
     m.insert("hidePagination".into(), Value::Bool(true));
     m.insert("link".into(), json!({ "main": "/messages", "path": "/" }));
     m.insert("domain".into(), cfg.get("main.url.domain").clone());
-    m
+    m.insert("me_id".into(), json!(me));
+    m.insert("conversations".into(), json!(conversation_rows(st, me).await?));
+    Ok(m)
 }
 
 async fn inbox_page(st: AppState, req: Req) -> Res {
     if !st.settings.private_messages() {
         return not_found_page("Not found");
     }
-    if req.session.is_none() {
-        return Ok(redirect("/login"));
+    let Some(s) = req.session.clone() else { return Ok(redirect("/login")) };
+    // "New message" without JavaScript
+    if let Some(to) = req.query("to").map(|t| t.trim().trim_start_matches('@')).filter(|t| !t.is_empty()) {
+        return Ok(redirect(&format!("/messages/{}", crate::util::encode_uri_component(&to.to_lowercase()))));
     }
-    let body = crate::tpl::render(&st, Some(&req), "messages", Value::Object(page_data(&st, &req)));
-    Ok(crate::http::html(body))
+    let data = page_data(&st, &req, me(&s)).await?;
+    Ok(crate::http::html(crate::tpl::render(&st, Some(&req), "messages", Value::Object(data))))
 }
 
 async fn conversation_page(st: AppState, req: Req) -> Res {
     if !st.settings.private_messages() {
         return not_found_page("Not found");
     }
-    if req.session.is_none() {
-        return Ok(redirect("/login"));
-    }
+    let Some(s) = req.session.clone() else { return Ok(redirect("/login")) };
     let Some(uname) = req.param("username").and_then(crate::util::decode_uri_component) else { return not_found_page("User not found") };
     let row = sql!(
         r#"SELECT u.id, u.user, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name
@@ -578,11 +733,33 @@ async fn conversation_page(st: AppState, req: Req) -> Res {
     )
     .fetch_optional(&st.db)
     .await?;
-    let Some(other) = row else { return not_found_page("User not found") };
-    let mut data = page_data(&st, &req);
-    data.insert("other".into(), Value::Object(other));
-    let body = crate::tpl::render(&st, Some(&req), "messages-conversation", Value::Object(data));
-    Ok(crate::http::html(body))
+    let mut data;
+    let mut code = 200;
+    match row {
+        Some(other) => {
+            let other_id = other.i64("id").unwrap_or(0) as i32;
+            if other_id == me(&s) {
+                return Ok(redirect("/messages"));
+            }
+            unhide(&st, me(&s), other_id).await?;
+            data = page_data(&st, &req, me(&s)).await?;
+            let part = qs_id(&req, "before").map_or(Span::Last, Span::Before);
+            let (messages, has_more) = thread_rows(&st, me(&s), other_id, part).await?;
+            data.insert("messages".into(), json!(messages));
+            data.insert("has_more".into(), json!(has_more));
+            data.insert("other".into(), Value::Object(other));
+        }
+        None => {
+            code = 404;
+            data = page_data(&st, &req, me(&s)).await?;
+            data.insert("missing".into(), json!(uname));
+        }
+    }
+    let mut page = crate::http::html(crate::tpl::render(&st, Some(&req), "messages-conversation", Value::Object(data)));
+    if code == 404 {
+        *page.status_mut() = axum::http::StatusCode::NOT_FOUND;
+    }
+    Ok(page)
 }
 
 // ── Encrypted attachments (dm_attachment_handler.mjs) ───────────────────────
@@ -818,6 +995,16 @@ mod tests {
         assert_eq!(attachment_ids(&json!({ "attachment_ids[]": "3,4, 5" })), vec![3, 4, 5]);
         assert_eq!(attachment_ids(&json!({ "attachment_ids": ["7", 8, "x", "-1"] })), vec![7, 8]);
         assert_eq!(attachment_ids(&json!({})), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn key_ids() {
+        let (x, y) = ("a".repeat(43), "b".repeat(43));
+        let k = json!({ "kty": "EC", "crv": "P-256", "x": x, "y": y, "ext": true });
+        assert_eq!(key_id(&k), Some(format!("{x}.{y}")));
+        assert_eq!(key_id(&json!({ "kty": "EC", "crv": "P-256", "x": x, "y": y, "d": "secret" })), None, "a private key");
+        assert_eq!(key_id(&json!({ "kty": "RSA", "x": x, "y": y })), None);
+        assert_eq!(key_id(&json!({ "kty": "EC", "crv": "P-256", "x": x })), None);
     }
 
     #[test]

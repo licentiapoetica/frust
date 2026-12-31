@@ -20115,6 +20115,9 @@ class NotificationSystem {
               warningModal.style.display = 'flex';
               document.body.classList.add('modal-open');
           }
+        } else if (data.type === 'dm_update') {
+          // sent from another tab, edited, deleted or read (messages.js, views/messages.js)
+          window.dispatchEvent(new CustomEvent('dm:update', { detail: data.data }));
         } else if (data.type === 'private_message') {
           window.f0ckDebug(`[SSE] Private message received from user ${data.data?.sender_id}`);
           // Dispatch event for messages.js thread live-update

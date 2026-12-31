@@ -1165,10 +1165,21 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             }
         }
         "private_message" => {
+            // A new message (the insert trigger) is announced to its recipient. Everything else only
+            // keeps open message pages up to date, on both sides and in every tab: `kind` is new
+            // (do not disturb: no announcement), sent, edit, delete or read (messages.rs, `tell`)
+            let kind = data["kind"].as_str();
             let ev = json!({ "type": "private_message", "data": { "id": data["id"], "sender_id": data["sender_id"], "created_at": data["created_at"] } });
+            let update = |kind: &str, with: &Value| json!({ "type": "dm_update", "data": { "kind": kind, "id": data["id"], "with": with, "by": data["by"] } });
             for c in HUB.snapshot() {
-                if same_user(&c, &data["recipient_id"]) && !c.prefs.lock().do_not_disturb {
-                    c.send(&ev);
+                if same_user(&c, &data["recipient_id"]) {
+                    if kind.is_none() && !c.prefs.lock().do_not_disturb {
+                        c.send(&ev);
+                    } else {
+                        c.send(&update(kind.unwrap_or("new"), &data["sender_id"]));
+                    }
+                } else if same_user(&c, &data["sender_id"]) {
+                    c.send(&update(kind.unwrap_or("sent"), &data["recipient_id"]));
                 }
             }
         }

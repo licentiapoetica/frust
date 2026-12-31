@@ -17,6 +17,7 @@
 @layer f0ck-shell-important, f0ckm, fa, f0ck-shell-reset;
 @import url("/s/css/f0ckm.css") layer(f0ckm);
 @import url("/s/css/privacy.css") layer(f0ckm);
+@import url("/s/css/dm.css") layer(f0ckm);
 @import url("/s/fa/all.min.css") layer(fa);
 
 /* ── frontend palette → the theme variables f0ckm.css uses ── */
@@ -102,7 +103,6 @@ html.f0ck-shell .f0ck-shell-page {
 }
 
 .f0ck-shell-page .adm-header,
-.f0ck-shell-page .messages-header,
 .f0ck-shell-page #settings-page-header,
 .f0ck-shell-page .mq-header,
 .f0ck-shell-page .pending-header {
@@ -116,7 +116,6 @@ html.f0ck-shell .f0ck-shell-page {
 .f0ck-shell-page .adm-card,
 .f0ck-shell-page fieldset,
 .f0ck-shell-page .settings-section,
-.f0ck-shell-page .dm-inbox-list,
 .f0ck-shell-page .mq-card {
   background: var(--fe-surface, #282828);
   border: 1px solid var(--fe-border, #444);
@@ -206,19 +205,9 @@ html.f0ck-shell .f0ck-shell-page {
   z-index: 5;
 }
 
-.f0ck-shell-page .messages-page {
-  max-width: none;
-  padding: 0;
-}
-
 .f0ck-shell-page .messages-convo-page {
   background: var(--fe-surface, #282828);
   border: 1px solid var(--fe-border, #444);
-  max-width: none;
-}
-
-.f0ck-shell-page .dm-thread {
-  background: var(--fe-surface-2, #191919);
 }
 
 /* f0ckm.css lays some of these pages out with !important (fixed title bars, a full-viewport DM
@@ -286,16 +275,15 @@ html.f0ck-shell .f0ck-shell-page {
     padding-bottom: 15px !important;
   }
 
-  /* the DM conversation: a box in the column instead of a fixed full-viewport pane */
+  /* the messages: a box in the column instead of a fixed full-viewport pane */
   .f0ck-shell-page #main.messages-convo-page {
-    height: calc(100vh - 110px) !important;
+    height: calc(100vh - var(--fe-dm-around, 110px)) !important;
+    height: calc(100dvh - var(--fe-dm-around, 110px)) !important;
     min-height: 420px !important;
   }
 
   .f0ck-shell-page .messages-convo-page {
     bottom: auto !important;
-    display: flex !important;
-    flex-direction: column !important;
     left: auto !important;
     position: relative !important;
     right: auto !important;

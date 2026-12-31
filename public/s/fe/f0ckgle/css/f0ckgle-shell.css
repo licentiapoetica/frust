@@ -94,3 +94,14 @@ html.f0ck-shell .f0ck-shell-page {
     overflow-x: clip;
   }
 }
+
+/* the messages fill what the taller header leaves of the window (f0ck-shell.css) */
+html.f0ck-shell {
+  --fe-dm-around: 155px;
+}
+
+@media (max-width: 760px) {
+  html.f0ck-shell {
+    --fe-dm-around: 240px;
+  }
+}

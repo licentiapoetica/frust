@@ -644,6 +644,7 @@ pub(crate) async fn delete_account(st: &AppState, uid: i32) -> anyhow::Result<St
             "user_sessions",
             "user_options",
             "user_pubkeys",
+            "user_pubkey_history",
             "user_video_views",
             "comment_subscriptions",
             "notifications",

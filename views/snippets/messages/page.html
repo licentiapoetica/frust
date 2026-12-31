@@ -1,0 +1,123 @@
+{#- Messages: the conversations on the left, the open one on the right (phones: one at a time).
+    messages.html (nothing open) and messages-conversation.html (`other`, `messages`, `has_more`; or
+    `missing`: no such member) both show it. Rendered here for visitors without JavaScript; with it
+    /s/js/views/messages.js decrypts and keeps everything live, building the same markup.
+    CSS: /s/css/dm.css (in a frontend's shell it comes with f0ck-shell.css). -#}
+{%- set csrf = session.csrf_token -%}
+{%- set here = "/messages/" ~ (other.user|lower|encode_uri_component) if other is defined and other else "/messages" -%}
+<div class="pagewrapper">
+<div id="main" class="messages-page messages-convo-page">
+{% if not dm_in_shell %}<link rel="stylesheet" href="/s/css/dm.css?v={{ mtime("/public/s/css/dm.css") }}">{% endif %}
+<div id="dm-app" class="dm-app{% if (other is defined and other) or (missing is defined and missing) %} dm-has-thread{% endif %}" data-me="{{ me_id }}">
+<script type="application/json" id="messages-data">{{ {
+  "you": t("messages.you"), "file": t("messages.file"), "locked_preview": t("messages.locked_preview"), "none": t("messages.none"), "none_match": t("messages.none_match"),
+  "new_with": t("messages.new_with"), "close": t("messages.close"), "close_ask": t("messages.close_ask"), "cancel": t("comments.cancel"),
+  "online": t("messages.online"), "last_seen": t("messages.last_seen"), "today": t("messages.today"), "yesterday": t("messages.yesterday"),
+  "new_line": t("messages.new_line"), "start": t("messages.start"), "older": t("messages.older"), "edited": t("messages.edited"), "read": t("messages.read"),
+  "unreadable": t("messages.unreadable"), "sending": t("messages.sending"), "encrypting": t("messages.encrypting"), "uploading": t("messages.uploading"),
+  "not_sent": t("messages.not_sent"), "retry": t("messages.retry"), "discard": t("messages.discard"),
+  "reply": t("messages.reply"), "copy": t("messages.copy"), "copied": t("messages.copied"), "edit": t("messages.edit"), "delete": t("messages.delete"), "delete_ask": t("messages.delete_ask"), "save": t("messages.save"),
+  "attach": t("messages.attach"), "too_big": t("messages.too_big"), "wrong_type": t("messages.wrong_type"), "remove": t("messages.remove"), "download": t("messages.download"), "gone": t("messages.gone"), "drop": t("messages.drop"),
+  "to_newest": t("messages.to_newest"), "placeholder": t("messages.input_placeholder"),
+  "no_key": t("messages.no_key"), "locked": t("messages.locked"), "locked_btn": t("messages.locked_btn"), "elsewhere": t("messages.elsewhere"), "start_over": t("messages.start_over"),
+  "start_over_ask": t("messages.start_over_ask"), "backup": t("messages.backup"), "backup_btn": t("messages.backup_btn"), "later": t("messages.later"), "no_crypto": t("messages.no_crypto"),
+  "words_title": t("messages.words_title"), "words_text": t("messages.words_text"), "words_copy": t("messages.words_copy"), "words_ack": t("messages.words_ack"), "words_new": t("messages.words_new"),
+  "restore_title": t("messages.restore_title"), "restore_text": t("messages.restore_text"), "restore_btn": t("messages.restore_btn"), "restore_wrong": t("messages.restore_wrong"), "restore_all": t("messages.restore_all"),
+  "keys_title": t("messages.keys_title"), "keys_ok": t("messages.keys_ok"), "keys_unsaved": t("messages.keys_unsaved"), "failed": t("messages.failed")
+}|tojson }}</script>
+
+<aside class="dm-side">
+    <header class="dm-side-head">
+        <h2>{{ t("messages.page_title") }}</h2>
+        <button type="button" class="dm-icon-btn dm-js dm-keys-btn" title="{{ t("messages.manage_keys") }}" aria-label="{{ t("messages.manage_keys") }}"><i class="fa-solid fa-key"></i></button>
+    </header>
+    <form class="dm-find" action="/messages" method="get" role="search" autocomplete="off">
+        <input type="text" name="to" class="dm-find-input" placeholder="{{ t("messages.find") }}" aria-label="{{ t("messages.find") }}" maxlength="64">
+        <button type="submit" class="dm-icon-btn dm-nojs" title="{{ t("messages.open") }}" aria-label="{{ t("messages.open") }}"><i class="fa-solid fa-arrow-right"></i></button>
+    </form>
+    <div id="dm-inbox-list" class="dm-list">
+        {% for c in conversations %}
+        <div class="dm-convo{% if c.unread_count|int > 0 %} is-unread{% endif %}{% if other is defined and other and other.id == c.user_id %} is-open{% endif %}" data-user-id="{{ c.user_id }}">
+            <a class="dm-convo-link" href="/messages/{{ c.username|lower|encode_uri_component }}">
+                <span class="dm-avatar-wrap{% if c.online %} is-online{% endif %}">{% set who = c %}{% include "snippets/messages/avatar.html" %}</span>
+                <span class="dm-convo-body">
+                    <span class="dm-convo-top"><span class="dm-convo-name{% if c.username_color %} dm-colored{% endif %}"{% if c.username_color %} style="--dm-user-color: {{ c.username_color }}"{% endif %}>{{ c.display_name or c.username }}</span><time class="dm-convo-time timeago" data-iso="{{ c.last_message_at }}">{{ c.last_message_at|time_ago }}</time></span>
+                    <span class="dm-convo-bottom"><span class="dm-convo-preview">{% if c.last_iv == "unencrypted" and c.last_ciphertext %}{% if c.last_sender_id == me_id %}{{ t("messages.you") }}: {% endif %}{{ c.last_ciphertext[:80] }}{% endif %}</span>{% if c.unread_count|int > 0 %}<span class="dm-convo-badge">{{ c.unread_count }}</span>{% endif %}</span>
+                </span>
+            </a>
+            <form class="dm-convo-close" method="post" action="/api/dm/conversation/{{ c.user_id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/messages">
+                <button type="submit" class="dm-icon-btn" title="{{ t("messages.close") }}" aria-label="{{ t("messages.close") }}"><i class="fa-solid fa-xmark"></i></button>
+            </form>
+        </div>
+        {% else %}
+        <p class="dm-hint">{{ t("messages.none") }}</p>
+        {% endfor %}
+    </div>
+</aside>
+
+<section class="dm-main">
+{% if other is defined and other %}
+    <header class="dm-head">
+        <a href="/messages" class="dm-icon-btn dm-back-btn" title="{{ t("messages.back") }}" aria-label="{{ t("messages.back") }}"><i class="fa-solid fa-arrow-left"></i></a>
+        {% set who = other %}{% include "snippets/messages/avatar.html" %}
+        <div class="dm-head-name">
+            <a href="/user/{{ other.user|lower|encode_uri_component }}" class="{% if other.username_color %}dm-colored{% endif %}"{% if other.username_color %} style="--dm-user-color: {{ other.username_color }}"{% endif %}>{{ other.display_name or other.user }}</a>
+            <span id="dm-presence" class="dm-presence"></span>
+        </div>
+        {% if not dm_unencrypted %}<span class="dm-secure" title="{{ t("messages.encrypted_long") }}"><i class="fa-solid fa-lock"></i> <span>{{ t("messages.encrypted") }}</span></span>{% endif %}
+    </header>
+    <div id="dm-bar" class="dm-bar" hidden></div>
+    <div class="dm-thread-wrap">
+        <div id="dm-thread" class="dm-thread" tabindex="0" data-other-id="{{ other.id }}" data-other-name="{{ other.user }}" data-my-id="{{ me_id }}">
+            <div class="dm-messages dm-nojs">
+                {% if has_more %}<a class="dm-older" href="{{ here }}?before={{ messages[0].id }}">{{ t("messages.older") }}</a>{% endif %}
+                {% for m in messages %}
+                <article class="dm-msg {% if m.sender_id == me_id %}is-mine{% else %}is-theirs{% endif %} is-last">
+                    <div class="dm-bubble comment-content">{% if m.iv == "unencrypted" %}{{ m.ciphertext }}{% else %}<span class="dm-unreadable">{{ t("messages.locked_preview") }}</span>{% endif %}</div>
+                    <div class="dm-meta"><time>{{ m.created_at|locale_string }}</time>{% if m.edited_at %} · {{ t("messages.edited") }}{% endif %}{% if m.sender_id == me_id and m.is_read %} · {{ t("messages.read") }}{% endif %}</div>
+                </article>
+                {% else %}
+                <p class="dm-hint">{{ t("messages.start") }}</p>
+                {% endfor %}
+                {% set unread = messages|rejectattr("sender_id", "eq", me_id)|rejectattr("is_read")|list %}
+                {% if unread %}
+                <form class="dm-mark-read" method="post" action="/api/dm/read/{{ other.id }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="{{ here }}">
+                    <button type="submit" class="dm-btn">{{ t("messages.mark_read") }}</button>
+                </form>
+                {% endif %}
+            </div>
+            <p class="dm-hint dm-js dm-loading">{{ t("messages.decrypting") }}</p>
+        </div>
+        <button type="button" id="dm-newest" class="dm-newest" title="{{ t("messages.to_newest") }}" aria-label="{{ t("messages.to_newest") }}" hidden><span></span><i class="fa-solid fa-arrow-down"></i></button>
+    </div>
+    <form id="dm-send-form" class="dm-compose{% if not dm_unencrypted %} dm-js{% endif %}" method="post" action="/api/dm/send/{{ other.id }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="{{ here }}">
+        <div id="dm-reply" class="dm-reply" hidden></div>
+        <div id="dm-tray" class="dm-tray" hidden></div>
+        <textarea id="dm-input" class="dm-input" name="text" placeholder="{{ t("messages.input_placeholder") }}" aria-label="{{ t("messages.input_placeholder") }}" rows="2" maxlength="4000"></textarea>
+        <div id="dm-emoji-box" class="dm-emoji-box" hidden></div>
+        <div class="input-actions">
+            {% if dm_attachments and (not session.can is defined or not session.can or session.can.message_files is not defined or session.can.message_files) %}
+            <button type="button" id="dm-attach" class="dm-js" title="{{ t("messages.attach") }}" aria-label="{{ t("messages.attach") }}"><i class="fa-solid fa-paperclip"></i></button>
+            <input type="file" id="dm-files" accept="audio/*,video/*,image/*" multiple hidden>
+            {% endif %}
+            <button type="button" id="dm-spoiler" class="spoiler-trigger dm-js" title="[spoiler]">[spoiler]</button>
+            <button type="button" id="dm-emoji" class="emoji-trigger dm-js" title="Emoji" aria-label="Emoji">☺</button>
+            <button type="submit" id="dm-send-btn" class="submit-comment dm-send-btn">{{ t("messages.send") }}</button>
+        </div>
+    </form>
+{% else %}
+    {% if missing is defined and missing %}
+    <header class="dm-head dm-head-phone"><a href="/messages" class="dm-icon-btn dm-back-btn" title="{{ t("messages.back") }}" aria-label="{{ t("messages.back") }}"><i class="fa-solid fa-arrow-left"></i></a></header>
+    {% endif %}
+    <div id="dm-bar" class="dm-bar" hidden></div>
+    <div class="dm-nothing"><i class="fa-solid fa-envelope"></i><p>{% if missing is defined and missing %}{{ t("messages.missing")|replace("{name}", missing) }}{% else %}{{ t("messages.pick") }}{% endif %}</p></div>
+{% endif %}
+</section>
+</div>
+<script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
+<script src="/s/js/views/messages.js?v={{ mtime("/public/s/js/views/messages.js") }}"></script>
+</div>
+</div>

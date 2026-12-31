@@ -34,6 +34,7 @@ ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_sha
 ALTER TABLE IF EXISTS ONLY public.user_video_views DROP CONSTRAINT IF EXISTS user_video_views_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_sessions DROP CONSTRAINT IF EXISTS user_sessions_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.user_pubkey_history DROP CONSTRAINT IF EXISTS user_pubkey_history_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_avatar_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_ips DROP CONSTRAINT IF EXISTS user_ips_user_id_fkey;
@@ -187,6 +188,7 @@ ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS it
 ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_pkey;
+ALTER TABLE IF EXISTS ONLY public.user_pubkey_history DROP CONSTRAINT IF EXISTS user_pubkey_history_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id;
 ALTER TABLE IF EXISTS ONLY public."user" DROP CONSTRAINT IF EXISTS user_name_unique;
 ALTER TABLE IF EXISTS ONLY public."user" DROP CONSTRAINT IF EXISTS user_login_unique;
@@ -298,6 +300,7 @@ DROP TABLE IF EXISTS public.item_shares;
 DROP TABLE IF EXISTS public.user_sessions;
 DROP SEQUENCE IF EXISTS public.user_sessions_id_seq;
 DROP TABLE IF EXISTS public.user_pubkeys;
+DROP TABLE IF EXISTS public.user_pubkey_history;
 DROP TABLE IF EXISTS public.user_options;
 DROP SEQUENCE IF EXISTS public.user_ips_id_seq;
 DROP TABLE IF EXISTS public.user_ips;
@@ -1914,6 +1917,18 @@ COMMENT ON COLUMN public.user_options.banner_size IS 'CSS background-size for th
 
 
 --
+-- Name: user_pubkey_history; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_pubkey_history (
+    user_id integer NOT NULL,
+    key_id text NOT NULL,
+    pubkey text NOT NULL,
+    replaced_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: user_pubkeys; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2910,6 +2925,14 @@ ALTER TABLE ONLY public."user"
 
 ALTER TABLE ONLY public.user_options
     ADD CONSTRAINT user_options_user_id PRIMARY KEY (user_id);
+
+
+--
+-- Name: user_pubkey_history user_pubkey_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_pubkey_history
+    ADD CONSTRAINT user_pubkey_history_pkey PRIMARY KEY (user_id, key_id);
 
 
 --
@@ -4044,6 +4067,14 @@ ALTER TABLE ONLY public.user_options
 
 ALTER TABLE ONLY public.user_options
     ADD CONSTRAINT user_options_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_pubkey_history user_pubkey_history_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_pubkey_history
+    ADD CONSTRAINT user_pubkey_history_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --

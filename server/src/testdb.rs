@@ -4113,4 +4113,104 @@ mod tests {
         t.finish().await;
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    /// Private messages: sending, the list, the thread in parts, editing, reading, deleting, and
+    /// the pages without JavaScript.
+    #[tokio::test]
+    async fn private_messages() {
+        let on = |c: &mut Value| c["websrv"]["private_messages"] = true.into();
+        let Some(t) = open(on).await else { return };
+        let (alice, bob) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
+        let v = |p: &Page| serde_json::from_str::<Value>(&p.body).unwrap_or_else(|_| panic!("{} {}", p.status, p.body));
+        let csrf = ("csrf_token", "testcsrf");
+        let mut ids = Vec::new();
+        for n in 0..60 {
+            let p = t.post("/api/dm/send/11", &[csrf, ("ciphertext", &format!("c{n}")), ("iv", "aXY")], &alice, true).await;
+            ids.push(v(&p)["id"].as_i64().unwrap_or_else(|| v(&p)["id"].as_str().unwrap().parse().unwrap()));
+        }
+        // plain text only where the site stores it
+        assert_eq!(t.post("/api/dm/send/11", &[csrf, ("text", "hi")], &alice, true).await.status, 400);
+
+        let list = v(&t.get("/api/dm/conversations", Some(&bob)).await);
+        assert_eq!(list["conversations"].as_array().unwrap().len(), 1);
+        assert_eq!(list["conversations"][0]["last_ciphertext"], "c59");
+        assert_eq!(list["conversations"][0]["last_sender_id"], 10);
+
+        let thread = v(&t.get("/api/dm/thread/10", Some(&bob)).await);
+        let rows = thread["messages"].as_array().unwrap();
+        assert_eq!((rows.len(), thread["hasMore"].as_bool()), (50, Some(true)));
+        assert_eq!(rows[49]["ciphertext"], "c59");
+        let older = v(&t.get(&format!("/api/dm/thread/10?before={}", ids[10]), Some(&bob)).await);
+        let rows = older["messages"].as_array().unwrap();
+        assert_eq!((rows.len(), older["hasMore"].as_bool()), (10, Some(false)));
+        assert_eq!((&rows[0]["ciphertext"], &rows[9]["ciphertext"]), (&serde_json::json!("c0"), &serde_json::json!("c9")));
+        let one = v(&t.get(&format!("/api/dm/thread/10?only={}", ids[5]), Some(&bob)).await);
+        assert_eq!(one["messages"].as_array().unwrap().len(), 1);
+        // somebody else's message isn't in reach by its id
+        let root = format!("session={}", t.login(12).await);
+        let none = v(&t.get(&format!("/api/dm/thread/10?only={}", ids[5]), Some(&root)).await);
+        assert_eq!(none["messages"], serde_json::json!([]));
+
+        // the page says what it can't show; an unknown member is a 404, oneself leads to the list
+        let page = t.get("/messages/alice", Some(&bob)).await;
+        assert_eq!(page.status, 200);
+        assert!(page.body.contains("id=\"dm-thread\"") && page.body.contains(&format!("?before={}", ids[10])));
+        assert_eq!(t.get("/messages/nobody-here", Some(&bob)).await.status, 404);
+        assert_eq!(t.get("/messages/bob", Some(&bob)).await.location.as_deref(), Some("/messages"));
+        assert_eq!(t.get("/messages?to=Alice", Some(&bob)).await.location.as_deref(), Some("/messages/alice"));
+
+        assert_eq!(t.post("/api/dm/read/10", &[csrf], &bob, true).await.status, 200);
+        let rows = v(&t.get("/api/dm/thread/11", Some(&alice)).await);
+        assert!(rows["messages"].as_array().unwrap().iter().all(|m| m["is_read"] == true));
+        t.finish().await;
+    }
+
+    /// Where messages are stored unencrypted, the plain form writes them and the page shows them,
+    /// as text, whoever reads without JavaScript.
+    #[tokio::test]
+    async fn plain_private_messages() {
+        let Some(t) = open(|c| {
+            c["websrv"]["private_messages"] = true.into();
+            c["websrv"]["dm_unencrypted"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        let (alice, bob) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
+        let sent = t.post("/api/dm/send/11", &[("csrf_token", "testcsrf"), ("text", "a <b>bold</b> hello"), ("back", "/messages/bob")], &alice, false).await;
+        assert_eq!(sent.location.as_deref(), Some("/messages/bob"));
+        for path in ["/messages/alice", "/messages"] {
+            let page = t.get(path, Some(&bob)).await.body;
+            assert!(page.contains("a &lt;b&gt;bold"), "{path}");
+            assert!(page.contains("dm-convo-badge"), "{path}");
+        }
+        // the writer has nothing unread
+        assert!(!t.get("/messages", Some(&alice)).await.body.contains("dm-convo-badge"));
+        t.finish().await;
+    }
+
+    /// A key that is in use is only replaced on purpose, and the old one stays known: the other
+    /// side needs it for the messages from before.
+    #[tokio::test]
+    async fn dm_keys_are_not_lost() {
+        let Some(t) = open(|c| c["websrv"]["private_messages"] = true.into()).await else { return };
+        let (alice, bob) = (format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
+        let key = |c: char| serde_json::json!({ "kty": "EC", "crv": "P-256", "x": c.to_string().repeat(43), "y": c.to_string().repeat(43) }).to_string();
+        let put = async |k: &str, more: &[(&str, &str)]| {
+            let fields = [&[("csrf_token", "testcsrf"), ("pubkey", k)], more].concat();
+            t.post("/api/dm/pubkey", &fields, &alice, true).await.status
+        };
+        assert_eq!(put(&key('a'), &[]).await, 200);
+        // never used: another browser's key may take its place
+        assert_eq!(put(&key('b'), &[]).await, 200);
+        t.post("/api/dm/send/11", &[("csrf_token", "testcsrf"), ("ciphertext", "x"), ("iv", "aXY")], &alice, true).await;
+        assert_eq!(put(&key('b'), &[]).await, 200);
+        assert_eq!(put(&key('c'), &[]).await, 409);
+        assert_eq!(put(&key('c'), &[("replace", "1")]).await, 200);
+        let now: Value = serde_json::from_str(&t.get("/api/dm/pubkey/10", Some(&bob)).await.body).unwrap();
+        assert!(now["pubkey"].as_str().unwrap().contains("ccc"));
+        assert!(now["old"].to_string().contains("bbb"), "{now}");
+        t.finish().await;
+    }
 }
