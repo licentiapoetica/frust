@@ -2,9 +2,8 @@
 {%- set fy_page = "login" -%}
 {%- set fy_title = "Create your account" -%}
 {% include "frontends/f0ckyou/snippets/head.html" %}
-{% if captcha_enabled %}
-<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% if captcha_register %}
+{% with cap_kinds = [captcha_register] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
 {% endif %}
 <main class="fy-card-page">
   <form class="fy-signin-card" method="post" action="/register" data-passkey-signup="auto">
@@ -48,9 +47,9 @@
       {% endif %}
       <input type="text" name="email_confirm_field" class="register-honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label class="fy-check"><input type="checkbox" id="tos" name="tos" required> {% if private_society %}I accept the terms{% else %}I accept the <a href="/terms" target="_blank">terms</a> and <a href="/rules" target="_blank">rules</a> and I am 18+{% endif %}</label>
-      {% if captcha_enabled %}
-      <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-      {% include "frontends/f0ckyou/snippets/cap-image.html" %}
+      {% if captcha_register %}
+      {% with cap_kind = captcha_register, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}
+      {% include "frontends/f0ckyou/snippets/cap-image.html" %}{% endwith %}
       {% endif %}
       </div>
       {% endif %}

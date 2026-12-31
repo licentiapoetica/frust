@@ -13,7 +13,9 @@
 //! ("off", "anon", "all") with `pass_minutes` (10; 0 = every time) and `pass_minutes_anon`
 //! (anonymous accounts).
 //!
-//! `cap.human`: moving characters instead of the puzzles (cap_image.rs, cap_motion.rs).
+//! Which captcha ([`Kind`]): Cap's puzzles, or moving letters to type in (cap_image.rs,
+//! cap_motion.rs). `cap.kind` is the site's, `cap.kind_<place>` the one of a [`Place`] ("default":
+//! the site's; "off": none there). A form takes only the kind of its place ([`verify_form`]).
 //!
 //! Login and register: an IP with `security::CAPTCHA_AFTER_FAILURES` failed logins or registrations
 //! gets a harder challenge (`hard_challenge_count`, 0: 4x `challenge_count`; `hard_difficulty`,
@@ -64,9 +66,86 @@ pub fn enabled(cfg: &Config) -> bool {
     cfg.truthy("cap.enabled")
 }
 
-/// The moving picture instead of Cap's puzzles (`cap.human`).
-pub fn human(cfg: &Config) -> bool {
-    enabled(cfg) && cfg.truthy("cap.human")
+/// Which captcha a place shows and takes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Off,
+    /// Cap's puzzles, solved by the browser (a still picture without JavaScript)
+    Puzzles,
+    /// Moving letters to type in (cap_image.rs)
+    Letters,
+}
+
+impl Kind {
+    /// For the templates (`captcha_<place>`); empty: none.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Off => "",
+            Kind::Puzzles => "puzzles",
+            Kind::Letters => "letters",
+        }
+    }
+}
+
+/// Where a captcha is asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    Register,
+    /// After repeated failed logins
+    Login,
+    Report,
+    Upload,
+    Comment,
+    /// Guests posting on a board without a captcha of its own
+    Board,
+}
+
+impl Place {
+    pub const ALL: [Place; 6] = [Place::Register, Place::Login, Place::Report, Place::Upload, Place::Comment, Place::Board];
+
+    fn config_key(self) -> &'static str {
+        match self {
+            Place::Register => "cap.kind_register",
+            Place::Login => "cap.kind_login",
+            Place::Report => "cap.kind_report",
+            Place::Upload => "cap.kind_upload",
+            Place::Comment => "cap.kind_comment",
+            Place::Board => "cap.kind_board",
+        }
+    }
+
+    /// The template variable with its kind.
+    pub fn template_var(self) -> &'static str {
+        match self {
+            Place::Register => "captcha_register",
+            Place::Login => "captcha_login",
+            Place::Report => "captcha_report",
+            Place::Upload => "captcha_upload",
+            Place::Comment => "captcha_comment",
+            Place::Board => "captcha_board",
+        }
+    }
+}
+
+/// The captcha of a place; `Off` everywhere while captchas are switched off.
+pub fn kind(cfg: &Config, place: Place) -> Kind {
+    if enabled(cfg) { chosen(cfg, place) } else { Kind::Off }
+}
+
+/// What is chosen for a place, whether captchas are on or not.
+pub fn chosen(cfg: &Config, place: Place) -> Kind {
+    match cfg.str(place.config_key()) {
+        Some("off") => Kind::Off,
+        Some("puzzles") => Kind::Puzzles,
+        Some("letters") => Kind::Letters,
+        _ if cfg.str("cap.kind") == Some("letters") => Kind::Letters,
+        _ => Kind::Puzzles,
+    }
+}
+
+/// Some place of the site asks for this kind.
+pub fn in_use(cfg: &Config, wanted: Kind) -> bool {
+    Place::ALL.into_iter().any(|p| kind(cfg, p) == wanted)
 }
 
 pub enum Captcha {
@@ -75,33 +154,18 @@ pub enum Captcha {
     Failed,
 }
 
-/// Check a `cap-token` from a form. Each token works once.
-pub fn verify(token: Option<&str>) -> Captcha {
-    check(token, false)
-}
-
-/// Like [`verify`], but only tokens from a hard challenge pass (login / register after repeated
-/// failures). An easy token is used up and counts as failed.
-pub fn verify_hard(token: Option<&str>) -> Captcha {
-    check(token, true)
-}
-
-/// A login / register form's captcha: its Cap token (`cap-token`) or, from visitors without
-/// JavaScript, the image captcha (`cap-image-id` + `cap-image-answer`, cap_image.rs). `hard` as in
-/// [`verify_hard`].
-pub fn verify_form(token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>, hard: bool) -> Captcha {
-    if token.is_some_and(|t| !t.trim().is_empty()) {
-        return check(token, hard);
-    }
-    crate::cap_image::check(image_id, image_answer, hard)
-}
-
-/// Like [`verify_form`], but only solved moving letters pass (a board that asks for them).
-pub fn verify_letters(token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>) -> Captcha {
+/// A form's captcha: its token (`cap-token`, works once) or, from visitors without JavaScript, the
+/// picture (`cap-image-id` + `cap-image-answer`, cap_image.rs). `kind`: what the place asks for; with
+/// moving letters nothing else passes. `hard`: only one from a hard challenge passes (login / register
+/// after repeated failures); an easy one is used up and counts as failed.
+pub fn verify_form(kind: Kind, token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>, hard: bool) -> Captcha {
+    let letters = kind == Kind::Letters;
     match token.map(str::trim).filter(|t| !t.is_empty()) {
-        Some(t) if t.starts_with(LETTERS) => check(Some(t), false),
-        Some(_) => Captcha::Failed,
-        None => crate::cap_image::check_letters(image_id, image_answer),
+        _ if kind == Kind::Off => Captcha::Ok,
+        Some(t) if letters && !t.starts_with(LETTERS) => Captcha::Failed,
+        Some(t) => check(Some(t), hard),
+        None if letters => crate::cap_image::check_letters(image_id, image_answer, hard),
+        None => crate::cap_image::check(image_id, image_answer, hard),
     }
 }
 
@@ -168,6 +232,16 @@ impl Scope {
             Scope::Upload => "cap.uploads",
             Scope::Comment => "cap.comments",
         }
+    }
+
+    pub fn kind(self, cfg: &Config) -> Kind {
+        kind(
+            cfg,
+            match self {
+                Scope::Upload => Place::Upload,
+                Scope::Comment => Place::Comment,
+            },
+        )
     }
 }
 
@@ -272,7 +346,7 @@ async fn pass_grant(st: AppState, mut req: Req) -> Res {
     let Some(scope) = body.get("scope").and_then(Value::as_str).and_then(Scope::parse) else {
         return reply(json!({ "success": false, "error": "Unknown scope" }));
     };
-    match verify(body.get("cap-token").and_then(Value::as_str)) {
+    match verify_form(scope.kind(&cfg), body.get("cap-token").and_then(Value::as_str), None, None, false) {
         Captcha::Ok => {}
         Captcha::Missing => return reply(json!({ "success": false, "error": "Please complete the captcha." })),
         Captcha::Failed => return reply(json!({ "success": false, "error": "Captcha expired or invalid. Please try again." })),
@@ -327,7 +401,7 @@ fn rate_limited(ip: &str, now: i64) -> bool {
 
 async fn challenge(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
-    if !enabled(&cfg) || human(&cfg) {
+    if !in_use(&cfg, Kind::Puzzles) {
         return reply(json!({ "error": "Captcha is disabled" }));
     }
     let now = crate::util::now_ms();
@@ -350,7 +424,7 @@ async fn challenge(st: AppState, req: Req) -> Res {
 async fn redeem(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     let fail = |msg: &str| reply(json!({ "success": false, "error": msg }));
-    if human(&st.cfg()) {
+    if !in_use(&st.cfg(), Kind::Puzzles) {
         return fail("Challenge invalid or expired");
     }
     let Some(token) = body.get("token").and_then(Value::as_str) else { return fail("Invalid body") };
@@ -440,21 +514,47 @@ mod tests {
     fn redeemed_token_works_once() {
         let key = format!("abcd:{}", crate::util::sha256("secret"));
         TOKENS.insert(key, Redeemed { expires: crate::util::now_ms() + 60_000, hard: false });
-        assert!(matches!(verify(Some("abcd:secret")), Captcha::Ok));
-        assert!(matches!(verify(Some("abcd:secret")), Captcha::Failed));
-        assert!(matches!(verify(Some("")), Captcha::Missing));
-        assert!(matches!(verify(Some("a:b:c")), Captcha::Failed));
+        let verify = |t| check(Some(t), false);
+        assert!(matches!(verify("abcd:secret"), Captcha::Ok));
+        assert!(matches!(verify("abcd:secret"), Captcha::Failed));
+        assert!(matches!(verify(""), Captcha::Missing));
+        assert!(matches!(verify("a:b:c"), Captcha::Failed));
     }
 
     #[test]
     fn hard_check_needs_hard_token() {
         let easy = format!("e1:{}", crate::util::sha256("easy"));
         TOKENS.insert(easy, Redeemed { expires: crate::util::now_ms() + 60_000, hard: false });
-        assert!(matches!(verify_hard(Some("e1:easy")), Captcha::Failed));
+        assert!(matches!(check(Some("e1:easy"), true), Captcha::Failed));
         // Used up by the failed check
-        assert!(matches!(verify(Some("e1:easy")), Captcha::Failed));
+        assert!(matches!(check(Some("e1:easy"), false), Captcha::Failed));
         let hard = format!("h1:{}", crate::util::sha256("hard"));
         TOKENS.insert(hard, Redeemed { expires: crate::util::now_ms() + 60_000, hard: true });
-        assert!(matches!(verify_hard(Some("h1:hard")), Captcha::Ok));
+        assert!(matches!(check(Some("h1:hard"), true), Captcha::Ok));
+    }
+
+    #[test]
+    fn every_place_has_its_kind() {
+        let cfg = |cap: Value| {
+            let base = std::path::PathBuf::from("/");
+            Config { raw: json!({ "cap": cap }), paths: crate::config::resolve_paths(&base), base }
+        };
+        let c = cfg(json!({ "enabled": true, "kind": "letters", "kind_report": "puzzles", "kind_login": "off", "kind_comment": "default" }));
+        let kinds: Vec<_> = Place::ALL.into_iter().map(|p| kind(&c, p).name()).collect();
+        assert_eq!(kinds, ["letters", "", "puzzles", "letters", "letters", "letters"]);
+        assert!(in_use(&c, Kind::Puzzles) && in_use(&c, Kind::Letters));
+        // nothing chosen: puzzles; switched off: none anywhere
+        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": true })), p) == Kind::Puzzles));
+        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": false, "kind_report": "letters" })), p) == Kind::Off));
+    }
+
+    #[test]
+    fn letters_take_only_letters() {
+        let ok = |kind, token: &str, hard| matches!(verify_form(kind, Some(token), None, None, hard), Captcha::Ok);
+        assert!(!ok(Kind::Letters, &test_token(false), false));
+        assert!(ok(Kind::Puzzles, &test_token(false), false));
+        assert!(ok(Kind::Letters, &issue(false, true).unwrap(), false));
+        assert!(!ok(Kind::Letters, &issue(false, true).unwrap(), true), "an easy one where a hard one is due");
+        assert!(ok(Kind::Letters, &issue(true, true).unwrap(), true));
     }
 }

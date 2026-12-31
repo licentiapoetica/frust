@@ -39,7 +39,7 @@
     <input type="hidden" name="parent_id" value="{{ c.id }}">
     <input type="hidden" name="back" value="{{ x.path }}#comments-container">
     <textarea name="content" placeholder="{{ t("comments.write_comment") }}"{% if x.max_length %} maxlength="{{ x.max_length }}"{% endif %} required autofocus>{{ text }}</textarea>
-    {% if "comment" in (captcha_scopes or []) %}{% include "snippets/cap-image.html" %}{% endif %}
+    {% if "comment" in (captcha_scopes or []) %}{% with cap_kind = captcha_comment %}{% include "snippets/cap-image.html" %}{% endwith %}{% endif %}
     <div class="input-actions">
         <button type="submit" form="cm-go" formaction="{{ x.path }}#c{{ c.id }}" class="cancel-reply" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
         <button type="submit" class="submit-comment"><span class="submit-label">{{ t("comments.post") }}</span></button>

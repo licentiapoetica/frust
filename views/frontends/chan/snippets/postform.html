@@ -28,8 +28,8 @@
 {% endif %}</textarea></label>
     {% if board_captcha %}
     <div class="ch-row"><span>Verification</span><div class="ch-row-cap">
-      <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-      {% include "frontends/chan/snippets/cap-image.html" %}
+      {% with cap_kind = captcha_board, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}
+      {% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}
     </div></div>
     {% endif %}
     <div class="ch-row"><span>File</span><div class="ch-row-file"><input type="file" name="file" data-max="{{ (board.max_file_mb * 1048576 if ch_own_max else max_file_size_bytes) }}" data-max-text="{{ ch_max }}" accept="{{ board.mimes|join(",") }}" aria-label="File"{% if not ch_reply and not board.text_threads %} required{% endif %}> <label class="ch-inline-check"><input type="checkbox" name="spoiler" value="1"> Spoiler?</label> <span class="ch-filemax">Max {{ ch_max }}</span></div></div>
@@ -44,7 +44,6 @@
   </form>
 </details>
 {% if board_captcha %}
-<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% with cap_kinds = [captcha_board] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
 {% endif %}
 {% endif %}

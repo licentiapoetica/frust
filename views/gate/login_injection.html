@@ -1,5 +1,5 @@
 {#- Hidden login/register modal of the private society gate (index.mjs getGateLoginInjection).
-    Static apart from the captcha switch (`captcha`) and the application fields of the register
+    Static apart from the captchas (`captcha_login`, `captcha_register`: which) and the application fields of the register
     form (`registration_apply`, `registration_apply_email`). The login captcha only appears after repeated
     failed logins (the server answers `captcha: true`). -#}
 <link rel="stylesheet" href="/s/css/gate.css?v={{ mtime("/public/s/css/gate.css") }}">
@@ -17,7 +17,7 @@
         <input type="text" name="username" placeholder="Username or email" autocomplete="off" required class="gate-input" />
         <input type="password" name="password" placeholder="Password" autocomplete="off" required class="gate-input" />
         <label class="gate-kmsi"><input type="checkbox" name="kmsi"> Stay signed in</label>
-        {% if captcha %}<template class="cap-on-demand"><cap-widget data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget></template>{% endif %}
+        {% if captcha_login %}<template class="cap-on-demand">{% with cap_kind = captcha_login %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>{% endif %}
         <button type="submit" id="gate-login-btn" class="gate-submit-btn">Sign in</button>
         <div class="gate-or-divider">
           <hr>
@@ -61,7 +61,7 @@
         <input type="text" name="token" placeholder="Invite token" autocomplete="off" class="gate-input" />
         {% endif %}
         <input type="text" name="email_confirm_field" class="gate-honeypot" tabindex="-1" autocomplete="off" />
-        {% if captcha %}<cap-widget data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>{% endif %}
+        {% if captcha_register %}{% with cap_kind = captcha_register %}{% include "snippets/cap-widget.html" %}{% endwith %}{% endif %}
         <button type="submit" id="gate-register-btn" class="gate-submit-btn">Create account</button>
         <p class="gate-form-footer">
           <a href="#" id="gate-to-login" class="gate-form-link">Back to sign in</a>
@@ -74,4 +74,4 @@
 <script src="/s/js/passkey-auth.js?v={{ mtime("/public/s/js/passkey-auth.js") }}"></script>
 <script src="/s/js/passkey-signup.js?v={{ mtime("/public/s/js/passkey-signup.js") }}"></script>
 <script src="/s/js/views/gate/login_injection.js?v={{ mtime("/public/s/js/views/gate/login_injection.js") }}"></script>
-{% if captcha %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script><script src="{% include "snippets/cap-widget-src.html" %}" defer></script>{% endif %}
+{% if captcha_register or captcha_login %}{% with cap_kinds = [captcha_register, captcha_login] %}{% include "snippets/cap-scripts.html" %}{% endwith %}{% endif %}

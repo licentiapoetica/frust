@@ -984,7 +984,7 @@ form:not(:has(input[name="add_passkey"]:checked)) .reg-if-passkey,
   text-decoration: underline;
 }
 
-#gate-register-form cap-widget {
+#gate-register-form :is(cap-widget, cap-letters) {
   display: block;
   margin: 4px 0;
 }

@@ -23091,7 +23091,7 @@ document.addEventListener('DOMContentLoaded', () => {
         error: modal.querySelector('.rm-error'),
         submit: modal.querySelector('.rm-submit'),
         // Cap captcha, only rendered when reports need one (footer.html)
-        captcha: modal.querySelector('cap-widget')
+        captcha: modal.querySelector('cap-widget, cap-letters')
     });
     const resetCaptcha = (modal) => { const el = parts(modal).captcha; if (el) window.f0ckCapReset?.(el.parentNode); };
 

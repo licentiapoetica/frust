@@ -177,7 +177,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         id: "captcha",
         title: "Captcha",
-        intro: "Cap, the proof-of-work captcha (the browser solves small puzzles, nothing is sent to anyone else). Without JavaScript an image captcha stands in.",
+        intro: "Both kinds run on this server, nothing is sent to anyone else. Pick one for the whole site, and another one for single places.",
     },
     Section {
         id: "remote",
@@ -277,6 +277,24 @@ fn pick_gate_source(_: &AppState) -> Vec<(String, String)> {
 
 fn pick_forwards(_: &AppState) -> Vec<(String, String)> {
     [("anyone", "Anyone"), ("linked", "Linked accounts"), ("off", "Off")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+const CAP_KINDS: [(&str, &str); 2] = [("puzzles", "Puzzles (Cap)"), ("letters", "Moving letters")];
+
+fn cap_kinds(first: &[(&str, &str)], last: &[(&str, &str)]) -> Vec<(String, String)> {
+    first.iter().chain(&CAP_KINDS).chain(last).map(|(v, l)| (v.to_string(), l.to_string())).collect()
+}
+
+fn pick_cap_site_kind(_: &AppState) -> Vec<(String, String)> {
+    cap_kinds(&[], &[])
+}
+
+fn pick_cap_kind(_: &AppState) -> Vec<(String, String)> {
+    cap_kinds(&[("default", "As the whole site")], &[])
+}
+
+fn pick_cap_kind_or_off(_: &AppState) -> Vec<(String, String)> {
+    cap_kinds(&[("default", "As the whole site")], &[("off", "None")])
 }
 
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
@@ -1108,15 +1126,77 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     // Captcha
-    toggle("cap.enabled", "captcha", "", "Captcha", "Registration, failed logins, reports and the choices below ask for a captcha.", true),
-    toggle(
-        "cap.human",
-        "captcha",
-        "",
-        "Moving letters (against AI)",
-        "Instead of puzzles the browser solves by itself: letters drawn with moving dots, to be typed in. A screenshot of them is only noise, so an AI looking at the page can't read them. No captcha is proof against everything: a program written for this one can still work them out, and blind visitors can't solve it.",
-        false,
-    ),
+    toggle("cap.enabled", "captcha", "", "Captcha", "Off: no captcha anywhere, except on boards with their own.", true),
+    Setting {
+        key: "cap.kind",
+        section: "captcha",
+        group: "",
+        label: "Which captcha",
+        description: "Puzzles: one click, the browser solves them by itself (without JavaScript: letters in a still picture). Moving letters: drawn with moving dots, to be typed in. A screenshot of them is only noise, so an AI looking at the page can't read them; a program written for this one still can, and blind visitors can't solve them.",
+        kind: Kind::Pick { options: pick_cap_site_kind, many: false },
+        default: r#""puzzles""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_register",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Registration",
+        description: "When creating an account.",
+        kind: Kind::Pick { options: pick_cap_kind_or_off, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_login",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Login",
+        description: "After repeated failed logins. None: the address is locked out for a while instead.",
+        kind: Kind::Pick { options: pick_cap_kind_or_off, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_report",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Reports",
+        description: "When reporting an item or a comment.",
+        kind: Kind::Pick { options: pick_cap_kind_or_off, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_upload",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Uploads",
+        description: "Who solves one is set below.",
+        kind: Kind::Pick { options: pick_cap_kind, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_comment",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Comments",
+        description: "Who solves one is set below.",
+        kind: Kind::Pick { options: pick_cap_kind, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_board",
+        section: "captcha",
+        group: "Which captcha where",
+        label: "Boards (guests)",
+        description: "Guests posting on a board, unless the board has its own captcha (Admin → Boards). Accounts get the one for uploads or comments.",
+        kind: Kind::Pick { options: pick_cap_kind_or_off, many: false },
+        default: r#""default""#,
+        restart: false,
+    },
     Setting {
         key: "cap.uploads",
         section: "captcha",
@@ -1855,6 +1935,9 @@ pub async fn init(st: &AppState) {
     if let Err(e) = retire_anon_actions(st, &cfg).await {
         tracing::error!("[SETTINGS] carrying over anonymous_permissions failed: {e:#}");
     }
+    if let Err(e) = retire_cap_human(st, &cfg).await {
+        tracing::error!("[SETTINGS] carrying over cap.human failed: {e:#}");
+    }
     for s in SETTINGS {
         let v = import_value(&cfg, s);
         // DO NOTHING: another process (or an earlier start) imported it already
@@ -1892,6 +1975,20 @@ pub async fn init(st: &AppState) {
         );
     }
     reload(st).await;
+}
+
+/// Moving letters were a switch (`cap.human`); `cap.kind` picks the captcha now. As long as `cap.kind`
+/// has no row, a switch that was on becomes "letters". The old row stays for older servers.
+async fn retire_cap_human(st: &AppState, cfg: &Config) -> anyhow::Result<()> {
+    let old: Option<String> = sqlx::query_scalar("SELECT value FROM site_settings WHERE key = $1").bind(db_key("cap.human")).fetch_optional(&st.db).await?;
+    if old.map_or_else(|| cfg.truthy("cap.human"), |v| v == "true") {
+        sqlx::query("INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING")
+            .bind(db_key("cap.kind"))
+            .bind(json!("letters").to_string())
+            .execute(&st.db)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Deleting one's own comment needed a switch (`websrv.allow_comment_deletion`, off by default)

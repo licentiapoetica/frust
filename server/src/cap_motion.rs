@@ -1,4 +1,4 @@
-//! The moving captcha (`cap.human`): characters made of drifting dots on a ground of dots that drift
+//! The moving captcha (`cap::Kind::Letters`): characters made of drifting dots on a ground of dots that drift
 //! the other way, as an animated GIF. People see them at once, because they see motion.
 //!
 //! **Every single frame is pure noise.** Both the characters and the ground are cut out of random

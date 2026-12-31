@@ -34577,7 +34577,7 @@ body[type='login'] .register-tos a {
   text-decoration: underline;
 }
 
-body[type='login'] .login-form cap-widget {
+body[type='login'] .login-form :is(cap-widget, cap-letters) {
   display: block;
   margin: 10px 0;
 }
@@ -38491,7 +38491,7 @@ html.no-js #login-modal #login-tabs,
 html.no-js :is(#login-modal, #register-modal) .lm-reveal,
 html.no-js #login-modal #modal-forgot-btn,
 html.no-js #login-modal .lm-anon,
-html.no-js :is(#login-modal, #register-modal) cap-widget {
+html.no-js :is(#login-modal, #register-modal) :is(cap-widget, cap-letters) {
   display: none !important;
 }
 
@@ -38879,7 +38879,7 @@ html.no-js #info-modal :is(.infobox-action-btn:not(#info-set-expiry-btn), #info-
 html.no-js :is(#report-modal, #report-comment-modal) button.modal-x,
 html.no-js :is(#report-cancel, #report-comment-cancel),
 html.no-js :is(#report-submit, #report-comment-submit),
-html.no-js :is(#report-modal, #report-comment-modal) cap-widget {
+html.no-js :is(#report-modal, #report-comment-modal) :is(cap-widget, cap-letters) {
   display: none !important;
 }
 

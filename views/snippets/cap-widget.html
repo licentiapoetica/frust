@@ -1,0 +1,6 @@
+{#- A captcha widget. `cap_kind` ("puzzles" or "letters": captcha_register, captcha_login, captcha_report,
+    captcha_upload, captcha_comment, captcha_board; server/src/cap.rs) picks Cap's <cap-widget> or the moving
+    letters' <cap-letters> (public/s/cap/human.js); they work alike. The scripts: snippets/cap-scripts.html.
+    {% raw %}{% with cap_kind = captcha_report, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}{% endwith %}{% endraw %} -#}
+{%- set cap_tag = ("cap-letters" if cap_kind == "letters" else "cap-widget") -%}
+<{{ cap_tag }}{% if cap_id %} id="{{ cap_id }}"{% endif %}{% if cap_class %} class="{{ cap_class }}"{% endif %} data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></{{ cap_tag }}>

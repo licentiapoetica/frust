@@ -1,14 +1,14 @@
 /*
- * <cap-widget> with moving letters (Site settings → Captcha, `cap.human`), in place of Cap's puzzles
- * (cap.min.js). To the pages it is the same element: a single-use token in a hidden `cap-token` input,
+ * <cap-letters>: the moving letters (Site settings → Captcha), where they are chosen in place of Cap's
+ * puzzles (<cap-widget>, cap.min.js). To the pages both work the same: a single-use token in a hidden `cap-token` input,
  * a `solve` event with the token, reset(). The picture and the check: server/src/cap_image.rs.
  * The look is /s/cap/human.css in a shadow root, coloured by the same --cap-* properties.
  */
 (() => {
-  if (customElements.get('cap-widget')) return;
+  if (customElements.get('cap-letters')) return;
   const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
-  class CapWidget extends HTMLElement {
+  class CapLetters extends HTMLElement {
     #built = false;
     #id = '';
     #length = 0;
@@ -95,5 +95,5 @@
     // the token was used (or the form refused): a new picture
     reset() { if (this.#built) this.load(); }
   }
-  customElements.define('cap-widget', CapWidget);
+  customElements.define('cap-letters', CapLetters);
 })();

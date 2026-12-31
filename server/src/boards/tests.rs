@@ -309,10 +309,10 @@ async fn a_board_with_moving_letters() {
     for who in [&guest_ck, &anon] {
         assert!(asked(&s.send(who, &post, false).await), "{who}");
         let page = s.t.get(&format!("/b/thread/{no}"), Some(who)).await.body;
-        assert!(page.contains("<cap-widget") && page.contains("/s/cap/human.js") && !page.contains("cap.min.js"));
+        assert!(page.contains("<cap-letters") && page.contains("/s/cap/human.js") && !page.contains("cap.min.js"));
         assert!(page.contains("/frame?letters=1") && page.contains("name=\"cap-image-id\""));
     }
-    assert!(!s.t.get("/a", Some(&guest_ck)).await.body.contains("<cap-widget"), "only that board");
+    assert!(!s.t.get("/a", Some(&guest_ck)).await.body.contains("<cap-letters"), "only that board");
     let there = s.thread(&s.alice, "a", "x").await.to_string();
     s.ok(&guest_ck, &[("board", "a"), ("thread", &there), ("com", "no captcha here")], false).await;
 
@@ -1234,7 +1234,7 @@ async fn setup_asks_for_the_frontend_and_a_board() {
     let (r, asked) = run(&t.st, &[], &["9", "chan", "letters", "y", "tags", "/B/", "Anything", "2", ""]).await;
     assert_eq!((r, asked), (Ok(0), 9));
     let cfg = t.st.cfg();
-    assert_eq!((cfg.str("websrv.frontend"), crate::cap::human(&cfg)), (Some("chan"), true));
+    assert_eq!((cfg.str("websrv.frontend"), crate::cap::kind(&cfg, crate::cap::Place::Board).name()), (Some("chan"), "letters"));
     let b = find(&t.st, "b").expect("the board");
     assert_eq!((b.name.as_str(), b.post_access.as_str(), b.rating.as_str(), b.max_threads, b.names), ("Anything", "accounts", "sfw", 150, true));
     assert_eq!(t.get("/b", None).await.status, 200);
@@ -1245,7 +1245,10 @@ async fn setup_asks_for_the_frontend_and_a_board() {
     // unattended
     assert_eq!(run(&t.st, &["--frontend", "chan", "--captcha", "puzzles", "--board", "g", "--board-name", "Technology"], &[]).await, (Ok(0), 0));
     let g = find(&t.st, "g").expect("the board");
-    assert_eq!((g.name.as_str(), g.post_access.as_str(), crate::cap::human(&t.st.cfg())), ("Technology", "everyone", false));
+    assert_eq!(
+        (g.name.as_str(), g.post_access.as_str(), crate::cap::kind(&t.st.cfg(), crate::cap::Place::Board).name()),
+        ("Technology", "everyone", "puzzles")
+    );
     for bad in [
         &["--frontend", "nope"][..],
         &["--frontend", "chan", "--captcha", "nope"],

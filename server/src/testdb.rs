@@ -987,7 +987,48 @@ mod tests {
         t.finish().await;
     }
 
-    /// Moving letters: the picture is a GIF, the right characters give a token that a form takes once,
+    /// Another captcha for single places: what the page shows and what the server takes.
+    #[tokio::test]
+    async fn captcha_per_place() {
+        let Some(t) = open(|c| c["cap"]["enabled"] = true.into()).await else { return };
+        let ck = format!("session={}", t.login(12).await);
+        let save = async |fields: &[(&'static str, &'static str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("back", "/admin/settings#captcha"), ("section", "captcha")];
+            f.extend_from_slice(fields);
+            // (the switch is a checkbox: left out, it would go off)
+            f.push(("set:cap.enabled", "on"));
+            t.post("/api/v2/admin/settings", &f, &ck, true).await.body
+        };
+        let report = async |token: String| {
+            let form = [("item_id", "2"), ("reason", "x"), ("cap-token", token.as_str())];
+            t.post("/api/v2/report", &form, "", true).await.body.contains("\"success\":true")
+        };
+        let letters = || crate::cap::issue(false, true).unwrap();
+
+        // the site's: puzzles, everywhere
+        let page = t.get("/2", None).await.body;
+        assert!(page.contains("<cap-widget") && !page.contains("<cap-letters") && !page.contains("/s/cap/human.js"));
+        assert!(report(crate::cap::test_token(false)).await);
+
+        // moving letters for reports only
+        let saved = save(&[("set:cap.kind_report", "letters")]).await;
+        assert!(saved.contains("\"success\":true"), "{saved}");
+        let page = t.get("/2", None).await.body;
+        assert!(page.contains("<cap-widget") && page.contains("<cap-letters") && page.contains("?letters=1"));
+        assert!(!report(crate::cap::test_token(false)).await, "a puzzle where letters are asked for");
+        assert!(report(letters()).await);
+        let puzzles = t.post("/api/cap/challenge", &[("x", "1")], "", true).await.body;
+        assert!(puzzles.contains("\"challenge\""), "registration still has them: {puzzles}");
+
+        // none for reports; uploads and comments have no such choice (they have "Nobody")
+        save(&[("set:cap.kind_report", "off")]).await;
+        assert!(report(String::new()).await);
+        let refused = save(&[("set:cap.kind_upload", "off")]).await;
+        assert!(refused.contains("Uploads: has to be one of the listed ones"), "{refused}");
+        t.finish().await;
+    }
+
+    /// Moving letters (still switched on by the old `cap.human`): the picture is a GIF, the right characters give a token that a form takes once,
     /// wrong ones use the picture up, and Cap's puzzles (which programs solve) are refused.
     #[tokio::test]
     async fn captcha_with_moving_letters() {
@@ -1013,8 +1054,9 @@ mod tests {
         let answer: &'static str = crate::cap_image::answer_of(id).to_lowercase().leak();
         let right = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
         let token = right["token"].as_str().expect("a token");
-        assert!(matches!(crate::cap::verify(Some(token)), crate::cap::Captcha::Ok));
-        assert!(!matches!(crate::cap::verify(Some(token)), crate::cap::Captcha::Ok), "once");
+        let ok = || matches!(crate::cap::verify_form(crate::cap::Kind::Letters, Some(token), None, None, false), crate::cap::Captcha::Ok);
+        assert!(ok());
+        assert!(!ok(), "once");
         let again = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
         assert_eq!(again["success"], false, "one try per picture");
         let puzzles = json(&t.post("/api/cap/challenge", &[("x", "1")], "", true).await);

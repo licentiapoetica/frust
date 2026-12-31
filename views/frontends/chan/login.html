@@ -3,9 +3,8 @@
 {%- set ch_page = "login" -%}
 {%- set ch_title = "Log in" -%}
 {% include "frontends/chan/snippets/head.html" %}
-{% if (captcha or login_captcha) %}
-<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% if captcha_login and (captcha or login_captcha) %}
+{% with cap_kinds = [captcha_login] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
 {% endif %}
 <main class="ch-login-page">
   <a href="/" class="ch-login-logo">{% include "frontends/chan/snippets/logo.html" %}</a>
@@ -17,9 +16,9 @@
     <label class="ch-field"><input type="text" name="username" autocomplete="username" autofocus required><span>Username</span></label>
     <label class="ch-field"><input type="password" name="password" autocomplete="current-password" required><span>Password</span></label>
     <label class="ch-check"><input type="checkbox" name="kmsi"> Stay logged in</label>
-    {% if (captcha or login_captcha) %}
-    <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-    {% include "frontends/chan/snippets/cap-image.html" %}
+    {% if captcha_login and (captcha or login_captcha) %}
+    {% with cap_kind = captcha_login, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}
+    {% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}
     {% endif %}
     <p class="ch-login-more">
       {% if smtp_enabled %}<a href="/forgot-password">Forgot password?</a>{% endif %}

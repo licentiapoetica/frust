@@ -29,7 +29,7 @@
 {%- if not ch_is_shell_foot and not share_view %}
 {#- boards: quick reply, live threads, watcher, filters, gallery, ... (chanx.js), on every page for
     the watcher and the settings -#}
-{%- set ch_cap_widget -%}{% include "snippets/cap-widget-src.html" %}{%- endset %}
+{%- set ch_cap_widget -%}{% with cap_kind = captcha_board, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}{% endwith %}{%- endset %}
 <script type="application/json" id="chx-data">{{ {
   "view": ((ch_view if (ch_view is defined and ch_view) else none)),
   "board": ((board if (board is defined and board) else none)),
@@ -41,7 +41,7 @@
   "lookup": ((ch_lookup if ch_lookup is defined else false)),
   "account": ((session.user if (session and session.can and session.can.subscribe) else none)),
   "canPost": ((board is defined and board and not post_problem)),
-  "capWidget": ch_cap_widget,
+  "capWidget": (ch_cap_widget if captcha_board else none),
   "boards": (boards_nav or [])
 }|tojson }}</script>
 <script src="/s/fe/chan/js/chanx.js?v={{ mtime("/public/s/fe/chan/js/chanx.js") }}"></script>

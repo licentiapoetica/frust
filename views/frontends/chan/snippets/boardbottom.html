@@ -83,14 +83,13 @@
     <label class="ch-inline-check ch-block"><input type="checkbox" name="categories[]" value="{{ c[0] }}"> {{ c[1] }}</label>
     {% endfor %}
     <label class="ch-block">More (optional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>
-    {% if captcha_enabled %}
-    <cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-    {% include "frontends/chan/snippets/cap-image.html" %}
+    {% if captcha_report %}
+    {% with cap_kind = captcha_report, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}
+    {% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}
     {% endif %}
     <p class="ch-modal-btns"><a class="ch-btn" href="#_">Cancel</a> <button type="submit" class="ch-btn">Report</button></p>
   </form>
 </div>
-{% if captcha_enabled and not board_captcha %}
-<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% if captcha_report and not (board_captcha and captcha_board == captcha_report) %}
+{% with cap_kinds = [captcha_report] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
 {% endif %}

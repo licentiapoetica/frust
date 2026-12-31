@@ -65,11 +65,11 @@
     </div>
     {% endif %}
     <input type="text" name="email_confirm_field" class="register-honeypot w0bm-hidden" tabindex="-1" autocomplete="off">
-    {% if captcha_enabled %}
+    {% if captcha_register %}
     <div class="form-group">
         <div class="recaptcha">
-            <cap-widget class="cap-dark w0bm-js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
-            {% include "frontends/w0bm/partials/capimage.html" %}
+            {% with cap_kind = captcha_register, cap_class = "cap-dark w0bm-js-only" %}{% include "snippets/cap-widget.html" %}
+            {% include "frontends/w0bm/partials/capimage.html" %}{% endwith %}
         </div>
     </div>
     {% endif %}

@@ -4,9 +4,10 @@
  *   try { await window.f0ckCaptchaGate('upload'); } catch { return; }   // rejects when cancelled
  *
  * Asks the server whether this account needs a captcha right now (it may still hold a pass from an
- * earlier one). If so, shows the popup from views/snippets/cap-gate.html, loads the Cap widget on
- * first use, and after solving trades the token for a pass (POST /api/cap/pass). The server
- * enforces the same rule, so skipping this only gets the request refused.
+ * earlier one). If so, shows the popup from views/snippets/cap-gate.html, loads the widget (Cap or
+ * the moving letters, as set for that action) on first use, and after solving trades the token for a
+ * pass (POST /api/cap/pass). The server enforces the same rule, so skipping this only gets the
+ * request refused.
  */
 (() => {
   if (window.f0ckCaptchaGate) return;
@@ -22,15 +23,17 @@
     s.onerror = () => reject(new Error('Failed to load ' + src));
     document.head.appendChild(s);
   });
-  const loadCap = async () => {
-    if (!window.f0ckCapReset) await loadScript(tpl.dataset.configSrc);
-    if (!window.customElements.get('cap-widget')) await loadScript(tpl.dataset.widgetSrc);
+  const loadCap = async (widget) => {
+    if (!window.f0ckCapLoad) await loadScript(tpl.dataset.configSrc);
+    await window.f0ckCapLoad(widget);
   };
   const csrf = () => window.f0ckSession?.csrf_token || window.scrollerCsrf || document.querySelector('meta[name="csrf-token"]')?.content || '';
 
   const show = (scope) => new Promise((resolve, reject) => {
     const overlay = document.importNode(tpl.content.firstElementChild, true);
-    const widget = overlay.querySelector('cap-widget');
+    const own = [...overlay.querySelectorAll('template[data-scope]')].find((t) => t.dataset.scope === scope);
+    const widget = document.importNode(own.content.firstElementChild, true);
+    own.replaceWith(widget);
     const errorEl = overlay.querySelector('.cap-gate-error');
     let done = false;
     const finish = (ok, err) => {
@@ -64,7 +67,7 @@
     });
 
     document.body.appendChild(overlay);
-    loadCap().then(() => window.f0ckCapWatch?.(widget)).catch((err) => {
+    loadCap(widget).catch((err) => {
       errorEl.textContent = 'Captcha failed to load.';
       console.error('[captcha]', err);
     });

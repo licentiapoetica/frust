@@ -81,7 +81,8 @@ async fn login(st: AppState, mut req: Req) -> Res {
     let ajax = is_ajax(&req);
     // The navbar modal posted as a plain form (no JavaScript): answer with a redirect back to that page
     let return_to = if ajax { None } else { req.post_str("return_to").await.and_then(|p| modal_return_path(&p)) };
-    let captcha_on = crate::cap::enabled(&cfg);
+    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Login);
+    let captcha_on = captcha_kind != crate::cap::Kind::Off;
 
     // Counted as a failure from here on unless settled below (see security::begin_attempt)
     let attempt = crate::security::begin_attempt(&st, &ip, username.as_deref(), "login").await;
@@ -145,7 +146,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
     // Checked before the password, so guesses without a solved captcha learn nothing. A missing or
     // wrong captcha isn't counted as a failed login (it would only push the lockout closer).
     if captcha_needed {
-        match crate::cap::verify_form(captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha) {
+        match crate::cap::verify_form(captcha_kind, captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha) {
             Captcha::Ok => {}
             Captcha::Missing => {
                 crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;
@@ -821,7 +822,8 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     };
 
     // Register always needs the captcha (when on); after repeated failures from this IP a hard one
-    let captcha_on = crate::cap::enabled(&cfg);
+    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Register);
+    let captcha_on = captcha_kind != crate::cap::Kind::Off;
     let hard_captcha = match crate::security::auth_gate(&st, &ip, "register", captcha_on, false).await {
         crate::security::AuthGate::Locked => {
             let msg = "Too many attempts.";
@@ -855,7 +857,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     }
 
     if captcha_on {
-        let checked = crate::cap::verify_form(captcha.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha);
+        let checked = crate::cap::verify_form(captcha_kind, captcha.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha);
         match checked {
             Captcha::Ok => {}
             Captcha::Missing => render_error!("Please complete the captcha."),

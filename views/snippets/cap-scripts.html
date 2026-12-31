@@ -1,0 +1,7 @@
+{#- The scripts of the captchas a page has: `cap_kinds`, a list of their kinds ("" for a place without one) -#}
+{% if "puzzles" in cap_kinds or "letters" in cap_kinds %}
+<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
+{% for cap_kind in ["puzzles", "letters"] %}{% if cap_kind in cap_kinds %}
+<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+{% endif %}{% endfor %}
+{% endif %}

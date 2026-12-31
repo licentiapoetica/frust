@@ -1,0 +1,3 @@
+{#- The id of a form's captcha picture (without JavaScript). One for each kind, so a page can have a form
+    with moving letters and one with a still picture. For an attribute (so no line break at the end of this file). -#}
+{{ nojs_captcha_id }}{% if cap_kind == "letters" %}1e{% endif %}

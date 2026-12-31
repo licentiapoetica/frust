@@ -7,9 +7,8 @@
     <title>register</title>
     <link rel="icon" {% if (custom_favicon and (custom_favicon|length > 0)) %}href="{{ custom_favicon }}"{% else %} type="image/gif" href="/s/img/favicon.gif"{% endif %} />
   <link href="/s/css/f0ckm.css?v={{ mtime("/public/s/css/f0ckm.css") }}" rel="stylesheet" />
-  {% if captcha_enabled %}
-  <script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-  <script src="{% include "snippets/cap-widget-src.html" %}" defer></script>
+  {% if captcha_register %}
+  {% with cap_kinds = [captcha_register] %}{% include "snippets/cap-scripts.html" %}{% endwith %}
   {% endif %}
 </head>
 <body type="login">
@@ -56,8 +55,8 @@
             <input type="checkbox" id="tos-page" name="tos" required />
             <label for="tos-page">{% if private_society %}{{ t("auth.tos_private_simple") }}{% else %}{{ t("auth.tos_public") }} <a href="/terms" target="_blank">{{ t("auth.tos_terms") }}</a>, <a href="/rules" target="_blank">{{ t("auth.tos_rules") }}</a> {{ t("auth.tos_age") }}{% endif %}</label>
         </p>
-        {% if captcha_enabled %}
-        <cap-widget class="cap-dark" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>
+        {% if captcha_register %}
+        {% with cap_kind = captcha_register, cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}
         {% endif %}
         <input type="submit" value="{{ t("auth.apply_or_register" if registration_apply else "auth.register_title") }}" />
         </div>

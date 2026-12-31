@@ -196,7 +196,7 @@
     </label>
     {% endif %}
     <textarea name="reason" rows="3" maxlength="1000" placeholder="Describe the problem"></textarea>
-    {% if captcha_enabled %}<cap-widget class="js-only" data-cap-api-endpoint="/api/cap/" {% include "snippets/cap-i18n.html" %}></cap-widget>{% include "frontends/chan/snippets/cap-image.html" %}{% endif %}
+    {% if captcha_report %}{% with cap_kind = captcha_report, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}{% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}{% endif %}
     <div class="ch-modal-btns"><a href="#_" class="ch-btn-text">Cancel</a><button type="submit" class="ch-btn-main">Send</button></div>
   </form>
 </div>
@@ -435,8 +435,7 @@
   </form>
 </div>
 {% endif %}
-{% if captcha_enabled %}<script src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}"></script>
-<script src="{% include "snippets/cap-widget-src.html" %}" defer></script>{% endif %}
+{% if captcha_report %}{% with cap_kinds = [captcha_report] %}{% include "snippets/cap-scripts.html" %}{% endwith %}{% endif %}
 {% endif %}
 {% include "frontends/chan/snippets/footer.html" %}
 {% endif %}

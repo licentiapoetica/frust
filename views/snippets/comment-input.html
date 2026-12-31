@@ -21,7 +21,7 @@
     <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}#comments-container">
     <textarea name="content" placeholder="{{ t("comments.write_comment") }}"{% if (comment_max_length != none and comment_max_length != none) %} maxlength="{{ comment_max_length }}"{% endif %}></textarea>
     {% if enable_comment_polls %}{% include "snippets/comment-poll-builder.html" %}{% endif %}
-    {% if "comment" in captcha_scopes %}{% include "snippets/cap-image.html" %}{% endif %}
+    {% if "comment" in captcha_scopes %}{% with cap_kind = captcha_comment %}{% include "snippets/cap-image.html" %}{% endwith %}{% endif %}
     <div class="input-actions">
         {% if is_mod_or_admin %}<button type="submit" form="comment-lock-nojs" id="lock-thread-btn-nojs" class="admin-lock-btn" title="{{ ("Unlock Thread" if item.is_comments_locked else "Lock Thread") }}">{% if item.is_comments_locked %}<i class="fa-solid fa-lock"></i>{% else %}<i class="fa-solid fa-lock-open"></i>{% endif %}</button>{% endif %}
         <button type="submit" class="submit-comment"><span class="submit-label">{{ t("comments.post") }}</span></button>
