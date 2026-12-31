@@ -42,7 +42,7 @@
             <a class="dm-convo-link" href="/messages/{{ c.username|lower|encode_uri_component }}">
                 <span class="dm-avatar-wrap{% if c.online %} is-online{% endif %}">{% set who = c %}{% include "snippets/messages/avatar.html" %}</span>
                 <span class="dm-convo-body">
-                    <span class="dm-convo-top"><span class="dm-convo-name{% if c.username_color %} dm-colored{% endif %}"{% if c.username_color %} style="--dm-user-color: {{ c.username_color }}"{% endif %}>{{ c.display_name or c.username }}</span><time class="dm-convo-time timeago" data-iso="{{ c.last_message_at }}">{{ c.last_message_at|time_ago }}</time></span>
+                    <span class="dm-convo-top"><span class="dm-convo-name{% if c.username_color %} dm-colored{% endif %}"{% if c.username_color %} style="--dm-user-color: {{ c.username_color }}"{% endif %}>{{ c.display_name or c.username }}</span><span class="dm-convo-time timeago" data-iso="{{ c.last_message_at }}">{{ c.last_message_at|time_ago }}</span></span>
                     <span class="dm-convo-bottom"><span class="dm-convo-preview">{% if c.last_iv == "unencrypted" and c.last_ciphertext %}{% if c.last_sender_id == me_id %}{{ t("messages.you") }}: {% endif %}{{ c.last_ciphertext[:80] }}{% endif %}</span>{% if c.unread_count|int > 0 %}<span class="dm-convo-badge">{{ c.unread_count }}</span>{% endif %}</span>
                 </span>
             </a>
