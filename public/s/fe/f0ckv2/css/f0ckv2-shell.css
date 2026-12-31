@@ -230,7 +230,7 @@ html.f0ck-shell[theme="paper"] {
 }
 
 /* ── f0ckv2's navbar against f0ckm.css ──────────────────────────────────────────
-   f0ckm grew out of f0ckv2 and still styles .navbar, .navbar-brand, .nav-link and .pagination,
+   f0ckm grew out of f0ckv2 and still styles .navbar, .navbar-brand, and .nav-link,
    some of it with !important. An important declaration of the f0ckm layer beats f0ckv2's (unlayered)
    CSS and f0ck-shell.css' chrome reset, so f0ckv2's values are set again here, important, in the
    f0ck-shell-important layer (declared before the f0ckm layer, so it wins). */
@@ -258,10 +258,6 @@ html.f0ck-shell[theme="paper"] {
     align-items: center !important;
   }
 
-  html.f0ck-shell .f0ck-shell-chrome .pagination {
-    justify-content: space-around !important;
-  }
-
   @media (min-width: 1241px) {
     html.f0ck-shell .f0ck-shell-chrome .nav-link[data-toggle="dropdown"].ddcontent::after {
       content: "\00a0(" attr(content) ")\00a0\25bc" !important;
@@ -269,22 +265,6 @@ html.f0ck-shell[theme="paper"] {
 
     html.f0ck-shell .f0ck-shell-chrome .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
       content: "\00a0\25bc" !important;
-    }
-  }
-
-  @media (max-width: 1056px) {
-    html.f0ck-shell .f0ck-shell-chrome .navbar-brand {
-      grid-area: f0ck !important;
-    }
-
-    html.f0ck-shell .f0ck-shell-chrome .pagination {
-      justify-content: flex-end !important;
-    }
-  }
-
-  @media (max-width: 799px) {
-    html.f0ck-shell .f0ck-shell-chrome .pagination {
-      justify-content: center !important;
     }
   }
 
@@ -341,6 +321,6 @@ html.f0ck-shell[theme="paper"] {
 /* phones: the navbar is on top (f0ckv2.css); sticky page parts go right under it */
 @media (max-width: 768px) {
   html.f0ck-shell {
-    --fe-navbar-h: var(--v2-nav-h-phone, 76px);
+    --fe-navbar-h: var(--v2-nav-h-phone, 45px);
   }
 }

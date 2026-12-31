@@ -1,23 +1,16 @@
-{#- the pages of a grid, and on an item page the items around it: newest first, so there previous /
-    first are newer (pagination.next / end) and next / last older (prev / start). In the Onara
-    viewer the bar is the grid's. -#}
+{#- the page numbers of a grid (snippets/header.html, search.html) -#}
 {% if (pagination is defined and pagination and link is defined and link and pagination.start) %}
-{%- set pg_item = (item is defined and item and item.id is defined and item.id is not none and not is_onara_item) -%}
-{%- set pg_prev = (pagination.next if pg_item else pagination.prev) -%}
-{%- set pg_next = (pagination.prev if pg_item else pagination.next) -%}
-{#- an item page's » (the oldest, pagination.start: never item 0) is off on that item itself -#}
-{%- set pg_last = (pg_next and not (pg_item and ((pagination.start|string) == (item.id|string) or (item.slug and (pagination.start|string) == (item.slug|string))))) -%}
 <nav class="pagination">
-  <a href="{{ link.main }}{{ link.path }}{{ (pagination.end if pg_item else pagination.start) }}{{ link.suffix }}" class="page-item-1 btn start{% if not pg_prev %} disabled{% endif %}">&laquo;</a>
-  <a href="{{ link.main }}{{ link.path }}{{ pg_prev }}{{ link.suffix }}" class="page-item-2 btn prev{% if not pg_prev %} disabled{% endif %}">&lsaquo;</a>
+  <a href="{{ link.main }}{{ link.path }}{{ pagination.start }}{{ link.suffix }}" class="page-item-1 btn start{% if not pagination.prev %} disabled{% endif %}">&laquo;</a>
+  <a href="{{ link.main }}{{ link.path }}{{ pagination.prev }}{{ link.suffix }}" class="page-item-2 btn prev{% if not pagination.prev %} disabled{% endif %}">&lsaquo;</a>
   {% for i in (pagination.cheat or []) %}
-    {% if i == pagination.page or (item is defined and item and i == item.id) %}
+    {% if i == pagination.page %}
       <span class="btn disabled">{{ i }}</span>
     {% else %}
       <a href="{{ link.main }}{{ link.path }}{{ i }}{{ link.suffix }}" class="pagination-int-item btn">{{ i }}</a>
     {% endif %}
   {% endfor %}
-  <a href="{{ link.main }}{{ link.path }}{{ pg_next }}{{ link.suffix }}" class="page-item-3 btn next{% if not pg_next %} disabled{% endif %}">&rsaquo;</a>
-  <a href="{{ link.main }}{{ link.path }}{{ (pagination.start if pg_item else pagination.end) }}{{ link.suffix }}" class="page-item-4 btn start{% if not pg_last %} disabled{% endif %}">&raquo;</a>
+  <a href="{{ link.main }}{{ link.path }}{{ pagination.next }}{{ link.suffix }}" class="page-item-3 btn next{% if not pagination.next %} disabled{% endif %}">&rsaquo;</a>
+  <a href="{{ link.main }}{{ link.path }}{{ pagination.end }}{{ link.suffix }}" class="page-item-4 btn start{% if not pagination.next %} disabled{% endif %}">&raquo;</a>
 </nav>
 {% endif %}

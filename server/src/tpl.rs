@@ -4012,23 +4012,17 @@ mod tests {
                 v2.find("id=\"prev\"").unwrap() < v2.find("id=\"my-video\"").unwrap() && v2.find("id=\"my-video\"").unwrap() < v2.find("id=\"next\"").unwrap()
             );
 
-            // and its navbar: « ‹ newer items › » older ones, switched off at the ends
-            let pager = |html: &str| {
-                let nav = html.split("<nav class=\"pagination\">").nth(1).and_then(|n| n.split("</nav>").next()).unwrap();
-                let hrefs: Vec<String> = nav.split("<a href=\"").skip(1).map(|a| a.split('"').next().unwrap().to_string()).collect();
-                let off: Vec<bool> = nav.split("<a href=\"").skip(1).map(|a| a.split('>').next().unwrap().contains("disabled")).collect();
-                (hrefs, off)
-            };
-            let (hrefs, off) = pager(&v2);
-            assert_eq!(off, [newer.is_none(), newer.is_none(), older.is_none(), older.is_none()], "item {id}");
-            assert_eq!((&hrefs[0], &hrefs[3]), (&path(9), &path(1)), "item {id}");
-            assert!(newer.is_none_or(|to| hrefs[1] == path(to)) && older.is_none_or(|to| hrefs[2] == path(to)), "item {id}: {hrefs:?}");
-            // a grid's pages (also under the Onara viewer) count up
+            // no page numbers on f0ckv2's item page, as in f0ckm
+            assert!(!v2.contains("class=\"pagination"), "f0ckv2, item {id}");
+            // a grid has them (also under the Onara viewer), once and not in the navbar; they count up
             for (onara, item) in [(false, Value::Null), (true, Value::Null), (true, ctx["item"].clone())] {
                 let grid = serde_json::json!({ "item": item, "is_onara_item": onara, "link": { "main": "/", "path": "p/", "suffix": "" },
                     "pagination": { "start": 1, "end": 5, "page": 2, "prev": 1, "next": 3, "cheat": [] } });
-                let html = env.get_template("frontends/f0ckv2/snippets/pagination.html").unwrap().render(to_jvalue(&grid)).unwrap();
-                assert_eq!(pager(&html).0, ["/p/1", "/p/1", "/p/3", "/p/5"], "onara {onara}");
+                let html = env.get_template("frontends/f0ckv2/snippets/header.html").unwrap().render(to_jvalue(&grid)).unwrap();
+                let (before, nav) = html.split_once("<nav class=\"pagination\">").unwrap_or_else(|| panic!("onara {onara}: no page numbers"));
+                assert!(before.contains("</nav>") && !nav.contains("<nav class=\"pagination\">"), "onara {onara}");
+                let hrefs: Vec<&str> = nav.split("</nav>").next().unwrap().split("<a href=\"").skip(1).map(|a| a.split('"').next().unwrap()).collect();
+                assert_eq!(hrefs, ["/p/1", "/p/1", "/p/3", "/p/5"], "onara {onara}");
             }
 
             // f0ckgle, f0ckyou, chan: links only where there is an item, the same for their keys and autonext
@@ -4053,8 +4047,8 @@ mod tests {
         }
     }
 
-    /// Item 0 (kept for meme reasons): prev / next reach it, "← first" (w0bm) and » (f0ckv2) go to
-    /// item 1 and are off there. The route hands out ids as strings (f0cklib::item::nav_ref).
+    /// Item 0 (kept for meme reasons): prev / next reach it, "← first" (w0bm) goes to item 1
+    /// and is off there. The route hands out ids as strings (f0cklib::item::nav_ref).
     #[test]
     fn item_0_is_reached_but_first_is_item_1() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -4076,10 +4070,11 @@ mod tests {
             };
             assert!(w0bm.contains(&want), "w0bm, item {id}: {want}");
             let v2 = render("frontends/f0ckv2/item.html");
-            let nav = v2.split("<nav class=\"pagination\">").nth(1).and_then(|n| n.split("</nav>").next()).unwrap();
-            let last = nav.split("<a href=\"").last().unwrap();
-            assert!(last.starts_with("/1\""), "f0ckv2, item {id}: {last}");
-            assert_eq!(last.split('>').next().unwrap().contains("disabled"), !first_on, "f0ckv2, item {id}: »");
+            let want = match older {
+                Some(o) => format!("<a id=\"next\" href=\"/{o}\">"),
+                None => "<a id=\"next\" class=\"v2-arrow-off\"".into(),
+            };
+            assert!(v2.contains(&want), "f0ckv2, item {id}: {want}");
         }
     }
 

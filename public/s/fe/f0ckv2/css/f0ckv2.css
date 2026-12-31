@@ -2492,10 +2492,101 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
 }
 
 
+/* ── the page numbers of a grid: fixed at the bottom centre with f0ckm's buttons (f0ck.css had them at
+   the right end of the navbar). The Win95 themes keep their bevelled buttons, as in f0ckm. ── */
+.pagination-container-fluid {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: auto;
+  justify-content: center;
+  pointer-events: none;
+}
+.pagination-container-fluid > .pagination-wrapper {
+  width: auto;
+  max-width: 100%;
+  margin: 10px auto;
+  background: var(--nav-bg);
+  border: 1px solid var(--nav-border-color, rgba(255, 255, 255, .05));
+  pointer-events: auto;
+}
+html[theme="paper"] .pagination-container-fluid > .pagination-wrapper {
+  border-color: var(--img-border-color);
+}
+/* room for them under the last row */
+body:has(> .pagination-container-fluid) #main {
+  padding-bottom: 60px;
+}
+/* the Onara viewer covers the grid */
+body:has(.v2-onara) > .pagination-container-fluid {
+  display: none;
+}
+html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination {
+  gap: 4px;
+  padding: 4px;
+}
+html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > :is(a, span) {
+  box-sizing: border-box;
+  min-width: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0 0.6rem;
+  border: 1px solid var(--nav-border-color, rgba(255, 255, 255, .05));
+  border-radius: 0;
+  background: var(--navigation-links-bg);
+  box-shadow: none;
+  text-shadow: none;
+  color: var(--white);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: calc(2rem - 2px);
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a:hover {
+  background: var(--nav-link-hover-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* the current page */
+html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > span {
+  background: var(--accent);
+  border-color: var(--accent) !important;
+  color: var(--black);
+}
+/* paper: --white and --black are both light there */
+html[theme="paper"]:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a {
+  color: var(--accent);
+  border-color: var(--img-border-color);
+}
+html[theme="paper"]:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > span {
+  color: #fff;
+}
+/* first / previous on page 1, next / last on the last page */
+html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ── the navbar is one row at every width (f0ck.css gave the brand its own below 1057px, when the page
+   numbers were in it) ── */
+.navbar.navbar-expand-lg {
+  grid-template: none / auto 1fr;
+}
+.navbar.navbar-expand-lg > .navbar-brand {
+  grid-area: auto;
+}
+.navbar.navbar-expand-lg :is(.navbar-nav, .navbar-nav-guests) {
+  width: auto;
+}
+
 /* ── phones: the navbar on top, compact ─────────────────────────────────────────────────────
    f0ck.css put it in a sticky bottom row with a 5-column grid of buttons. Here: one row with the
-   brand on the left and square icon buttons on the right, the page numbers underneath; dropdowns
-   open downwards (and on tap, f0ck.js). */
+   brand on the left and square icon buttons on the right; dropdowns open downwards
+   (and on tap, f0ck.js). */
 @media (max-width: 768px) {
   body {
     display: block !important;
@@ -2508,8 +2599,7 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
     z-index: 1030;
     display: grid !important;
     grid-template-columns: auto minmax(0, 1fr) !important;
-    grid-template-rows: auto auto !important;
-    grid-template-areas: "brand nav" "pages pages" !important;
+    grid-template-areas: "brand nav" !important;
     align-items: center;
     gap: 4px 6px;
     padding: 4px 6px;
@@ -2535,9 +2625,6 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
     display: flex;
     justify-content: flex-end;
     width: auto;
-  }
-  .navbar.navbar-expand-lg > #navbarSupportedContent {
-    grid-area: pages !important;
   }
   .navbar.navbar-expand-lg .navbar-nav,
   .navbar.navbar-expand-lg ul.navbar-nav-guests {
@@ -2600,10 +2687,6 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
   }
   .navbar .nav-item.v2-open > .dropdown-menu.v2-megamenu {
     display: grid;
-  }
-  .pagination-container-fluid,
-  .pagination-wrapper {
-    width: 100%;
   }
   .container {
     padding-bottom: 15px;
