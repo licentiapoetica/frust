@@ -16,6 +16,7 @@
   var count = part('count');
   var status = part('status');
   var draftBar = part('draft');
+  var colorBar = part('colors');
   var saveBtn = form.querySelector('button[type="submit"]');
   var DRAFT = 'f0ck_page_text_draft_' + page;
   var MODE = 'f0ck_page_text_mode';
@@ -135,13 +136,37 @@
       replace(s, e, mark + text + mark, s + n, e + n);
       return;
     }
-    var lines = text.split('\n').map(function (l) { return /^(\s*(?:(?:[-*+]|\d+[.)]|>|#{1,6})\s+)*)(.*?)(\s*)$/.exec(l); });
-    var on = lines.every(function (m) { return !m[2] || (m[2].length > 2 * n && m[2].startsWith(mark) && m[2].endsWith(mark)); });
-    var out = lines.map(function (m) {
-      if (!m[2]) return m[0];
-      return m[1] + (on ? m[2].slice(n, -n) : mark + m[2] + mark) + m[3];
-    }).join('\n');
+    var parts = eachLine(text);
+    var on = parts.every(function (m) { return !m[2] || (m[2].length > 2 * n && m[2].startsWith(mark) && m[2].endsWith(mark)); });
+    putParts(s, e, parts, function (t) { return on ? t.slice(n, -n) : mark + t + mark; });
+  }
+  // Several lines, each as [all, list/quote/heading sign, text, spaces]
+  function eachLine(text) {
+    return text.split('\n').map(function (l) { return /^(\s*(?:(?:(?:[-*+]|\d+[.)]|#{1,6})\s+|>\s*))*)(.*?)(\s*)$/.exec(l); });
+  }
+  function putParts(s, e, parts, change) {
+    var out = parts.map(function (m) { return m[2] ? m[1] + change(m[2]) + m[3] : m[0]; }).join('\n');
     replace(s, e, out, s, s + out.length);
+  }
+
+  // [color=…]text[/color] around the selection; in the place of the colour it has. '': none
+  function color(value) {
+    var s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+    while (s < e && /\s/.test(v[s])) s++;
+    while (e > s && /\s/.test(v[e - 1])) e--;
+    var open = value ? '[color=' + value + ']' : '', close = value ? '[/color]' : '';
+    var before = /\[color=[^\]\n]*\]$/i.exec(v.slice(0, s)), after = /^\[\/color\]/i.exec(v.slice(e));
+    var text = v.slice(s, e);
+    function bare(t) { return t.replace(/\[color=[^\]\n]*\]|\[\/color\]/gi, ''); }
+    if (text.indexOf('\n') >= 0) {
+      putParts(s, e, eachLine(text), function (t) { return open + bare(t) + close; });
+      return;
+    }
+    if (!value && !text && !before) return;
+    text = bare(text);
+    var from = before && after ? s - before[0].length : s;
+    var to = before && after ? e + after[0].length : e;
+    replace(from, to, open + text + close, from + open.length, from + open.length + text.length);
   }
 
   // The whole lines the selection touches
@@ -188,12 +213,12 @@
     replace(s, e, lead + text + tail, at + from, at + to);
   }
   function isUrl(t) { return /^(https?:\/\/|mailto:|\/)\S+$/i.test(t); }
-  function link(sign) {
+  function link() {
     var s = ta.selectionStart, e = ta.selectionEnd, text = ta.value.slice(s, e);
     var url = isUrl(text) ? text : 'https://';
     var label = isUrl(text) ? '' : text;
-    var out = sign + '[' + label + '](' + url + ')';
-    var at = s + sign.length + 1;
+    var out = '[' + label + '](' + url + ')';
+    var at = s + 1;
     // next to fill in: the text, once it is there the address
     if (label) replace(s, e, out, at + label.length + 2, at + label.length + 2 + url.length);
     else replace(s, e, out, at, at);
@@ -211,8 +236,13 @@
     ul: function () { prefix(/^(\s*)[-*+]\s+/, ANY_LIST, function () { return '- '; }); },
     ol: function () { prefix(/^(\s*)\d+[.)]\s+/, ANY_LIST, function (n) { return n + '. '; }); },
     quote: function () { prefix(/^(\s*)>\s?/, /^(\s*)/, function () { return '>'; }); },
-    link: function () { link(''); },
-    image: function () { link('!'); },
+    link: link,
+    colors: function () {
+      colorBar.hidden = !colorBar.hidden;
+      root.querySelector('[data-pt-cmd="colors"]').setAttribute('aria-expanded', String(!colorBar.hidden));
+    },
+    image: openPick,
+    closepick: function () { pick.close(); },
     table: function () { block(TABLE, 2, 8); },
     codeblock: function () {
       var text = ta.value.slice(ta.selectionStart, ta.selectionEnd).replace(/\n$/, '');
@@ -231,6 +261,114 @@
       save();
     },
   };
+
+  // ── Pictures (/admin/files): uploaded or picked in the dialog, dropped or pasted into the text ──
+  var pick = part('pick');
+  var pickList = part('pick-list');
+  var pickFile = part('pick-file');
+  var pickProblem = part('pick-problem');
+  function csrf() { return (window.f0ckSession && window.f0ckSession.csrf_token) || form.querySelector('input[name="csrf_token"]').value; }
+  function insertPictures(urls) {
+    var s = ta.selectionStart, e = ta.selectionEnd, text = ta.value.slice(s, e);
+    // the selected text says what is on it
+    var alt = /[\n\[\]]/.test(text) ? '' : text.trim();
+    if (text && !alt) s = e;
+    var out = urls.map(function (u) { return '![' + alt + '](' + u + ')'; }).join('\n');
+    replace(s, e, out, s + out.length, s + out.length);
+  }
+  // Puts them on the server; the answer: their addresses
+  async function upload(files) {
+    var body = new FormData();
+    files.forEach(function (f) { body.append('file', f, f.name || 'picture'); });
+    var res = await fetch('/admin/files/upload', { method: 'POST', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf() }, body: body });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.success) throw new Error(data.msg || 'The server answered ' + res.status);
+    return data.files.map(function (f) { return f.url; });
+  }
+  async function takeFiles(files) {
+    say('Uploading…');
+    try {
+      var urls = await upload(files);
+      if (!root.isConnected) return;
+      say(ta.value === saved ? '' : 'Unsaved changes', 'dirty');
+      insertPictures(urls);
+    } catch (err) {
+      say('Not uploaded: ' + err.message, 'error');
+    }
+  }
+  function problem(text) {
+    pickProblem.textContent = text;
+    pickProblem.hidden = !text;
+  }
+  async function openPick() {
+    problem('');
+    pickList.textContent = '';
+    pick.showModal();
+    try {
+      var res = await fetch('/admin/files/list', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      var data = await res.json();
+      if (!data.success) throw new Error(data.msg || 'The server answered ' + res.status);
+      data.files.forEach(function (f) {
+        var b = document.createElement('button');
+        var img = document.createElement('img');
+        b.type = 'button';
+        b.className = 'adm-pt-pick-item';
+        b.title = f.name;
+        b.dataset.url = f.url;
+        img.src = f.url;
+        img.alt = f.name;
+        img.loading = 'lazy';
+        b.appendChild(img);
+        pickList.appendChild(b);
+      });
+    } catch (err) {
+      problem('Could not load the files: ' + err.message);
+    }
+  }
+  function picked(urls) {
+    pick.close();
+    insertPictures(urls);
+  }
+  pickFile.addEventListener('change', async function () {
+    var files = Array.from(pickFile.files);
+    if (!files.length) return;
+    problem('');
+    pick.classList.add('is-busy');
+    try {
+      picked(await upload(files));
+    } catch (err) {
+      problem('Not uploaded: ' + err.message);
+    }
+    pickFile.value = '';
+    pick.classList.remove('is-busy');
+  });
+  pickList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-url]');
+    if (b) picked([b.dataset.url]);
+  });
+  part('pick-url').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = e.target.querySelector('input');
+    var url = input.value.trim().replace(/\s/g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+    input.value = '';
+    if (url) picked([url]);
+  });
+  // The site's own keys (r, u, arrows, ...) and its paste upload stay out of the dialog
+  ['keydown', 'paste'].forEach(function (t) { pick.addEventListener(t, function (e) { e.stopPropagation(); }); });
+  // (elsewhere on the page a dropped file is an upload to the site)
+  var over = 0;
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(function (type) {
+    panes.addEventListener(type, function (e) {
+      if (Array.from((e.dataTransfer && e.dataTransfer.types) || []).indexOf('Files') < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (type === 'dragenter') over++;
+      if (type === 'dragleave') over--;
+      if (type === 'drop') over = 0;
+      panes.classList.toggle('is-drop', over > 0);
+      if (type === 'drop') takeFiles(Array.from(e.dataTransfer.files));
+    });
+  });
 
   // Enter in a list or quote: the next line is one too; on an empty point it ends the list
   function enter() {
@@ -280,7 +418,7 @@
         headers: {
           'X-Requested-With': 'XMLHttpRequest',
           'Content-Type': 'application/x-www-form-urlencoded',
-          'X-CSRF-Token': (window.f0ckSession && window.f0ckSession.csrf_token) || body.get('csrf_token'),
+          'X-CSRF-Token': csrf(),
         },
         body: body,
       });
@@ -301,10 +439,14 @@
   // ── Events ──
   form.addEventListener('submit', function (e) { e.preventDefault(); save(); });
   // The field keeps the cursor when a button is clicked
-  form.addEventListener('mousedown', function (e) { if (e.target.closest('[data-pt-cmd], [data-pt-mode]')) e.preventDefault(); });
-  form.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pt-cmd], [data-pt-mode]');
+  form.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color]');
     if (!b) return;
+    if (b.dataset.ptColor !== undefined) {
+      color(b.dataset.ptColor);
+      return;
+    }
     if (b.dataset.ptMode) {
       setMode(b.dataset.ptMode);
       store(MODE, b.dataset.ptMode);
@@ -313,6 +455,8 @@
     }
   });
   ta.addEventListener('input', changed);
+  // (once it is chosen, not for every shade on the way there)
+  part('color-own').addEventListener('change', function (e) { color(e.target.value); });
   root.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       var key = e.key.toLowerCase();
@@ -332,8 +476,15 @@
     if (e.target !== ta || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.key === 'Enter' && !e.shiftKey && enter()) || (e.key === 'Tab' && indent(e.shiftKey))) e.preventDefault();
   });
-  // An address pasted onto selected text makes it a link
+  // Pasted pictures are uploaded; an address pasted onto selected text makes it a link
   ta.addEventListener('paste', function (e) {
+    var files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+    if (files.length && !e.clipboardData.getData('text/plain')) {
+      e.preventDefault();
+      e.stopPropagation();
+      takeFiles(files);
+      return;
+    }
     var url = (e.clipboardData ? e.clipboardData.getData('text/plain') : '').trim();
     var s = ta.selectionStart, end = ta.selectionEnd, text = ta.value.slice(s, end);
     if (!text.trim() || /[\n\]]/.test(text) || isUrl(text) || !/^https?:\/\/\S+$/i.test(url)) return;

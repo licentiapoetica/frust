@@ -170,6 +170,8 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("delete_wordfilter", "site", "Removed word filter"),
     ("upload_font", "site", "Uploaded font"),
     ("delete_font", "site", "Deleted font"),
+    ("upload_file", "site", "Uploaded file"),
+    ("delete_file", "site", "Deleted file"),
     ("update_favicon", "site", "Changed favicon"),
     ("delete_favicon", "site", "Removed favicon"),
     ("update_brand_text", "site", "Changed brand text"),

@@ -744,6 +744,7 @@ pub(crate) mod tests {
             emojis: p.clone(),
             koepfe: p.clone(),
             fonts: p.clone(),
+            files: p.clone(),
             memes: p.clone(),
             e: p.clone(),
             pending: p.clone(),

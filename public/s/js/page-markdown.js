@@ -21,9 +21,23 @@ window.f0ckPageMarkdown = function (text, opts) {
     return '<code>' + escapeHtml(typeof code === 'object' ? (code.text || '') : code) + '</code>';
   };
 
+  // [color=red]text[/color], [color=#ff8800]...: within a line, not in `code`. A tag without its
+  // partner stays as written.
+  function colors(line) {
+    var codes = [];
+    line = line.replace(/(`+)(?!`).*?[^`]\1(?!`)/g, function (c) { codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
+    var pair = /\[color=(#[0-9a-f]{3,8}|[a-z]{3,30})\]((?:(?!\[\/?color\b).)*)\[\/color\]/gi;
+    // (inner ones first)
+    for (var before = null; before !== line;) {
+      before = line;
+      line = line.replace(pair, '<span style="color: $1">$2</span>');
+    }
+    return line.replace(/\u0001(\d+)\u0001/g, function (m, n) { return codes[n]; });
+  }
+
   // Lines with > are greentext as on 4chan: green, the > stays, each line on its own (no quote box).
   // Not in code blocks. The empty line keeps such a line out of a list, table or heading beside it.
-  function greentext(src) {
+  function ownMarks(src) {
     var fence = null, green = false, out = [];
     src.replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
       var last = out.length ? out[out.length - 1] : '';
@@ -37,10 +51,11 @@ window.f0ckPageMarkdown = function (text, opts) {
         if (m) {
           if (!green && /^\s*([-*+]|\d+[.)])\s|^\s+\S|^\s*\|/.test(last)) out.push('');
           green = true;
-          out.push('<span class="greentext">&gt;' + m[1] + '</span>');
+          out.push('<span class="greentext">&gt;' + colors(m[1]) + '</span>');
           return;
         }
         if (green && /^\s*(=+|-+)\s*$/.test(line)) out.push('');
+        line = colors(line);
       }
       green = false;
       out.push(line);
@@ -49,7 +64,7 @@ window.f0ckPageMarkdown = function (text, opts) {
   }
 
   // Cleaned in a document of its own: nothing in it loads or runs before it is clean
-  var body = new DOMParser().parseFromString(marked.parse(greentext(text), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
+  var body = new DOMParser().parseFromString(marked.parse(ownMarks(text), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
   body.querySelectorAll('script,iframe,object,embed,form,button,select,textarea,meta,link,base,style,input:not([type="checkbox"][disabled])').forEach(function (el) { el.remove(); });
   body.querySelectorAll('*').forEach(function (node) {
     Array.from(node.attributes).forEach(function (attr) {

@@ -27,6 +27,8 @@ pub fn register(r: &mut Router) {
     });
     r.get(r"^\/s\/emojis\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.emojis, "/s/emojis/").await) });
     r.get(r"^\/s\/koepfe\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.koepfe, "/s/koepfe/").await) });
+    // The site's own pictures (/admin/files)
+    r.get(r"^\/s\/files\/", |st: AppState, req: Req| async move { Ok(serve_dir(&req, &st.cfg().paths.files, "/s/files/").await) });
     // Uploaded fonts, falling back to the built-in ones (public/s/fonts-builtin)
     r.get(r"^\/s\/fonts\/", |st: AppState, req: Req| async move {
         let cfg = st.cfg();

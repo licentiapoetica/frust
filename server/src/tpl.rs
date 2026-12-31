@@ -1402,11 +1402,13 @@ mod tests {
     fn page_text_editor_renders() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nplain\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
+        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nplain [color=#e5484d]red[/color]\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
         let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontends": ["f0ckm", "f0ckgle", "w0bm"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "nsfl_tag_id": 3,
             "anon_permissions_json": "{}", "captcha_scopes": [], "session": { "user": "bob", "id": 1, "admin": true, "avatar": 5 }, "tmp": {},
             "url": { "pathname": "/admin/rules", "search": "", "qs": {} }, "rules_text": text, "rules_text_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text),
+            "files": [{ "name": "swf-1a2b3c4d.png", "url": "/s/img/swf.png", "size": "12 KB", "date": "2026-12-31", "used": ["Rules"] },
+                { "name": "f0ck-1a2b3c4d.gif", "url": "/s/img/404.gif", "size": "1.2 MB", "date": "2026-12-30", "used": [] }],
             "text_page": { "name": "rules", "title": "Rules", "field": "rules_text", "text": text },
             "text_pages": [{ "name": "about", "title": "About" }, { "name": "rules", "title": "Rules" }, { "name": "terms", "title": "Terms" }] });
         for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
@@ -1426,12 +1428,15 @@ mod tests {
                 "{fe}: {field}"
             );
             assert!(html.contains("name=\"rules_text\"") && html.contains("<form action=\"/admin/rules\" method=\"POST\""), "{fe}");
+            let files = render("admin/files.html");
+            assert!(files.contains("Used in: Rules") && files.contains("Not used in a page"), "{fe}");
             // the page itself is drawn by the same renderer
             let page = render(&rules);
             assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
             if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}-rules.html")), &page).unwrap();
+                std::fs::write(PathBuf::from(&dir).join(format!("{fe}-files.html")), &files).unwrap();
             }
         }
     }

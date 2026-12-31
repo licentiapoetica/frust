@@ -26600,6 +26600,87 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
   }
 }
 
+/* ---- the site's own pictures (views/admin/files.html) ---- */
+:where(.adm) .adm-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+
+:where(.adm) .adm-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--adm-border);
+}
+
+:where(.adm) .adm-file-pic img {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+}
+
+:where(.adm) .adm-file-name {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+:where(.adm) .adm-file-info {
+  color: var(--adm-muted);
+  font-size: 0.8em;
+}
+
+:where(.adm) .adm-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+:where(.adm) .adm-file-actions form {
+  margin: 0;
+}
+
+#adm-files .adm-file-actions .adm-btn {
+  height: 28px;
+  min-height: 0;
+  padding: 0 10px;
+  font-size: 0.8em;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* (the admin pages' look for submit buttons is the filled one) */
+#adm-files .adm-btn-danger {
+  border-color: rgba(220, 53, 69, 0.5);
+  background: transparent;
+  color: #e5484d;
+}
+
+#adm-files .adm-btn-danger:hover {
+  background: rgba(220, 53, 69, 0.15);
+}
+
+#main #adm-files .adm-page-intro {
+  color: var(--adm-muted);
+}
+
+:where(.adm) .adm-files-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--adm-muted);
+}
+
+html.no-js .adm-file-copy {
+  display: none;
+}
+
 /* ---- admin font manager (views/admin/fonts.html; the samples' font-family: /admin/fonts/preview.css) ---- */
 :where(.adm) .adm-font-upload-controls {
   display: flex;
@@ -27027,6 +27108,54 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
   display: none;
 }
 
+/* The row of text colours, under the buttons */
+#main .adm-pt-colors {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+}
+
+#main .adm-pt button.adm-pt-swatch {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--as-border);
+  cursor: pointer;
+}
+
+#main .adm-pt button.adm-pt-swatch:hover {
+  border-color: var(--as-text);
+}
+
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#e5484d"] { background: #e5484d; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#f76b15"] { background: #f76b15; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#d9a400"] { background: #d9a400; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#30a46c"] { background: #30a46c; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#0091ff"] { background: #0091ff; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#8e4ec6"] { background: #8e4ec6; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#e93d82"] { background: #e93d82; }
+#main .adm-pt button.adm-pt-swatch[data-pt-color="#8b8d98"] { background: #8b8d98; }
+
+#main .adm-pt-own {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 0 8px;
+}
+
+#main .adm-pt-own input {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--as-border);
+  background: none;
+  cursor: pointer;
+}
+
 #main .adm-pt .adm-page-intro {
   color: var(--as-muted);
 }
@@ -27219,6 +27348,113 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
 
 #main .adm-pt-help code {
   white-space: pre-line;
+}
+
+#main .adm-pt-panes.is-drop {
+  outline: 2px dashed var(--as-accent);
+  outline-offset: -2px;
+}
+
+/* The picture dialog */
+#main .adm-pt-pick {
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  padding: 14px;
+  border: 1px solid var(--as-border);
+  background: var(--bg);
+  color: var(--as-text);
+}
+
+#main .adm-pt-pick::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+#main .adm-pt-pick.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+#main .adm-pt-pick-head,
+#main .adm-pt-pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+#main .adm-pt-pick-head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+/* (the label is the button; the field itself stays reachable by keyboard) */
+#main .adm-pt-pick input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+#main .adm-pt-pick-upload {
+  padding: 8px 16px;
+  border: 1px solid var(--as-accent);
+  color: var(--as-accent);
+  cursor: pointer;
+}
+
+#main .adm-pt-pick input[type="file"]:focus-visible + .adm-pt-pick-upload {
+  outline: 2px solid var(--as-accent);
+  outline-offset: 2px;
+}
+
+#main .adm-pt-pick-hint {
+  color: var(--as-muted);
+  font-size: 0.85em;
+}
+
+#main .adm-pt-pick-problem {
+  margin: 10px 0 0;
+  color: #d9534f;
+}
+
+#main .adm-pt-pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+  max-height: 45vh;
+  margin: 12px 0;
+  overflow-y: auto;
+}
+
+#main .adm-pt-pick button.adm-pt-pick-item {
+  height: 100px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--as-border);
+  background: var(--as-surface);
+  cursor: pointer;
+}
+
+#main .adm-pt-pick button.adm-pt-pick-item:hover {
+  border-color: var(--as-accent);
+}
+
+#main .adm-pt-pick-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#main .adm-pt-pick input.adm-pt-pick-address {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+#main .adm-pt-pick-row button.adm-pt-btn {
+  border-color: var(--as-border);
 }
 
 /* The buttons and the preview need JavaScript: without it, the text field and Save */

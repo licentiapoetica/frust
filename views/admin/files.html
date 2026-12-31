@@ -1,0 +1,62 @@
+{#- The site's own pictures (routes/admin_media/files.rs): what /about, /rules, ... show, uploaded here
+    or from their editor. Works without JavaScript; files.js does the same in place. -#}
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm" id="adm-files">
+        <h2>Files</h2>
+        <p class="adm-page-intro">Pictures for the site's own pages (<a href="/admin/about">About</a>, <a href="/admin/rules">Rules</a>, <a href="/admin/terms">Terms</a>), kept on this server. Everyone who has a picture's address can open it, also on a private site.</p>
+
+        <section class="adm-section">
+            <h2 class="adm-section-title"><i class="fa-solid fa-upload"></i> Upload</h2>
+            <div class="adm-panel">
+                <form class="adm-row adm-row-wrap" method="post" action="/admin/files/upload" enctype="multipart/form-data" data-files-upload>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="back" value="/admin/files">
+                    <div class="adm-row-text">
+                        <label for="files-input">Pictures</label>
+                        <p>png, jpg, gif, webp or avif, up to 50&nbsp;MB per upload.</p>
+                    </div>
+                    <div class="adm-font-upload-controls">
+                        <input type="file" id="files-input" name="file" class="adm-font-file-input" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple required>
+                        <button type="submit" class="adm-btn adm-btn-primary">Upload</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="adm-section" data-files-list>
+            <h2 class="adm-section-title"><i class="fa-solid fa-images"></i> Files <span class="adm-count">{{ files|length }}</span></h2>
+            <div class="adm-panel">
+                {% if files %}
+                <ul class="adm-files">
+                    {% for f in files %}
+                    <li class="adm-file">
+                        <a class="adm-file-pic" href="{{ f.url }}" target="_blank" rel="noopener"><img src="{{ f.url }}" alt="{{ f.name }}" loading="lazy"></a>
+                        <span class="adm-file-name">{{ f.name }}</span>
+                        <span class="adm-file-info">{{ f.size }}, {{ f.date }}</span>
+                        <span class="adm-file-info">{% if f.used %}Used in: {{ f.used|join(", ") }}{% else %}Not used in a page{% endif %}</span>
+                        <div class="adm-file-actions">
+                            <button type="button" class="adm-btn adm-file-copy" data-files-copy="{{ f.url }}">Copy address</button>
+                            <form method="post" action="/admin/files/delete" data-files-delete="{{ f.name }}" data-used="{{ f.used|join(", ") }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="back" value="/admin/files">
+                                <input type="hidden" name="file" value="{{ f.name }}">
+                                <button type="submit" class="adm-btn adm-btn-danger">Delete</button>
+                            </form>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="adm-files-empty">No files yet.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <script src="/s/js/views/admin/files.js?v={{ mtime("/public/s/js/views/admin/files.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

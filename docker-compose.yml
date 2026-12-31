@@ -29,6 +29,7 @@ services:
       - ./f0ckm-data/logs/:/opt/f0ckm/logs/:Z
       - ./f0ckm-data/tag_cache/:/opt/f0ckm/public/tag_cache/:Z
       - ./f0ckm-data/fonts/:/opt/f0ckm/public/s/fonts/:Z
+      - ./f0ckm-data/files/:/opt/f0ckm/public/s/files/:Z
       - ./f0ckm-data/hall_cache/:/opt/f0ckm/public/hall_cache/:Z
       - ./f0ckm-data/hall_custom/:/opt/f0ckm/public/hall_custom/:Z
       - ./f0ckm-data/koepfe/:/opt/f0ckm/public/s/koepfe/:Z
@@ -86,7 +87,7 @@ services:
       - |
         cd /opt/f0ckm
         for d in public/a public/b public/c public/e public/t deleted pending \
-                 public/s/emojis public/memes public/ca tmp logs public/tag_cache public/s/fonts \
+                 public/s/emojis public/memes public/ca tmp logs public/tag_cache public/s/fonts public/s/files \
                  public/hall_cache public/hall_custom public/s/koepfe f0ckm-data/import public/s/img/navbar \
                  public/s/img/manifest; do
           if [ "$$(stat -c %u:%g "$$d")" != "$$OWNER" ]; then

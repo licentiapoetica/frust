@@ -34,6 +34,7 @@
                     {{ tool("italic", "italic", "Italic (Ctrl+I)") }}
                     {{ tool("strike", "strikethrough", "Strikethrough") }}
                     {{ tool("code", "code", "Code") }}
+                    <button type="button" class="adm-pt-btn" data-pt-cmd="colors" title="Text colour" aria-label="Text colour" aria-expanded="false" aria-controls="adm-pt-colors"><i class="fa-solid fa-palette" aria-hidden="true"></i></button>
                 </div>
                 <div class="adm-pt-group" data-pt-tools>
                     {{ tool("ul", "list-ul", "Bullet list") }}
@@ -42,7 +43,7 @@
                 </div>
                 <div class="adm-pt-group" data-pt-tools>
                     {{ tool("link", "link", "Link (Ctrl+K)") }}
-                    {{ tool("image", "image", "Image") }}
+                    {{ tool("image", "image", "Picture") }}
                     {{ tool("table", "table", "Table") }}
                     {{ tool("codeblock", "file-code", "Code block") }}
                     {{ tool("hr", "minus", "Horizontal line") }}
@@ -55,6 +56,18 @@
                     <button type="button" class="adm-pt-btn" data-pt-mode="write" aria-pressed="false">Write</button>
                     <button type="button" class="adm-pt-btn" data-pt-mode="split" aria-pressed="true">Split</button>
                     <button type="button" class="adm-pt-btn" data-pt-mode="preview" aria-pressed="false">Preview</button>
+                </div>
+                <div class="adm-pt-colors" id="adm-pt-colors" role="group" aria-label="Text colour" data-pt-colors data-pt-tools hidden>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#e5484d" title="Red" aria-label="Red"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#f76b15" title="Orange" aria-label="Orange"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#d9a400" title="Yellow" aria-label="Yellow"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#30a46c" title="Green" aria-label="Green"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#0091ff" title="Blue" aria-label="Blue"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#8e4ec6" title="Purple" aria-label="Purple"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#e93d82" title="Pink" aria-label="Pink"></button>
+                    <button type="button" class="adm-pt-swatch" data-pt-color="#8b8d98" title="Grey" aria-label="Grey"></button>
+                    <label class="adm-pt-own">Other <input type="color" value="#ff8800" data-pt-color-own></label>
+                    <button type="button" class="adm-pt-btn" data-pt-color="">No colour</button>
                 </div>
             </div>
             <div class="adm-pt-panes" data-pt-panes data-mode="split">
@@ -71,12 +84,32 @@
             </div>
         </form>
 
+        <dialog class="adm-pt-pick" aria-labelledby="adm-pt-pick-title" data-pt-pick>
+            <div class="adm-pt-pick-head">
+                <strong id="adm-pt-pick-title">Insert a picture</strong>
+                <button type="button" class="adm-pt-btn" data-pt-cmd="closepick" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <div class="adm-pt-pick-row">
+                <input type="file" id="adm-pt-pick-file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple data-pt-pick-file>
+                <label for="adm-pt-pick-file" class="adm-pt-pick-upload"><i class="fa-solid fa-upload" aria-hidden="true"></i> Upload</label>
+                <span class="adm-pt-pick-hint">Or drop or paste pictures straight into the text.</span>
+            </div>
+            <p class="adm-pt-pick-problem" role="alert" data-pt-pick-problem hidden></p>
+            <div class="adm-pt-pick-list" data-pt-pick-list></div>
+            <form class="adm-pt-pick-row" data-pt-pick-url>
+                <input type="text" class="adm-pt-pick-address" placeholder="Or the address of a picture" aria-label="Address of a picture" autocomplete="off" required>
+                <button type="submit" class="adm-pt-btn">Insert</button>
+                <a href="/admin/files" target="_blank" rel="noopener">Manage files</a>
+            </form>
+        </dialog>
+
         <details class="adm-pt-help">
             <summary>Markdown help</summary>
             <dl>
                 <div><dt>Headings</dt><dd><code># Big
                     ## Smaller</code></dd></div>
                 <div><dt>Bold, italic, struck through</dt><dd><code>**bold** *italic* ~~gone~~</code></dd></div>
+                <div><dt>Colour (a name or #rrggbb)</dt><dd><code>[color=red]text[/color]</code></dd></div>
                 <div><dt>Link</dt><dd><code>[text](https://example.com)</code></dd></div>
                 <div><dt>Image</dt><dd><code>![description](/path/picture.png)</code></dd></div>
                 <div><dt>Lists</dt><dd><code>- a point
