@@ -45,6 +45,9 @@
         var note = root.querySelector('[data-site-live="unused-note"]');
         var freshNote = doc.querySelector('[data-site-live="unused-note"]');
         if (note && freshNote) note.hidden = freshNote.hidden;
+        var heads = root.querySelector('[data-site-live="koepfe"]');
+        var freshHeads = doc.querySelector('[data-site-live="koepfe"]');
+        if (heads && freshHeads && heads.innerHTML !== freshHeads.innerHTML) heads.innerHTML = freshHeads.innerHTML;
         syncPreset(doc);
       })
       .catch(function () { /* the marks catch up on the next load */ });
@@ -139,15 +142,76 @@
       .catch(function () { flash('Network error: not saved', 'error'); });
   }
 
+  // Köpfe: the picked pictures go up one after the other, a deleted one is asked about first; the
+  // list then shows what the server has
+  function sendKoepfe(form, body) {
+    return fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf(form) },
+      body: body
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .catch(function () { return { success: false, msg: 'Network error' }; });
+  }
+
+  function uploadKoepfe(input) {
+    var form = document.getElementById('koepfe-up');
+    var files = Array.prototype.slice.call(input.files);
+    if (!form || !files.length) return;
+    var done = 0;
+    var problem = '';
+    input.disabled = true;
+    files.reduce(function (before, file) {
+      return before.then(function () {
+        var body = new FormData();
+        body.append('file', file);
+        return sendKoepfe(form, body).then(function (res) {
+          if (res.success) done++;
+          else if (!problem) problem = res.msg || 'Upload failed';
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      input.disabled = false;
+      input.value = '';
+      var said = done === 1 ? 'Picture uploaded' : done + ' pictures uploaded';
+      if (problem) flash(done ? said + '. ' + problem : problem, 'error');
+      else flash(said, 'success');
+      if (done) refreshMarks();
+    });
+  }
+
+  root.addEventListener('submit', function (e) {
+    if (e.target.id === 'koepfe-up') {
+      e.preventDefault();
+      return;
+    }
+    if (e.target.id !== 'koepfe-delete' || !e.submitter) return;
+    e.preventDefault();
+    var form = e.target;
+    var body = new URLSearchParams({ filename: e.submitter.value });
+    window.f0ckAsk('Delete this picture?', { yes: 'Delete' }).then(function (yes) {
+      if (!yes) return;
+      sendKoepfe(form, body).then(function (res) {
+        flash(res.msg || (res.success ? 'Picture deleted' : 'Deleting failed'), res.success ? 'success' : 'error');
+        if (res.success) refreshMarks();
+      });
+    });
+  });
+
   // the image forms sit outside the sections (their fields are tied to them with form="")
   root.addEventListener('submit', function (e) {
-    var form = e.target.closest('form.adm-site-image-form');
+    var form = e.target.closest('form[data-site-image-form]');
     if (!form) return;
     e.preventDefault();
     sendImage(form, form.dataset.siteImageForm);
   });
 
   root.addEventListener('change', function (e) {
+    if (e.target.matches('input[type="file"][data-koepfe-file]')) {
+      uploadKoepfe(e.target);
+      return;
+    }
     if (e.target.matches('input[type="file"][data-site-image]')) {
       var up = document.getElementById(e.target.dataset.siteImage + '-up');
       if (up) sendImage(up, e.target.dataset.siteImage);

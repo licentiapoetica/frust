@@ -815,46 +815,37 @@ async fn chat_page(st: AppState, req: Req) -> Res {
     render(&st, &req, "admin/chat", data)
 }
 
-async fn koepfe_page(st: AppState, req: Req) -> Res {
-    render(&st, &req, "admin/koepfe", json!({ "session": req.session_value(), "tmp": null }))
-}
-
-fn is_koepfe_image(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"].iter().any(|e| lower.ends_with(e))
+/// The Köpfe are managed on the settings page.
+async fn koepfe_page(_st: AppState, _req: Req) -> Res {
+    Ok(redirect("/admin/settings#set-websrv-show-koepfe"))
 }
 
 async fn koepfe_list(st: AppState, _req: Req) -> Res {
-    let dir = st.cfg().paths.koepfe.clone();
-    let mut files: Vec<String> = Vec::new();
-    if let Ok(mut rd) = tokio::fs::read_dir(&dir).await {
-        while let Ok(Some(e)) = rd.next_entry().await {
-            if let Some(n) = e.file_name().to_str() {
-                if is_koepfe_image(n) {
-                    files.push(n.to_string());
-                }
-            }
-        }
-    }
-    files.sort();
-    let list: Vec<Value> = files.into_iter().map(|f| json!({ "filename": f, "url": format!("/s/koepfe/{f}") })).collect();
-    Ok(json_resp(&json!({ "koepfe": list }), 200))
+    Ok(json_resp(&json!({ "koepfe": crate::koepfe::pictures(&st.cfg()) }), 200))
 }
 
+/// `filename`: an uploaded picture's file, or an address in `websrv.koepfe`.
 async fn koepfe_delete(st: AppState, mut req: Req) -> Res {
     let filename = body_str(req.post().await?, "filename").unwrap_or_default();
     let r: anyhow::Result<()> = async {
-        if filename.is_empty() || filename.contains("..") || filename.contains('/') || !crate::media::is_plain_name(&filename) {
-            anyhow::bail!("Invalid filename");
+        let mut addresses = crate::koepfe::addresses(&st.cfg());
+        if addresses.contains(&filename) {
+            addresses.retain(|a| *a != filename);
+            return crate::site_config::save(&st, &[("websrv.koepfe", json!(addresses))]).await;
+        }
+        if !crate::koepfe::files(&st.cfg()).contains(&filename) || !crate::media::is_plain_name(&filename) {
+            anyhow::bail!("There is no such picture");
         }
         tokio::fs::remove_file(st.cfg().paths.koepfe.join(&filename)).await?;
         Ok(())
     }
     .await;
-    Ok(match r {
-        Ok(()) => json_resp(&json!({ "success": true }), 200),
-        Err(e) => json_resp(&fail_json(&e), 500),
-    })
+    if let Err(e) = r {
+        return Ok(json_resp(&fail_json(&e), 500));
+    }
+    let me = req.session().map(|s| s.id).unwrap_or(0);
+    crate::audit::log(&st, me, "update_settings", "system", None, json!({ "koepfe_deleted": filename })).await;
+    Ok(json_resp(&json!({ "success": true, "msg": "Picture deleted" }), 200))
 }
 
 #[cfg(test)]
@@ -866,6 +857,5 @@ mod tests {
         assert_eq!(date_stamp("2024-01-02"), Some(1704153600));
         assert_eq!(date_stamp("nope"), None);
         assert_eq!(byte_prefix("äöü", 3), "ä");
-        assert!(is_koepfe_image("A.JPG") && !is_koepfe_image("x.svg"));
     }
 }

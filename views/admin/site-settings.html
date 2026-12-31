@@ -54,6 +54,15 @@
                 <input type="hidden" name="back" value="/admin/settings#{{ sec.id }}">
                 <input type="hidden" name="key" value="{{ s.key }}">
             </form>
+            {% elif s.kind == "koepfe" %}
+            <form id="koepfe-up" method="post" action="/api/v2/admin/koepfe/upload" enctype="multipart/form-data" class="adm-site-image-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/settings#{{ s.id }}">
+            </form>
+            <form id="koepfe-delete" method="post" action="/api/v2/admin/koepfe/delete" class="adm-site-image-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="back" value="/admin/settings#{{ s.id }}">
+            </form>
             {% endif %}{% endfor %}
         </section>
         {% endfor %}

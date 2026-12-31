@@ -10,7 +10,7 @@
         <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}{% if s.unused %} is-unused{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
             <div class="adm-row-text">
                 <label for="{{ s.id }}">{{ s.label }}{% if s.unused %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
-                <p>{{ s.description }} <span class="adm-feature-default">{% if s.kind == "fixed" %}Set in config.yaml ({{ s.key }}), can't be changed here.{% else %}Default: {{ s.default }}{% endif %}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
+                <p>{{ s.description }}{% if s.kind != "koepfe" %} <span class="adm-feature-default">{% if s.kind == "fixed" %}Set in config.yaml ({{ s.key }}), can't be changed here.{% else %}Default: {{ s.default }}{% endif %}</span>{% endif %}{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
             </div>
             {% if s.kind == "bool" %}
             <label class="adm-switch">
@@ -45,6 +45,24 @@
                 <input type="file" id="{{ s.id }}" name="file" form="{{ s.id }}-up" class="adm-site-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" data-site-image="{{ s.id }}">
                 <button type="submit" form="{{ s.id }}-up" class="adm-btn adm-nojs-only">Upload</button>
                 <button type="submit" form="{{ s.id }}-reset" class="adm-btn adm-btn-ghost adm-site-reset" id="{{ s.id }}-reset-btn"{% if not s.changed %} hidden{% endif %}>Use the default</button>
+            </div>
+            {% elif s.kind == "koepfe" %}
+            {#- like an image: the fields belong to the forms koepfe-up and koepfe-delete on the page -#}
+            <div class="adm-koepfe">
+                <div class="adm-koepfe-add">
+                    <input type="file" id="{{ s.id }}" name="file" form="koepfe-up" class="adm-site-file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple data-koepfe-file>
+                    <button type="submit" form="koepfe-up" class="adm-btn adm-nojs-only">Upload</button>
+                </div>
+                <div class="adm-koepfe-list" data-site-live="koepfe">
+                    {% for k in s.value %}
+                    <div class="adm-koepfe-card">
+                        <img src="{{ k.url }}" alt="{{ k.filename }}" title="{{ k.filename }}" loading="lazy">
+                        <button type="submit" form="koepfe-delete" name="filename" value="{{ k.filename }}" class="adm-btn adm-btn-ghost">Delete</button>
+                    </div>
+                    {% else %}
+                    <p class="adm-muted">No pictures yet.</p>
+                    {% endfor %}
+                </div>
             </div>
             {% elif s.kind == "flags" %}
             {#- the empty hidden field sends "none ticked" too -#}

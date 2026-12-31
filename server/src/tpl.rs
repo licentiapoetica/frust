@@ -825,17 +825,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
         .find(|v| crate::config::truthy(v))
         .cloned()
         .unwrap_or(Value::Null);
-    let koepfe = {
-        let files = list_dir(&cfg.paths.koepfe, r"(?i)\.(png|jpe?g|gif|webp|avif)$");
-        if cfg.paths.koepfe.exists() && !files.is_empty() {
-            Value::from(files.into_iter().map(|f| format!("/s/koepfe/{f}")).collect::<Vec<_>>())
-        } else {
-            match cfg.get("websrv.koepfe") {
-                Value::Array(a) => Value::Array(a.clone()),
-                _ => json!([]),
-            }
-        }
-    };
+    let koepfe = Value::from(crate::koepfe::urls(cfg));
     let brand = s.brand_image_url.clone();
     let brand_images = if brand.is_empty() {
         json!([])

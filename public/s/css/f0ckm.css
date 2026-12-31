@@ -25415,6 +25415,52 @@ html.no-js :where(.adm) .adm-site-search {
   font-size: 0.85em;
 }
 
+/* the Köpfe: the file field, below it every picture with its delete button */
+:where(.adm) .adm-koepfe {
+  display: flex;
+  flex: 0 1 560px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+:where(.adm) .adm-koepfe-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+:where(.adm) .adm-koepfe-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+:where(.adm) .adm-koepfe-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 104px;
+  padding: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+}
+
+:where(.adm) .adm-koepfe-card img {
+  width: 100%;
+  height: 80px;
+  object-fit: contain;
+}
+
 /* the image settings' own forms only hold hidden fields (their buttons sit in the rows) */
 :where(.adm) .adm-site-image-form {
   display: none;
@@ -26563,6 +26609,14 @@ html:not(.no-js) .adm-confirm .adm-confirm-nojs {
 @media (max-width: 600px) {
   :where(.adm) .adm-row {
     flex-wrap: wrap;
+  }
+  /* under its text, in line with the other fields */
+  :where(.adm) .adm-koepfe {
+    align-items: flex-start;
+  }
+  :where(.adm) .adm-koepfe-add,
+  :where(.adm) .adm-koepfe-list {
+    justify-content: flex-start;
   }
   :where(.adm) .adm-tools {
     grid-template-columns: 1fr;
@@ -28691,58 +28745,6 @@ html.no-js :where(.adm-users) .adm-users-modal:target,
 
 #main .adm-nsfp-chips-error {
   color: #d9534f;
-}
-
-/* ---- admin/koepfe.html (cards are built by the page script) ---- */
-#main .admin-form-container.adm-koepfe-form {
-  margin-bottom: 20px;
-  text-align: left;
-  background: var(--dropdown-bg);
-  padding: 15px;
-  border: 1px solid var(--nav-border-color);
-}
-
-#main .adm-koepfe-form-title {
-  margin: 0 0 12px;
-}
-
-#main .adm-koepfe-form-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-}
-
-#main .adm-koepfe-label {
-  display: block;
-  font-size: 0.8em;
-  margin-bottom: 5px;
-  opacity: 0.7;
-}
-
-#main .adm-koepfe-file {
-  background: var(--bg);
-  border: 1px solid var(--black);
-  padding: 4px;
-  color: var(--white);
-}
-
-#main .btn-upload.adm-koepfe-upload {
-  width: auto;
-  padding: 7px 20px;
-  border: 1px solid var(--nav-border-color);
-  background: var(--bg);
-  color: var(--white);
-  cursor: pointer;
-}
-
-#main .adm-koepfe-empty {
-  opacity: 0.5;
-  font-size: 0.85em;
-}
-
-#main .adm-koepfe-filename {
-  font-size: 0.6em;
 }
 
 /* ---- admin/user_ips.html ---- */
