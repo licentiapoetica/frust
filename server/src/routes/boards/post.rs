@@ -172,7 +172,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     let solved = match session {
         // the board's own: only moving letters count
         _ if board.wants_letters() => {
-            !board.letters_needed(session) || boards::has_pass(st, req, &who, true) || {
+            !board.letters_needed(cfg, session) || boards::has_pass(st, req, &who, true) || {
                 let ok = verify(kind);
                 if ok {
                     boards::give_pass(st, cfg, req, &who, true);
@@ -648,7 +648,7 @@ pub(crate) async fn from_comment_form(
     }
     let who = Author::User(session.id);
     // (the other frontends' comment form has no moving letters)
-    if t.board.letters_needed(Some(session)) && !boards::has_pass(st, req, &who, true) {
+    if t.board.letters_needed(&st.cfg(), Some(session)) && !boards::has_pass(st, req, &who, true) {
         return refuse(403, &format!("This board asks for a captcha. Please reply on the thread's own page: {}", t.path()));
     }
     if !session.is_admin_or_mod() && t.board.reply_cooldown > 0 {

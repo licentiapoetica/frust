@@ -201,7 +201,7 @@ pub fn register(r: &mut Router) {
 // ── Captcha for uploads and comments ────────────────────────────────────────
 //
 // `cap.uploads` / `cap.comments`: "off" (default), "anon" (anonymous accounts only) or "all".
-// Admins, moderators and API-key uploads never need it. Solving one captcha gives the account a
+// Who [`exempt`] names and API-key uploads never need it. Solving one captcha gives the account a
 // pass for that action for `cap.pass_minutes` (default 10), so a multi-file upload or a few
 // comments in a row don't each need a new one. `pass_minutes: 0` makes every upload and every
 // comment need its own captcha: the pass is used up by the request that performs the action
@@ -248,9 +248,19 @@ impl Scope {
 /// user id + scope -> pass expiry
 static PASSES: Lazy<DashMap<(i64, Scope), i64>> = Lazy::new(DashMap::new);
 
+/// This account solves no captchas once it is logged in (`cap.exempt`): "staff" (admins and moderators,
+/// the default), "admins" or "none". Login doesn't know yet who it is, so it asks everyone.
+pub fn exempt(cfg: &Config, session: Option<&crate::session::Session>) -> bool {
+    session.is_some_and(|s| match cfg.str("cap.exempt") {
+        Some("none") => false,
+        Some("admins") => s.admin,
+        _ => s.is_admin_or_mod(),
+    })
+}
+
 /// This account has to solve a captcha for `scope` (ignoring any pass it already has).
 pub fn needed(cfg: &Config, session: &crate::session::Session, scope: Scope) -> bool {
-    if !enabled(cfg) || session.admin || session.is_moderator || session.api_key_auth {
+    if !enabled(cfg) || session.api_key_auth || exempt(cfg, Some(session)) {
         return false;
     }
     // Also accepts true/false (YAML 1.1 parsers read a bare `off` as false)

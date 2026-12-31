@@ -124,7 +124,7 @@ async fn ban_dialog(st: &AppState, req: &Req, board: &Board, data: &mut Value) -
 /// (otherwise they get the popup, `captcha_scopes`).
 fn board_captcha(st: &AppState, req: &Req, v: &Viewer, board: &Board) -> bool {
     let kind = board.captcha_kind(&v.cfg);
-    let needed = if board.wants_letters() { board.letters_needed(req.session()) } else { req.session().is_none() && kind != Kind::Off };
+    let needed = if board.wants_letters() { board.letters_needed(&v.cfg, req.session()) } else { req.session().is_none() && kind != Kind::Off };
     needed && !v.author.as_ref().is_some_and(|a| boards::has_pass(st, req, a, kind == Kind::Letters))
 }
 
