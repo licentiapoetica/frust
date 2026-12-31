@@ -27527,6 +27527,12 @@ html.no-js :where(.adm) .adm-site-search {
   outline-offset: 2px;
 }
 
+/* a switch that only shows its state (config.yaml sets it) */
+:where(.adm) .adm-switch.adm-switch-fixed {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 :where(.adm) .adm-brand {
   display: flex;
   align-items: center;

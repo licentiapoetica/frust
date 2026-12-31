@@ -10,11 +10,17 @@
         <div class="adm-row adm-site-row{% if s.changed %} adm-feature-changed{% endif %}{% if s.unused %} is-unused{% endif %}" data-key="{{ s.key }}" data-group="{{ s.group }}" data-search="{{ (s.label ~ " " ~ s.description ~ " " ~ s.key ~ " " ~ s.group)|lower }}">
             <div class="adm-row-text">
                 <label for="{{ s.id }}">{{ s.label }}{% if s.unused %} <span class="adm-unused-chip">not used in chan</span>{% endif %}</label>
-                <p>{{ s.description }} <span class="adm-feature-default">Default: {{ s.default }}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
+                <p>{{ s.description }} <span class="adm-feature-default">{% if s.kind == "fixed" %}Set in config.yaml ({{ s.key }}), can't be changed here.{% else %}Default: {{ s.default }}{% endif %}</span>{% if s.restart %} <span class="adm-site-restart">applies after a restart</span>{% endif %}</p>
             </div>
             {% if s.kind == "bool" %}
             <label class="adm-switch">
                 <input type="hidden" name="set:{{ s.key }}" value="off"><input type="checkbox" id="{{ s.id }}" name="set:{{ s.key }}" value="on"{% if s.value %} checked{% endif %}>
+                <span class="adm-slider"></span>
+            </label>
+            {% elif s.kind == "fixed" %}
+            {#- config.yaml sets it: only shown, never sent -#}
+            <label class="adm-switch adm-switch-fixed" title="Set in config.yaml">
+                <input type="checkbox" id="{{ s.id }}" disabled{% if s.value %} checked{% endif %}>
                 <span class="adm-slider"></span>
             </label>
             {% elif s.kind == "int" %}

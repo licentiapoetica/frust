@@ -2215,7 +2215,7 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
         .iter()
         .filter(|sec| shown(sec.id))
         .map(|sec| {
-            let items: Vec<Value> = SETTINGS
+            let mut items: Vec<Value> = SETTINGS
                 .iter()
                 .filter(|s| s.section == sec.id)
                 .map(|s| {
@@ -2262,11 +2262,29 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
                     })
                 })
                 .collect();
+            if let Some(i) = items.iter().position(|i| i["key"] == json!("websrv.log_user_ips")) {
+                items.insert(i + 1, ip_hashing_row(&cfg));
+            }
             let changed = items.iter().filter(|i| i["changed"] == json!(true)).count();
             let unused = items.iter().all(|i| i["unused"] == json!(true));
             json!({ "id": sec.id, "title": sec.title, "intro": sec.intro, "settings": items, "changed": changed, "unused": unused })
         })
         .collect()
+}
+
+/// Whether stored IPs are hashed, next to the switch for storing them: only shown, since config.yaml
+/// sets it (with its secret, of which only the place is named).
+fn ip_hashing_row(cfg: &Config) -> Value {
+    let on = crate::settings::hash_user_ips(cfg);
+    let description = if on {
+        format!("Stored IP addresses are hashed (HMAC-SHA256). The secret comes from: {}.", crate::security::ip_hash_secrets(cfg).source)
+    } else {
+        "Stored IP addresses are kept in plain text. Login attempts are hashed either way.".to_string()
+    };
+    json!({
+        "key": "websrv.hash_user_ips", "group": "", "label": "Hash IP addresses", "description": description, "kind": "fixed",
+        "value": on, "changed": false, "unused": false, "id": "set-websrv-hash-user-ips",
+    })
 }
 
 /// The changes a section's form sends (`set:<path>` fields), checked: the values that differ from
@@ -2351,6 +2369,24 @@ mod tests {
             unique.dedup();
             assert_eq!(runs.len(), unique.len(), "{}: a group split in two: {groups:?}", sec.id);
         }
+    }
+
+    #[test]
+    fn ip_hashing_is_shown_without_its_secret() {
+        let cfg = |raw: Value| {
+            let base = std::path::PathBuf::from("/nonexistent");
+            Config { raw, paths: crate::config::resolve_paths(&base), base }
+        };
+        let mut raw = json!({ "websrv": { "hash_user_ips": true }, "main": { "ip_hash_secret": "s3cret-value" } });
+        let on = ip_hashing_row(&cfg(raw.clone()));
+        assert_eq!((&on["kind"], &on["value"]), (&json!("fixed"), &json!(true)));
+        assert!(!on.to_string().contains("s3cret-value"));
+        raw["websrv"]["hash_user_ips"] = json!(false);
+        let off = ip_hashing_row(&cfg(raw));
+        assert_eq!(off["value"], json!(false));
+        assert!(off["description"].as_str().unwrap().contains("plain text"));
+        // a form can't change it
+        assert!(!SETTINGS.iter().any(|s| s.key == "websrv.hash_user_ips"));
     }
 
     #[test]
