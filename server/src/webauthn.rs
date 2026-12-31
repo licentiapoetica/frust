@@ -385,15 +385,87 @@ const AAGUID_PROVIDERS: &[(&str, &str)] = &[
     ("fdb141b25d84443e8a354698c205a502", "KeePassXC"),
     ("50726f746f6e5061737350726f746f6e", "Proton Pass"),
     ("53414d53554e47000000000000000000", "Samsung Pass"),
-    ("cb69481e8ff7403993ec0a2729a154a8", "YubiKey"),
-    ("ee882879721c491397753dfcce97072a", "YubiKey"),
-    ("fa2b99dc9e3942578f924a30d23c4118", "YubiKey"),
+    // every model of Yubico's in the FIDO Alliance's register (mds3.fidoalliance.org, December 2026)
+    ("03012cb74fb242e79e8da81f10e2a5e9", "YubiKey"),
+    ("0a3571579b184c8a920ed156e972b2f8", "YubiKey"),
+    ("0ebd9f2cf685441c8c3ea02a234a840a", "YubiKey"),
+    ("19083c3d83834b18bc038f1c9ab2fd1b", "YubiKey"),
+    ("1ac71f64468d4fe0bef10e5f2f551f18", "YubiKey"),
+    ("20ac7a17c814483393fe539f0d5e3389", "YubiKey"),
+    ("246731496c8642e798d9433fb5b73296", "YubiKey"),
     ("2fc0579f811347eab116bb5a8db9202a", "YubiKey"),
-    ("c5ef55ffad9a4b9fb580adebafe026d0", "YubiKey"),
+    ("3124e301f14e4e38876dfbeeb090e7bf", "YubiKey"),
+    ("347449134f574e6ea527e9ec3c4b94e6", "YubiKey"),
+    ("34f5766d15364a2490330e294e510fb0", "YubiKey"),
+    ("3a662962c6d44023bebb98ae92e78e20", "YubiKey"),
+    ("3aa78eb1ddd846a8a8218f8ec57a7bd5", "YubiKey"),
+    ("3b24bf491d454484a91713175df0867b", "YubiKey"),
+    ("3ec9c8d3a5a7415ba7b5f1d606368d3f", "YubiKey"),
+    ("41e39911c6694811b860c6ad0b411b96", "YubiKey"),
+    ("4599062e69264fe795669e8fb1aedaa0", "YubiKey"),
+    ("4fc84f1625454e53b8fc7bf4d7282a10", "YubiKey"),
+    ("524de2de982f49b4a7692b5e3b73ad79", "YubiKey"),
+    ("57f7de54c8074eabb1c61c9be7984e92", "YubiKey"),
+    ("58276709bb4b4bb3baf160eea99282a7", "YubiKey"),
+    ("5b0e46badb0244acb979ca9b84f5e335", "YubiKey"),
+    ("62e54e98c2094df3b692de71bb6a8528", "YubiKey"),
+    ("662ef48a95e24aaaa6c15b9c40375824", "YubiKey"),
+    ("6ab56fad881f4a43acb20be065924522", "YubiKey"),
+    ("6ec5cff2a0f94169945bf33b563f7b99", "YubiKey"),
     ("73bb0cd4e50249b89c6fb59445bf720b", "YubiKey"),
-    ("a4e9fc6d4cbe4758b8ba37598bb5bbaa", "Yubico Security Key"),
-    ("b92c3f9ac0144056887f140a2501163b", "Yubico Security Key"),
+    ("7409272d1ff94e109fc9ac0019c124fd", "YubiKey"),
+    ("79f3c8ba9e35484b8f4753a5a0f5c630", "YubiKey"),
+    ("7b96457de3cd432b9cebc9fdd7ef7432", "YubiKey"),
+    ("7d1351a6e0974852b8bfc9ac5c9ce4a3", "YubiKey"),
+    ("7dab85a5d16d4eafa7ef4c1385b151c5", "YubiKey"),
+    ("83c47309aabb410884708be838b573cb", "YubiKey"),
+    ("8520342148f943559bc88a53846e5083", "YubiKey"),
+    ("8c39ee867f9a4a959ba3f6b097e5c2ee", "YubiKey"),
+    ("905b4cb4ed6f4da992fc45e0d4e9b5c7", "YubiKey"),
+    ("90636e1fef8243bfbdcf5255f139d12f", "YubiKey"),
+    ("97e6a830c952474095fc7c78dc97ce47", "YubiKey"),
+    ("9806a2c8c0da478eb4ca620005d34182", "YubiKey"),
+    ("9a3f2abda73d439c9ee71b53a857eaa7", "YubiKey"),
+    ("9dd8d5932213438a97f8d6b813d51c27", "YubiKey"),
+    ("9e66c661e428452aa8fb51f7ed088acf", "YubiKey"),
+    ("9eb7eabc9db549a1b6c3555a802093f4", "YubiKey"),
+    ("a02167b9ae714ac79a0706432ebb6f1c", "YubiKey"),
+    ("a25342c03cdc44148e46f4807fca511c", "YubiKey"),
+    ("ad08c78a4e4149b986a2ac15b06899e2", "YubiKey"),
+    ("add924330d694026816629b25bce64e9", "YubiKey"),
+    ("b2c1a50bdad84dc7ba4d0ce9597904bc", "YubiKey"),
+    ("b90e7dc1316e4feea25a56a666a670fe", "YubiKey"),
+    ("ba0a926640d840489786d710b5474752", "YubiKey"),
+    ("c1f9a0bc1dd2404ab27f8e29047a43fd", "YubiKey"),
+    ("c3479970e58a4f70836f853bf42fb063", "YubiKey"),
+    ("c5ef55ffad9a4b9fb580adebafe026d0", "YubiKey"),
+    ("cb69481e8ff7403993ec0a2729a154a8", "YubiKey"),
+    ("ce6bf97f9f694ba7903297adc6ca5cf1", "YubiKey"),
+    ("d2fbd093ee62488d9dad1e36389f8826", "YubiKey"),
+    ("d7781e5de35346aaafe23ca49f13332a", "YubiKey"),
+    ("d8522d9f575b486688a9ba99fa02f35b", "YubiKey"),
+    ("dc5e949df93943b39877a85c7186b753", "YubiKey"),
+    ("dd86a2da86a04cbeb4624bd31f57bc6f", "YubiKey"),
+    ("eb7ef748cbe04b40b8f607bd2d592d35", "YubiKey"),
+    ("ee882879721c491397753dfcce97072a", "YubiKey"),
+    ("f4ce5fc057d346f5a736efb7d5bc63b5", "YubiKey"),
+    ("fa2b99dc9e3942578f924a30d23c4118", "YubiKey"),
+    ("fcc0118fcd45435b8da19782b2da0715", "YubiKey"),
+    ("ff4dac45ede84ec2acedcf66103f4335", "YubiKey"),
     ("0bb43545fd2c418587ddfeb0b2916ace", "Yubico Security Key"),
+    ("149a20218ef6413396b881f8d5b7f1f5", "Yubico Security Key"),
+    ("2772ce93eb4b40908b73330f48477d73", "Yubico Security Key"),
+    ("47ab2fb466ac41849ae186be814012d5", "Yubico Security Key"),
+    ("6d44ba9bf6ec2e49b9300c8fe920cb73", "Yubico Security Key"),
+    ("72c6b72d85124c6683599d3d10d9222f", "Yubico Security Key"),
+    ("760eda3600aa4d29855b4012a182cdeb", "Yubico Security Key"),
+    ("9ff4cc6561544fffba099e2af7882ad2", "Yubico Security Key"),
+    ("a4e9fc6d4cbe4758b8ba37598bb5bbaa", "Yubico Security Key"),
+    ("b7d3f68e88a6471e9ecf2df26d041ede", "Yubico Security Key"),
+    ("b92c3f9ac0144056887f140a2501163b", "Yubico Security Key"),
+    ("e77e3c6405e3428b88240cbeb04b829d", "Yubico Security Key"),
+    ("ed042a3a4b224455bb69a267b652ae7e", "Yubico Security Key"),
+    ("f8a011f38c0a4d15800617111f9edc7d", "Yubico Security Key"),
 ];
 
 /// Providers that sync their passkeys between devices.
@@ -735,6 +807,19 @@ pub(crate) mod tests {
 
     /// A passkey as webauthn-rs 0.5 stored it (fixed key 0x07.., credential id 0x09..): rows written
     /// before the 0.6 upgrade must still deserialize and log in.
+    #[test]
+    fn yubikeys_have_their_name() {
+        for a in ["a25342c03cdc44148e46f4807fca511c", "f4ce5fc0-57d3-46f5-a736-efb7d5bc63b5"] {
+            assert_eq!(super::aaguid_provider(Some(a)), Some("YubiKey"));
+        }
+        assert_eq!(super::aaguid_provider(Some("b7d3f68e88a6471e9ecf2df26d041ede")), Some("Yubico Security Key"));
+        assert_eq!(super::aaguid_provider(Some("00000000000000000000000000000000")), Some("Undisclosed"));
+        assert_eq!(super::aaguid_provider(Some("12345678123456781234567812345678")), None);
+        let mut all: Vec<_> = super::AAGUID_PROVIDERS.iter().map(|p| p.0).collect();
+        all.sort();
+        assert!(all.windows(2).all(|w| w[0] != w[1]), "a number is listed twice");
+    }
+
     #[test]
     fn login_with_passkey_stored_by_v05() {
         let mut a = Authenticator { key: SigningKey::from_slice(&[7u8; 32]).unwrap(), cred_id: vec![9u8; 32], counter: 0 };
