@@ -9,10 +9,11 @@
  *
  * The private key is in localStorage, one per account (several accounts can share a browser), and
  * with it the ones it replaced, so what they opened stays readable. With recovery words it is also on
- * the server, locked with them (PBKDF2, /api/dm/keyvault). DMSystem.status:
+ * the server, locked with them (PBKDF2, /api/dm/keyvault), and once per passkey, locked with the
+ * secret that passkey gives (f0ckPasskeySecret, passkey-auth.js). DMSystem.status:
  *   ready      the key is here
- *   locked     it isn't, but the recovery words bring it back
- *   elsewhere  it isn't and there are no words: another browser has it (or it is lost)
+ *   locked     it isn't, but the recovery words or a passkey bring it back (DMSystem.ways)
+ *   elsewhere  it isn't and there are neither: another browser has it (or it is lost)
  *   none       no encryption here (logged out, or not a secure address: DMSystem.crypto is false)
  */
 (() => {
@@ -78,7 +79,9 @@
   let status = 'none';
   let mine = null; // the current key
   let older = []; // the ones it replaced, newest first
-  let backedUp = null; // are there recovery words? null: not asked yet
+  // what brings it back: { words, passkeys: [{ cred_id, iv, ciphertext }], credentials, rp }; null: not
+  // asked yet. credentials: the account's passkeys, rp: the domain they belong to
+  let ways = null;
 
   const readOlder = async () => {
     let list = [];
@@ -115,6 +118,13 @@
     return s;
   };
 
+  const readVault = async () => {
+    const r = await api('GET', '/api/dm/keyvault');
+    if (r.success || r.status === 404) ways = { words: !!r.success, passkeys: r.passkeys || [], credentials: r.credentials || [], rp: r.rp_id || '' };
+    return r;
+  };
+  const backedUp = () => ways.words || ways.passkeys.length > 0;
+
   const findKey = async (check) => {
     // (asked again, the status stays what it was until there is an answer)
     if (!session().logged_in || !session().id || session().is_anon || !subtle) return status;
@@ -146,8 +156,8 @@
     if (have) { retire(have); local.del(slot('privkey')); }
     mine = null;
     status = 'none';
-    const vault = await api('GET', '/api/dm/keyvault');
-    if (vault.success) { backedUp = true; return known('locked'); }
+    const vault = await readVault();
+    if (ways && backedUp()) return known('locked');
     if (vault.status !== 404 || plainMode()) return registered && vault.status === 404 ? known('elsewhere') : status;
     // The first key, or one nothing depends on yet; the server refuses if there is something to lose
     const fresh = await readPrivate(await makeKey());
@@ -155,12 +165,26 @@
     if (r.conflict) return known('elsewhere');
     if (!r.success) return status;
     await adopt(fresh.jwk);
-    backedUp = false;
     return known('ready');
+  };
+  // Just logged in with a passkey, or added one: it opens the messages, or gets its copy of the key
+  const afterPasskey = async (got) => {
+    if (!ways) await readVault();
+    if (!ways) return;
+    if (status === 'locked') await openWith(got);
+    else if (status === 'ready' && ways.credentials.includes(got.id) && !ways.passkeys.some((p) => p.cred_id === got.id)) await lockWith(got);
   };
   // One tab at a time: two at once would make two keys
   const load = (check) => {
-    const run = () => findKey(check).catch((e) => { console.warn('[DM] keys:', e); return status; });
+    const run = async () => {
+      const got = session().logged_in && !session().is_anon ? window.f0ckPasskeySecret?.take() : null;
+      if (got) ways = null;
+      try {
+        await findKey(check || !!got);
+        if (got && !plainMode()) await afterPasskey(got);
+      } catch (e) { console.warn('[DM] keys:', e); }
+      return status;
+    };
     return navigator.locks?.request ? navigator.locks.request('f0ck-dm-keys', run) : run();
   };
   let loading = null;
@@ -170,11 +194,8 @@
   };
 
   const hasBackup = async () => {
-    if (backedUp === null) {
-      const r = await api('GET', '/api/dm/keyvault');
-      if (r.success || r.status === 404) backedUp = !!r.success;
-    }
-    return backedUp !== false;
+    if (!ways) await readVault();
+    return !ways || backedUp();
   };
 
   // ── Recovery words ──────────────────────────────────────────────────────────────────────────
@@ -208,7 +229,14 @@
     const locked = await subtle.encrypt({ name: 'AES-GCM', iv }, await wrapKey(words, salt, 'encrypt'), new TextEncoder().encode(mine.jwk));
     const r = await api('POST', '/api/dm/keyvault', { salt: toB64(salt), iv: toB64(iv), ciphertext: toB64(locked) });
     if (!r.success) throw new Error(r.msg || 'Save failed');
-    backedUp = true;
+    if (ways) ways.words = true;
+  };
+  // The key from a locked copy is this browser's again
+  const restore = async (jwk) => {
+    const done = await register(await readPrivate(jwk), true);
+    if (!done.success) throw new Error(done.msg || 'Failed');
+    await adopt(jwk);
+    known('ready');
   };
   // false: wrong words
   const recover = async (words) => {
@@ -219,12 +247,64 @@
       const key = await wrapKey(words, fromB64(r.vault.salt), 'decrypt');
       jwk = new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(r.vault.iv) }, key, fromB64(r.vault.ciphertext)));
     } catch { return false; }
-    const done = await register(await readPrivate(jwk), true);
-    if (!done.success) throw new Error(done.msg || 'Failed');
-    await adopt(jwk);
-    backedUp = true;
-    known('ready');
+    await restore(jwk);
     return true;
+  };
+
+  // ── Passkeys ────────────────────────────────────────────────────────────────────────────────
+  // `got`: { id, key } of f0ckPasskeySecret
+  const passkeyKey = (got, use) => subtle.importKey('raw', fromB64(got.key), 'AES-GCM', false, [use]);
+  const openWith = async (got) => {
+    const copy = ways.passkeys.find((p) => p.cred_id === got.id);
+    if (!copy) return false;
+    let jwk;
+    try {
+      jwk = new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(copy.iv) }, await passkeyKey(got, 'decrypt'), fromB64(copy.ciphertext)));
+    } catch { return false; }
+    await restore(jwk);
+    return true;
+  };
+  const lockWith = async (got) => {
+    const iv = random(12);
+    const locked = await subtle.encrypt({ name: 'AES-GCM', iv }, await passkeyKey(got, 'encrypt'), new TextEncoder().encode(mine.jwk));
+    const copy = { cred_id: got.id, iv: toB64(iv), ciphertext: toB64(locked) };
+    const r = await api('POST', '/api/dm/keyvault/passkey', { ...copy, key_id: mine.id });
+    if (!r.success) throw new Error(r.msg || 'Save failed');
+    ways.passkeys = [...ways.passkeys.filter((p) => p.cred_id !== got.id), copy];
+  };
+  // Can this page ask for one of the account's passkeys? They belong to a domain (not the .onion one)
+  let hasPrf = true;
+  window.PublicKeyCredential?.getClientCapabilities?.().then((c) => { hasPrf = c['extension:prf'] !== false; }).catch(() => {});
+  const canAsk = () => {
+    const host = location.hostname;
+    return !!subtle && hasPrf && !!ways?.rp && !!window.f0ckPasskeySecret && !window.f0ckPasskeyUnsupported() && (host === ways.rp || host.endsWith(`.${ways.rp}`));
+  };
+  const without = () => ways.credentials.filter((id) => !ways.passkeys.some((p) => p.cred_id === id));
+  // The answer stays in the browser: the server has nothing to check, the secret either fits or not.
+  // Rejects with `cancelled` (nothing picked) or `unable` (this passkey has no secret, or another one)
+  const ask = async (ids) => {
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: {
+        challenge: random(32),
+        rpId: ways.rp,
+        allowCredentials: ids.map((id) => ({ type: 'public-key', id: fromB64(id) })),
+        userVerification: 'required',
+        timeout: 60000,
+        extensions: window.f0ckPasskeySecret.ask(),
+      } });
+    } catch (e) { throw Object.assign(new Error(e.message), { cancelled: true }); }
+    const got = await window.f0ckPasskeySecret.of(cred);
+    if (!got) throw Object.assign(new Error('No PRF'), { unable: true });
+    return got;
+  };
+  const passkey = {
+    get canUnlock() { return canAsk() && ways.passkeys.length > 0; },
+    get canSave() { return canAsk() && without().length > 0; },
+    unlock: async () => {
+      if (!await openWith(await ask(ways.passkeys.map((p) => p.cred_id)))) throw Object.assign(new Error('Wrong secret'), { unable: true });
+    },
+    save: async () => lockWith(await ask(without())),
   };
   // A new key: what was written to the old one can't be read here any more
   const startOver = async () => {
@@ -234,7 +314,7 @@
     const r = await register(fresh, true);
     if (!r.success) throw new Error(r.msg || 'Failed');
     await adopt(fresh.jwk);
-    backedUp = false;
+    if (ways) Object.assign(ways, { words: false, passkeys: [] });
     known('ready');
   };
 
@@ -343,6 +423,8 @@
     crypto: !!subtle,
     get plain() { return plainMode(); },
     WORDS,
+    get ways() { return ways; },
+    passkey,
     api, ready, hasBackup, makeWords, saveWords, recover, startOver,
     peer, decrypt, encrypt, sealFile, openFile,
     updateDmBadge, incrementDmBadge, refreshDmBadge, setupProfileDmBtn,

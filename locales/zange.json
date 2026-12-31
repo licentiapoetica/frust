@@ -711,6 +711,17 @@
     "keys_title": "Ihr Schlüssel",
     "keys_ok": "Ihr Schlüssel ist in diesem Netzbetrachter, und es gibt Wiederherstellungswörter dafür. Neue Wörter ersetzen die alten.",
     "keys_unsaved": "Ihr Schlüssel ist nur in diesem Netzbetrachter. Ohne Wiederherstellungswörter kann ihn niemand zurückholen.",
+    "passkey_unlock": "Mit Passkey entsperren",
+    "passkey_save": "Meinen Passkey verwenden",
+    "passkey_saved": "Ihr Passkey öffnet ab jetzt Ihre Nachrichten.",
+    "passkey_none": "Es wurde kein Passkey verwendet. Versuchen Sie es noch einmal.",
+    "passkey_unable": "Dieser Passkey kann Ihre Nachrichten nicht öffnen. Verwenden Sie stattdessen Wiederherstellungswörter.",
+    "locked_both": "Ihre Nachrichten sind in diesem Netzbetrachter gesperrt. Ihr Passkey oder Ihre 12 Wiederherstellungswörter öffnen sie.",
+    "locked_passkey": "Ihre Nachrichten sind in diesem Netzbetrachter gesperrt. Ihr Passkey öffnet sie.",
+    "locked_not_here": "Ihre Nachrichten sind gesperrt. Nur ein Passkey öffnet sie, und der ist hier dafür nicht verwendbar. Öffnen Sie sie dort, wo er funktioniert, und sichern Sie Ihre Wiederherstellungswörter.",
+    "backup_both": "Ihre Nachrichten sind nur in diesem Netzbetrachter lesbar. Sichern Sie den Schlüssel mit Ihrem Passkey oder mit 12 Wiederherstellungswörtern, sonst sind sie verloren, wenn die Daten des Netzbetrachters gelöscht werden.",
+    "keys_passkey": "Ihr Schlüssel ist in diesem Netzbetrachter, und ein Passkey holt ihn zurück. Wiederherstellungswörter helfen, falls Sie den Passkey verlieren.",
+    "keys_passkeys": "Passkeys, die Ihre Nachrichten öffnen: {n}",
     "failed": "Das hat nicht geklappt. Versuchen Sie es noch einmal."
   },
   "profile": {

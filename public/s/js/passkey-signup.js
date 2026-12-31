@@ -81,6 +81,7 @@
         excludeCredentials: (o.excludeCredentials || []).map((c) => ({ type: c.type, id: b64urlToArr(c.id) })),
         authenticatorSelection: o.authenticatorSelection,
         attestation: o.attestation || 'none',
+        extensions: { prf: {} }, // for the private messages: some keys only have it when made with it
       } });
     } catch (e) {
       const msg = e && e.name === 'NotAllowedError'

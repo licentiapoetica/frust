@@ -6,7 +6,7 @@
 //! `pg_notify('private_message', …)`, which the notifications hub forwards to the recipient.
 //!
 //! Keys: every account has one public key (`user_pubkeys`); its private half is in the member's
-//! browser and, locked with their recovery words, in `user_dm_keyvault`. A replaced key moves to
+//! browser and, locked with their recovery words, in `user_dm_keyvault` (with a passkey: `user_dm_passkeys`). A replaced key moves to
 //! `user_pubkey_history`, so the other side can still read what was written with it.
 //!
 //! Without JavaScript nothing can be decrypted: the pages then list the conversations and show
@@ -60,6 +60,7 @@ pub fn register(r: &mut Router) {
     r.exact(Method::POST, "/api/dm/keyvault", None, keyvault_upload);
     r.exact(Method::GET, "/api/dm/keyvault", None, keyvault_get);
     r.exact(Method::DELETE, "/api/dm/keyvault", None, keyvault_delete);
+    r.exact(Method::POST, "/api/dm/keyvault/passkey", None, keyvault_passkey);
     r.exact(Method::GET, "/api/dm/conversations", None, conversations);
     r.get(r"\/api\/dm\/thread\/(?<userId>\d+)", thread);
     r.post(r"\/api\/dm\/send\/(?<userId>\d+)", send);
@@ -163,6 +164,8 @@ async fn pubkey_upload(st: AppState, mut req: Req) -> Res {
                 let used = sql!(
                     "SELECT 1 WHERE EXISTS (SELECT 1 FROM user_dm_keyvault WHERE user_id = ",
                     me(&s),
+                    ") OR EXISTS (SELECT 1 FROM user_dm_passkeys WHERE user_id = ",
+                    me(&s),
                     ") OR EXISTS (SELECT 1 FROM private_messages WHERE sender_id = ",
                     me(&s),
                     " OR recipient_id = ",
@@ -173,6 +176,8 @@ async fn pubkey_upload(st: AppState, mut req: Req) -> Res {
                     return Ok(false);
                 }
             }
+            // copies of another key, locked with passkeys, would bring back the wrong one
+            sql!("DELETE FROM user_dm_passkeys WHERE user_id = ", me(&s), " AND key_id <> ", key_id.as_str()).execute(&mut *tx).await?;
             if let Some(old_id) = old_id {
                 sql!(
                     "INSERT INTO user_pubkey_history (user_id, key_id, pubkey) VALUES (",
@@ -282,18 +287,80 @@ async fn keyvault_upload(st: AppState, mut req: Req) -> Res {
     }
 }
 
+/// What brings the key back: the copy locked with the recovery words (404 without one) and the ones
+/// locked with passkeys. `credentials`: the account's passkeys, which could get one; `rp_id`: the
+/// domain they belong to.
 async fn keyvault_get(st: AppState, req: Req) -> Res {
     let s = gate!(st, req);
-    match sql!("SELECT salt, iv, ciphertext, version FROM user_dm_keyvault WHERE user_id = ", me(&s)).fetch_optional(&st.db).await {
-        Ok(Some(r)) => j(json!({ "success": true, "vault": r }), 200),
-        Ok(None) => jfail(404, "No vault found"),
+    let r: anyhow::Result<_> = async {
+        let vault = sql!("SELECT salt, iv, ciphertext, version FROM user_dm_keyvault WHERE user_id = ", me(&s)).fetch_optional(&st.db).await?;
+        let passkeys = sql!("SELECT cred_id, iv, ciphertext FROM user_dm_passkeys WHERE user_id = ", me(&s), " ORDER BY updated_at").fetch_all(&st.db).await?;
+        Ok((vault, passkeys, crate::webauthn::credential_ids(&st, s.id).await?))
+    }
+    .await;
+    match r {
+        Ok((vault, passkeys, credentials)) => {
+            let code = if vault.is_some() { 200 } else { 404 };
+            let rp_id = crate::webauthn::rp_for(&st.cfg(), &req).id;
+            j(json!({ "success": vault.is_some(), "vault": vault, "passkeys": passkeys, "credentials": credentials, "rp_id": rp_id }), code)
+        }
         Err(e) => db_error(e, "keyvault fetch"),
     }
 }
 
+/// Stores the current key, locked with one of the account's passkeys.
+async fn keyvault_passkey(st: AppState, mut req: Req) -> Res {
+    let s = gate!(st, req);
+    let body = req.post_value().await;
+    let field = |n: &str, max: usize| body_str(&body, n).filter(|v| !v.is_empty() && v.len() <= max);
+    let (Some(cred), Some(key), Some(iv), Some(ct)) = (field("cred_id", 1400), field("key_id", 100), field("iv", 24), field("ciphertext", 1024)) else {
+        return jfail(400, "Missing or invalid cred_id, key_id, iv or ciphertext");
+    };
+    let r: anyhow::Result<Option<&str>> = async {
+        let mut tx = st.db.begin().await?;
+        // not while the key is being replaced (pubkey_upload)
+        sql!(r#"SELECT id FROM "user" WHERE id = "#, me(&s), " FOR UPDATE").execute(&mut *tx).await?;
+        let now = sql!("SELECT pubkey FROM user_pubkeys WHERE user_id = ", me(&s)).fetch_optional(&mut *tx).await?;
+        let now = now.and_then(|r| serde_json::from_str::<Value>(&r.string("pubkey")).ok()).as_ref().and_then(key_id);
+        if now.as_deref() != Some(key) {
+            return Ok(Some("This account has another key"));
+        }
+        let n = sql!(
+            "INSERT INTO user_dm_passkeys (cred_id, user_id, key_id, iv, ciphertext) SELECT cred_id, user_id, ",
+            key,
+            "::text, ",
+            iv,
+            "::text, ",
+            ct,
+            "::text FROM webauthn_credentials WHERE cred_id = ",
+            cred,
+            " AND user_id = ",
+            me(&s),
+            " ON CONFLICT (cred_id) DO UPDATE SET key_id = EXCLUDED.key_id, iv = EXCLUDED.iv, ciphertext = EXCLUDED.ciphertext, updated_at = now()"
+        )
+        .execute(&mut *tx)
+        .await?;
+        if n == 0 {
+            return Ok(Some("This passkey doesn't belong to your account"));
+        }
+        tx.commit().await?;
+        Ok(None)
+    }
+    .await;
+    match r {
+        Ok(None) => j(json!({ "success": true }), 200),
+        Ok(Some(msg)) => jfail(409, msg),
+        Err(e) => db_error(e, "keyvault passkey"),
+    }
+}
+
+/// Every copy: the member starts over with a new key.
 async fn keyvault_delete(st: AppState, req: Req) -> Res {
     let s = gate!(st, req);
-    match sql!("DELETE FROM user_dm_keyvault WHERE user_id = ", me(&s)).execute(&st.db).await {
+    let r = sql!("WITH p AS (DELETE FROM user_dm_passkeys WHERE user_id = ", me(&s), ") DELETE FROM user_dm_keyvault WHERE user_id = ", me(&s))
+        .execute(&st.db)
+        .await;
+    match r {
         Ok(_) => j(json!({ "success": true }), 200),
         Err(e) => db_error(e, "keyvault delete"),
     }

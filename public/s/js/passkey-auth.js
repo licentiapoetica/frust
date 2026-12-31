@@ -15,13 +15,46 @@
     return 'Passkeys are not supported in this browser.';
   };
 
+  const toB64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
+
+  // A passkey can hand the page a secret that is always the same (WebAuthn's PRF extension; not every
+  // passkey and browser has it). The private messages' key is locked with it (messages.js). It never goes
+  // to the server: send single fields of a credential, never getClientExtensionResults().
+  const KEPT = 'f0ck_dm_passkey';
+  window.f0ckPasskeySecret = {
+    // the `extensions` of a prompt that should give it
+    ask: () => ({ prf: { eval: { first: new TextEncoder().encode('f0ck private messages 1') } } }),
+    // { id, key } (base64url), or null when this passkey has none
+    of: async (cred) => {
+      const first = cred.getClientExtensionResults?.().prf?.results?.first;
+      if (!first) return null;
+      const base = await crypto.subtle.importKey('raw', first, 'HKDF', false, ['deriveBits']);
+      const info = new TextEncoder().encode('f0ck dm key');
+      return { id: toB64url(cred.rawId), key: toB64url(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info }, base, 256)) };
+    },
+    // From the login to the page that follows it, where messages.js takes it (and it is gone): the
+    // messages open without a second prompt
+    keep: async (cred) => {
+      try {
+        const got = await window.f0ckPasskeySecret.of(cred);
+        if (got) sessionStorage.setItem(KEPT, JSON.stringify({ ...got, at: Date.now() }));
+      } catch { /* the messages ask for it themselves */ }
+    },
+    take: () => {
+      try {
+        const got = JSON.parse(sessionStorage.getItem(KEPT));
+        sessionStorage.removeItem(KEPT);
+        return got && Date.now() - got.at < 5 * 60000 ? got : null;
+      } catch { return null; }
+    },
+  };
+
   // Resolves when the server accepted the passkey, rejects with an Error whose message can be shown.
-  // `beginBody`: sent along to <base>/begin.
-  const f0ckPasskeyAssert = window.f0ckPasskeyAssert = async (base, headers, notAllowedMsg, beginBody) => {
+  // `beginBody`: sent along to <base>/begin. `secret`: also unlock the private messages with it.
+  const f0ckPasskeyAssert = window.f0ckPasskeyAssert = async (base, headers, notAllowedMsg, beginBody, secret) => {
     const unsupported = window.f0ckPasskeyUnsupported();
     if (unsupported) throw new Error(unsupported);
     const b64urlToArr = (s) => Uint8Array.from(atob(s.split('-').join('+').split('_').join('/')), (c) => c.charCodeAt(0));
-    const arrToB64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
     const hdrs = Object.assign({ 'Content-Type': 'application/json' }, headers || {});
     const beginRes = await fetch(base + '/begin', { method: 'POST', headers: hdrs, body: JSON.stringify(beginBody || {}) });
     const beginData = await beginRes.json();
@@ -35,6 +68,7 @@
         allowCredentials: (opts.allowCredentials || []).map((c) => ({ type: c.type, id: b64urlToArr(c.id) })),
         userVerification: opts.userVerification || 'preferred',
         timeout: opts.timeout || 60000,
+        ...(secret ? { extensions: window.f0ckPasskeySecret.ask() } : {}),
       } });
     } catch (e) {
       // Browsers answer NotAllowedError both for a closed prompt and for a security key / password
@@ -47,21 +81,22 @@
       headers: hdrs,
       body: JSON.stringify({
         challenge: opts.challenge,
-        credentialId: arrToB64url(cred.rawId),
-        clientDataJSON: arrToB64url(cred.response.clientDataJSON),
-        authenticatorData: arrToB64url(cred.response.authenticatorData),
-        signature: arrToB64url(cred.response.signature),
-        userHandle: cred.response.userHandle ? arrToB64url(cred.response.userHandle) : null,
+        credentialId: toB64url(cred.rawId),
+        clientDataJSON: toB64url(cred.response.clientDataJSON),
+        authenticatorData: toB64url(cred.response.authenticatorData),
+        signature: toB64url(cred.response.signature),
+        userHandle: cred.response.userHandle ? toB64url(cred.response.userHandle) : null,
       }),
     });
     const finishData = await finishRes.json();
     if (!finishData.success) throw new Error(finishData.msg || 'Authentication failed');
+    if (secret) await window.f0ckPasskeySecret.keep(cred);
   };
 
   // Login: the session is set when this resolves (reload the page then). Each frontend has its own
   // button for it.
   const PASSKEY_NOT_SET_UP = 'No passkey for this site was found on your security key or password manager. Is it set up here yet? Sign in with your password, then add it under Settings → Passkeys. (Closed the prompt, or your password manager is locked? Just try again.)';
-  window.f0ckPasskeyLogin = () => f0ckPasskeyAssert('/api/v2/settings/passkeys/login', null, PASSKEY_NOT_SET_UP);
+  window.f0ckPasskeyLogin = () => f0ckPasskeyAssert('/api/v2/settings/passkeys/login', null, PASSKEY_NOT_SET_UP, null, true);
 
   // Confirm the signed-in owner with one of the account's passkeys (account changes that otherwise
   // need the current password: always for passkey-only accounts, by choice for a new API key).

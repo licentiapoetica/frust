@@ -752,6 +752,17 @@
     "keys_title": "Your key",
     "keys_ok": "Your key is in this browser, and your recovery words are saved. New words replace the old ones.",
     "keys_unsaved": "Your key is only in this browser. Without recovery words nobody can bring it back.",
+    "passkey_unlock": "Unlock with passkey",
+    "passkey_save": "Use my passkey",
+    "passkey_saved": "Your passkey opens your messages from now on.",
+    "passkey_none": "No passkey was used. Try again.",
+    "passkey_unable": "This passkey can't open your messages. Use recovery words instead.",
+    "locked_both": "Your messages are locked in this browser. Your passkey or your 12 recovery words open them.",
+    "locked_passkey": "Your messages are locked in this browser. Your passkey opens them.",
+    "locked_not_here": "Your messages are locked. Only a passkey opens them, and it can't be used for that here. Open them where it works and save your recovery words.",
+    "backup_both": "Your messages can only be read in this browser. Lock the key with your passkey or save 12 recovery words, or they are lost when the browser's data is cleared.",
+    "keys_passkey": "Your key is in this browser, and a passkey brings it back. Recovery words help if you lose the passkey.",
+    "keys_passkeys": "Passkeys that open your messages: {n}",
     "failed": "That didn't work. Try again."
   },
   "profile": {

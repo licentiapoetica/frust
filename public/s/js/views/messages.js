@@ -353,6 +353,35 @@
       field.focus();
     };
 
+    // One of the account's passkeys, in place of the words
+    const withPasskey = async (btn, job, then) => {
+      btn.disabled = true;
+      try {
+        await job();
+        await then();
+      } catch (e) {
+        if (!e.cancelled) console.warn('[DM] passkey:', e);
+        flash(e.cancelled ? T.passkey_none : e.unable ? T.passkey_unable : e.message || T.failed);
+      } finally { btn.disabled = false; }
+    };
+    const passkeyUnlock = (cls = 'dm-btn dm-btn-main') => {
+      const b = button(cls, T.passkey_unlock, () => withPasskey(b, dm.passkey.unlock, unlocked));
+      return b;
+    };
+    const passkeySave = (then = () => {}) => {
+      const b = button('dm-btn dm-btn-main', T.passkey_save, () => withPasskey(b, dm.passkey.save, async () => {
+        then();
+        flash(T.passkey_saved, 'success');
+        await showBar();
+      }));
+      return b;
+    };
+    const lockedText = () => {
+      if (!dm.ways?.passkeys.length) return T.locked;
+      if (dm.passkey.canUnlock) return dm.ways.words ? T.locked_both : T.locked_passkey;
+      return dm.ways.words ? T.locked : T.locked_not_here;
+    };
+
     const startOver = async () => {
       const ok = await window.f0ckAsk(T.start_over_ask, { yes: T.start_over, no: T.cancel, run: () => dm.startOver().catch(() => { throw new Error(T.failed); }) });
       if (!ok) return;
@@ -361,12 +390,17 @@
     };
 
     const keysDialog = async () => {
+      if (dm.status === 'locked' && !dm.ways?.words) { bar.querySelector('button')?.focus(); return; }
       if (dm.status === 'locked' || dm.status === 'elsewhere') { unlockDialog(); return; }
       if (dm.status !== 'ready') { flash(dm.crypto ? T.failed : T.no_crypto); return; }
-      const saved = await dm.hasBackup();
-      const { d, close, show } = dialog(T.keys_title, saved ? T.keys_ok : T.keys_unsaved);
+      await dm.hasBackup();
+      const words = dm.ways?.words;
+      const passkeys = dm.ways?.passkeys.length || 0;
+      const { d, close, show } = dialog(T.keys_title, words ? T.keys_ok : passkeys ? T.keys_passkey : T.keys_unsaved);
+      if (passkeys) d.append(el('p', 'dm-dialog-text', say('keys_passkeys', { n: passkeys })));
       const row = el('div', 'dm-dialog-buttons');
-      row.append(button('dm-btn dm-btn-main', saved ? T.words_new : T.backup_btn, () => { close(); wordsDialog(); }));
+      row.append(button(dm.passkey.canSave ? 'dm-btn' : 'dm-btn dm-btn-main', words ? T.words_new : T.backup_btn, () => { close(); wordsDialog(); }));
+      if (dm.passkey.canSave) row.append(passkeySave(close));
       d.append(row);
       show();
     };
@@ -382,8 +416,11 @@
       let warn = true;
       let buttons = [];
       if (dm.status === 'locked') {
-        text = T.locked;
-        buttons = [button('dm-btn dm-btn-main', T.locked_btn, unlockDialog)];
+        const { words } = dm.ways || { words: true };
+        text = lockedText();
+        if (!words) buttons.push(button('dm-btn', T.start_over, startOver));
+        else buttons.push(button(dm.passkey.canUnlock ? 'dm-btn' : 'dm-btn dm-btn-main', T.locked_btn, unlockDialog));
+        if (dm.passkey.canUnlock) buttons.push(passkeyUnlock());
       } else if (dm.status === 'elsewhere' && !dm.plain) {
         text = T.elsewhere;
         buttons = [button('dm-btn', T.start_over, startOver), button('dm-btn dm-btn-main', T.locked_btn, unlockDialog)];
@@ -394,11 +431,13 @@
         try { until = Number(localStorage.getItem(laterKey)) || 0; } catch { /* ignore */ }
         if (Date.now() > until && convos.length && !await dm.hasBackup()) {
           warn = false;
-          text = T.backup;
+          const { canSave } = dm.passkey;
+          text = canSave ? T.backup_both : T.backup;
           buttons = [button('dm-btn', T.later, () => {
             try { localStorage.setItem(laterKey, String(Date.now() + LATER_MS)); } catch { /* ignore */ }
             bar.hidden = true;
-          }), button('dm-btn dm-btn-main', T.backup_btn, wordsDialog)];
+          }), button(canSave ? 'dm-btn' : 'dm-btn dm-btn-main', T.backup_btn, wordsDialog)];
+          if (canSave) buttons.push(passkeySave());
         }
       }
       const row = el('div', 'dm-bar-buttons');
@@ -1084,7 +1123,7 @@
         if (!form) return;
         let why = '';
         if (!dm.plain) {
-          if (dm.status !== 'ready') why = dm.status === 'locked' ? T.locked : dm.status === 'elsewhere' ? T.elsewhere : dm.crypto ? T.failed : T.no_crypto;
+          if (dm.status !== 'ready') why = dm.status === 'locked' ? lockedText() : dm.status === 'elsewhere' ? T.elsewhere : dm.crypto ? T.failed : T.no_crypto;
           else if (!(await dm.peer(other.id, 10000).catch(() => [1])).length) why = say('no_key', { name: other.name });
         }
         form.querySelectorAll('textarea, button').forEach((n) => { n.disabled = !!why; });
