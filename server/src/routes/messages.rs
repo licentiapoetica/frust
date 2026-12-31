@@ -829,7 +829,8 @@ async fn conversation_page(st: AppState, req: Req) -> Res {
     let Some(s) = req.session.clone() else { return Ok(redirect("/login")) };
     let Some(uname) = req.param("username").and_then(crate::util::decode_uri_component) else { return not_found_page("User not found") };
     let row = sql!(
-        r#"SELECT u.id, u.user, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name
+        r#"SELECT u.id, u.user, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name,
+                  CASE WHEN NOT u.banned THEN u.last_seen END AS last_seen
            FROM "user" u LEFT JOIN user_options uo ON uo.user_id = u.id WHERE u.login = "#,
         uname.to_lowercase(),
         " LIMIT 1"
@@ -839,7 +840,7 @@ async fn conversation_page(st: AppState, req: Req) -> Res {
     let mut data;
     let mut code = 200;
     match row {
-        Some(other) => {
+        Some(mut other) => {
             let other_id = other.i64("id").unwrap_or(0) as i32;
             if other_id == me(&s) {
                 return Ok(redirect("/messages"));
@@ -850,6 +851,10 @@ async fn conversation_page(st: AppState, req: Req) -> Res {
             let (messages, has_more) = thread_rows(&st, me(&s), other_id, part).await?;
             data.insert("messages".into(), json!(messages));
             data.insert("has_more".into(), json!(has_more));
+            // the header says it from the start (as `presence` answers, which keeps it up to date)
+            let last_seen = other.i64("last_seen").unwrap_or(0);
+            other.insert("online".into(), json!(crate::util::now_secs() - last_seen < ONLINE_SECS));
+            other.insert("last_seen_at".into(), json!(chrono::DateTime::from_timestamp(last_seen, 0).filter(|_| last_seen > 0).map(|d| d.to_rfc3339())));
             data.insert("other".into(), Value::Object(other));
         }
         None => {

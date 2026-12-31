@@ -514,6 +514,9 @@
     const here = location.pathname;
     const swap = (main, find_) => {
       const next = app.cloneNode(true);
+      // the pictures themselves, not copies: those would load again
+      const pics = app.querySelectorAll('.dm-side .dm-avatar');
+      next.querySelectorAll('.dm-side .dm-avatar').forEach((copy, i) => copy.replaceWith(pics[i]));
       delete next.dataset.running;
       next.classList.toggle('dm-has-thread', !main.querySelector('.dm-nothing') || !!main.querySelector('.dm-back-btn'));
       main.querySelector('#dm-bar').replaceWith(next.querySelector('#dm-bar')); // stays until it is known again
@@ -550,8 +553,13 @@
       } catch { /* below */ }
       if (run !== going || left()) return;
       if (!main) { location.href = path; return; } // signed out, say
+      document.adoptNode(main);
+      // with its picture, unless that takes too long
+      const pic = main.querySelector('.dm-head .dm-avatar');
+      if (pic) await Promise.race([pic.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 400))]);
+      if (run !== going || left()) return;
       if (push) history.pushState({}, '', path);
-      swap(document.adoptNode(main), '');
+      swap(main, '');
     };
     app.addEventListener('click', (e) => {
       const a = e.target.closest('a.dm-convo-link, a.dm-back-btn');
@@ -581,7 +589,10 @@
       const link = el('a', 'dm-convo-link');
       link.href = `/messages/${encodeURIComponent(c.username.toLowerCase())}`;
       const pic = el('span', `dm-avatar-wrap${c.online ? ' is-online' : ''}`);
-      pic.append(avatar(c));
+      // drawn again: the row keeps its picture, a new one would flash
+      const img = avatar(c);
+      const old = c.user_id ? list.querySelector(`.dm-convo[data-user-id="${c.user_id}"] .dm-avatar`) : null;
+      pic.append(old?.getAttribute('src') === img.getAttribute('src') ? old : img);
       const body = el('span', 'dm-convo-body');
       const top = el('span', 'dm-convo-top');
       const name = el('span', 'dm-convo-name', c.display_name || c.username);
@@ -1232,6 +1243,8 @@
         const r = await dm.api('GET', `/api/dm/presence/${other.id}`).catch(() => ({}));
         if (r.success) showSeen(r.online, r.last_seen);
       };
+      // what the page came with, in this page's words; asked again from time to time
+      if (Number(seen.dataset.seen)) showSeen(seen.classList.contains('is-online'), Number(seen.dataset.seen));
       askSeen();
       every(30000, () => { if (!document.hidden) askSeen(); });
       on(document, 'f0ck:global_chat_presence', (e) => ((e.detail?.users || []).some((u) => Number(u.id) === other.id) ? showSeen(true) : askSeen()));

@@ -62,10 +62,10 @@
 {% if other is defined and other %}
     <header class="dm-head">
         <a href="/messages" class="dm-icon-btn dm-back-btn" title="{{ t("messages.back") }}" aria-label="{{ t("messages.back") }}"><i class="fa-solid fa-arrow-left"></i></a>
-        <span class="dm-avatar-wrap">{% set who = other %}{% include "snippets/messages/avatar.html" %}</span>
+        <span class="dm-avatar-wrap{% if other.online %} is-online{% endif %}">{% set who = other %}{% include "snippets/messages/avatar.html" %}</span>
         <div class="dm-head-name">
             <a href="/user/{{ other.user|lower|encode_uri_component }}" class="{% if other.username_color %}dm-colored{% endif %}"{% if other.username_color %} style="--dm-user-color: {{ other.username_color }}"{% endif %}>{{ other.display_name or other.user }}</a>
-            <span id="dm-presence" class="dm-presence"></span>
+            <span id="dm-presence" class="dm-presence{% if other.online %} is-online{% endif %}" data-seen="{{ other.last_seen or "" }}">{% if other.online %}{{ t("messages.online") }}{% elif other.last_seen_at %}{{ t("messages.last_seen", {"t": other.last_seen_at|time_ago}) }}{% endif %}</span>
         </div>
         {% if not dm_unencrypted %}<span class="dm-secure" title="{{ t("messages.encrypted_long") }}"><i class="fa-solid fa-lock"></i> <span>{{ t("messages.encrypted") }}</span></span>{% endif %}
     </header>

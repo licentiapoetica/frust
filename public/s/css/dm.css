@@ -112,6 +112,16 @@ html:not(.no-js) .dm-app .dm-nojs {
   text-align: center;
 }
 
+/* only when it takes a moment */
+.dm-loading {
+  animation: dm-late 0s .4s both;
+}
+
+@keyframes dm-late {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
 /* ── Conversations ── */
 .dm-side {
   display: flex;
