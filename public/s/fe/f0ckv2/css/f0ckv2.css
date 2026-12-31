@@ -2343,7 +2343,7 @@ html[theme="paper"] :is(#privacy-consent-modal, #tos-consent-modal) .pc-content 
   max-width: 180px;
   width: auto;
 }
-.navbar-brand.v2-brand > .v2-brand-img + span.f0ck:not([hidden]) {
+.navbar-brand.v2-brand > .v2-brand-img:not([hidden]) + span.f0ck:not([hidden]) {
   margin-left: 6px;
 }
 /* only an image: without the text's line it sat on the link's baseline, off the navbar's middle */
