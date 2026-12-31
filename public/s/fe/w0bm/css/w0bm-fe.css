@@ -3237,6 +3237,10 @@ a.w0bm-iconbtn#w0bm-editbtn {
     width: fit-content;
     margin: 10px auto 0;
 }
+/* the letters are easier to read in a big picture */
+.w0bm-report-body > cap-letters {
+    width: 100%;
+}
 .w0bm-report-body > .w0bm-imgcap {
     margin: 10px auto 0;
 }

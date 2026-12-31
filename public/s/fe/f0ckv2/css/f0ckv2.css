@@ -1823,6 +1823,11 @@ form.pk-signup-done .reg-fields {
   margin: 0 8px;
 }
 
+/* as wide as the fields: its own 100% would come on top of the margin */
+.v2-modal-box > cap-letters {
+  width: auto;
+}
+
 .v2-report-cats {
   display: grid;
   grid-template-columns: 1fr 1fr;
