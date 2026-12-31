@@ -18,7 +18,7 @@ pub mod search;
 
 pub use feed::{get_item_page, getf0cks};
 pub(crate) use item::NEAR_ONLY;
-pub use item::getf0ck;
+pub use item::{came_from, getf0ck};
 #[allow(unused_imports)] // get_random_pool: used by the API routes
 pub use random::{get_random, get_random_pool};
 
