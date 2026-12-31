@@ -685,7 +685,7 @@
     "download": "Herunterladen",
     "gone": "Diese Datei gibt es nicht mehr",
     "drop": "Dateien hier ablegen, um sie anzuhängen",
-    "no_key": "{name} war nicht mehr hier, seit Nachrichten verschlüsselt sind. Sobald die Seite wieder besucht wird, können Sie schreiben.",
+    "no_key": "{name} hat Nachrichten noch nicht eingerichtet.",
     "locked": "Ihre Nachrichten sind in diesem Netzbetrachter gesperrt. Geben Sie Ihre 12 Wiederherstellungswörter ein, um sie zu lesen und zu schreiben.",
     "locked_btn": "Wörter eingeben",
     "elsewhere": "Ihr Schlüssel befindet sich in einem anderen Netzbetrachter. Öffnen Sie dort Ihre Nachrichten, sichern Sie Ihre Wiederherstellungswörter und geben Sie sie dann hier ein.",

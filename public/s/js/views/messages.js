@@ -215,9 +215,10 @@
         const t = document.createElement('template');
         t.innerHTML = window.f0ckEmojify(esc(n.data), emojis);
         t.content.querySelectorAll('img.f0ck-emoji').forEach((img) => {
+          img.classList.add('emoji'); // in a line of text, and not a picture to open (f0ckm.css, f0ckm.js)
           if (!/\.webm(?:$|\?)/i.test(img.getAttribute('src'))) return;
           const v = document.createElement('video');
-          Object.assign(v, { src: img.getAttribute('src'), className: 'f0ck-emoji', autoplay: true, loop: true, muted: true, playsInline: true, title: img.title });
+          Object.assign(v, { src: img.getAttribute('src'), className: 'f0ck-emoji emoji', autoplay: true, loop: true, muted: true, playsInline: true, title: img.title });
           img.replaceWith(v);
         });
         n.replaceWith(t.content);
@@ -463,6 +464,8 @@
           if (!r.success) { flash(r.msg || T.failed); return; }
           convos = convos.filter((x) => x !== c);
           drawList();
+          // the open one: its messages go too, back to the list
+          if (other?.id === c.user_id && !left()) $('.dm-back-btn').click();
         }));
         box.append(close);
       }
@@ -554,6 +557,7 @@
     };
     const saveAs = (url, name) => { const a = el('a'); a.href = url; a.download = name; a.click(); };
     const viewer = (url, name) => {
+      if (window.openImageModal) { window.openImageModal(url); return; } // the site's own, where there is one
       const d = el('dialog', 'dm-viewer');
       const img = el('img');
       img.src = url;
@@ -596,7 +600,7 @@
         gone.push(() => URL.revokeObjectURL(url));
         const media = el(kind === 'image' ? 'img' : kind, 'dm-file-media');
         media.src = url;
-        if (kind === 'image') { media.alt = f.name; media.addEventListener('click', () => viewer(url, f.name)); } else { media.controls = true; media.preload = 'metadata'; }
+        if (kind === 'image') { media.alt = f.name; media.addEventListener('click', (e) => { e.stopPropagation(); viewer(url, f.name); }); } else { media.controls = true; media.preload = 'metadata'; }
         media.addEventListener('error', () => { media.remove(); card.hidden = false; card.disabled = false; }, { once: true });
         card.addEventListener('click', () => saveAs(url, f.name));
         card.hidden = true;
@@ -1031,14 +1035,6 @@
           const own = [...messages.values()].reverse().find((m) => m.sender_id === me && m.text != null);
           if (own) { e.preventDefault(); edit(own); }
         } else if (e.key === 'Escape' && reply) setReply(null);
-      });
-      $('#dm-spoiler').addEventListener('click', () => {
-        const { selectionStart: a, selectionEnd: b, value: v } = input;
-        input.value = `${v.slice(0, a)}[spoiler]${v.slice(a, b)}[/spoiler]${v.slice(b)}`;
-        const at = b + 9 + (b > a ? 10 : 0);
-        input.focus();
-        input.setSelectionRange(at, at);
-        input.dispatchEvent(new Event('input'));
       });
       window.f0ckEmojiPicker?.attach({ textarea: input, trigger: $('#dm-emoji'), box: $('#dm-emoji-box'), onChange: () => input.dispatchEvent(new Event('input')) });
       window.MentionAutocomplete?.attach(input);
