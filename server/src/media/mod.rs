@@ -384,6 +384,7 @@ pub fn test_cfg(yaml: &str) -> Config {
         emojis: p("emojis"),
         koepfe: p("koepfe"),
         fonts: p("fonts"),
+        files: p("files"),
         memes: p("memes"),
         e: p("e"),
         pending: p("pending"),

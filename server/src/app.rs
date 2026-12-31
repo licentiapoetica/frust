@@ -332,11 +332,11 @@ fn static_cache_headers(st: &AppState, req: &Req) {
         req.set_header("cache-control", "public, max-age=31536000, immutable");
     } else if is_thumb_path(p) {
         req.set_header("cache-control", THUMB_CACHE);
-    } else if p.starts_with("/s/") && !p.starts_with("/s/emojis/") && !p.starts_with("/s/koepfe/") {
+    } else if p.starts_with("/s/") && !starts(&["/s/emojis/", "/s/koepfe/", "/s/files/"]) {
         req.set_header("cache-control", asset_cache(p, &req.raw_query));
     } else if p.starts_with("/a/") {
         req.set_header("cache-control", "public, max-age=3600, stale-while-revalidate=86400");
-    } else if starts(&["/memes/", "/s/emojis/", "/s/koepfe/"]) {
+    } else if starts(&["/memes/", "/s/emojis/", "/s/koepfe/", "/s/files/"]) {
         req.set_header("cache-control", "public, max-age=3600");
     }
 }
@@ -1050,6 +1050,7 @@ const CSRF_EXEMPT: &[&str] = &[
     "/api/v2/admin/boards/banners",
     "/admin/favicon/upload",
     "/admin/fonts/upload",
+    "/admin/files/upload",
     "/admin/maintenance/save",
     // checks the form's token itself (multipart, also without JavaScript)
     "/api/v2/boards/post",

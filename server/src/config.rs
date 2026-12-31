@@ -19,6 +19,8 @@ pub struct Paths {
     pub emojis: PathBuf,
     pub koepfe: PathBuf,
     pub fonts: PathBuf,
+    /// The site's own pictures (/admin/files)
+    pub files: PathBuf,
     pub memes: PathBuf,
     pub e: PathBuf,
     pub pending: PathBuf,
@@ -337,7 +339,7 @@ pub(crate) fn resolve_paths(base: &Path) -> Paths {
         let mut target = local.clone();
         if let Some(storage) = &storage {
             if let Some(sub) = default_rel.strip_prefix("public/") {
-                if matches!(sub, "s/emojis" | "s/koepfe" | "s/fonts") {
+                if matches!(sub, "s/emojis" | "s/koepfe" | "s/fonts" | "s/files") {
                     let name = sub.rsplit('/').next().unwrap_or(sub);
                     let storage_path = storage.join(name);
                     target = if storage_path.exists() { storage_path } else { local };
@@ -364,6 +366,7 @@ pub(crate) fn resolve_paths(base: &Path) -> Paths {
         emojis: resolve("public/s/emojis"),
         koepfe: resolve("public/s/koepfe"),
         fonts: resolve("public/s/fonts"),
+        files: resolve("public/s/files"),
         memes: resolve("public/memes"),
         e: resolve("public/e"),
         pending: resolve("pending"),
