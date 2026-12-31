@@ -723,6 +723,17 @@
     "keys_title": "Je sleutel",
     "keys_ok": "Je sleutel zit in deze browser en er zijn herstelwoorden voor. Nieuwe woorden vervangen de oude.",
     "keys_unsaved": "Je sleutel zit alleen in deze browser. Zonder herstelwoorden kan niemand hem terughalen.",
+    "passkey_unlock": "Ontgrendelen met passkey",
+    "passkey_save": "Mijn passkey gebruiken",
+    "passkey_saved": "Je passkey opent vanaf nu je berichten.",
+    "passkey_none": "Er is geen passkey gebruikt. Probeer het opnieuw.",
+    "passkey_unable": "Deze passkey kan je berichten niet openen. Gebruik in plaats daarvan herstelwoorden.",
+    "locked_both": "Je berichten zijn in deze browser vergrendeld. Je passkey of je 12 herstelwoorden openen ze.",
+    "locked_passkey": "Je berichten zijn in deze browser vergrendeld. Je passkey opent ze.",
+    "locked_not_here": "Je berichten zijn vergrendeld. Alleen een passkey opent ze, en dat kan hier niet. Open ze waar het wel werkt en bewaar je herstelwoorden.",
+    "backup_both": "Je berichten zijn alleen in deze browser leesbaar. Beveilig de sleutel met je passkey of bewaar 12 herstelwoorden, anders zijn ze weg zodra de browsergegevens worden gewist.",
+    "keys_passkey": "Je sleutel zit in deze browser en een passkey haalt hem terug. Herstelwoorden helpen als je de passkey kwijtraakt.",
+    "keys_passkeys": "Passkeys die je berichten openen: {n}",
     "failed": "Dat is niet gelukt. Probeer het opnieuw."
   },
   "profile": {

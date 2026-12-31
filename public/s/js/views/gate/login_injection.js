@@ -159,6 +159,8 @@ document.addEventListener('DOMContentLoaded', function() {
             return { type: c.type, id: b64urlToArr(c.id) };
           })
         };
+        // the same prompt opens the private messages (passkey-auth.js)
+        if (window.f0ckPasskeySecret) pkOpts.extensions = window.f0ckPasskeySecret.ask();
 
         // 3. Invoke browser passkey picker
         var assertion = await navigator.credentials.get({ publicKey: pkOpts });
@@ -182,6 +184,7 @@ document.addEventListener('DOMContentLoaded', function() {
           return;
         }
         if (!finishData.success) throw new Error(finishData.msg || 'Passkey authentication failed');
+        if (window.f0ckPasskeySecret) await window.f0ckPasskeySecret.keep(assertion);
 
         window.location.reload();
       } catch(err) {

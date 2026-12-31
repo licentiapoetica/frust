@@ -34,6 +34,8 @@ ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_sha
 ALTER TABLE IF EXISTS ONLY public.user_video_views DROP CONSTRAINT IF EXISTS user_video_views_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_sessions DROP CONSTRAINT IF EXISTS user_sessions_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.user_dm_passkeys DROP CONSTRAINT IF EXISTS user_dm_passkeys_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.user_dm_passkeys DROP CONSTRAINT IF EXISTS user_dm_passkeys_cred_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkey_history DROP CONSTRAINT IF EXISTS user_pubkey_history_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_avatar_fkey;
@@ -107,6 +109,7 @@ DROP TRIGGER IF EXISTS board_post_number ON public.board_posts;
 DROP INDEX IF EXISTS public.tags_assign_tag_id_idx;
 DROP INDEX IF EXISTS public.idx_tags_normalized;
 DROP INDEX IF EXISTS public.items_phash;
+DROP INDEX IF EXISTS public.idx_user_dm_passkeys_user_id;
 DROP INDEX IF EXISTS public.idx_webauthn_credentials_user_id;
 DROP INDEX IF EXISTS public.idx_user_video_views_video_id;
 DROP INDEX IF EXISTS public.idx_scraper_blocks_expires_at;
@@ -188,6 +191,7 @@ ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS it
 ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_pkey;
+ALTER TABLE IF EXISTS ONLY public.user_dm_passkeys DROP CONSTRAINT IF EXISTS user_dm_passkeys_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkey_history DROP CONSTRAINT IF EXISTS user_pubkey_history_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_options DROP CONSTRAINT IF EXISTS user_options_user_id;
 ALTER TABLE IF EXISTS ONLY public."user" DROP CONSTRAINT IF EXISTS user_name_unique;
@@ -300,6 +304,7 @@ DROP TABLE IF EXISTS public.item_shares;
 DROP TABLE IF EXISTS public.user_sessions;
 DROP SEQUENCE IF EXISTS public.user_sessions_id_seq;
 DROP TABLE IF EXISTS public.user_pubkeys;
+DROP TABLE IF EXISTS public.user_dm_passkeys;
 DROP TABLE IF EXISTS public.user_pubkey_history;
 DROP TABLE IF EXISTS public.user_options;
 DROP SEQUENCE IF EXISTS public.user_ips_id_seq;
@@ -1917,6 +1922,23 @@ COMMENT ON COLUMN public.user_options.banner_size IS 'CSS background-size for th
 
 
 --
+-- Name: user_dm_passkeys; Type: TABLE; Schema: public; Owner: -
+--
+
+-- The private message key of a member, locked with a passkey (public/s/js/messages.js): one copy per
+-- passkey, gone with it. The browser gets what opens it from the passkey (WebAuthn's PRF extension); the
+-- server never sees that. key_id: which key it is, "x.y" as in user_pubkey_history
+CREATE TABLE public.user_dm_passkeys (
+    cred_id text NOT NULL,
+    user_id integer NOT NULL,
+    key_id text NOT NULL,
+    iv text NOT NULL,
+    ciphertext text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: user_pubkey_history; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2928,6 +2950,14 @@ ALTER TABLE ONLY public.user_options
 
 
 --
+-- Name: user_dm_passkeys user_dm_passkeys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dm_passkeys
+    ADD CONSTRAINT user_dm_passkeys_pkey PRIMARY KEY (cred_id);
+
+
+--
 -- Name: user_pubkey_history user_pubkey_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3506,6 +3536,13 @@ CREATE INDEX idx_user_warnings_user_status ON public.user_warnings USING btree (
 
 
 --
+-- Name: idx_user_dm_passkeys_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_user_dm_passkeys_user_id ON public.user_dm_passkeys USING btree (user_id);
+
+
+--
 -- Name: idx_webauthn_credentials_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4067,6 +4104,22 @@ ALTER TABLE ONLY public.user_options
 
 ALTER TABLE ONLY public.user_options
     ADD CONSTRAINT user_options_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_dm_passkeys user_dm_passkeys_cred_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dm_passkeys
+    ADD CONSTRAINT user_dm_passkeys_cred_id_fkey FOREIGN KEY (cred_id) REFERENCES public.webauthn_credentials(cred_id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_dm_passkeys user_dm_passkeys_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dm_passkeys
+    ADD CONSTRAINT user_dm_passkeys_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --

@@ -4227,4 +4227,49 @@ mod tests {
         assert!(now["old"].to_string().contains("bbb"), "{now}");
         t.finish().await;
     }
+
+    /// The message key locked with a passkey: only one's own passkeys, only the current key, gone
+    /// with the passkey or a new key.
+    #[tokio::test]
+    async fn dm_keys_with_passkeys() {
+        let Some(t) = open(|c| c["websrv"]["private_messages"] = true.into()).await else { return };
+        let ck = format!("session={}", t.login(10).await);
+        for (id, user, cred) in [(901, 10, "mine"), (902, 10, "mine2"), (903, 11, "bobs")] {
+            sqlx::query(
+                "INSERT INTO webauthn_credentials (id, user_id, cred_id, user_handle, passkey) VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000001', '{}')",
+            )
+            .bind(id)
+            .bind(user)
+            .bind(cred)
+            .execute(t.db())
+            .await
+            .unwrap();
+        }
+        let point = |c: char| c.to_string().repeat(43);
+        let key = |c: char| serde_json::json!({ "kty": "EC", "crv": "P-256", "x": point(c), "y": point(c) }).to_string();
+        let csrf = ("csrf_token", "testcsrf");
+        let lock = async |cred: &str, c: char| {
+            let id = format!("{0}.{0}", point(c));
+            t.post("/api/dm/keyvault/passkey", &[csrf, ("cred_id", cred), ("key_id", &id), ("iv", "aXY"), ("ciphertext", "locked")], &ck, true).await.status
+        };
+        let vault = async || {
+            let p = t.get("/api/dm/keyvault", Some(&ck)).await;
+            let v: Value = serde_json::from_str(&p.body).unwrap();
+            (p.status, v["passkeys"].as_array().unwrap().len(), v["credentials"].as_array().unwrap().len())
+        };
+        assert_eq!(lock("mine", 'a').await, 409); // no key yet
+        assert_eq!(t.post("/api/dm/pubkey", &[csrf, ("pubkey", &key('a'))], &ck, true).await.status, 200);
+        assert_eq!(lock("bobs", 'a').await, 409);
+        assert_eq!(lock("mine", 'b').await, 409);
+        assert_eq!((lock("mine", 'a').await, lock("mine2", 'a').await, lock("mine", 'a').await), (200, 200, 200));
+        assert_eq!(vault().await, (404, 2, 2));
+        // a locked copy is something to lose
+        assert_eq!(t.post("/api/dm/pubkey", &[csrf, ("pubkey", &key('b'))], &ck, true).await.status, 409);
+
+        sqlx::query("DELETE FROM webauthn_credentials WHERE cred_id = 'mine2'").execute(t.db()).await.unwrap();
+        assert_eq!(vault().await, (404, 1, 1));
+        assert_eq!(t.post("/api/dm/pubkey", &[csrf, ("pubkey", &key('b')), ("replace", "1")], &ck, true).await.status, 200);
+        assert_eq!(vault().await, (404, 0, 1));
+        t.finish().await;
+    }
 }

@@ -712,7 +712,9 @@
         timeout: opts.timeout || 60000,
         excludeCredentials: (opts.excludeCredentials || []).map(c => ({ type: c.type, id: b64urlToArr(c.id) })),
         authenticatorSelection: opts.authenticatorSelection,
-        attestation: opts.attestation || 'none'
+        attestation: opts.attestation || 'none',
+        // for the private messages (messages.js): some keys only have it when made with it
+        extensions: window.f0ckPasskeySecret ? window.f0ckPasskeySecret.ask() : {}
       };
 
       const cred = await navigator.credentials.create({ publicKey: pkOpts });
@@ -731,6 +733,9 @@
       });
       const finishData = await finishRes.json();
       if (!finishData.success) throw new Error(finishData.msg || 'Registration failed');
+      // it opens the private messages from now on, where the browser gave the secret right away
+      if (window.f0ckPasskeySecret) await window.f0ckPasskeySecret.keep(cred);
+      if (window.DMSystem) window.DMSystem.ready({ check: true });
       return finishData;
     }
 
