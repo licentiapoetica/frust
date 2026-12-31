@@ -165,7 +165,19 @@
       }
       document.querySelector('#tags').insertBefore(span, anchor);
     });
+    markRatingTag();
   };
+  // who may rate changes the rating with a click on its tag (toggleEvent)
+  const RATING_TAGS = ['untagged', ...RATINGS];
+  const markRatingTag = () => {
+    if(!data.canRate) return;
+    document.querySelectorAll('#tags > .badge').forEach(tag => {
+      if(!RATING_TAGS.includes(String(tag.dataset.rating || tag.dataset.tag).toLowerCase())) return;
+      tag.classList.add('v2-can-rate');
+      if(!tag.hasAttribute('tooltip')) tag.title = 'change rating (p)';
+    });
+  };
+  markRatingTag();
   // tags added elsewhere on the page (the info box's suggestions, f0ck.js)
   document.addEventListener('v2:tags', e => {
     tags = e.detail.map(t => t.tag);
@@ -346,6 +358,11 @@
 
   document.querySelector('a#a_addtag')?.addEventListener('click', addtagClick);
   document.querySelector('a#a_toggle')?.addEventListener('click', toggleEvent);
+  // the rating tag itself, like p; with a modifier key its link opens the tag page as usual
+  document.querySelector('#tags')?.addEventListener('click', e => {
+    if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if(e.target.closest('.v2-can-rate') && !e.target.closest('.removetag')) toggleEvent(e);
+  });
 
   document.addEventListener('keyup', e => {
     if(['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey)

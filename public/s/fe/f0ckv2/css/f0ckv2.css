@@ -1841,6 +1841,12 @@ form.pk-signup-done .reg-fields {
   grid-template-columns: 1fr 1fr;
 }
 
+/* the rating tag of someone who may rate: a click changes the rating (user.js) */
+.v2-can-rate,
+.v2-can-rate a {
+  cursor: pointer;
+}
+
 /* Report: proposed rating (snippets/item-body.html #report) */
 .v2-rate-pick {
   display: block;
