@@ -189,7 +189,12 @@
       const pos = textarea.selectionStart;
       if (pos == null || pos !== textarea.selectionEnd) return null;
       const m = textarea.value.slice(0, pos).match(/:([a-z0-9_-]*)$/i);
-      return m ? { query: m[1].toLowerCase(), at: pos - m[0].length } : null;
+      if (!m) return null;
+      const at = pos - m[0].length;
+      // the ":" that ends a :name: (picked or typed) doesn't start another one
+      const name = textarea.value.slice(0, at).match(/:([a-z0-9_-]+)$/i);
+      if (name && (!data || Object.hasOwn(data.map, name[1]))) return null;
+      return { query: m[1].toLowerCase(), at };
     };
     const hideAc = () => { ac.hidden = true; ac.replaceChildren(); acMatches = []; acShown = 0; acActive = -1; };
     const acInsert = (name) => {
@@ -332,7 +337,13 @@
         toast('Favorites set as default tab');
       }
     };
+    // what the picker was built from: opened again with the same, it stays as it is (its pictures
+    // would load again)
+    let built = null;
+    const startTab = () => (store.get(DEFAULT_TAB_KEY) === FAVS ? FAVS : String(data?.packs?.[0]?.id ?? null));
+    const isCurrent = () => !!grid && built?.data === data && built.favs === store.get(FAV_KEY) && (!tabBar || activeTab === startTab());
     const build = () => {
+      built = { data, favs: store.get(FAV_KEY) };
       grid = tabBar = menu = null;
       box.classList.remove('is-empty', 'has-tabs');
       if (!data) return notice('Loading emojis…');
@@ -383,7 +394,7 @@
         tabBar.append(tab);
       });
       box.append(tabBar, grid, menu);
-      showTab(store.get(DEFAULT_TAB_KEY) === FAVS ? FAVS : String(packs[0]?.id ?? null));
+      showTab(startTab());
     };
 
     // ── pointer handling: hold-to-preview, right-click menu, taps that keep the keyboard open ──
@@ -513,12 +524,14 @@
     };
     const ctl = {
       box,
-      refresh() { if (grid && tabBar) showTab(activeTab); else if (grid) build(); },
+      refresh() {
+        if (grid && tabBar) { showTab(activeTab); built.favs = store.get(FAV_KEY); } else if (grid) build();
+      },
       rebuild: () => build(),
       open() {
         closing++;
         box.classList.remove('is-closing', 'is-opening');
-        build();
+        if (!isCurrent()) build();
         if (!data) load().then(() => { if (isOpen()) build(); });
         box.hidden = false;
         void box.offsetWidth; // restart the animation
@@ -529,6 +542,7 @@
         reveal();
       },
       close() {
+        hideAc();
         if (box.hidden) return;
         const token = ++closing;
         trigger?.classList.remove('is-active');

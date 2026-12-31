@@ -999,19 +999,40 @@ audio.dm-file-media {
   position: relative;
 }
 
+/* grows and shrinks with the picker in it, and the messages above move along */
+.dm-emoji-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .2s ease-out, opacity .2s ease-out;
+}
+
+.dm-emoji-slot:has(.is-opening) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.dm-emoji-slot > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-emoji-slot {
+    transition: none;
+  }
+}
+
 .dm-emoji-box {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 260px;
+  max-height: 260px;
   margin-top: 8px;
   background: var(--dm-surface);
   border: 1px solid var(--dm-line);
   color: var(--white);
-}
-
-.dm-emoji-box.is-empty {
-  height: auto;
 }
 
 .dm-emoji-box .f0ck-ep-notice,
@@ -1072,7 +1093,7 @@ audio.dm-file-media {
 
 .dm-emoji-box .f0ck-ep-grid {
   display: grid;
-  flex: 1;
+  flex: 0 1 auto;
   grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   align-content: start;
   min-height: 0;
