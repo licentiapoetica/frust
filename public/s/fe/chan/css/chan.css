@@ -2869,6 +2869,10 @@ form.pk-signup-done .reg-fields {
   max-width: 100%;
 }
 
+.dynamic-page-content .greentext {
+  color: var(--ch-green);
+}
+
 .ch-md table {
   max-width: 100%;
   margin: 0 0 1.2em;

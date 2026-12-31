@@ -1317,6 +1317,10 @@ html.no-js .v2-md {
   max-width: 100%;
 }
 
+.dynamic-page-content .greentext {
+  color: #789922;
+}
+
 .v2-textpage table {
   max-width: 100%;
   margin: 0 0 1.2em;

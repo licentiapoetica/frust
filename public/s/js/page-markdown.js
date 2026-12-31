@@ -21,8 +21,35 @@ window.f0ckPageMarkdown = function (text, opts) {
     return '<code>' + escapeHtml(typeof code === 'object' ? (code.text || '') : code) + '</code>';
   };
 
+  // Lines with > are greentext as on 4chan: green, the > stays, each line on its own (no quote box).
+  // Not in code blocks. The empty line keeps such a line out of a list, table or heading beside it.
+  function greentext(src) {
+    var fence = null, green = false, out = [];
+    src.replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+      var last = out.length ? out[out.length - 1] : '';
+      var f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+      } else if (f && !(f[1][0] === '`' && f[2].indexOf('`') >= 0)) {
+        fence = f[1];
+      } else {
+        var m = /^ {0,3}>(.*)$/.exec(line);
+        if (m) {
+          if (!green && /^\s*([-*+]|\d+[.)])\s|^\s+\S|^\s*\|/.test(last)) out.push('');
+          green = true;
+          out.push('<span class="greentext">&gt;' + m[1] + '</span>');
+          return;
+        }
+        if (green && /^\s*(=+|-+)\s*$/.test(line)) out.push('');
+      }
+      green = false;
+      out.push(line);
+    });
+    return out.join('\n');
+  }
+
   // Cleaned in a document of its own: nothing in it loads or runs before it is clean
-  var body = new DOMParser().parseFromString(marked.parse(text, { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
+  var body = new DOMParser().parseFromString(marked.parse(greentext(text), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
   body.querySelectorAll('script,iframe,object,embed,form,button,select,textarea,meta,link,base,style,input:not([type="checkbox"][disabled])').forEach(function (el) { el.remove(); });
   body.querySelectorAll('*').forEach(function (node) {
     Array.from(node.attributes).forEach(function (attr) {

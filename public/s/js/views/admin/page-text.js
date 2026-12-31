@@ -210,7 +210,7 @@
     code: function () { wrap('`'); },
     ul: function () { prefix(/^(\s*)[-*+]\s+/, ANY_LIST, function () { return '- '; }); },
     ol: function () { prefix(/^(\s*)\d+[.)]\s+/, ANY_LIST, function (n) { return n + '. '; }); },
-    quote: function () { prefix(/^(\s*)>\s?/, /^(\s*)/, function () { return '> '; }); },
+    quote: function () { prefix(/^(\s*)>\s?/, /^(\s*)/, function () { return '>'; }); },
     link: function () { link(''); },
     image: function () { link('!'); },
     table: function () { block(TABLE, 2, 8); },
@@ -237,8 +237,8 @@
     var s = ta.selectionStart, v = ta.value;
     if (s !== ta.selectionEnd) return false;
     var start = v.lastIndexOf('\n', s - 1) + 1;
-    var m = /^(\s*)(?:([-*+])|(\d+)([.)])|(>))(\s+)(\[[ xX]\]\s+)?/.exec(v.slice(start, s));
-    if (!m) return false;
+    var m = /^(\s*)(?:([-*+])|(\d+)([.)])|(>))(\s*)(\[[ xX]\]\s+)?/.exec(v.slice(start, s));
+    if (!m || !(m[5] || m[6])) return false;
     var end = v.indexOf('\n', s);
     if (end < 0) end = v.length;
     if (!v.slice(start + m[0].length, end).trim()) {

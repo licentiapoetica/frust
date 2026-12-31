@@ -1120,6 +1120,10 @@ span#halls-user > a {
     max-width: 100%;
 }
 
+:is(.w0bm-md, .dynamic-page-content) .greentext {
+    color: #789922;
+}
+
 .box .w0bm-md table {
   max-width: 100%;
   margin: 0 0 1.2em;
