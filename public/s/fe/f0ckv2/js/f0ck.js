@@ -45,6 +45,15 @@ const v2CheckThumb = a => {
 };
 // </thumbs>
 
+// f0cks on a full grid page (<infinite>), remembered for when the last page is opened directly
+let v2PageSize = 0;
+try { v2PageSize = parseInt(localStorage.getItem('v2PageSize'), 10) || 0; } catch { /* ignore */ }
+const v2SetPageSize = n => {
+  if(n === v2PageSize) return;
+  v2PageSize = n;
+  try { localStorage.setItem('v2PageSize', n); } catch { /* ignore */ }
+};
+
 window.v2Page.onPage(() => {
   document.querySelectorAll('div.posts > a').forEach(v2CheckThumb);
   // the item's view, for every page shown (f0ck-core.js; the first one counts there by itself)
@@ -257,6 +266,26 @@ window.v2Page.onPage(() => {
     const pagerBox = document.querySelector('.pagination-wrapper');
     const pages = [{ el: infGrid.firstElementChild, url: location.href, pager: pagerBox ? pagerBox.innerHTML : '' }];
     let shownPage = pages[0];
+    // Every tile stands in its column from the start: a page rarely fills whole rows, so the tiles
+    // would shift sideways with each page put above them. Empty cells before the first tile stand
+    // for the pages still missing there.
+    const gaps = [];
+    const columns = () => getComputedStyle(infGrid).gridTemplateColumns.split(' ').length;
+    const setGaps = n => {
+      while(gaps.length > n) gaps.pop().remove();
+      while(gaps.length < n) { const g = document.createElement('i'); gaps.push(g); infGrid.prepend(g); }
+    };
+    // f0cks on a full page (the last one has fewer: as many as on the grid page seen before it)
+    if(firstNext) v2SetPageSize(infGrid.children.length);
+    const alignPage = () => {
+      const box = document.createElement('div');
+      box.innerHTML = pages[0].pager;
+      const no = parseInt(box.querySelector('.pagination > span.btn')?.textContent, 10) || 1;
+      setGaps(prevUrl ? ((no - 1) * v2PageSize) % columns() : 0);
+    };
+    alignPage();
+    let cols = columns();
+    v2On(window, 'resize', () => { if(columns() !== cols) { cols = columns(); alignPage(); } });
     const showPage = () => {
       // the page whose tiles reach the upper third of the screen; at the very bottom the last one in view
       const line = window.innerHeight / 3;
@@ -303,7 +332,8 @@ window.v2Page.onPage(() => {
       return { tiles, next: link('next'), prev: link('prev'),
         page: { el: tiles.firstElementChild, url: new URL(url, location.href).href, pager: doc.querySelector('.pagination-wrapper')?.innerHTML || '' } };
     };
-    const AHEAD = 800; // px below / above the screen at which the next / previous page is fetched
+    const AHEAD = 800; // px below the screen at which the next page is fetched
+    const AHEAD_UP = 1600; // px above it for the previous one: more, the top of the page stops the scrolling
     const near = () => infEnd.getBoundingClientRect().top < window.innerHeight + AHEAD;
     let io = null;
     const more = async () => {
@@ -328,18 +358,23 @@ window.v2Page.onPage(() => {
     };
     // the page before the first one loaded, above it; what is on the screen stays where it is
     const less = async () => {
-      if(busyUp || !prevUrl || window.scrollY > AHEAD || window.v2Nav?.placing()) return;
+      if(busyUp || !prevUrl || window.scrollY > AHEAD_UP || window.v2Nav?.placing()) return;
       busyUp = true;
       try {
         const got = await loadPage(prevUrl);
         if(got.page.el) {
           const keep = pages[0].el;
           const top = keep.getBoundingClientRect().top;
+          const n = got.tiles.childElementCount;
+          const per = columns();
           infGrid.insertBefore(got.tiles, keep);
+          setGaps((((gaps.length - n) % per) + per) % per);
           pages.unshift(got.page);
           // back to a spot where the page started below the screen's top: that part is only there now
           const above = window.scrollY <= 0 ? (window.v2Nav?.above() || 0) : 0;
-          window.scrollBy({ top: keep.getBoundingClientRect().top - top - above, behavior: 'instant' });
+          // (most browsers did it themselves by now; a needless scrollBy would stop a smooth scroll)
+          const by = keep.getBoundingClientRect().top - top - above;
+          if(Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
         }
         prevUrl = got.prev;
       } catch(err) {
