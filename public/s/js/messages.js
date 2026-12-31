@@ -116,7 +116,7 @@
   };
 
   const findKey = async (check) => {
-    status = 'none';
+    // (asked again, the status stays what it was until there is an answer)
     if (!session().logged_in || !session().id || session().is_anon || !subtle) return status;
     await readOlder();
     let have = null;
@@ -145,6 +145,7 @@
     // the account got another key in the meantime, elsewhere: this one is only good for old messages
     if (have) { retire(have); local.del(slot('privkey')); }
     mine = null;
+    status = 'none';
     const vault = await api('GET', '/api/dm/keyvault');
     if (vault.success) { backedUp = true; return known('locked'); }
     if (vault.status !== 404 || plainMode()) return registered && vault.status === 404 ? known('elsewhere') : status;

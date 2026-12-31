@@ -540,7 +540,7 @@
     let reply = null;
     const sending = []; // messages on their way, in order
 
-    const toBottom = () => { thread.scrollTop = thread.scrollHeight; };
+    const toBottom = () => { thread.scrollTop = thread.scrollHeight; lastTop = thread.scrollTop; };
 
     // Files: pictures, videos and sounds show in place, once they come into view
     const SHOWN = /^(?:image\/(?:png|jpe?g|gif|webp|avif|bmp)|video\/[\w.+-]+|audio\/[\w.+-]+)$/i;
@@ -874,6 +874,7 @@
     };
     const state = (m, text) => { m.state = text; const s = m.node.querySelector('.dm-meta span'); if (s) s.textContent = text; };
     const deliver = async (m) => {
+      await dm.ready(); // written faster than the key was loaded
       while (m.uploads.length) {
         const file = m.uploads[0];
         state(m, dm.plain ? T.uploading : T.encrypting);
