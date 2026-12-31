@@ -282,6 +282,38 @@
   });
 
   // ── the Cloudflare gate page's editor ──
+  // The YouTube account's cookies: saved or removed in place, never shown
+  root.addEventListener('submit', function (e) {
+    var form = e.target.closest('form.adm-youtube-form');
+    if (!form) return;
+    e.preventDefault();
+    var data = new URLSearchParams(new FormData(form));
+    if (e.submitter && e.submitter.name) data.set(e.submitter.name, e.submitter.value);
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-Token': csrf(form),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: data
+    })
+      .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
+      .then(function (res) {
+        flash(res.msg || (res.success ? 'Saved' : 'Saving failed'), res.success ? 'success' : 'error');
+        if (!res.success) return form.elements.cookies.focus();
+        return fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('form.adm-youtube-form');
+            if (fresh) form.innerHTML = fresh.innerHTML;
+          });
+      })
+      .catch(function () { flash('Network error: not saved', 'error'); });
+  });
+
   function gateForm() { return root.querySelector('#gate form.adm-site-form'); }
 
   function gateNote(msg) {

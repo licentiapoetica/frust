@@ -1,0 +1,21 @@
+{#- Site settings, Link downloads: the cookies of a YouTube account (crate::media::youtube_cookies).
+    What is saved never comes back out. Saved in place by site-settings.js. -#}
+<form method="post" action="/api/v2/admin/settings/youtube" class="adm-youtube-form" id="youtube-account">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="/admin/settings#youtube-account">
+    <div class="adm-panel">
+        <div class="adm-row adm-site-row" data-search="youtube account cookies cookies.txt login google">
+            <div class="adm-row-text">
+                <label for="youtube-cookies">YouTube account (cookies)</label>
+                <p>For when YouTube takes the server for a bot. Log in to YouTube in a private window, open youtube.com/robots.txt in the same tab, export the cookies in the Netscape format (cookies.txt, Cookie-Editor) and close the window without logging out. Use a throwaway account: YouTube may ban it.</p>
+            </div>
+            <div class="adm-bot-secret">
+                <textarea id="youtube-cookies" name="cookies" class="adm-text adm-site-lines" rows="4" autocomplete="off" spellcheck="false" placeholder="{{ "saved, paste new ones to replace them" if youtube_cookies else "none saved" }}"></textarea>
+            </div>
+        </div>
+        <div class="adm-row adm-bot-actions">
+            {% if youtube_cookies %}<button type="submit" name="clear" value="on" class="adm-btn adm-btn-ghost adm-btn-danger">Remove the saved cookies</button>{% endif %}
+            <button type="submit" class="adm-btn adm-btn-primary">Save cookies</button>
+        </div>
+    </div>
+</form>

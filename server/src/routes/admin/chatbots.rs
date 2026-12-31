@@ -18,7 +18,6 @@ pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/say\/?$", Guard::Auth, say);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/admins\/set\/?$", Guard::Auth, admin_set);
     r.post_g(r"^\/api\/v2\/admin\/chatbots\/admins\/remove\/?$", Guard::Auth, admin_remove);
-    r.post_g(r"^\/api\/v2\/admin\/chatbots\/youtube\/?$", Guard::Auth, youtube);
 }
 
 async fn page(st: AppState, req: Req) -> Res {
@@ -156,31 +155,6 @@ async fn admin_set(st: AppState, mut req: Req) -> Res {
         Ok((format!("{who} saved."), details))
     })
     .await
-}
-
-/// `cookies`: an exported cookies.txt of a YouTube account; `clear`: forget the saved one.
-async fn youtube(st: AppState, mut req: Req) -> Res {
-    use crate::media::youtube_cookies as yt;
-    let clear = req.post_str("clear").await.is_some_and(|v| v == "on");
-    let text = req.post_str("cookies").await.unwrap_or_default();
-    let refuse = |msg: &str| Ok(json_resp(&json!({ "success": false, "msg": msg, "field": "cookies" }), 200));
-    let (value, msg) = if clear {
-        (String::new(), "The cookies are removed.")
-    } else if text.trim().is_empty() {
-        return refuse("Paste the cookies first.");
-    } else {
-        match yt::parse(&text) {
-            Ok(c) => (c, "The cookies are saved."),
-            Err(why) => return refuse(why),
-        }
-    };
-    if let Err(e) = crate::site_config::save(&st, &[(yt::KEY, json!(value))]).await {
-        tracing::error!("[YOUTUBE] saving the cookies failed: {e:#}");
-        return refuse("Saving failed. The server log says why.");
-    }
-    let me = req.session().map(|s| s.id).unwrap_or(0);
-    crate::audit::log(&st, me, "update_chatbots", "system", None, json!({ "youtube_cookies": if clear { "removed" } else { "saved" } })).await;
-    Ok(json_resp(&json!({ "success": true, "msg": msg }), 200))
 }
 
 async fn admin_remove(st: AppState, mut req: Req) -> Res {

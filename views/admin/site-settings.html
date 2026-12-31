@@ -43,6 +43,7 @@
             <p class="adm-site-intro">{{ sec.intro }}</p>
             {% if sec.id == "gate" %}{% include "snippets/gate-editor.html" %}{% endif %}
             {% include "snippets/admin-settings-form.html" %}
+            {% if sec.id == "downloads" %}{% include "snippets/youtube-cookies.html" %}{% endif %}
             {% for s in sec.settings %}{% if s.kind == "image" %}
             <form id="{{ s.id }}-up" method="post" action="/admin/settings/image/upload" enctype="multipart/form-data" class="adm-site-image-form" data-site-image-form="{{ s.id }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

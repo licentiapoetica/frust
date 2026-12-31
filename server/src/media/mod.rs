@@ -243,31 +243,52 @@ pub fn resolve_custom_expiry(expiry: Option<String>, amount: Option<&str>, unit:
 pub const YTDLP_HEIGHT: &str = "main.ytdlp_height";
 pub const YTDLP_FPS: &str = "main.ytdlp_fps";
 pub const YTDLP_CODEC: &str = "main.ytdlp_codec";
+pub const YTDLP_VBR: &str = "main.ytdlp_video_kbit";
+pub const YTDLP_AUDIO: &str = "main.ytdlp_audio_codec";
+pub const YTDLP_ABR: &str = "main.ytdlp_audio_kbit";
 pub const YTDLP_MAX_MINUTES: &str = "main.ytdlp_max_minutes";
 pub const YTDLP_RATE: &str = "main.ytdlp_rate_kb";
 
-/// yt-dlp's `-f` for downloads: the best up to the resolution and frame rate set, else the smallest
-/// there is (not with `strict`). Only formats with an http(s)
+/// The video codecs to pick from: value of [`YTDLP_CODEC`], how yt-dlp calls it.
+/// (Asked for by name: as a sort order, `-S vcodec:h264`, YouTube's 360p file wins, the only one with sound.)
+const VIDEO_CODECS: [(i64, &str); 4] = [(1, "^(avc|h264)"), (2, "^(hev|hvc|h265)"), (3, "^vp0?9"), (4, "^av0?1")];
+/// The same for [`YTDLP_AUDIO`].
+const AUDIO_CODECS: [(i64, &str); 2] = [(1, "^(mp4a|aac)"), (2, "^opus")];
+
+/// yt-dlp's `-f` for downloads, from the admin's settings: the best within the limits in the codecs
+/// picked, else in any codec, else (not with `strict`) the smallest there is. Only formats with an http(s)
 /// address: yt-dlp leaves live streams to ffmpeg, which knows the proxy (crate::net_guard) for http
 /// only. A playlist naming `tcp://10.0.0.1:5432` or `file:///…` would make it connect past the guard
 /// (and past main.socks), or turn a file of this server into the upload.
 pub fn ytdlp_format(cfg: &Config, strict: bool) -> String {
-    let mut c = String::new();
-    match cfg.int(YTDLP_HEIGHT).unwrap_or(1080) {
-        0 => {}
-        h => c += &format!("[height<={h}]"),
-    }
-    if let Some(f) = cfg.int(YTDLP_FPS).filter(|f| *f > 0) {
-        // (`?`: a frame rate the site doesn't tell is fine)
-        c += &format!("[fps<=?{f}]");
-    }
-    let best = format!("bv*{c}[url^=http]+ba[url^=http]/b{c}[url^=http]");
-    let best = match cfg.int(YTDLP_CODEC) {
-        // (asked for by name: as a sort order (-S) YouTube's 360p file wins, the only one with sound)
-        Some(1) => format!("bv*[vcodec~='^(avc|h264)']{c}[url^=http]+ba[ext=m4a][url^=http]/b[vcodec~='^(avc|h264)']{c}[url^=http]/{best}"),
-        _ => best,
+    const HTTP: &str = "[url^=http]";
+    // (`?`: what the site doesn't tell is fine)
+    let most = |field: &str, key: &str, default: i64| match cfg.int(key).unwrap_or(default) {
+        n if n > 0 => format!("[{field}<=?{n}]"),
+        _ => String::new(),
     };
-    if strict { best } else { format!("{best} / wv*[url^=http]+ba[url^=http]/w[url^=http]") }
+    let codec = |field: &str, key: &str, all: &[(i64, &str)]| {
+        let picked = cfg.int(key).and_then(|v| all.iter().find(|(n, _)| *n == v));
+        picked.map(|(_, re)| format!("[{field}~='{re}']"))
+    };
+    let limits = most("height", YTDLP_HEIGHT, 1080) + &most("fps", YTDLP_FPS, 0) + &most("vbr", YTDLP_VBR, 0);
+    let audio_limit = most("abr", YTDLP_ABR, 0);
+
+    let videos: Vec<String> = codec("vcodec", YTDLP_CODEC, &VIDEO_CODECS).into_iter().chain([String::new()]).map(|c| c + &limits).collect();
+    let mut audios: Vec<String> = codec("acodec", YTDLP_AUDIO, &AUDIO_CODECS).into_iter().map(|c| c + &audio_limit).collect();
+    audios.extend([audio_limit, String::new()]);
+    audios.dedup();
+
+    let mut picks = vec![];
+    for v in &videos {
+        picks.extend(audios.iter().map(|a| format!("bv*{v}{HTTP}+ba{a}{HTTP}")));
+        picks.push(format!("b{v}{HTTP}"));
+    }
+    if !strict {
+        picks.push(format!("wv*{HTTP}+ba{HTTP}"));
+        picks.push(format!("w{HTTP}"));
+    }
+    picks.join("/")
 }
 
 /// The longest video taken, in minutes.
@@ -296,16 +317,13 @@ pub fn ytdlp_nothing(cfg: &Config) -> String {
     }
 }
 
-/// yt-dlp's own default choice, with the same restriction as [`ytdlp_format`].
-pub const YTDLP_FORMAT_ANY: &str = "bv*[url^=http]+ba[url^=http]/b[url^=http]";
 /// `--downloader-args` with them: what ffmpeg may open while downloading (no files, no UDP).
 pub const YTDLP_FFMPEG_INPUT: &str = "ffmpeg_i:-protocol_whitelist http,https,tls,tcp,crypto,httpproxy,data";
 
 /// yt-dlp arguments to download `url` for a link upload (after `--proxy` and the like). `preferred`:
-/// [`ytdlp_format`] as MP4, otherwise whatever there is.
+/// [`ytdlp_format`] as MP4, otherwise in whatever file type it comes.
 pub fn ytdlp_download_args(cfg: &Config, url: &str, out_template: &str, max_filesize: &str, preferred: bool) -> Vec<String> {
-    let format = if preferred { ytdlp_format(cfg, false) } else { YTDLP_FORMAT_ANY.into() };
-    let mut a = vec!["-f".to_string(), format];
+    let mut a = vec!["-f".to_string(), ytdlp_format(cfg, false)];
     a.extend(ytdlp_limit_args(cfg));
     let mut more = vec!["--downloader-args", YTDLP_FFMPEG_INPUT];
     // one video, also from a link that names a playlist
@@ -519,9 +537,13 @@ mod tests {
     #[test]
     fn ytdlp_follows_the_settings() {
         let f = |yaml: &str| ytdlp_format(&cfg(yaml), true);
-        assert_eq!(f("main: {}"), "bv*[height<=1080][url^=http]+ba[url^=http]/b[height<=1080][url^=http]");
-        assert_eq!(f("main: { ytdlp_height: 0, ytdlp_fps: 30 }"), "bv*[fps<=?30][url^=http]+ba[url^=http]/b[fps<=?30][url^=http]");
-        assert!(f("main: { ytdlp_height: 720, ytdlp_codec: 1 }").starts_with("bv*[vcodec~='^(avc|h264)'][height<=720][url^=http]+ba"));
+        assert_eq!(f("main: {}"), "bv*[height<=?1080][url^=http]+ba[url^=http]/b[height<=?1080][url^=http]");
+        assert_eq!(f("main: { ytdlp_height: 0, ytdlp_video_kbit: 900 }"), "bv*[vbr<=?900][url^=http]+ba[url^=http]/b[vbr<=?900][url^=http]");
+        let all = f("main: { ytdlp_height: 720, ytdlp_fps: 30, ytdlp_codec: 4, ytdlp_audio_codec: 2, ytdlp_audio_kbit: 128 }");
+        let picks: Vec<&str> = all.split('/').collect();
+        assert_eq!(picks[0], "bv*[vcodec~='^av0?1'][height<=?720][fps<=?30][url^=http]+ba[acodec~='^opus'][abr<=?128][url^=http]");
+        assert_eq!(picks[1], "bv*[vcodec~='^av0?1'][height<=?720][fps<=?30][url^=http]+ba[abr<=?128][url^=http]");
+        assert_eq!((picks.len(), picks[7]), (8, "b[height<=?720][fps<=?30][url^=http]"), "any codec comes last, within the limits");
         assert!(ytdlp_limit_args(&cfg("main: {}")).is_empty());
         assert_eq!(ytdlp_limit_args(&cfg("main: { ytdlp_max_minutes: 10, ytdlp_rate_kb: 500 }")), ["--match-filter", "duration<=?600", "--limit-rate", "500K"]);
     }

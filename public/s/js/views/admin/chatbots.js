@@ -37,7 +37,6 @@
           var first = added.querySelector('input[type="text"], input[type="password"]');
           if (first) first.focus();
         });
-        if (id === 'youtube') root.querySelector('[data-youtube]').innerHTML = doc.querySelector('[data-youtube]').innerHTML;
         if (id === 'admins') root.querySelector('[data-bot-admins]').innerHTML = doc.querySelector('[data-bot-admins]').innerHTML;
       });
   }
@@ -48,7 +47,7 @@
     e.preventDefault();
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     var card = form.closest('[data-bot]');
-    var part = card ? card.dataset.bot : form.closest('[data-bot-admins]') ? 'admins' : form.closest('[data-youtube]') ? 'youtube' : '';
+    var part = card ? card.dataset.bot : form.closest('[data-bot-admins]') ? 'admins' : '';
     var button = e.submitter;
     if (button) button.disabled = true;
     root.querySelectorAll('.adm-site-row-error').forEach(function (el) { el.classList.remove('adm-site-row-error'); });
