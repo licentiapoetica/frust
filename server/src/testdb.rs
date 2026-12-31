@@ -4584,4 +4584,46 @@ mod tests {
         assert_eq!(vault().await, (404, 0, 1));
         t.finish().await;
     }
+
+    /// f0ckv2's /tags has pages with links (its endless scroll follows them, and it works without
+    /// JavaScript); in the other frontends the page always starts with the most used tags.
+    #[tokio::test]
+    async fn f0ckv2_tags_have_pages() {
+        let Some(t) = crate::testdb::open(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "INSERT INTO tags (id, tag) SELECT 50000 + n, 'pagedtag' || n FROM generate_series(1, 120) n;
+             INSERT INTO tags_assign (tag_id, item_id, user_id) SELECT 50000 + n, 2, 10 FROM generate_series(1, 120) n;",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        let tags = |body: &str| body.split("href=\"/tag/").skip(1).map(|r| r.split('"').next().unwrap().to_string()).collect::<Vec<_>>();
+        let next = |body: &str| body.split("<a href=\"").find(|a| a.contains("btn next\"")).map(|a| a.split('"').next().unwrap().to_string());
+
+        let mut seen = std::collections::BTreeSet::new();
+        let (mut url, mut pages) = ("/tags".to_string(), 0);
+        loop {
+            let p = t.get(&url, Some("frontend=f0ckv2")).await;
+            assert_eq!(p.status, 200, "{url}");
+            let list = tags(&p.body);
+            assert!(!list.is_empty() && list.len() <= 50, "{url}: {}", list.len());
+            for tag in list {
+                assert!(seen.insert(tag.clone()), "{url}: {tag} again");
+            }
+            pages += 1;
+            assert!(pages < 10);
+            // the endless scroll needs the marker under the grid (f0ck.js <infinite>)
+            assert_eq!(p.body.contains("id=\"footbar\""), next(&p.body).is_some(), "{url}");
+            match next(&p.body) {
+                Some(n) => url = n,
+                None => break,
+            }
+        }
+        assert!(pages >= 3 && seen.iter().filter(|s| s.starts_with("pagedtag")).count() == 120, "{pages} pages, {}", seen.len());
+
+        let first = tags(&t.get("/tags", Some("frontend=w0bm")).await.body);
+        assert!(first.len() >= 50);
+        assert_eq!(tags(&t.get("/tags?page=2", Some("frontend=w0bm")).await.body), first);
+        t.finish().await;
+    }
 }
