@@ -1176,6 +1176,9 @@
         grow();
         if (input.value) kept.drafts.set(other.id, input.value); else kept.drafts.delete(other.id);
       });
+      // before the keys below: Enter in one of their lists chooses, it doesn't send
+      window.f0ckEmojiPicker?.attach({ textarea: input, trigger: $('#dm-emoji'), box: $('#dm-emoji-box'), onChange: () => input.dispatchEvent(new Event('input')) });
+      window.MentionAutocomplete?.attach(input);
       input.addEventListener('keydown', (e) => {
         if (e.defaultPrevented || e.isComposing) return;
         // Enter sends; on a phone it is a new line (there is a button to send)
@@ -1184,8 +1187,6 @@
           if (own) { e.preventDefault(); edit(own); }
         } else if (e.key === 'Escape' && reply) setReply(null);
       });
-      window.f0ckEmojiPicker?.attach({ textarea: input, trigger: $('#dm-emoji'), box: $('#dm-emoji-box'), onChange: () => input.dispatchEvent(new Event('input')) });
-      window.MentionAutocomplete?.attach(input);
 
       const pick = $('#dm-files');
       if (pick) {

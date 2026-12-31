@@ -99,7 +99,7 @@
         <div id="dm-reply" class="dm-reply" hidden></div>
         <div id="dm-tray" class="dm-tray" hidden></div>
         <textarea id="dm-input" class="dm-input" name="text" placeholder="{{ t("messages.input_placeholder") }}" aria-label="{{ t("messages.input_placeholder") }}" rows="2" maxlength="4000"></textarea>
-        <div id="dm-emoji-box" class="dm-emoji-box" hidden></div>
+        <div class="dm-emoji-slot"><div><div id="dm-emoji-box" class="dm-emoji-box" hidden></div></div></div>
         <div class="input-actions">
             <button type="button" id="dm-emoji" class="emoji-trigger dm-js" title="Emoji" aria-label="Emoji"><i class="fa-regular fa-face-smile"></i></button>
             {% if dm_attachments and (not session.can is defined or not session.can or session.can.message_files is not defined or session.can.message_files) %}
