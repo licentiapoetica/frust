@@ -5334,14 +5334,31 @@ html[theme='95'] .sidebar-video-title {
 }
 
 /* The sidebar's comments in the page's text sizes (the item comments' smaller header is not for
-   here): name and links like the comment text, the time like the item infobox's (14px). Also in
-   the no-JavaScript activity frame (views/activity-frame.html), same classes. */
+   here): links like the comment text, the name a little smaller (15px), the time like
+   the item infobox's (14px). Also in the no-JavaScript activity frame (views/activity-frame.html), same classes. */
 #sidebar-activity-container.sidebar-comments-list .comment-header {
   font-size: 1em;
 }
 
 #sidebar-activity-container.sidebar-comments-list .comment-time {
   font-size: 0.875em;
+}
+
+/* A long name stays beside the avatar and breaks there, instead of dropping below it as a whole */
+#sidebar-activity-container.sidebar-comments-list .comment-header {
+  column-gap: 6px;
+}
+
+#sidebar-activity-container.sidebar-comments-list .comment-header-left {
+  flex-wrap: nowrap;
+}
+
+#sidebar-activity-container.sidebar-comments-list .comment-author {
+  font-size: 0.9375em;
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sidebar-activity .comment-content .sidebar-video-link {
