@@ -1433,10 +1433,10 @@ impl Upload {
     /// website user.
     async fn assign_tags(&self, item_id: i64) -> Result<()> {
         let db = &self.rt.st.db;
-        // without an account: in the name of the site's first user (1, unless that one was deleted)
+        // without an account: the system account's, nobody here set them
         let user_id = match &self.website_user {
             Some((id, _)) => *id as i32,
-            None => sql!("SELECT id FROM \"user\" ORDER BY id LIMIT 1").fetch_scalar::<i32, _>(db).await?.unwrap_or(1),
+            None => crate::routes::admin::ensure_ghost_user(&self.rt.st).await?,
         };
         let item = item_id as i32;
         if let Some(rating) = self.rating {

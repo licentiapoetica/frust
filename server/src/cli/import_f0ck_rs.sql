@@ -76,15 +76,21 @@ FROM named n, top;
 
 INSERT INTO public.tags (id, tag) SELECT id, left(tag, 255) FROM m_tag WHERE rating IS NULL;
 
--- Whose a tag is when its account is gone: the item's uploader, else the first admin (or account).
+-- What nobody with an account did is the system account's, as after deleting an account here: tags of
+-- deleted accounts, and ratings (without a person in f0ck-rs) of uploads from chats.
+INSERT INTO public."user" (id, login, "user", password, admin, is_moderator, activated, banned, ban_reason, created_at)
+SELECT (SELECT max(id) + 1 FROM public."user"), 'deleted_user', 'deleted_user', '!', false, false, false, true, 'System account', now()
+ON CONFLICT DO NOTHING;
+
+-- Whose an item's rating is: the uploader's
 CREATE TEMP TABLE m_owner ON COMMIT DROP AS
 SELECT i.id AS item_id, coalesce(
     (SELECT u.id FROM public."user" u WHERE lower(u."user") = lower(i.username) OR u.login = lower(i.username) ORDER BY lower(u."user") = lower(i.username) DESC, u.id LIMIT 1),
-    (SELECT u.id FROM public."user" u ORDER BY u.admin DESC, u.id LIMIT 1)) AS user_id
-FROM public.items i;
+    g.id) AS user_id, g.id AS ghost
+FROM public.items i, (SELECT id FROM public."user" WHERE login = 'deleted_user') g;
 
 INSERT INTO public.tags_assign (item_id, tag_id, user_id)
-SELECT DISTINCT ON (a.item_id, m.id) a.item_id, m.id, coalesce(u.id, o.user_id)
+SELECT DISTINCT ON (a.item_id, m.id) a.item_id, m.id, coalesce(u.id, o.ghost)
 FROM f0ck_rs.tags_assign a JOIN m_tag m ON m.old_id = a.tag_id JOIN m_owner o ON o.item_id = a.item_id LEFT JOIN public."user" u ON u.id = a.user_id
 WHERE m.rating IS NULL OR m.rating = 3
 ORDER BY a.item_id, m.id, u.id;

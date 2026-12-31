@@ -529,7 +529,7 @@ async fn lock_layout(st: AppState, mut req: Req) -> Res {
 
 /// The system ghost that deleted users' content is reassigned to. It can never log in: password
 /// `!` matches no hash, it is not activated and it is banned (the unban route refuses to touch it).
-async fn ensure_ghost_user(st: &AppState) -> anyhow::Result<i32> {
+pub(crate) async fn ensure_ghost_user(st: &AppState) -> anyhow::Result<i32> {
     let find = || sql!(r#"SELECT id FROM "user" WHERE login = 'deleted_user' LIMIT 1"#);
     if let Some(id) = find().fetch_optional(&st.db).await?.and_then(|r| r.i64("id")) {
         return Ok(id as i32);

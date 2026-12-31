@@ -31,6 +31,7 @@ mod site_settings;
 mod upload_page;
 mod users;
 pub(crate) use users::delete_account;
+pub(crate) use users::ensure_ghost_user;
 
 use crate::config::Config;
 use crate::db::RowExt;

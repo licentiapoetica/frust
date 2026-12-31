@@ -138,6 +138,7 @@ async fn ranking(st: AppState, req: Req) -> Res {
           and "anon_identities".id is null
           and "user".login not like 'anon_%'
           and "user".user != 'anonymous'
+          and "user".login <> 'deleted_user'
           and ("user".login <> 'board_anonymous' or not "#,
         crate::boards::apart(&cfg),
         r#")
@@ -156,7 +157,7 @@ async fn ranking(st: AppState, req: Req) -> Res {
         sql!("select count(*) from favorites join items on favorites.item_id = items.id where items.active = true").fetch_scalar(&st.db).await?.unwrap_or(0);
     let total_users: i64 = sql!(
         r#"select count(*) from "user" left join "anon_identities" on "anon_identities".user_id = "user".id
-        where "anon_identities".id is null and "user".login not like 'anon_%' and "user".user != 'anonymous'"#
+        where "anon_identities".id is null and "user".login <> 'deleted_user' and "user".login not like 'anon_%' and "user".user != 'anonymous'"#
     )
     .fetch_scalar(&st.db)
     .await?
