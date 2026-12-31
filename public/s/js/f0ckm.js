@@ -16886,6 +16886,113 @@ window.cancelAnimFrame = (function () {
         if (pag) firstItem.dataset.paginationHtml = pag.innerHTML;
       }
     };
+    // Every tile stands in its column from the start: a page rarely fills whole rows, so the tiles
+    // would shift sideways with each page put above them. Empty cells (.grid-gap) before the first
+    // tile stand for the pages still missing there.
+    const gridColumns = () => {
+      const cs = getComputedStyle(postsContainer);
+      return cs.display === 'grid' ? cs.gridTemplateColumns.split(' ').length : 1;
+    };
+    const gridGaps = () => postsContainer.querySelectorAll(':scope > .grid-gap');
+    const setGridGaps = (n) => {
+      const gaps = [...gridGaps()];
+      gaps.slice(n).forEach(g => g.remove());
+      for (let i = gaps.length; i < n; i++) {
+        const gap = document.createElement('i');
+        gap.className = 'grid-gap';
+        postsContainer.prepend(gap);
+      }
+    };
+    // cells the tiles take up (a big one, data-size 2, takes 2 by 2)
+    const cellsOf = (tiles) => tiles.reduce((n, t) => n + (t.classList.contains('grid-gap') ? 0 : t.dataset.size === '2' ? 4 : 1), 0);
+    // Cells of the pages seen in this listing, and of a full page for the others: how far the pages
+    // still missing above reach into the first row
+    const cellsKey = 'gridCells:' + buildUrl(1);
+    const sizeKey = 'gridPageSize:' + (postsContainer.id || postsContainer.classList[0]);
+    const pageCells = () => { try { return JSON.parse(sessionStorage.getItem(cellsKey)) || {}; } catch (e) { return {}; } };
+    const rememberCells = (page, tiles, full) => {
+      try {
+        sessionStorage.setItem(cellsKey, JSON.stringify({ ...pageCells(), [page]: cellsOf(tiles) }));
+        if (full) localStorage.setItem(sizeKey, tiles.filter(t => !t.classList.contains('grid-gap')).length);
+      } catch (e) { /* no storage */ }
+    };
+    const alignGrid = () => {
+      let size = 0;
+      try { size = parseInt(localStorage.getItem(sizeKey), 10) || 0; } catch (e) { /* no storage */ }
+      const known = pageCells();
+      let cells = 0;
+      for (let page = 1; infiniteState.hasPrev && page < infiniteState.firstPage; page++) cells += known[page] || size;
+      setGridGaps(cells % gridColumns());
+    };
+    // Where the grid puts tiles after `gaps` empty cells: [row, column] of each. The browser's own
+    // way (grid-auto-flow: dense, each tile in the first free place), worked out here because trying
+    // it in the page would lay out the whole grid each time.
+    const placeTiles = (sizes, gaps, columns) => {
+      const rows = [];
+      const row = (r) => rows[r] || (rows[r] = { used: 0, cells: new Array(columns).fill(false) });
+      const take = (r, c) => { row(r).cells[c] = true; row(r).used++; };
+      for (let c = 0; c < gaps; c++) take(0, c);
+      let open = 0; // rows before it are full
+      return sizes.map(size => {
+        const span = Math.min(size, columns);
+        while (row(open).used === columns) open++;
+        for (let r = open; ; r++) {
+          for (let c = 0; c + span <= columns; c++) {
+            let free = true;
+            for (let i = 0; free && i < span * span; i++) free = !row(r + Math.floor(i / span)).cells[c + i % span];
+            if (!free) continue;
+            for (let i = 0; i < span * span; i++) take(r + Math.floor(i / span), c + i % span);
+            return [r, c];
+          }
+        }
+      });
+    };
+    // Puts tiles above the others; those on the screen stay in their columns and rows. Big tiles leave
+    // holes that others fill, so the count of cells alone can be off: the best of all offsets is taken.
+    // Returns how far the screen's tiles moved down.
+    const putAbove = (tiles, fragment) => {
+      const old = [...postsContainer.children].filter(t => !t.classList.contains('grid-gap'));
+      const boxes = old.map(t => t.getBoundingClientRect());
+      const seen = old.map((t, i) => i).filter(i => boxes[i].bottom > 0 && boxes[i].top < window.innerHeight);
+      const columns = gridColumns();
+      const gaps = gridGaps().length;
+      let best = 0;
+      if (columns > 1) {
+        const size = (t) => (t.dataset.size === '2' ? 2 : 1);
+        const sizes = old.map(size);
+        const all = [...tiles.map(size), ...sizes];
+        const was = placeTiles(sizes, gaps, columns);
+        const counted = (((gaps - cellsOf(tiles)) % columns) + columns) % columns;
+        let least = Infinity;
+        for (let n = 0; n < columns && least; n++) {
+          const offset = (counted + n) % columns;
+          const now = placeTiles(all, offset, columns).slice(tiles.length);
+          const rows = seen.length ? now[seen[0]][0] - was[seen[0]][0] : 0;
+          const moved = seen.filter(i => now[i][1] !== was[i][1] || now[i][0] - was[i][0] !== rows).length;
+          if (moved < least) { least = moved; best = offset; }
+        }
+      }
+      postsContainer.insertBefore(fragment, old[0] || null);
+      setGridGaps(best);
+      return seen.length ? old[seen[0]].getBoundingClientRect().top - boxes[seen[0]].top : 0;
+    };
+    if (!postsContainer.querySelector(':scope > [data-page-start]')) { // not a grid set up again
+      rememberCells(infiniteState.firstPage, [...postsContainer.children], infiniteState.hasMore);
+      alignGrid();
+    }
+    // another column count (window, sidebar): everything wraps anew anyway
+    postsContainer._gridResize?.disconnect();
+    if (window.ResizeObserver) {
+      let columns = gridColumns();
+      postsContainer._gridResize = new ResizeObserver(() => {
+        if (!postsContainer.getClientRects().length) return; // hidden or left
+        const now = gridColumns();
+        if (now === columns) return;
+        columns = now;
+        alignGrid();
+      });
+      postsContainer._gridResize.observe(postsContainer);
+    }
     initFirstPageMarker();
 
     // Fetch and append more items
@@ -17032,8 +17139,15 @@ window.cancelAnimFrame = (function () {
       const params = new URLSearchParams();
       params.append('page', prevPage);
       if (ctx.singleTag) params.append('tag', ctx.singleTag);
+      if (ctx.hall) params.append('hall', ctx.hall);
       if (ctx.user) params.append('user', ctx.user);
       if (ctx.fav) params.append('fav', 'true');
+      if (ctx.guestFavs && window.f0ckGuestFavs) {
+        const guestFavIds = window.f0ckGuestFavs.get();
+        const eps = 24;
+        params.append('ids', guestFavIds.slice((prevPage - 1) * eps, prevPage * eps).join(','));
+        params.append('total', guestFavIds.length);
+      }
       if (ctx.mime) params.append('mime', ctx.mime);
 
       const isStrict = window.f0ckSession?.strict_mode || (localStorage.getItem('search_strict') === 'true');
@@ -17062,9 +17176,8 @@ window.cancelAnimFrame = (function () {
         const response = await fetch(fetchUrl);
         const data = await response.json();
 
-        // Capture height/scroll RIGHT BEFORE insertion to account for any user scrolling during fetch
-        const oldHeight = postsContainer.scrollHeight;
-        const oldScrollTop = getScrollTop();
+        // left meanwhile (the grid is kept for going back): it must not grow unseen
+        if (!postsContainer.getClientRects().length) return;
 
         if (data.success && data.html) {
           const temp = document.createElement('div');
@@ -17083,7 +17196,8 @@ window.cancelAnimFrame = (function () {
               firstItem.dataset.paginationHtml = data.pagination;
             }
 
-            postsContainer.insertBefore(fragment, postsContainer.firstChild);
+            rememberCells(prevPage, newItems, data.hasMore);
+            const moved = putAbove(newItems, fragment);
 
             // Apply blur to any notif thumbs in the new batch
             if (ctx.notif && window.applyNotifThumbBlur) window.applyNotifThumbBlur(postsContainer);
@@ -17093,9 +17207,9 @@ window.cancelAnimFrame = (function () {
             window.updateVisitIndicators();
             window.initLazyLoading();
 
-            // Restore scroll position
-            const newHeight = postsContainer.scrollHeight;
-            scrollToPos(oldScrollTop + (newHeight - oldHeight));
+            // most browsers kept the scroll position themselves by now: a needless scroll would
+            // stop a smooth one
+            if (Math.abs(moved) >= 1) scrollContainer.scrollBy({ top: moved, behavior: 'instant' });
 
             infiniteState.firstPage = prevPage;
             infiniteState.hasPrev = prevPage > 1;
@@ -17113,6 +17227,7 @@ window.cancelAnimFrame = (function () {
 
     // Scroll detection - preload before reaching bottom
     const PRELOAD_OFFSET = 500; // pixels before bottom to trigger load
+    const PRELOAD_OFFSET_UP = 1600; // above the screen: more, the top of the page stops the scrolling
 
     // RAF throttle: getBoundingClientRect and offsetHeight force synchronous layout
     // reflows. Without throttling, Chromium recalculates layout on every scroll
@@ -17147,8 +17262,8 @@ window.cancelAnimFrame = (function () {
           loadMoreItems();
         }
 
-        // Load previous when within PRELOAD_OFFSET pixels of top
-        if (scrollTop < PRELOAD_OFFSET && infiniteState.hasPrev && !infiniteState.loadingUp) {
+        // Load previous when within PRELOAD_OFFSET_UP pixels of top
+        if (scrollTop < PRELOAD_OFFSET_UP && infiniteState.hasPrev && !infiniteState.loadingUp) {
           loadPreviousItems();
         }
 
@@ -18956,7 +19071,7 @@ window.cancelAnimFrame = (function () {
   // back across the grid: they keep flowing in the reflow direction like a carousel. A stand-in copy slides
   // out past the row's edge while the tile itself slides in from the opposite edge of its new row, both
   // with the same offset, so it reads as one continuous stream.
-  const SIDEBAR_GRID_ITEMS = '.posts > *, .tags-grid > *';
+  const SIDEBAR_GRID_ITEMS = '.posts > :not(.grid-gap), .tags-grid > :not(.grid-gap)';
   let sidebarGridFlip = { anims: [], cleanup: [] };
   const clearSidebarGridFlip = () => {
     sidebarGridFlip.anims.forEach(a => a.cancel());
