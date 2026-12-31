@@ -16744,7 +16744,7 @@ window.cancelAnimFrame = (function () {
       if (ctx.subs) return page > 1 ? `/subscriptions?page=${page}` : '/subscriptions';
       let path = '/';
       if (ctx.singleTag) path += `tag/${ctx.singleTag}/`;
-      if (ctx.hall) path += `h/${ctx.hall}/`;
+      if (ctx.hall) path += `list/${ctx.hall}/`;
       if (ctx.user) {
         path += `user/${ctx.user}/`;
         if (ctx.fav) path += `favs/`;
