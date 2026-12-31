@@ -186,6 +186,9 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
             .catch(err => console.error('[UPLOAD] Failed to fetch the new item:', err));
     };
 
+    // jobId → who waits for its end (addJob's promise)
+    const ended = new Map();
+
     const finish = (jobId, { error, itemId, manual }) => {
         const job = jobs.get(jobId);
         if (!job || job.done) return;
@@ -197,6 +200,8 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
         }
         window.NotificationSystemInstance?.pollDebounced?.();
         if (!error && !manual) showItem(itemId);
+        ended.get(jobId)?.({ error, itemId, manual });
+        ended.delete(jobId);
     };
 
     const poll = async (jobId) => {
@@ -213,13 +218,20 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
         if (!job.done) job.timer = setTimeout(poll, POLL_INTERVAL, jobId);
     };
 
+    // → how it ended: { error, itemId, manual }
     const addJob = (url, jobId) => {
-        if (!jobId) return;
         const job = { url, percent: 0, stage: 'queued', speed: null, eta: null, done: false, error: null, itemId: null, manual: false };
         jobs.set(jobId, job);
         render();
         tell(jobId, job);
         job.timer = setTimeout(poll, POLL_INTERVAL, jobId);
+        return new Promise(resolve => ended.set(jobId, resolve));
+    };
+
+    // Before the next upload: what is through leaves the list
+    const clearDone = () => {
+        jobs.forEach((job, jobId) => { if (job.done) jobs.delete(jobId); });
+        render();
     };
 
     // The notification may be quicker than the next question about the progress
@@ -246,7 +258,7 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
         channel.postMessage({ type: 'hello' });
     }
 
-    window.f0ckUploadJobs = { addJob, render };
+    window.f0ckUploadJobs = { addJob, render, clearDone };
 })();
 
 // Throttled queue to capture the first frame of video files asynchronously without blocking the browser
@@ -416,10 +428,31 @@ window.initUploadForm = (selector) => {
     const modeFile = form.querySelector('#mode-file');
     const modeUrl = form.querySelector('#mode-url');
 
-    // After a link was sent: ready for the next one
-    const nextLink = () => {
-        form.querySelector('.upload-mode-tab[data-mode="url"]')?.click();
-        urlInput?.focus({ preventScroll: true });
+    // Counts the resets: a download that ends after its form was closed or cleared leaves the form alone
+    let formRound = 0;
+    // Wait for the links the server downloads (`sent`: [{ item, job }]). The form stays filled in
+    // meanwhile, like during a file upload. → null when that was all there is to do, else what the
+    // last one became, in the shape of an upload's answer. `keep` gets what failed.
+    const linksDone = async (sent, keep) => {
+        const round = formRound;
+        if (progressContainer) progressContainer.style.display = 'none';
+        const ends = await Promise.all(sent.map(async ({ item, job }) => ({ item, ...await job })));
+        if (round !== formRound) return null;
+        const failed = ends.filter(e => e.error);
+        if (failed.length) {
+            // (the list says why)
+            keep(failed.map(e => e.item));
+            return null;
+        }
+        // Nobody looks at the form any more: a flash message told, the open page stays
+        if (form.offsetParent === null) {
+            form._f0ckUploader.reset();
+            window.f0ckUploadJobs.clearDone();
+            return null;
+        }
+        window.f0ckUploadJobs.clearDone();
+        const last = ends[ends.length - 1];
+        return { success: true, itemid: last.itemId, manual_approval: last.manual, msg: window.f0ckI18n?.notif_upload_success };
     };
     // Links sent before this form came onto the page; following one to its item closes the dropdown
     window.f0ckUploadJobs.render();
@@ -2886,6 +2919,8 @@ window.initUploadForm = (selector) => {
 
             let successCount = 0;
             let lastData = null;
+            const sent = [];
+            window.f0ckUploadJobs.clearDone();
 
             for (let i = 0; i < urls.length; i++) {
                 const url = urls[i];
@@ -2933,7 +2968,7 @@ window.initUploadForm = (selector) => {
                         successCount++;
                         lastData = data;
                         // If this is a background URL upload, show it in the form's list
-                        if (data.pending) window.f0ckUploadJobs.addJob(url, data.jobId);
+                        if (data.pending) sent.push({ item: url, job: window.f0ckUploadJobs.addJob(url, data.jobId) });
                         window.f0ckBustThumb(data.thumb);
                     } else if (!isShitpost) {
                         const err = new Error(data.msg || 'Upload failed');
@@ -2956,16 +2991,22 @@ window.initUploadForm = (selector) => {
                 }
             }
 
+            if (sent.length) {
+                const done = await linksDone(sent, (failed) => {
+                    urlInput.value = failed.join('\n');
+                    restoreBtn();
+                });
+                if (!done) return;
+                lastData = done;
+                if (!done.manual_approval) window.flashMessage?.(done.msg || 'Upload successful', 3000, 'success');
+            }
+
             if (successCount > 0) {
-                // A link the server still downloads: the form stays open and lists it
-                if (!lastData?.pending) {
-                    if (dragModal) dragModal.classList.remove('show');
-                    if (window.resetGlobalScrollState) window.resetGlobalScrollState();
-                    if (window.hideAllModals) window.hideAllModals();
-                }
+                if (dragModal) dragModal.classList.remove('show');
+                if (window.resetGlobalScrollState) window.resetGlobalScrollState();
+                if (window.hideAllModals) window.hideAllModals();
 
                 form._f0ckUploader.reset();
-                if (lastData?.pending) nextLink();
 
                 if (isShitpost) {
                     if (lastData?.manual_approval && typeof window.flashMessage === 'function') {
@@ -2976,7 +3017,7 @@ window.initUploadForm = (selector) => {
                         if (typeof window.flashMessage === 'function') {
                             window.flashMessage(window.f0ckI18n?.upload_pending_approval_patient || 'Upload awaits approval', 3000, 'warning');
                         }
-                    } else if (!lastData?.pending && !dragModal && statusDiv) {
+                    } else if (!dragModal && statusDiv) {
                         statusDiv.innerHTML = '✓ ' + (lastData?.msg || 'Upload successful');
                         statusDiv.className = 'upload-status success';
                     }
@@ -2984,9 +3025,10 @@ window.initUploadForm = (selector) => {
 
                 if (lastData?.manual_approval && lastData?.itemid) window.f0ckGoToPending(lastData.itemid);
 
-                // URL uploads: redirect or stay based on user preference (pending/async jobs skip redirect)
-                if (!lastData?.pending && !lastData?.manual_approval) {
-                    if (lastData?.itemid && window.NotificationSystemInstance && typeof window.NotificationSystemInstance.handleNewItem === 'function') {
+                // URL uploads: redirect or stay based on user preference
+                if (!lastData?.manual_approval) {
+                    // (a downloaded link is in the grid already)
+                    if (lastData?.itemid && lastData.mime && window.NotificationSystemInstance && typeof window.NotificationSystemInstance.handleNewItem === 'function') {
                         window.NotificationSystemInstance.handleNewItem({
                             id: lastData.itemid,
                             dest: lastData.dest,
@@ -3168,6 +3210,8 @@ window.initUploadForm = (selector) => {
             let successCount = 0;
             let lastData = null;
             const uploadedResults = [];
+            const sent = [];
+            window.f0ckUploadJobs.clearDone();
 
             for (let i = 0; i < selectedFiles.length; i++) {
                 const item = selectedFiles[i];
@@ -3276,7 +3320,7 @@ window.initUploadForm = (selector) => {
                         uploadedResults.push(res);
                         if (res.pending) {
                             // Background URL download: shown in the form's list
-                            window.f0ckUploadJobs.addJob(item.url, res.jobId);
+                            sent.push({ item, job: window.f0ckUploadJobs.addJob(item.url, res.jobId) });
                         }
                         window.f0ckBustThumb(res.thumb);
                     } else {
@@ -3323,83 +3367,89 @@ window.initUploadForm = (selector) => {
                 }
             }
 
+            if (sent.length) {
+                const done = await linksDone(sent, (failed) => {
+                    // only what failed stays, to be tried again
+                    selectedFiles = failed;
+                    selectedFiles.forEach(item => { delete item._rendered; });
+                    if (filePreview) filePreview.innerHTML = '';
+                    handleFile();
+                    restoreBtn();
+                });
+                if (!done) return;
+                if (lastData?.pending) lastData = done;
+            }
+
             if (successCount > 0) {
                 const totalFilesToUpload = selectedFiles.length;
-                const isBgUrlUpload = lastData?.pending && selectedFiles.every(i => i.type === 'url');
-                if (!isBgUrlUpload) {
-                    if (dragModal) dragModal.classList.remove('show');
-                    const dropModal = document.getElementById('upload-drag-modal');
-                    if (dropModal) dropModal.classList.remove('show');
-                    if (window.resetGlobalScrollState) window.resetGlobalScrollState();
-                    if (window.hideAllModals) window.hideAllModals();
-                }
+                if (dragModal) dragModal.classList.remove('show');
+                const dropModal = document.getElementById('upload-drag-modal');
+                if (dropModal) dropModal.classList.remove('show');
+                if (window.resetGlobalScrollState) window.resetGlobalScrollState();
+                if (window.hideAllModals) window.hideAllModals();
                 form._f0ckUploader.reset();
 
-                if (isBgUrlUpload) {
-                    nextLink();
+                if (lastData?.manual_approval) {
+                    if (typeof window.flashMessage === 'function') {
+                        window.flashMessage(window.f0ckI18n?.upload_pending_approval_patient || 'Upload awaits approval', 3000, 'warning');
+                    }
                 } else {
-                    if (lastData?.manual_approval) {
-                        if (typeof window.flashMessage === 'function') {
-                            window.flashMessage(window.f0ckI18n?.upload_pending_approval_patient || 'Upload awaits approval', 3000, 'warning');
-                        }
-                    } else {
-                        const successMsg = successCount > 1 
-                            ? `${successCount} items uploaded successfully!` 
-                            : (lastData?.msg || 'Upload successful');
-                        if (typeof window.flashMessage === 'function') {
-                            window.flashMessage(successMsg, 3000, 'success');
-                        } else if (!dragModal && statusDiv) {
-                            statusDiv.innerHTML = '✓ ' + successMsg;
-                            statusDiv.className = 'upload-status success';
-                        }
+                    const successMsg = successCount > 1 
+                        ? `${successCount} items uploaded successfully!` 
+                        : (lastData?.msg || 'Upload successful');
+                    if (typeof window.flashMessage === 'function') {
+                        window.flashMessage(successMsg, 3000, 'success');
+                    } else if (!dragModal && statusDiv) {
+                        statusDiv.innerHTML = '✓ ' + successMsg;
+                        statusDiv.className = 'upload-status success';
                     }
-
-                    const shouldRedirectToItem = redirectCheckbox
-                        ? redirectCheckbox.checked
-                        : (localStorage.getItem('upload_redirect_to_item') !== 'false');
-
-                    // Prepend items to live grid seamlessly
-                    if (window.NotificationSystemInstance && typeof window.NotificationSystemInstance.handleNewItem === 'function') {
-                        for (const up of uploadedResults) {
-                            if (!up.manual_approval && !up.pending && up.itemid) {
-                                window.NotificationSystemInstance.handleNewItem({
-                                    id: up.itemid,
-                                    dest: up.dest,
-                                    mime: up.mime,
-                                    username: up.username || window.f0ckSession?.user || '',
-                                    display_name: up.display_name || window.f0ckSession?.display_name || null,
-                                    tag_id: up.tag_id ?? 0,
-                                    is_oc: !!up.is_oc,
-                                    slug: up.slug,
-                                    visibility: up.visibility || 0,
-                                    is_album: !!up.is_album,
-                                    album_count: up.album_count || 0
-                                });
-                            }
-                        }
-                    }
-
-                    if (shouldRedirectToItem && !lastData?.manual_approval) {
-                        const isMultiNonAlbumShitpost = isShitpost && !isAlbum && (uploadedResults.length > 1 || successCount > 1 || totalFilesToUpload > 1);
-                        let targetUrl;
-                        if (isMultiNonAlbumShitpost) {
-                            targetUrl = '/';
-                        } else {
-                            const targetItem = lastData || (uploadedResults && uploadedResults[0]);
-                            targetUrl = targetItem ? (targetItem.slug ? `/${targetItem.slug}` : (targetItem.itemid ? `/${targetItem.itemid}` : '/')) : '/';
-                        }
-                        if (typeof window.loadPageAjax === 'function') {
-                            window.loadPageAjax(targetUrl, false, { bypassCache: true, skipCache: true, skipInherit: true });
-                        } else {
-                            window.location.href = targetUrl;
-                        }
-                    }
-                    if (lastData?.manual_approval) {
-                        const pendingItem = lastData || (uploadedResults && uploadedResults[0]);
-                        window.f0ckGoToPending(pendingItem && pendingItem.itemid);
-                    }
-                    // else (redirect disabled): stay on current page
                 }
+
+                const shouldRedirectToItem = redirectCheckbox
+                    ? redirectCheckbox.checked
+                    : (localStorage.getItem('upload_redirect_to_item') !== 'false');
+
+                // Prepend items to live grid seamlessly
+                if (window.NotificationSystemInstance && typeof window.NotificationSystemInstance.handleNewItem === 'function') {
+                    for (const up of uploadedResults) {
+                        if (!up.manual_approval && !up.pending && up.itemid) {
+                            window.NotificationSystemInstance.handleNewItem({
+                                id: up.itemid,
+                                dest: up.dest,
+                                mime: up.mime,
+                                username: up.username || window.f0ckSession?.user || '',
+                                display_name: up.display_name || window.f0ckSession?.display_name || null,
+                                tag_id: up.tag_id ?? 0,
+                                is_oc: !!up.is_oc,
+                                slug: up.slug,
+                                visibility: up.visibility || 0,
+                                is_album: !!up.is_album,
+                                album_count: up.album_count || 0
+                            });
+                        }
+                    }
+                }
+
+                if (shouldRedirectToItem && !lastData?.manual_approval) {
+                    const isMultiNonAlbumShitpost = isShitpost && !isAlbum && (uploadedResults.length > 1 || successCount > 1 || totalFilesToUpload > 1);
+                    let targetUrl;
+                    if (isMultiNonAlbumShitpost) {
+                        targetUrl = '/';
+                    } else {
+                        const targetItem = lastData || (uploadedResults && uploadedResults[0]);
+                        targetUrl = targetItem ? (targetItem.slug ? `/${targetItem.slug}` : (targetItem.itemid ? `/${targetItem.itemid}` : '/')) : '/';
+                    }
+                    if (typeof window.loadPageAjax === 'function') {
+                        window.loadPageAjax(targetUrl, false, { bypassCache: true, skipCache: true, skipInherit: true });
+                    } else {
+                        window.location.href = targetUrl;
+                    }
+                }
+                if (lastData?.manual_approval) {
+                    const pendingItem = lastData || (uploadedResults && uploadedResults[0]);
+                    window.f0ckGoToPending(pendingItem && pendingItem.itemid);
+                }
+                // else (redirect disabled): stay on current page
             } else {
                 restoreBtn();
                 if (progressContainer) progressContainer.style.display = 'none';
@@ -3415,6 +3465,7 @@ window.initUploadForm = (selector) => {
         handleFile: handleFile,
         performUpload: performUpload,
         reset: () => {
+            formRound++;
             isUploading = false;
             form.reset();
             if (redirectCheckbox) {
