@@ -3471,3 +3471,15 @@ html[theme^="f0ck95"] {
 .v2-replace-hint {
   flex: 1 1 200px;
 }
+
+/* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */
+.cap-gate-box {
+  --cap-box-bg: var(--dropdown-bg, #111);
+  --cap-box-line: var(--nav-border-color, #333);
+  --cap-box-text: var(--white, #fff);
+}
+
+html:is([theme="paper"], [theme="f0ck95"]) .cap-gate-box {
+  --cap-box-line: #808080;
+  --cap-box-text: #000;
+}

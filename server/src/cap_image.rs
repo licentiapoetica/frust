@@ -149,6 +149,15 @@ pub fn check_letters(id: Option<&str>, answer: Option<&str>, need_hard: bool) ->
     }
 }
 
+/// `?c=<ground><dots>`: the colours of the moving picture, two times RRGGBB (human.js: the theme's).
+fn picture_colors(c: Option<&str>) -> [[u8; 3]; 2] {
+    let parsed = c.filter(|c| c.len() == 12).and_then(|c| hex::decode(c).ok());
+    match parsed.as_deref() {
+        Some(&[a, b, c, d, e, f]) => [[a, b, c], [d, e, f]],
+        _ => crate::cap_motion::GREYS,
+    }
+}
+
 async fn image(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let id = req.param("id").unwrap_or("").to_string();
@@ -162,7 +171,7 @@ async fn image(st: AppState, req: Req) -> Res {
     let (kind, body) = if moving {
         let mut rng = Rng(seed);
         let mask = moving_mask(&answer, &mut rng);
-        ("image/gif", crate::cap_motion::gif(&mask, move || rng.next()))
+        ("image/gif", crate::cap_motion::gif(&mask, picture_colors(req.query("c")), move || rng.next()))
     } else {
         ("image/png", encode_png(&draw(&answer, seed), W, H))
     };
@@ -425,6 +434,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_picture_takes_the_themes_colours() {
+        assert_eq!(picture_colors(Some("ffffff0a0b0c")), [[255; 3], [10, 11, 12]]);
+        for bad in [None, Some(""), Some("fff000"), Some("zzzzzz000000"), Some("é1234567890")] {
+            assert_eq!(picture_colors(bad), crate::cap_motion::GREYS, "{bad:?}");
+        }
+    }
+
+    #[test]
     fn png_checksums() {
         assert_eq!(crc32(b"IEND"), 0xae42_6082);
         assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
@@ -463,7 +480,7 @@ mod tests {
             std::fs::write(&out, encode_png(&draw("KX7MP", 99), W, H)).unwrap();
             let mut rng = Rng(99);
             let mask = moving_mask("KX7M", &mut rng);
-            std::fs::write(format!("{out}.gif"), crate::cap_motion::gif(&mask, move || rng.next())).unwrap();
+            std::fs::write(format!("{out}.gif"), crate::cap_motion::gif(&mask, crate::cap_motion::GREYS, move || rng.next())).unwrap();
         }
     }
 }

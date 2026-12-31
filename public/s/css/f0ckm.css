@@ -40455,3 +40455,16 @@ body .item-layout-container.item-share-view .item-main-content {
 .f0ck-ask-problem {
   color: #e05c5c;
 }
+
+/* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */
+.cap-gate-box {
+  --cap-box-bg: var(--dropdown-bg, #111);
+  --cap-box-line: var(--nav-border-color, #333);
+  --cap-box-text: var(--white, #fff);
+}
+
+html:is([theme="f0ck95"], [theme="95"]) cap-letters {
+  --cap-background: #fff;
+  --cap-border-color: #808080;
+  --cap-color: #000;
+}

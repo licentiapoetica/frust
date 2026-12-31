@@ -14,10 +14,11 @@
 .box {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--cap-border-color, #ddd);
-  background: var(--cap-background, #fdfdfd);
-  color: var(--cap-color, #212121);
-  font: 14px/1.4 var(--cap-font, system-ui, sans-serif);
+  border: 1px solid var(--cap-border-color, color-mix(in srgb, currentColor 20%, transparent));
+  background: var(--cap-background, color-mix(in srgb, currentColor 5%, transparent));
+  color: var(--cap-color, inherit);
+  font-size: 14px;
+  line-height: 1.4;
   text-align: left;
 }
 
@@ -30,7 +31,6 @@ img {
   width: 100%;
   height: auto;
   aspect-ratio: 340 / 100;
-  background: #2a2a2a;
   image-rendering: pixelated;
 }
 
@@ -58,7 +58,7 @@ img {
   padding: 6px 8px !important;
   border: 0 !important;
   background: transparent !important;
-  color: inherit !important;
+  color: var(--cap-color, inherit) !important;
   font: inherit !important;
   letter-spacing: .1em !important;
   text-align: left !important;
@@ -66,7 +66,7 @@ img {
 
 ::slotted(input[type="text"]:focus-visible),
 .new:focus-visible {
-  outline: 2px solid var(--cap-focus-ring, #4a90d9) !important;
+  outline: 2px solid var(--cap-focus-ring, var(--accent, currentColor)) !important;
   outline-offset: -2px !important;
 }
 

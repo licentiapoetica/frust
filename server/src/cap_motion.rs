@@ -14,6 +14,8 @@
 /// Dots; the page shows each as 2 x 2 pixels, so the picture has the size of the still one.
 pub const W: usize = 170;
 pub const H: usize = 50;
+/// Two greys, not quite black and white: easier on the eyes. The widget asks for its theme's (cap_image.rs).
+pub const GREYS: [[u8; 3]; 2] = [[0x2a; 3], [0xd8; 3]];
 const FRAMES: usize = 72;
 /// Hundredths of a second per frame.
 const DELAY: u16 = 4;
@@ -82,12 +84,13 @@ fn frames(mask: &[bool], rng: &mut impl FnMut() -> u64) -> Vec<Vec<bool>> {
 }
 
 /// The moving picture of `mask` as a GIF that repeats for ever.
-pub fn gif(mask: &[bool], mut rng: impl FnMut() -> u64) -> Vec<u8> {
+/// `colors`: the ground's and the dots', as RGB.
+pub fn gif(mask: &[bool], colors: [[u8; 3]; 2], mut rng: impl FnMut() -> u64) -> Vec<u8> {
     let mut out = b"GIF89a".to_vec();
     out.extend_from_slice(&(W as u16).to_le_bytes());
     out.extend_from_slice(&(H as u16).to_le_bytes());
-    // A table of two greys, not quite black and white: easier on the eyes
-    out.extend_from_slice(&[0x80, 0, 0, 0x2a, 0x2a, 0x2a, 0xd8, 0xd8, 0xd8]);
+    out.extend_from_slice(&[0x80, 0, 0]);
+    out.extend_from_slice(colors.as_flattened());
     out.extend_from_slice(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00");
     for f in frames(mask, &mut rng) {
         out.extend_from_slice(&[0x21, 0xf9, 4, 4]);

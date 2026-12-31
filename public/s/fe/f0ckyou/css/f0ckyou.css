@@ -6157,3 +6157,16 @@ html.gchat-skin-f0ckyou .gchat-reopen-label {
   --f0ck-ac-accent: var(--fy-blue);
   --f0ck-ac-muted: var(--fy-muted);
 }
+
+/* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */
+.cap-gate-box {
+  --cap-box-bg: var(--fy-bg);
+  --cap-box-line: var(--fy-input-line);
+  --cap-box-text: var(--fy-text);
+}
+
+cap-letters {
+  --cap-background: var(--fy-input);
+  --cap-border-color: var(--fy-input-line);
+  --cap-color: var(--fy-text);
+}
