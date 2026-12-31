@@ -81,7 +81,7 @@
             {% if line.mime %}<span class="srch-mime">{{ line.mime }}</span>{% endif %}
           </div>
         </div>
-        {% if line.username %}<a class="srch-user" href="/user/{{ line.username|lower|encode_uri_component }}"><i class="fa-solid fa-user" aria-hidden="true"></i> {{ line.username }}</a>{% endif %}
+        {% if line.username %}<a class="srch-user" href="/user/{{ line.username|lower|encode_uri_component }}"><i class="fa-solid fa-user" aria-hidden="true"></i> {{ (line.uploader_name or line.username) }}</a>{% endif %}
         {% if (line.score is defined and line.score is number) %}<span class="srch-score" title="{{ t("search.col_score") }}">{{ line.score|fixed(2) }}</span>{% endif %}
       </li>
       {% endfor %}

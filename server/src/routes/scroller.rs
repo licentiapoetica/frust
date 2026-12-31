@@ -275,9 +275,10 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
 
 /// `SELECT` columns of a feed row.
 fn select_cols(nsfl: i64, sid: Option<i32>, src: &str) -> Sql {
+    let shown = crate::f0cklib::shown_name_sql("uo.display_name", "items");
     let mut q = Sql::new(&format!(
         "items.id, items.mime, items.dest, items.username, items.stamp, {src} AS src, items.is_oc,
-      uo.display_name, uo.avatar, uo.avatar_file, uo.username_color,
+      {shown} AS display_name, uo.avatar, uo.avatar_file, uo.username_color,
       (SELECT string_agg(t.tag, ', ' ORDER BY ta2.tag_id) FROM tags_assign ta2 JOIN tags t ON t.id = ta2.tag_id
         WHERE ta2.item_id = items.id AND ta2.tag_id > 2 LIMIT 5) AS tag_list,
       (SELECT ta3.tag_id FROM tags_assign ta3 WHERE ta3.item_id = items.id AND ta3.tag_id IN (1,2,{nsfl}) ORDER BY ta3.tag_id LIMIT 1) AS rating_tag_id,

@@ -144,7 +144,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
         Some(r) => r,
         None => {
             let ghost = sql!(
-                "SELECT username, MIN(stamp) as first_upload FROM items WHERE username ILIKE ",
+                "SELECT username, MIN(stamp) as first_upload, (array_agg(chat_name ORDER BY id DESC))[1] as chat_name FROM items WHERE username ILIKE ",
                 user_like.as_str(),
                 " AND active = true GROUP BY username LIMIT 1"
             )
@@ -157,6 +157,10 @@ async fn user_profile(st: AppState, req: Req) -> Res {
                     let mut m = Row::new();
                     m.insert("id".into(), Value::Null);
                     m.insert("user".into(), json!(user));
+                    // uploads from a chat: the name there, without the network in front
+                    if user.contains(':') {
+                        m.insert("display_name".into(), g.val("chat_name").clone());
+                    }
                     m.insert("created_at".into(), json!(created.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()));
                     m.insert("activated".into(), json!(true));
                     m.insert("banned".into(), json!(false));
@@ -935,7 +939,8 @@ async fn onara_page(st: &AppState, req: &Req, tpl_req: &Req, opts: &FeedOpts<'_>
 
 /// A user's listing (/user/x/uploads, /user/x/favs): the user's public profile bits as `list_user`
 /// (name, display name, avatar, banner, colour, role, description), so a frontend can head the
-/// listing with them (f0ckyou: the channel header). Nothing for a name without an account.
+/// listing with them (f0ckyou: the channel header). A name without an account: only `tmp.user_name`,
+/// the name to show for someone who uploads from a chat (`tg:name`).
 async fn add_list_user(st: &AppState, data: &mut Value) {
     let Some(name) = data["tmp"]["user"].as_str().filter(|n| !n.is_empty()).map(str::to_string) else { return };
     let row = sql!(
@@ -952,6 +957,16 @@ async fn add_list_user(st: &AppState, data: &mut Value) {
     .await;
     match row {
         Ok(Some(r)) => data["list_user"] = Value::Object(r),
+        Ok(None) if name.contains(':') => {
+            let shown = sql!(
+                "SELECT chat_name FROM items WHERE username ILIKE ",
+                crate::util::escape_like(&name),
+                " AND active = true AND chat_name IS NOT NULL ORDER BY id DESC LIMIT 1"
+            );
+            if let Ok(Some(shown)) = shown.fetch_scalar::<String, _>(&st.db).await {
+                data["tmp"]["user_name"] = json!(shown);
+            }
+        }
         Ok(None) => {}
         Err(e) => tracing::warn!("[INDEX] list user {name}: {e}"),
     }

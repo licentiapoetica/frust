@@ -230,7 +230,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
         None => Sql::empty(),
     };
 
-    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(crate::http::decode_uri);
+    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(super::decode_component);
     let user_like = user.as_deref().map(escape_like);
     let (decoded_tag, is_title_search, title_query, tag) = split_title_tag(o.tag.as_deref());
 
@@ -345,8 +345,9 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
 
     // 1. The item itself
     let uid = o.user_id();
-    let mut q = Sql::new(
-        r#"select items.*, items.username as username, uo.username_color as author_color, uo.display_name as author_display_name,
+    let mut q = Sql::new(r#"select items.*, items.username as username, uo.username_color as author_color, "#);
+    q.push(&super::shown_name_sql("uo.display_name", "items")).push(
+        r#" as author_display_name,
         uo.avatar as author_avatar, uo.avatar_file as author_avatar_file, uo.banner_file as author_banner_file,
         uo.banner_position as author_banner_position, uo.banner_size as author_banner_size, uo.description as author_description,
         author_u.id as author_id, items.is_pinned, "#,

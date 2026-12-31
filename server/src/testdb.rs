@@ -360,7 +360,7 @@ mod tests {
     async fn the_data_set_loads() {
         let Some(t) = open(|_| {}).await else { return };
         let n: (i64,) = sqlx::query_as("SELECT count(*) FROM items").fetch_one(t.db()).await.unwrap();
-        assert_eq!(n.0, 15);
+        assert_eq!(n.0, 16);
         t.finish().await;
     }
 
@@ -402,6 +402,49 @@ mod tests {
             only_old.len(),
             only_old.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  ")
         );
+    }
+
+    /// Someone who uploads from a chat without an account (`tg:foobar`): every frontend shows the
+    /// name without the network, and the link on it leads to the uploads.
+    #[tokio::test]
+    async fn uploaders_from_a_chat_have_a_name_and_a_listing() {
+        let Some(t) = open(|c| c["enable_item_slugs"] = false.into()).await else { return };
+        let session = t.login(10).await;
+        for fe in ["f0ckm", "f0ckv2", "w0bm", "f0ckgle", "f0ckyou", "chan"] {
+            let ck = format!("frontend={fe}; session={session}");
+            let item = t.get("/15", Some(&ck)).await;
+            assert_eq!(item.status, 200, "{fe}");
+            assert!(item.body.contains(">Foo Bar<") && !item.body.contains(">tg:foobar<"), "{fe}: the item");
+            for path in ["/user/tg%3Afoobar/uploads", "/user/tg:foobar/uploads", "/user/tg%3Afoobar"] {
+                let p = t.get(path, Some(&ck)).await;
+                assert_eq!(p.status, 200, "{fe} {path}");
+                // chan's profile only links to the uploads
+                assert!(p.body.contains("/15\"") || (fe == "chan" && !path.ends_with("uploads")), "{fe} {path}: the upload is listed");
+                assert!(!p.body.contains(">tg:foobar<") && !p.body.contains("@tg:foobar"), "{fe} {path}: the name");
+            }
+        }
+        // an account is shown as before
+        let p = t.get("/2", Some(&format!("frontend=f0ckv2; session={session}"))).await;
+        assert!(!p.body.contains("Foo Bar"));
+        // given to an account: its name counts, not the one from the chat
+        sqlx::query("UPDATE items SET username = 'bob' WHERE id = 15").execute(t.db()).await.unwrap();
+        let p = t.get("/15", Some(&format!("frontend=f0ckv2; session={session}"))).await;
+        assert!(p.body.contains("/user/bob/uploads") && !p.body.contains("Foo Bar"));
+        t.finish().await;
+    }
+
+    /// Uploads from before `items.chat_name` get the name without the network.
+    #[tokio::test]
+    async fn chat_names_are_filled_in_for_old_uploads() {
+        let Some(t) = open(|_| ()).await else { return };
+        sqlx::query("UPDATE items SET chat_name = NULL WHERE id = 15").execute(t.db()).await.unwrap();
+        let sql = std::fs::read_to_string(root().join("migrations/0026_items_chat_name.sql")).unwrap();
+        for _ in 0..2 {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone())).execute(t.db()).await.unwrap();
+        }
+        let names: Vec<(i32, String)> = sqlx::query_as("SELECT id, chat_name FROM items WHERE chat_name IS NOT NULL").fetch_all(t.db()).await.unwrap();
+        assert_eq!(names, [(15, "foobar".to_string())]);
+        t.finish().await;
     }
 
     /// A numbered migration runs once, in a transaction: a failing one changes nothing, isn't
@@ -1542,9 +1585,9 @@ mod tests {
             let r = |id: u32| if slugs { format!("/edgeItem{id:03}") } else { format!("/{id}") };
             // alice is in "all" mode: item 0 (unrated) is in her list
             let alice = t.login(10).await;
-            assert_eq!(nav(&t, "/2", Some(&alice)).await, [r(1), r(3), r(1), r(13)], "slugs {slugs}");
-            assert_eq!(nav(&t, "/1", Some(&alice)).await, ["#".into(), r(2), r(0), r(13)], "slugs {slugs}");
-            assert_eq!(nav(&t, "/0", Some(&alice)).await, ["#".into(), r(1), "#".into(), r(13)], "slugs {slugs}");
+            assert_eq!(nav(&t, "/2", Some(&alice)).await, [r(1), r(3), r(1), r(15)], "slugs {slugs}");
+            assert_eq!(nav(&t, "/1", Some(&alice)).await, ["#".into(), r(2), r(0), r(15)], "slugs {slugs}");
+            assert_eq!(nav(&t, "/0", Some(&alice)).await, ["#".into(), r(1), "#".into(), r(15)], "slugs {slugs}");
             t.finish().await;
         }
     }
@@ -1555,9 +1598,9 @@ mod tests {
         let Some(t) = open(|_| {}).await else { return };
         let r = |id: u32| format!("/edgeItem{id:03}");
         // 2 → 3 → (4-9 skipped: unrated, unlisted, private, admin-only, inactive, expired) → 10
-        assert_eq!(nav(&t, "/2", None).await, [r(1), r(3), r(1), r(12)]);
-        assert_eq!(nav(&t, "/3", None).await, [r(1), r(10), r(2), r(12)]);
-        assert_eq!(nav(&t, "/12", None).await, [r(1), "#".into(), r(11), "#".into()]);
+        assert_eq!(nav(&t, "/2", None).await, [r(1), r(3), r(1), r(15)]);
+        assert_eq!(nav(&t, "/3", None).await, [r(1), r(10), r(2), r(15)]);
+        assert_eq!(nav(&t, "/15", None).await, [r(1), "#".into(), r(12), "#".into()]);
         // a private item (6) answers like one that doesn't exist (99999)
         for (path, status) in [("/0", 200), ("/4", 200), ("/13", 200), ("/5", 404), ("/6", 404), ("/7", 404), ("/8", 404), ("/99999", 404)] {
             let p = t.get(path, Some("frontend=w0bm")).await;
@@ -4128,6 +4171,10 @@ mod tests {
         says(&next(&to(UP)).await, "link: ");
         let who: Vec<String> = sqlx::query_scalar("SELECT username FROM items WHERE usernetwork = 'Discord' ORDER BY id").fetch_all(t.db()).await.unwrap();
         assert_eq!(who, ["alice", "discord:bo"]);
+        let shown = async || -> Vec<Option<String>> {
+            sqlx::query_scalar("SELECT chat_name FROM items WHERE usernetwork = 'Discord' ORDER BY id").fetch_all(t.db()).await.unwrap()
+        };
+        assert_eq!(shown().await, [None, Some("bo".to_string())]);
         assert!(t.post("/api/v2/admin/chatbots/save", &link("on"), &ck, true).await.body.contains("\"success\":true"));
         message(BO, UP, cmd, file.clone());
         says(&next(&to(UP)).await, "link your Discord account");

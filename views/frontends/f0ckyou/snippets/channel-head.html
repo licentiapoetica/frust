@@ -19,7 +19,7 @@
     <div class="fy-channel-info">
       <h1 class="fy-channel-name"><span{% if ch_user.username_color %} class="fy-namecolor" style="--user-color: {{ ch_user.username_color }}"{% endif %}>{{ (ch_user.display_name or ch_name) }}</span>{% if (ch_user.admin or ch_user.is_moderator) %} <span class="fy-verified" title="{{ ("Administrator" if ch_user.admin else "Moderator") }}">{{ fy.ico("check") }}</span>{% endif %}</h1>
       <p class="fy-channel-sub">
-        <span>@{{ ch_name|lower }}</span>
+        {% if ":" not in ch_name %}<span>@{{ ch_name|lower }}</span>{% endif %}
         {% if ch_c %}<span>{{ (ch_c.f0cks or 0)|locale_number }} f0cks</span>{% if not ch_user.is_ghost %}<span>{{ (ch_c.favs or 0)|locale_number }} liked</span>{% endif %}{% endif %}
         {% if (ch_user.timestamp and ch_user.timestamp.timeago) %}<span>joined <time title="{{ ch_user.timestamp.timefull }}">{{ ch_user.timestamp.timeago }}</time></span>{% endif %}
         {% if ch_user.is_ghost %}<span>legacy uploader</span>{% endif %}

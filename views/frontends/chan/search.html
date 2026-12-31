@@ -23,7 +23,7 @@
     <li class="ch-result">
       <a class="ch-result-thumb" href="{{ href }}"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></a>
       <div class="ch-result-text">
-        <div class="ch-result-head">{% if line.title %}<span class="ch-subject">{{ line.title }}</span> {% endif %}{% if line.username and not is_anonymized %}<a class="ch-result-name" href="/user/{{ line.username|lower|encode_uri_component }}">{{ line.username }}</a>{% else %}<span class="ch-result-name">Anonymous</span>{% endif %} <a href="{{ href }}">No.{{ ref }}</a>{% if line.mime %} <span class="ch-dim">{{ line.mime }}</span>{% endif %}</div>
+        <div class="ch-result-head">{% if line.title %}<span class="ch-subject">{{ line.title }}</span> {% endif %}{% if line.username and not is_anonymized %}<a class="ch-result-name" href="/user/{{ line.username|lower|encode_uri_component }}">{{ (line.uploader_name or line.username) }}</a>{% else %}<span class="ch-result-name">Anonymous</span>{% endif %} <a href="{{ href }}">No.{{ ref }}</a>{% if line.mime %} <span class="ch-dim">{{ line.mime }}</span>{% endif %}</div>
         {% if line.tag or (line.score is defined and line.score is number) %}<p class="ch-result-snippet">{% if line.tag %}Tagged <a href="/tag/{{ line.tag|lower|encode_uri_component }}">{{ line.tag }}</a>{% endif %}{% if (line.score is defined and line.score is number) %} <span class="ch-dim">Match: {{ (line.score * 100)|fixed(0) }}%</span>{% endif %}</p>{% endif %}
       </div>
     </li>

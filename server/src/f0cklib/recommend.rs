@@ -87,13 +87,14 @@ impl Common {
     }
 }
 
-const ITEM_COLS: &str = "items.id, items.title, items.slug, items.mime, items.dest, items.username, items.stamp, items.width, items.height, items.has_coverart, items.views, items.duration";
+const ITEM_COLS: &str = "items.id, items.title, items.slug, items.mime, items.dest, items.username, items.chat_name, items.stamp, items.width, items.height, items.has_coverart, items.views, items.duration";
 
 /// The shared outer select: user options, rating tag, first 3 tags.
 fn decorate(cfg: &crate::config::Config, alias: &str) -> Sql {
     let ratings: Vec<i32> = vec![1, 2, cfg.nsfl_tag_id() as i32];
+    let shown = super::shown_name_sql("uo.display_name", alias);
     let mut q = Sql::new(&format!(
-        "SELECT {alias}.*, uo.display_name, uo.username_color, uo.avatar, uo.avatar_file, \
+        "SELECT {alias}.*, {shown} AS display_name, uo.username_color, uo.avatar, uo.avatar_file, \
          (SELECT ta.tag_id FROM tags_assign ta WHERE ta.item_id = {alias}.id AND ta.tag_id = ANY("
     ));
     q.bind(ratings).push(&format!(

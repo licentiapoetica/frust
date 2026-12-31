@@ -20,6 +20,7 @@ and then gets these files **in name order**.
 | `110_tags.sql` | the tag `cats` (items 2, 3) and `lonely` (no items) |
 | `120_braille_art.sql` | comment 1 on item 2 (alice): braille art pasted as one line, rows separated by spaces |
 | `130_private_album.sql` | a private album of bob (14); its entries' file names start with digits like item ids |
+| `140_chat_uploader.sql` | an item (15) uploaded from Telegram without an account (`tg:foobar`, shown as Foo Bar) |
 | `999_sequences.sql` | moves the id sequences past the ids above (keep it last) |
 
 Slugs on / off are a config switch, not data: `testdb::open(|c| c["enable_item_slugs"] = false.into())`.
@@ -27,7 +28,7 @@ Slugs on / off are a config switch, not data: `testdb::open(|c| c["enable_item_s
 ## Adding a case
 
 1. A new file between the existing ones (`115_….sql`), starting with a comment that says what the case is.
-   Use ids that are still free (items: 15 and up).
+   Use ids that are still free (items: 16 and up).
 2. A line in the table above.
 3. A test that uses it (`server/src/testdb.rs`, `mod tests`, or the module the case is about).
 

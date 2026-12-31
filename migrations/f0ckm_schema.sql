@@ -1243,7 +1243,8 @@ CREATE TABLE public.items (
     views bigint DEFAULT 0 NOT NULL,
     duration real,
     burn_after_read boolean DEFAULT false NOT NULL,
-    burn_claim text
+    burn_claim text,
+    chat_name character varying(40)
 );
 
 

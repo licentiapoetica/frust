@@ -240,6 +240,7 @@ async fn random(st: AppState, req: Req) -> Res {
     let mut out: Row = item;
     hide_raw(&cfg, req.session(), &mut out);
     out.shift_remove("username");
+    out.shift_remove("chat_name");
     out.shift_remove("src");
 
     out.insert("slug".into(), slug);

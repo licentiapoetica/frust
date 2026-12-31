@@ -25,7 +25,7 @@ enum Pick {
 async fn prepare(st: &AppState, cfg: &Config, o: &FeedOpts<'_>, pick: Pick) -> anyhow::Result<Prepared> {
     let pool = pick != Pick::One;
     let session = o.session;
-    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(crate::http::decode_uri);
+    let user = o.user.as_deref().filter(|u| !u.is_empty()).map(super::decode_component);
     let user_like = user.as_deref().map(escape_like);
     let hall = o.hall.clone().filter(|h| !h.is_empty());
     let (_, is_title_search, title_query, tag) = split_title_tag(o.tag.as_deref());

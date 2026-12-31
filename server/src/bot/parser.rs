@@ -1296,6 +1296,12 @@ impl Upload {
         }
     }
 
+    /// The name to show for an upload without an account (`items.chat_name`); `username` stays what
+    /// tells the uploaders apart. None: a linked account.
+    fn chat_name(&self, e: &Message) -> Option<String> {
+        self.website_user.is_none().then(|| shown_name(e.kind, &e.user, &e.raw, self.rt.st.bot.display_names(&self.cfg, &e.client)))
+    }
+
     /// The web upload's rule (crate::routes::uploads::needs_approval): manual approval, or too few
     /// approved uploads under this name yet.
     async fn needs_approval(&self, e: &Message) -> bool {
@@ -1309,9 +1315,10 @@ impl Upload {
         let st = &self.rt.st;
         let cfg = &self.cfg;
         let username = self.username(e);
+        let chat_name = self.chat_name(e);
         let slug = crate::util::generate_slug(11);
         let item_id: i64 = sql!(
-            "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, slug) VALUES (",
+            "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, slug, chat_name) VALUES (",
             it.src,
             ", ",
             it.dest.clone(),
@@ -1335,6 +1342,8 @@ impl Upload {
             !it.manual,
             ", ",
             slug.clone(),
+            ", ",
+            chat_name.clone(),
             ") RETURNING id"
         )
         .fetch_scalar::<i32, _>(&st.db)
@@ -1372,7 +1381,7 @@ impl Upload {
             // live feed: the main page adds the item without a reload (same event as web uploads)
             crate::f0cklib::clear_count_cache(st);
             let payload = json!({
-                "id": item_id, "dest": it.dest, "mime": it.mime, "username": trunc(&username, 40), "display_name": Value::Null,
+                "id": item_id, "dest": it.dest, "mime": it.mime, "username": trunc(&username, 40), "display_name": chat_name,
                 "tag_id": self.rating.map(|r| r.tag_id(cfg)).unwrap_or(0), "is_oc": false, "slug": slug, "visibility": 0,
                 "is_album": false, "album_count": 0,
             });
@@ -1448,8 +1457,47 @@ impl Upload {
     }
 }
 
+/// How an uploader without an account is shown: the display name or the username of the chat,
+/// without the network. Control and direction characters could garble the page around the name.
+fn shown_name(kind: Kind, user: &super::User, raw: &Value, display: bool) -> String {
+    let name = |s: &str| {
+        let s: String =
+            s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect();
+        trunc(s.trim(), 40).to_string()
+    };
+    let nick = name(&user.nick);
+    let username = name(user.username.as_deref().unwrap_or(""));
+    let (first, second) = match kind {
+        // the nick is the name there
+        Kind::Irc => (nick, username),
+        Kind::Tg if display => {
+            let last = raw["from"]["last_name"].as_str().unwrap_or("");
+            (name(&format!("{} {last}", user.nick)), username)
+        }
+        // @al:matrix.org
+        Kind::Matrix if !display => (username.trim_start_matches('@').split(':').next().unwrap_or("").to_string(), nick),
+        _ if display => (nick, username),
+        _ => (username, nick),
+    };
+    [first, second].into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| "unknown".into())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn names_of_uploaders_without_an_account() {
+        let user = |nick: &str, username: Option<&str>| crate::bot::User { nick: nick.into(), username: username.map(str::to_string), ..Default::default() };
+        let raw = json!({ "from": { "first_name": "Al", "last_name": "Bundy" } });
+        let al = user("Al", Some("al_b"));
+        assert_eq!((shown_name(Kind::Tg, &al, &raw, true), shown_name(Kind::Tg, &al, &raw, false)), ("Al Bundy".into(), "al_b".into()));
+        assert_eq!(shown_name(Kind::Tg, &user("Al", None), &raw, false), "Al", "no username");
+        assert_eq!((shown_name(Kind::Discord, &al, &json!({}), true), shown_name(Kind::Discord, &al, &json!({}), false)), ("Al".into(), "al_b".into()));
+        let mx = user("Al", Some("@al_b:matrix.org"));
+        assert_eq!((shown_name(Kind::Matrix, &mx, &json!({}), true), shown_name(Kind::Matrix, &mx, &json!({}), false)), ("Al".into(), "al_b".into()));
+        assert_eq!(shown_name(Kind::Irc, &user("al", Some("~ident")), &json!({}), false), "al");
+        assert_eq!(shown_name(Kind::Discord, &user("\u{202e}\u{200b} ", Some("bo")), &json!({}), true), "bo", "nothing visible");
+    }
+
     use super::*;
     use crate::bot::tests::test_cfg;
 

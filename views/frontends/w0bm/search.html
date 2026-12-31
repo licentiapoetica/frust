@@ -44,7 +44,7 @@
         <td><span class="w0bm-rowthumb"><img src="{{ thumb_url(line.id) }}" alt="" loading="lazy"></span><a href="{{ line.href }}">{{ ref }}</a></td>
         <td>{% if line.tag %}<a href="/tag/{{ line.tag|encode_uri_component }}">{{ line.tag }}</a>{% else %}{{ (line.title or "") }}{% endif %}</td>
         <td class="hidden-xs">{{ line.mime }}</td>
-        <td><a href="/user/{{ (line.username or "")|lower }}">{{ line.username }}</a></td>
+        <td><a href="/user/{{ (line.username or "")|lower }}">{{ (line.uploader_name or line.username) }}</a></td>
         <td class="hidden-xs">{% if line.score is defined and line.score is not none %}{{ line.score|fixed(2) }}{% endif %}</td>
     </tr>
     {% endfor %}
