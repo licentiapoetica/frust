@@ -786,6 +786,25 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
         }
     }
 
+    // A banned address can't try passwords or make accounts either (with a session it is refused
+    // above). Passkeys stay: they can't be guessed, and get an admin in from a banned range.
+    static AUTH_FORMS: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"^/(login|register|register/passkey|forgot-password|reset-password)/?$").unwrap());
+    if req.session.is_none()
+        && req.method == Method::POST
+        && AUTH_FORMS.is_match(&path)
+        && let Some(b) = crate::security::is_ip_banned(st, &req.real_ip()).await
+    {
+        if !crate::auth::is_ajax(req) {
+            return Ok(Some(crate::security::ban_response(req, b.str("reason"), b.str("expires"))));
+        }
+        let reason = b.str("reason").filter(|r| !r.is_empty()).unwrap_or("none");
+        return Ok(Some(json_raw(
+            &json!({ "success": false, "banned": true, "msg": format!("You are banned! Reason: {reason}"), "redirect": "/banned" }),
+            200,
+        )));
+    }
+
     // Feed mode
     let query_mode = req.query("mode").map(|m| m.trim().parse::<i64>().unwrap_or(0));
     req.mode = match (query_mode, &req.session) {
