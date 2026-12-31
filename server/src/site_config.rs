@@ -353,7 +353,7 @@ pub const SETTINGS: &[Setting] = &[
         "websrv.dm_unencrypted",
         "Comments & social",
         "Unencrypted direct messages",
-        "Messages and files can go out without end-to-end encryption (to members who have no key yet).",
+        "New messages and files are stored as they are, without end-to-end encryption: whoever runs the server can read them.",
         false,
     ),
     sw("websrv.enable_user_invites", "Accounts", "Invites", "Eligible members create invite tokens.", true),

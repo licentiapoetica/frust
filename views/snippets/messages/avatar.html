@@ -1,0 +1,2 @@
+{#- `who`: avatar_file / avatar (an item number). Same picture as /s/js/views/messages.js, avatar() -#}
+<img class="dm-avatar" src="{% if who.avatar_file %}/a/{{ who.avatar_file }}{% elif (who.avatar and who.avatar > 0) %}{{ thumb_url(who.avatar) }}{% else %}/a/default.png{% endif %}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">

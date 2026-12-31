@@ -72,6 +72,10 @@
         }
         break;
       }
+      // a message was sent from another tab, edited, deleted or read (messages.js, views/messages.js)
+      case 'dm_update':
+        window.dispatchEvent(new CustomEvent('dm:update', { detail: data }));
+        break;
       case 'private_message': {
         // messages.js appends it to an open conversation and marks it read
         window.dispatchEvent(new CustomEvent('dm:incoming', { detail: data }));
