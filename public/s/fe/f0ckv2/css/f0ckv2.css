@@ -1355,9 +1355,11 @@ html.no-js .v2-md {
 }
 .v2-login-logo { max-width: 220px; max-height: 60px; }
 
-/* ── page width: text and list pages (about, rules, terms, notifications, a user's comments) are a
-   centred column like the shared pages (f0ckv2-shell.css); the grids keep the whole window ── */
+/* ── page width: text and list pages (about, rules, terms, notifications, profiles with their
+   comments, tags and lists) are a centred column like the shared pages (f0ckv2-shell.css);
+   the grids keep the whole window ── */
 #main:has(> .about),
+#main:has(> .profile_head),
 #main:has(> .v2-comments-page) {
   max-width: 960px;
   margin: 15px auto 0;
