@@ -1355,9 +1355,10 @@ html.no-js .v2-md {
 }
 .v2-login-logo { max-width: 220px; max-height: 60px; }
 
-/* ── page width: every page is a centred column, as wide as the item page's box and the shared pages
-   (f0ckv2-shell.css); the upload page has its own, narrower one ── */
-#main:not(.v2-upload-page) {
+/* ── page width: the pages are a centred column, as wide as the shared pages (f0ckv2-shell.css). Not
+   the main grid with its listings (index.html: .pagewrapper) and the item page (.wrapper), which
+   stay as they are; the upload page has its own, narrower column ── */
+#main:not(:where(.v2-upload-page, .pagewrapper > *, .wrapper > *)) {
   max-width: 960px;
   margin: 0 auto;
 }
