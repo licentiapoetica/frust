@@ -10,6 +10,7 @@ pub mod multipart;
 pub mod preview;
 pub mod queue;
 pub mod transcode;
+pub mod youtube_cookies;
 
 use crate::config::Config;
 use std::path::{Path, PathBuf};

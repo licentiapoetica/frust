@@ -733,6 +733,8 @@ async fn download(cfg: &Config, job: &UrlJob, job_id: &str, uuid: &str, max: f64
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--newline", "--no-colors"]);
+    let cookies = media::youtube_cookies::CookieFile::for_link(cfg, job.url.as_str()).map(|c| (c.args(), c));
+    base.extend(cookies.iter().flat_map(|(a, _)| a.iter().map(String::as_str)));
     let url = job.url.as_str();
     let last = |s: String| s.trim().split('\n').map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string);
 

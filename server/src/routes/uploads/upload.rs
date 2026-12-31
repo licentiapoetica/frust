@@ -669,6 +669,8 @@ async fn download(cfg: &Config, url: &str, uuid: &str, max: f64) -> Download {
     base.extend(["--proxy", proxy.as_str()]);
     let js_runtime = media::ytdlp_js_runtime(cfg);
     base.extend(["--js-runtimes", js_runtime.as_str(), "--geo-bypass", "--newline", "--no-colors"]);
+    let cookies = media::youtube_cookies::CookieFile::for_link(cfg, url).map(|c| (c.args(), c));
+    base.extend(cookies.iter().flat_map(|(a, _)| a.iter().map(String::as_str)));
     // `--max-filesize` only knows the size the server announces; this one watches what arrives
     let size_limit = crate::proc::SizeLimit { dir: tmp.clone(), prefix: format!("{uuid}."), max: max as u64 };
     let quiet = || crate::proc::Opts { quiet: true, size_limit: Some(size_limit.clone()), ..Default::default() };

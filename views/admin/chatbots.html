@@ -116,6 +116,29 @@
         </section>
         {% endfor %}
 
+        <section class="adm-section adm-site-section" id="youtube-account">
+            <h3 class="adm-section-title">YouTube account</h3>
+            <p class="adm-site-intro">YouTube refuses servers it takes for bots, Tor above all. With the cookies of an account, downloads can get through. Use a throwaway account: YouTube may ban it. Only needed when YouTube videos are downloaded, not embedded.</p>
+            <div class="adm-panel" data-youtube>
+                <form method="post" action="/api/v2/admin/chatbots/youtube" class="adm-bot-form">
+                    {{ hidden(csrf_token, "youtube-account") }}
+                    <div class="adm-row" data-field="cookies">
+                        <div class="adm-row-text">
+                            <label for="youtube-cookies">Cookies (cookies.txt)</label>
+                            <p>Log in to YouTube in a private window, open youtube.com/robots.txt in the same tab, export the cookies of youtube.com with a cookies.txt extension, then close the window without logging out. Used in an open browser, they soon stop working here.</p>
+                        </div>
+                        <div class="adm-bot-secret">
+                            <textarea id="youtube-cookies" name="cookies" class="adm-text adm-site-lines" rows="4" autocomplete="off" spellcheck="false" placeholder="{{ "saved, paste new ones to replace them" if youtube_cookies else "none saved" }}"></textarea>
+                            {% if youtube_cookies %}<label class="adm-site-flag"><input type="checkbox" name="clear" value="on"> Remove the saved ones</label>{% endif %}
+                        </div>
+                    </div>
+                    <div class="adm-row adm-bot-actions">
+                        <button type="submit" class="adm-btn adm-btn-primary">Save</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
         <section class="adm-section adm-site-section" id="bot-admins">
             <h3 class="adm-section-title">Bot admins</h3>
             <p class="adm-site-intro">People who can do more in chat than everyone else. Level {{ max_level }} deletes any item with !del; above 10, someone may upload other people's messages on Matrix and Discord. The bot answers !self with the identity to enter here. On IRC they also have to be logged in to NickServ.</p>
