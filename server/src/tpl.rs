@@ -1180,7 +1180,7 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     if captcha {
         ctx.insert("nojs_captcha_id".into(), json!(crate::cap_image::new_id()));
     }
-    // Actions this visitor must solve a captcha for (cap.uploads / cap.comments): loads the popup
+    // Actions this visitor must solve a captcha for (cap.uploads / cap.comments / cap.tags): loads the popup
     ctx.insert("captcha_scopes".into(), json!(req.map(|r| crate::cap::scopes_needed(&cfg, r)).unwrap_or_default()));
     ctx.insert("csp_nonce".into(), json!(req.map(|r| r.csp_nonce.as_str()).unwrap_or("")));
     // The visitor's own font: a stylesheet (#user-font-css), so settings.js can swap it live and
@@ -4500,6 +4500,29 @@ mod tests {
         assert!(
             html.contains("src=\"/api/cap/image/0123456789abcdef1e/frame?letters=1\"") && html.contains("name=\"cap-image-id\" value=\"0123456789abcdef1e\"")
         );
+    }
+
+    /// Without JavaScript, a captcha before tags is in the "add a tag" form, and once for all the tag
+    /// suggestions from a file's metadata.
+    #[test]
+    fn tag_forms_have_the_captcha() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        for fe in ["f0ckgle", "f0ckyou", "chan"] {
+            let page = |scopes: Value| {
+                let ctx = serde_json::json!({ "url": { "pathname": "/7", "search": "?meta=1", "qs": {} }, "tmp": {}, "session": { "user": "al", "id": 1 },
+                    "item": { "id": 7, "username": "al", "mime": "image/png", "dest": "/b/7.png", "tags": [{ "id": 1, "tag": "Cat", "normalized": "cat" }],
+                        "favorites": [], "timestamp": { "timeago": "now", "timefull": "x" }, "src": { "long": "", "short": null } },
+                    "pagination": {}, "link": { "main": "/", "suffix": "" }, "can_manage_item": true, "can_extract_meta": true, "meta_fields": ["cat", "one", "two"],
+                    "captcha_scopes": scopes, "captcha_tag": "letters", "nojs_captcha_id": "abc" });
+                env.get_template(&format!("frontends/{fe}/item.html")).unwrap().render(to_jvalue(&ctx)).unwrap()
+            };
+            let count = |html: &str, s: &str| html.matches(s).count();
+            let (off, on) = (page(serde_json::json!([])), page(serde_json::json!(["tag"])));
+            assert_eq!((count(&off, "cap-image-id"), count(&off, "name=\"tagname\"")), (0, 3), "{fe}");
+            assert_eq!((count(&on, "cap-image-id"), count(&on, "name=\"tagname\"")), (2, 5), "{fe}");
+            assert_eq!(count(&on, "<button type=\"submit\" name=\"tagname\""), 2, "{fe}: not the one it has");
+        }
     }
 
     #[test]

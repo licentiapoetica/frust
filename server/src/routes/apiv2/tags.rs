@@ -129,6 +129,16 @@ fn item_not_found() -> Res {
     j(json!({ "success": false, "msg": "Item not found" }), 404)
 }
 
+/// The captcha before adding tags (`cap.tags`); the answer when it is still to be solved. cap-gate.js
+/// shows the popup for it and sends the request again.
+async fn captcha_missing(st: &AppState, req: &mut Req) -> Option<Res> {
+    let session = req.session().cloned()?;
+    if crate::cap::take_form(&st.cfg(), req, &session, crate::cap::Scope::Tag).await {
+        return None;
+    }
+    Some(j(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "tag" }), 403))
+}
+
 // ── POST /api/v2/tags/bulk ──────────────────────────────────────────────────
 
 async fn bulk(st: AppState, mut req: Req) -> Res {
@@ -178,6 +188,9 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
             }
             if valid.is_empty() {
                 return j(json!({ "success": false, "msg": "Tags invalid or contain only reserved names" }), 400);
+            }
+            if let Some(refused) = captcha_missing(&st, &mut req).await {
+                return refused;
             }
             let res: anyhow::Result<()> = async {
                 let mut tag_ids: Vec<i32> = Vec::new();
@@ -380,6 +393,9 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
     }
     if !crate::f0cklib::may_read_item(&st, &req, postid).await? {
         return item_not_found();
+    }
+    if let Some(refused) = captcha_missing(&st, &mut req).await {
+        return refused;
     }
 
     let sub_raw = first_truthy(&body, &["subf0ck_id", "subf0ck"]);

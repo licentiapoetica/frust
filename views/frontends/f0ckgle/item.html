@@ -160,6 +160,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="back" value="{{ here }}#tags">
       <input type="text" name="tagname" placeholder="Add a tag" required maxlength="85" aria-label="tag">
+      {% if "tag" in (captcha_scopes or []) %}{% with cap_kind = captcha_tag %}{% include "frontends/f0ckgle/snippets/cap-image.html" %}{% endwith %}{% endif %}
       <button type="submit" class="fg-btn">Add</button>
     </form>
     {% endif %}
@@ -413,12 +414,25 @@
     {% if meta_fields %}
     {%- set fg_tagnames = (item.tags or [])|map(attribute="tag")|map("lower")|list -%}
     <p class="fg-dim">From the file's metadata. Pick one to add it as a tag.</p>
+    {% if "tag" in (captcha_scopes or []) %}
+    {#- without JavaScript: one form, so one captcha does for all of them (its first button is off: Enter adds nothing) -#}
+    <form method="post" action="/api/v2/tags/{{ item.id }}" class="nojs-only">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}#meta">
+      <button type="submit" disabled hidden></button>
+      {% with cap_kind = captcha_tag %}{% include "frontends/f0ckgle/snippets/cap-image.html" %}{% endwith %}
+      <div class="fg-edit-row">
+        {% for f in meta_fields if (f|lower) not in fg_tagnames %}<button type="submit" name="tagname" value="{{ f }}" class="fg-chip fg-meta-tag">{{ f }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    {% endif %}
     <div class="fg-edit-row">
       {% for f in meta_fields %}
       {% if (f|lower) in fg_tagnames %}
       <span class="fg-chip fg-meta-tag is-added">&#10003; {{ f }}</span>
       {% else %}
-      <form method="post" action="/api/v2/tags/{{ item.id }}" class="fg-inline fg-ajax" data-fg-refresh="kp" data-fg-ok="Tag added" data-fg-added>
+      <form method="post" action="/api/v2/tags/{{ item.id }}" class="fg-inline fg-ajax{% if "tag" in (captcha_scopes or []) %} js-only{% endif %}" data-fg-refresh="kp" data-fg-ok="Tag added" data-fg-added>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="{{ here }}#meta">
         <input type="hidden" name="tagname" value="{{ f }}">

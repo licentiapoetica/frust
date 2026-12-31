@@ -1044,6 +1044,56 @@ mod tests {
         t.finish().await;
     }
 
+    /// A captcha before adding tags (`cap.tags`): for one item and for many, by popup or by the plain form's picture.
+    #[tokio::test]
+    async fn captcha_before_tags() {
+        let Some(t) =
+            open(|c| c["cap"] = serde_json::json!({ "enabled": true, "tags": "all", "kind_tag": "letters", "exempt": "none", "pass_minutes": 0 })).await
+        else {
+            return;
+        };
+        let (member, admin) = (format!("session={}", t.login(11).await), format!("session={}", t.login(12).await));
+        let add = async |ck: &str, tag: &str, more: &[(&'static str, &str)]| {
+            let mut f = vec![("csrf_token", "testcsrf"), ("tagname", tag)];
+            f.extend_from_slice(more);
+            t.post("/api/v2/tags/2", &f, ck, true).await.body
+        };
+        let page = t.get("/2", Some(&member)).await.body;
+        assert!(page.contains(r#"data-scopes="tag""#) && page.contains(r#"<template data-scope="tag"><cap-letters"#));
+        assert!(add(&member, "one", &[]).await.contains(r#""captcha_required":"tag""#));
+
+        // the popup's token: a pass, here for one tag
+        let token = crate::cap::issue(false, true).unwrap();
+        let pass = t.post("/api/cap/pass", &[("csrf_token", "testcsrf"), ("scope", "tag"), ("cap-token", &token)], &member, true).await.body;
+        assert!(pass.contains("\"success\":true"), "{pass}");
+        assert!(add(&member, "   ", &[]).await.contains("missing"), "a tag that can't be added doesn't use it up");
+        assert!(add(&member, "one", &[]).await.contains("\"success\":true"));
+        assert!(add(&member, "two", &[]).await.contains("captcha_required"));
+
+        // the plain form's picture
+        let id = "0123456789abcdef0123456789abcdef1e";
+        t.get(&format!("/api/cap/image/{id}?letters=1"), None).await;
+        let answer = crate::cap_image::answer_of(id);
+        let two = add(&member, "two", &[("cap-image-id", id), ("cap-image-answer", &answer)]).await;
+        assert!(two.contains("\"success\":true"), "{two}");
+
+        // many items at once
+        let bulk = axum::http::Request::builder()
+            .method("POST")
+            .uri("/api/v2/tags/bulk")
+            .header("cookie", admin.as_str())
+            .header("content-type", "application/json")
+            .header("x-csrf-token", "testcsrf")
+            .header("accept", "application/json")
+            .header("user-agent", BROWSER_UA)
+            .body(axum::body::Body::from(r#"{"action":"add","item_ids":[2],"tags":["three"]}"#))
+            .unwrap();
+        let bulk = crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), bulk).await;
+        let bulk = http_body_util::BodyExt::collect(bulk.into_body()).await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&bulk).contains("captcha_required"), "{bulk:?}");
+        t.finish().await;
+    }
+
     /// Moving letters (still switched on by the old `cap.human`): the picture is a GIF, the right characters give a token that a form takes once,
     /// wrong ones use the picture up, and Cap's puzzles (which programs solve) are refused.
     #[tokio::test]

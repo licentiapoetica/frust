@@ -167,7 +167,9 @@
       <form method="post" action="/api/v2/tags/{{ item.id }}" class="v2-addtag nojs-only">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="{{ here }}#tags">
-        <input type="text" name="tagname" size="10" placeholder="tag" required maxlength="85"> <button type="submit">add tag</button>
+        <input type="text" name="tagname" size="10" placeholder="tag" required maxlength="85">
+        {% if "tag" in (captcha_scopes or []) %}{% with cap_kind = captcha_tag %}{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endwith %}{% endif %}
+        <button type="submit">add tag</button>
       </form>
       <span class="js-only"><a href="#" id="a_addtag">add tag</a>{% if can_rate_item %}&nbsp;-&nbsp;<a href="#" id="a_toggle" title="change rating (p)">toggle</a>{% endif %}</span>
       {% if can_propose_rating %}&nbsp;-&nbsp;<a href="#report" class="v2-propose-rating">{{ t("report.propose_rating_title")|lower }}</a>{% endif %}

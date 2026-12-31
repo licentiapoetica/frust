@@ -1,4 +1,4 @@
-{#- Captcha popup for uploads and comments (cap.uploads / cap.comments), shown by
+{#- Captcha popup for uploads, comments and adding tags (cap.uploads / cap.comments / cap.tags), shown by
     public/s/cap/cap-gate.js. Only rendered when this visitor needs it (`captcha_scopes`). -#}
 {% if captcha_scopes %}
 <template id="cap-gate-template" data-scopes="{{ captcha_scopes|join(",") }}" data-config-src="/s/cap/cap-config.js?v={{ mtime("/public/s/cap/cap-config.js") }}">
@@ -6,9 +6,9 @@
     <div class="cap-gate-box">
       <h3 id="cap-gate-title">{{ t("captcha.gate_title") }}</h3>
       <p>{{ t("captcha.gate_text") }}</p>
-      {#- uploads and comments can have different ones: cap-gate.js puts in the one it was opened for #}
+      {#- each action can have a different one: cap-gate.js puts in the one it was opened for #}
       {% for scope in captcha_scopes %}
-      <template data-scope="{{ scope }}">{% with cap_kind = (captcha_upload if scope == "upload" else captcha_comment), cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>
+      <template data-scope="{{ scope }}">{% with cap_kind = {"upload": captcha_upload, "comment": captcha_comment, "tag": captcha_tag}[scope], cap_class = "cap-dark" %}{% include "snippets/cap-widget.html" %}{% endwith %}</template>
       {% endfor %}
       <div class="cap-gate-error" role="alert"></div>
       <button type="button" class="cap-gate-cancel">{{ t("captcha.gate_cancel") }}</button>

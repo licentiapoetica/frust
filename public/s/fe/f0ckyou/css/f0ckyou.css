@@ -2453,6 +2453,16 @@ body.fy-page-watch {
   outline: 0;
 }
 
+/* the captcha before adding a tag, without JavaScript: on a line of its own under the field */
+.fy-addtag:has(.fy-imgcap) {
+  flex-wrap: wrap;
+}
+
+.fy-addtag .fy-imgcap {
+  flex: 0 0 100%;
+  order: 1;
+}
+
 .fy-favs {
   display: flex;
   flex-wrap: wrap;

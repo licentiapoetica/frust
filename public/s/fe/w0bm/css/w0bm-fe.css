@@ -2827,6 +2827,16 @@ table.w0bm-ranking > thead > tr > th:first-child {
     align-items: stretch;
     height: auto;
 }
+
+/* the captcha before adding a tag, without JavaScript: on a line of its own under the field */
+#tag-add .w0bm-tagform:has(> .w0bm-imgcap) {
+    flex-wrap: wrap;
+}
+#tag-add .w0bm-tagform > .w0bm-imgcap {
+    flex: 0 0 100%;
+    order: 1;
+    margin-top: 6px;
+}
 /* the box JavaScript builds, and the plain input without JavaScript */
 #tag-add .bootstrap-tagsinput,
 #tag-add .w0bm-tagform > input[name="tagname"] {

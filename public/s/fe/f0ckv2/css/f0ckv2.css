@@ -260,6 +260,16 @@ form.v2-addtag input {
   border-radius: 3px;
 }
 
+/* the captcha before adding a tag, without JavaScript: on a line of its own under the field */
+form.v2-addtag:has(.v2-imgcap) {
+  flex-wrap: wrap;
+}
+
+form.v2-addtag .v2-imgcap {
+  flex: 0 0 100%;
+  order: 1;
+}
+
 form.v2-addtag button,
 .v2-form button,
 .v2-form input[type="submit"],

@@ -139,6 +139,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="back" value="{{ here }}#tags">
             <input type="text" name="tagname" placeholder="Add a tag" required maxlength="85" aria-label="tag">
+            {% if "tag" in (captcha_scopes or []) %}{% with cap_kind = captcha_tag %}{% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}{% endif %}
             <button type="submit" class="ch-btn">Add</button>
           </form>
           {% endif %}
@@ -394,12 +395,25 @@
     {% if meta_fields %}
     {%- set ch_tagnames = (item.tags or [])|map(attribute="tag")|map("lower")|list -%}
     <p class="ch-dim">From the file's metadata. Pick one to add it as a tag.</p>
+    {% if "tag" in (captcha_scopes or []) %}
+    {#- without JavaScript: one form, so one captcha does for all of them (its first button is off: Enter adds nothing) -#}
+    <form method="post" action="/api/v2/tags/{{ item.id }}" class="nojs-only">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ here }}#meta">
+      <button type="submit" disabled hidden></button>
+      {% with cap_kind = captcha_tag %}{% include "frontends/chan/snippets/cap-image.html" %}{% endwith %}
+      <div class="ch-edit-row">
+        {% for f in meta_fields if (f|lower) not in ch_tagnames %}<button type="submit" name="tagname" value="{{ f }}" class="ch-chip ch-meta-tag">{{ f }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    {% endif %}
     <div class="ch-edit-row">
       {% for f in meta_fields %}
       {% if (f|lower) in ch_tagnames %}
       <span class="ch-chip ch-meta-tag is-added">&#10003; {{ f }}</span>
       {% else %}
-      <form method="post" action="/api/v2/tags/{{ item.id }}" class="ch-inline ch-ajax" data-ch-refresh="panel" data-ch-ok="Tag added" data-ch-added>
+      <form method="post" action="/api/v2/tags/{{ item.id }}" class="ch-inline ch-ajax{% if "tag" in (captcha_scopes or []) %} js-only{% endif %}" data-ch-refresh="panel" data-ch-ok="Tag added" data-ch-added>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="{{ here }}#meta">
         <input type="hidden" name="tagname" value="{{ f }}">
