@@ -166,6 +166,11 @@
       document.querySelector('#tags').insertBefore(span, anchor);
     });
   };
+  // tags added elsewhere on the page (the info box's suggestions, f0ck.js)
+  document.addEventListener('v2:tags', e => {
+    tags = e.detail.map(t => t.tag);
+    renderTags(e.detail);
+  }, { signal: window.v2Page.signal });
   document.querySelectorAll('#tags a.removetag').forEach(a => a.addEventListener('click', deleteTagEvent));
 
   const addtagClick = (ae = false) => {

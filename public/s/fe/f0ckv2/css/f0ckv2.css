@@ -2108,19 +2108,19 @@ button.v2-linkbtn:hover {
 /* comment subscription bell and report: coloured like the fav heart in every theme */
 .iconset#a_subscribe,
 #a_report > .iconset,
-#a_replace > .iconset {
+#a_info > .iconset {
   fill: var(--accent);
 }
 
 html[theme="paper"] .iconset#a_subscribe,
 html[theme="paper"] #a_report > .iconset,
-html[theme="paper"] #a_replace > .iconset {
+html[theme="paper"] #a_info > .iconset {
   fill: var(--white);
 }
 
 html[theme="f0ck95"] .iconset#a_subscribe,
 html[theme="f0ck95"] #a_report > .iconset,
-html[theme="f0ck95"] #a_replace > .iconset {
+html[theme="f0ck95"] #a_info > .iconset {
   fill: var(--black);
 }
 
@@ -3502,6 +3502,71 @@ html[theme^="f0ck95"] {
 
 .v2-replace-hint {
   flex: 1 1 200px;
+}
+
+/* the boxes on f0ck95's grey and under paper's dark header: readable text and buttons */
+html[theme="f0ck95"] .v2-modal-box > :not(.f0cks-header),
+html[theme="f0ck95"] .v2-modal-box :is(button, .v2-btn) {
+  color: var(--black);
+}
+
+html[theme="paper"] .v2-modal-box > .f0cks-header,
+html[theme="paper"] .v2-modal-box > .f0cks-header a {
+  color: var(--white);
+}
+
+/* ── the item's info box (snippets/info.html) ── */
+.v2-infobox .v2-replace button {
+  text-transform: lowercase;
+}
+
+.v2-infobox {
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+dl.v2-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.v2-facts dt {
+  font-weight: normal;
+  opacity: .7;
+}
+
+.v2-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.v2-info-form,
+.v2-info-row,
+.v2-info-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.v2-infobox .v2-form {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.v2-info-form .v2-input {
+  min-width: 0;
+}
+
+.v2-info-custom input {
+  width: 70px;
+}
+
+.v2-info-form:not(:has(option[value="custom"]:checked)) .v2-info-custom {
+  display: none;
 }
 
 /* the captchas in the theme's colours: the popup (cap-gate.css), the moving letters (cap/human.css) */

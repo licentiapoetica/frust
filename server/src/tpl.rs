@@ -2684,6 +2684,23 @@ mod tests {
             serde_json::json!({ "item": item, "url": { "pathname": "/7", "search": "", "qs": {} }, "pagination": {}, "link": { "main": "/", "suffix": "" } }),
         );
         assert!(!guest_item.contains("id=\"halls\"") && !guest_item.contains("a_halls"));
+        // the info box: facts for everyone, the forms and tools only for whoever may manage the item
+        assert!(guest_item.contains("href=\"#info\" class=\"v2-iconlink\" id=\"a_info\"") && guest_item.contains("<div id=\"info\" class=\"v2-modal\">"));
+        assert!(!guest_item.contains("v2-live-form") && !guest_item.contains("f0ck-replace-form") && !guest_item.contains("id=\"meta\""));
+        let owner = |replace: serde_json::Value| {
+            render(
+                "frontends/f0ckv2/item.html",
+                serde_json::json!({ "item": item, "url": { "pathname": "/7", "search": "?a=b", "qs": {} }, "pagination": {}, "link": { "main": "/", "suffix": "" },
+                "session": { "user": "al", "id": 2, "ruffle_volume": 0.5 }, "can_manage_item": true, "can_extract_meta": true, "meta_fields": ["one"], "can_replace_file": replace }),
+            )
+        };
+        let html = owner(serde_json::json!("image"));
+        for action in ["/api/v2/item/visibility", "/api/v2/items/7/expiry", "/api/v2/items/7/rethumb", "/api/v2/items/7/file", "/api/v2/tags/7"] {
+            assert!(html.contains(&format!("action=\"{action}\"")), "{action}");
+        }
+        assert!(html.contains("href=\"/7?a=b&amp;meta=1#meta\" data-v2-meta") && html.contains("<button type=\"submit\">one</button>"));
+        assert!(!html.contains(">unavailable (451)</option>"), "staff only");
+        assert!(!owner(serde_json::Value::Null).contains("f0ck-replace-form"));
 
         // comment polls: the shared poll markup in the shared comment part (back to the comment), the
         // poll fields in the comment form, the shared CSS

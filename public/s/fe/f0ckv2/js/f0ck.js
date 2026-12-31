@@ -655,9 +655,10 @@ window.v2Page.onPage(() => {
   // </frontend hooks>
 
   // <halls> the item's halls box (#halls) and a user's halls page (user-halls.html): plain forms
-  // (.v2-hall-form) that work without JavaScript; here they go through fetch and the page's
+  // (.v2-hall-form; .v2-live-form elsewhere, the item's info box) that work without JavaScript; here they go through fetch and the page's
   // [data-v2-live] parts are swapped in from a fresh copy of it. data-close: the form's box closes
-  // after it worked, data-reset: it's emptied, data-done: the message shown.
+  // after it worked, data-reset: it's emptied, data-done: the message shown, data-added: the tag that
+  // is on the item now (its form becomes a mark).
   const v2Live = async () => {
     const res = await fetch(location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
     if(!res.ok) throw new Error(res.status);
@@ -668,7 +669,7 @@ window.v2Page.onPage(() => {
     });
   };
   v2On(document, 'submit', async e => {
-    const form = e.target.closest?.('form.v2-hall-form');
+    const form = e.target.closest?.('form.v2-hall-form, form.v2-live-form');
     if(!form || e.defaultPrevented) return;
     e.preventDefault();
     if(form.classList.contains('v2-busy')) return;
@@ -698,6 +699,13 @@ window.v2Page.onPage(() => {
       }
       fe.flash(form.dataset.done || data.msg || 'done', 'success');
       if(form.hasAttribute('data-reset')) form.reset();
+      if(data.tags) document.dispatchEvent(new CustomEvent('v2:tags', { detail: data.tags }));
+      if(form.dataset.added) {
+        const mark = document.createElement('span');
+        mark.className = 'badge badge-dark';
+        mark.textContent = '\u2713 ' + form.dataset.added;
+        form.replaceWith(mark);
+      }
       if(form.hasAttribute('data-close') && location.hash && location.hash !== '#_') location.replace('#_');
       await v2Live().catch(() => {});
     } finally {
@@ -710,6 +718,35 @@ window.v2Page.onPage(() => {
     if(input && input.files && input.files.length) input.form?.requestSubmit();
   });
   // </halls>
+
+  // <info> tag suggestions (info box → #meta): the server reads the file's metadata for the page's
+  // ?meta=1 render (without JavaScript the link loads it); here the box opens at once and is filled
+  // from that render. Its contents are swapped, not the box, so it stays :target.
+  v2On(document, 'click', async e => {
+    const a = e.target.closest?.('a[data-v2-meta]');
+    const box = document.querySelector('#meta > .v2-modal-box');
+    if(!a || !box || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    location.hash = 'meta';
+    try {
+      const u = new URL(a.href, location.href);
+      u.hash = '';
+      // X-Purpose: prefetch: not a view of the upload (routes/index.rs)
+      const res = await fetch(u.href, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html', 'X-Purpose': 'prefetch' } });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      const next = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('#meta > .v2-modal-box');
+      if(next) box.replaceChildren(...next.childNodes);
+    } catch(err) {
+      fe.flash(`could not read the metadata: ${err.message}`, 'error');
+    }
+  }, true);
+  // Escape closes an open box
+  v2On(document, 'keydown', e => {
+    if(e.key !== 'Escape' || e.defaultPrevented || !document.querySelector('.v2-modal:target')) return;
+    e.preventDefault();
+    location.hash = '_';
+  });
+  // </info>
 
   // <onara> Escape closes the viewer (an open report / delete box first); the item's thumbnail
   // behind it is scrolled into view
