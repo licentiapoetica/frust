@@ -66,11 +66,12 @@ pg_dump -Fc f0ck > f0ck.dump                                          # on the f
 ```
 
 This brings accounts with their passwords, items under their old numbers, deleted ones (in the
-trash), ratings, tags, NSFP tags, favorites, avatars and settings, and copies the files. The old
-folder is only read. The dump is converted in a separate database and checked before it is swapped
+trash), ratings, tags, NSFP tags, favorites, avatars and settings, and the files. Uploads on the same
+disk are hard linked: they take no space a second time, and f0ck-rs keeps its own, so its folder can be
+deleted later. From another disk they are copied. The dump is converted in a separate database and checked before it is swapped
 in; a list shows what couldn't be kept as it was (two accounts with the same name, for example). Do a trial
 run while the old site is up, then stop it and run the same two commands again: only new files are
-copied. Everything made in f0ckm since the trial is replaced. Everybody logs in again; IRC and
+added. Everything made in f0ckm since the trial is replaced. Everybody logs in again; IRC and
 Telegram accounts linked by name have to be linked again. Old `/users/…`, `/tags/…` and `/f0cks/…`
 links lead to the new pages. Without Docker: load the dump into a database of its own and run
 `DB_NAME=<it> f0ckm import-f0ck-rs --files /path/to/f0ck-rs` (`--check` only shows what would come over).
