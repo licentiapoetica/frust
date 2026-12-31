@@ -12,6 +12,8 @@
   window.f0ckSession = {
     logged_in: window.scrollerLoggedIn,
     user: D.user,
+    id: D.session?.id,
+    dm_unencrypted: D.dm_unencrypted,
     is_anon: D.is_anon,
     anon_permissions: D.anon_permissions,
     csrf_token: window.scrollerCsrf,
