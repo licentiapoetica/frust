@@ -1,0 +1,8 @@
+{#- The resolution of a link's video: up to the site's highest (Site settings, Link downloads) -#}
+<label class="link-quality">
+    <span>{{ t("upload.link_quality") }}</span>
+    <select name="max_height">
+        <option value="">{{ t("upload.link_quality_best") }}{% if link_height_best %} ({{ link_height_best }}){% endif %}</option>
+        {% for h in link_heights %}<option value="{{ h.value }}">{{ h.label }}</option>{% endfor %}
+    </select>
+</label>

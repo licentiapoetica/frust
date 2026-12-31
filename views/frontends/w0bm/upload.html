@@ -72,6 +72,7 @@
         <div class="w0bm-ul-source">
             {% if web_url_upload %}
             <input id="ulurl" class="form-control" placeholder="Paste a URL{% if enable_youtube_upload %} (YouTube too){% endif %}" name="url" type="url" autocomplete="off" aria-label="URL">
+            {% include "snippets/link-quality.html" %}
             <div class="w0bm-ul-or"><span>or</span></div>
             {% endif %}
             <div id="dragndrop">

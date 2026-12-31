@@ -74,6 +74,8 @@ struct Ctx {
     tags: Vec<String>,
     audit_ip: Option<String>,
     max_bytes: f64,
+    /// The highest resolution the uploader wants of a link (media::at_height)
+    height: Option<i64>,
     /// Uploads the account may have (super::insert_in_quota); `None`: no limit
     quota: Option<i64>,
     /// A thread on a board (crate::boards): the same file may come again, and nobody is subscribed
@@ -360,6 +362,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         tags,
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: max,
+        height: form.text("max_height").and_then(|h| h.trim().parse().ok()),
         quota,
         board: None,
     };
@@ -790,7 +793,7 @@ async fn file_upload(
         media::move_file(&f.path, &tmp.path).await?;
     } else if let Some(u) = &input_url {
         let own = crate::proc::own_download_turn(cfg, &ctx.owner).await;
-        let got = download(cfg, u, &uuid, ctx.max_bytes).await;
+        let got = download(&media::at_height(cfg, ctx.height), u, &uuid, ctx.max_bytes).await;
         drop(own);
         match got {
             Download::Ok(p) => {
@@ -1169,6 +1172,7 @@ pub(crate) async fn board_upload(st: &AppState, req: &Req, cfg: &Config, u: Boar
         tags: vec![],
         audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
         max_bytes: u.max_bytes,
+        height: None,
         quota: None,
         board: Some(u.thread),
     };

@@ -1592,6 +1592,23 @@ form.pk-signup-done .reg-fields {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.08);
 }
+/* the resolution of a link's video: once there is a link */
+.w0bm-ul-source .link-quality {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: normal;
+}
+.w0bm-ul-source .link-quality select {
+    padding: 4px 8px;
+    border: 1px solid #1fb2b0;
+    background: #161618;
+    color: #fff;
+}
+.w0bm-ul-source:has(#ulurl:placeholder-shown) .link-quality {
+    display: none;
+}
 .w0bm-ul-or {
     display: flex;
     align-items: center;

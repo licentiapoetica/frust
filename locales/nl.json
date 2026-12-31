@@ -46,6 +46,8 @@
     "url_placeholder": "Plak een URL om te downloaden...",
     "url_placeholder_yt": "Plak een URL of YouTube-link...",
     "url_placeholder_shitpost": "Plak hier een URL",
+    "link_quality": "Resolutie",
+    "link_quality_best": "Beste",
     "drop_here": "Sleep je bestand hierheen",
     "admin_boost": "Admin Boost",
     "video_needs_sound": "Video's moeten geluid hebben",

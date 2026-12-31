@@ -77,6 +77,7 @@
                 <input type="url" id="url-upload-input" name="url" placeholder="{% if enable_youtube_upload %}{{ t("upload.url_placeholder_yt") }}{% else %} {{ t("upload.url_placeholder") }}{% endif %}" autocomplete="off">
                 {% endif %}
             </div>
+            {% include "snippets/link-quality.html" %}
             <div class="url-type-badge" id="url-type-badge"></div>
         </div>
         {% endif %}
