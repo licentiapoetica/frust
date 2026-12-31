@@ -1838,177 +1838,103 @@
 }
 
 
-/* =============================================
-   URL Upload Tracker — single persistent panel
-   ============================================= */
-
-#url-upload-tracker {
-    position: fixed;
-    bottom: 20px;
-    left: 20px;
-    z-index: 9998;
-    width: calc(20 * var(--u-rem, 1rem));
-    max-width: calc(100vw - 40px);
-    background: var(--nav-bg, #1c1c1c);
-    border: 1px solid rgba(var(--accent-rgb, 120,120,120), 0.15);
-    overflow: hidden;
-    font-size: calc(0.8 * var(--u-rem, 1rem));
-    opacity: 0;
-    transform: translateY(10px);
-    transition: opacity 1.5s ease, transform 1.5s ease;
-    pointer-events: none;
-}
-
-#url-upload-tracker.uut-visible {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: all;
-}
-
-/* ── Header ──────────────────────────────────────── */
-.uut-header {
+/* Links the server is downloading, in the form's footer (upload.js) */
+.upload-jobs {
     display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 10px 8px 12px;
-    background: rgba(var(--accent-rgb, 120,120,120), 0.07);
-    border-bottom: 1px solid rgba(var(--accent-rgb, 120,120,120), 0.1);
-    user-select: none;
-}
-
-.uut-header > .fa-solid {
-    color: var(--accent);
-    font-size: calc(0.6875 * var(--u-rem, 1rem));
-    opacity: 0.75;
-    flex-shrink: 0;
-}
-
-.uut-title {
-    flex: 1;
-    font-size: calc(0.74 * var(--u-rem, 1rem));
-    font-weight: 600;
-    color: var(--white, #fff);
-    letter-spacing: 0.01em;
-}
-
-.uut-badge {
-    background: var(--accent);
-    color: #fff;
-    font-size: calc(0.62 * var(--u-rem, 1rem));
-    font-weight: 700;
-    min-width: 16px;
-    height: 16px;
-    border-radius: 8px;
-    padding: 0 4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.uut-actions { display: flex; gap: 2px; }
-
-.uut-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--white, #fff);
-    opacity: 0.3;
-    padding: 3px 6px;
-    border-radius: 4px;
-    font-size: calc(0.75 * var(--u-rem, 1rem));
-    line-height: 1;
-    transition: opacity 0.15s, background 0.15s;
-}
-.uut-btn:hover { opacity: 0.8; background: rgba(var(--accent-rgb,120,120,120),0.12); }
-
-/* ── Body (scrollable) ───────────────────────────── */
-.uut-body {
-    max-height: 340px;
+    flex-direction: column;
+    max-height: 30vh;
     overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(var(--accent-rgb,120,120,120), 0.25) transparent;
+    border: 1px solid rgba(var(--accent-rgb, 120, 120, 120), 0.3);
+    font-size: calc(0.8 * var(--u-rem, 1rem));
+    text-align: left;
 }
 
-/* ── Active job rows ─────────────────────────────── */
-.uut-job {
-    padding: 8px 12px 6px;
-    border-bottom: 1px solid rgba(var(--accent-rgb,120,120,120), 0.06);
-    transition: opacity 0.3s;
+.upload-jobs:empty {
+    display: none;
 }
 
-.uut-job--fading { opacity: 0; }
+.upload-job {
+    padding: 8px 10px;
+}
 
-.uut-job-row {
+.upload-job + .upload-job {
+    border-top: 1px solid rgba(var(--accent-rgb, 120, 120, 120), 0.2);
+}
+
+.upload-job-head,
+.upload-job-state {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
+    align-items: baseline;
+    gap: 10px;
 }
 
-.uut-spinner {
-    width: 11px;
-    height: 11px;
-    flex-shrink: 0;
-    margin-top: 3px;
-    border: 1.5px solid rgba(var(--accent-rgb,120,120,120), 0.18);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: uutSpin 0.75s linear infinite;
-}
-@keyframes uutSpin { to { transform: rotate(360deg); } }
-
-.uut-job-info { flex: 1; min-width: 0; }
-
-.uut-url {
-    display: block;
-    font-size: calc(0.72 * var(--u-rem, 1rem));
-    color: var(--white, #fff);
-    opacity: 0.65;
-    white-space: nowrap;
+.upload-job-url {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.7;
 }
 
-.uut-meta {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 2px;
+.upload-job-close {
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
 }
 
-.uut-stage {
-    font-size: calc(0.71 * var(--u-rem, 1rem));
+.upload-job-stage {
+    overflow-wrap: anywhere;
+}
+
+.upload-job-state a {
     color: var(--accent);
     white-space: nowrap;
 }
 
-.uut-speed {
-    font-size: calc(0.67 * var(--u-rem, 1rem));
-    color: var(--white, #fff);
-    opacity: 0.38;
+.upload-job-speed {
     margin-left: auto;
+    opacity: 0.6;
     white-space: nowrap;
 }
 
-/* Progress bar */
-.uut-bar {
-    height: 2px;
-    background: rgba(var(--accent-rgb,120,120,120), 0.1);
-    border-radius: 2px;
-    overflow: hidden;
-    margin-top: 6px;
+.upload-job.is-error .upload-job-stage {
+    color: #ff5050;
 }
 
-.uut-bar-fill {
-    height: 100%;
-    background: var(--accent);
-    border-radius: 2px;
-    transition: width 0.65s ease;
-    background-image: linear-gradient(90deg, var(--accent) 0%, rgba(255,255,255,0.4) 50%, var(--accent) 100%);
-    background-size: 200% 100%;
-    animation: uutShimmer 1.6s linear infinite;
+.upload-job.is-done .upload-job-stage {
+    color: #2f9e44;
 }
-@keyframes uutShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.upload-job progress {
+    display: block;
+    width: 100%;
+    height: 4px;
+    margin-top: 6px;
+    border: 0;
+    appearance: none;
+    background: rgba(var(--accent-rgb, 120, 120, 120), 0.2);
+}
+
+.upload-job progress::-webkit-progress-bar {
+    background: rgba(var(--accent-rgb, 120, 120, 120), 0.2);
+}
+
+.upload-job progress::-webkit-progress-value {
+    background: var(--accent);
+}
+
+.upload-job progress::-moz-progress-bar {
+    background: var(--accent);
+}
+
+.upload-job progress:indeterminate::-moz-progress-bar {
+    background: transparent;
+}
 
 /* ==========================================================================
    ALBUM UPLOAD STYLES

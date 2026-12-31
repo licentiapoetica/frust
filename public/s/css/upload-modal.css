@@ -7,7 +7,7 @@
  *
  * Sizes here and in upload.css are multiples of --u-rem (default 1rem), so they follow the user's
  * text size with f0ckm's root font size. Frontends whose root font size isn't the browser's 16px
- * (w0bm's bootstrap: 10px) set --u-rem to 16px on #upload-drag-modal / #url-upload-tracker.
+ * (w0bm's bootstrap: 10px) set --u-rem to 16px on #upload-drag-modal.
  */
 
 /* Global Drag & Drop Overlay */
@@ -117,8 +117,7 @@
 
 /* Spinners are circles, not boxes: keep them round despite the square reset above */
 #upload-drag-modal .modal-content .spinner-icon,
-#upload-drag-modal .modal-content .loading-spinner,
-#upload-drag-modal .modal-content .uut-spinner {
+#upload-drag-modal .modal-content .loading-spinner {
   border-radius: 50% !important;
 }
 

@@ -213,6 +213,8 @@
     <!-- Footer: upload button, progress and status. Pinned to the bottom of the upload dropdown
          while the form above it scrolls (f0ckm.css #upload-drag-modal .upload-footer) -->
     <div class="upload-footer">
+    {#- links the server is downloading (upload.js) -#}
+    <div class="upload-jobs" aria-live="polite"></div>
     <div class="form-actions">
         <button type="submit" class="btn-upload" disabled>
             <span class="btn-text">{{ t("upload.select_file") }}</span>

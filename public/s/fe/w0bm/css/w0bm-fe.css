@@ -3158,8 +3158,7 @@ a.w0bm-iconbtn#w0bm-editbtn {
    f0ckm's colour variables in w0bm's colours. --u-rem: the form is sized in f0ckm's rem, and
    bootstrap's root font size is 10px; the text size zooms the body (see "Text size" below). */
 #upload-drag-modal,
-#drop-overlay,
-#url-upload-tracker {
+#drop-overlay {
     --u-rem: 16px;
     --accent: #1fb2b0;
     --accent-rgb: 31, 178, 176;
@@ -3822,9 +3821,6 @@ html[class*="user-fs-"] .w0bm-flash-global {
 html[class*="user-fs-"] #upload-drag-modal .modal-content {
     width: min(calc(47.5 * var(--u-rem)), calc(100vw / var(--fs-zoom) - 16px));
     max-height: calc(100vh / var(--fs-zoom) - var(--navbar-h, 50px) - 18px);
-}
-html[class*="user-fs-"] #url-upload-tracker {
-    max-width: calc(100vw / var(--fs-zoom) - 40px);
 }
 /* w0bm-shell.css */
 html[class*="user-fs-"] .f0ck-shell-page {

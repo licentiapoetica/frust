@@ -50,330 +50,204 @@ window.f0ckExpiryLabel = window.f0ckExpiryLabel || ((secs) => {
 });
 
 // ============================================================
-// URL Upload Tracker — single panel, active jobs only
+// Link downloads: the list in every upload form on the page (.upload-jobs)
 // ============================================================
+// The server downloads a link in the background. What becomes of it is shown in the form it was sent
+// from, which stays open; with the form closed, a flash message says when it is through. Other tabs
+// show the same list (BroadcastChannel).
 (function () {
-    const POLL_INTERVAL = 2000;
-    const BC_CHANNEL    = 'f0ck_uut';
-    const i18n = () => window.f0ckI18n || {};
+    const POLL_INTERVAL = 1500;
+    const t = (key, fallback) => (window.f0ckI18n && window.f0ckI18n[key]) || fallback;
 
-    // active jobs: jobId → { url, percent, stage, speed, eta, resolved, pollTimer, _remote }
-    const _active = new Map();
+    // jobId → { url, percent, stage, speed, eta, done, error, itemId, manual, remote, timer }
+    const jobs = new Map();
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('f0ck_uut') : null;
+    const tell = (jobId, job) => {
+        const { timer, remote, ...state } = job;
+        try { channel?.postMessage({ type: 'job', jobId, state }); } catch {}
+    };
 
-    // ── BroadcastChannel (cross-tab sync) ─────────────────────────────────────
-    const _bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(BC_CHANNEL) : null;
-    const _broadcast = (msg) => { try { _bc?.postMessage(msg); } catch {} };
+    const lists = () => document.querySelectorAll('.upload-jobs');
+    const seen = () => [...lists()].some(l => l.offsetParent !== null);
 
-    let _closed = false;
+    const text = (cls, value) => {
+        const el = document.createElement('span');
+        el.className = cls;
+        el.textContent = value;
+        return el;
+    };
+    const link = (href, value) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.textContent = value;
+        return a;
+    };
 
-    // ── Panel DOM ─────────────────────────────────────────────────────────────
-    const _$ = id => document.getElementById(id);
+    const stageText = (job) => {
+        const label = {
+            queued:      t('url_tracker_queued', 'Queued'),
+            downloading: t('url_tracker_downloading', 'Downloading'),
+            analyzing:   t('url_tracker_analyzing', 'Analyzing'),
+            saving:      t('url_tracker_saving', 'Saving'),
+            processing:  t('url_tracker_processing', 'Processing'),
+            extracting:  t('url_tracker_extracting', 'Extracting'),
+        }[job.stage] || t('url_tracker_processing', 'Processing');
+        return job.stage === 'downloading' && job.percent > 0 ? `${label} ${Math.min(job.percent, 100).toFixed(1)}%` : label;
+    };
 
-    const _ensurePanel = () => {
-        if (_$('url-upload-tracker')) return;
-        const el = document.createElement('div');
-        el.id = 'url-upload-tracker';
-        el.innerHTML = `
-            <div class="uut-header">
-                <i class="fa-solid fa-arrow-up-from-bracket"></i>
-                <span class="uut-title">${i18n().url_tracker_title || 'URL Uploads'}</span>
-                <span class="uut-badge" id="uut-badge"></span>
-                <button class="uut-btn" id="uut-btn-close" title="Close">×</button>
-            </div>
-            <div class="uut-body" id="uut-body">
-                <div id="uut-active-list"></div>
-            </div>
-        `;
-        document.body.appendChild(el);
-        _$('uut-btn-close').addEventListener('click', () => {
-            _closed = true;
-            // Remove all resolved entries so they don't reappear next time
-            for (const [id, j] of _active) { if (j.resolved) _active.delete(id); }
-            _sync();
+    const fill = (row, jobId, job) => {
+        row.className = 'upload-job' + (job.error ? ' is-error' : job.done ? ' is-done' : '');
+        const head = document.createElement('div');
+        head.className = 'upload-job-head';
+        const url = text('upload-job-url', job.url || '');
+        url.title = job.url || '';
+        head.append(url);
+        const state = document.createElement('div');
+        state.className = 'upload-job-state';
+        if (job.done) {
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'upload-job-close';
+            close.textContent = '×';
+            close.addEventListener('click', () => { jobs.delete(jobId); render(); });
+            head.append(close);
+        }
+        if (job.error) {
+            const why = text('upload-job-stage', job.error);
+            window.f0ckLinkHelp?.(why);
+            state.append(why);
+            if (job.itemId) state.append(link(`/${job.itemId}`, t('url_tracker_view', 'View →')));
+        } else if (job.done) {
+            state.append(text('upload-job-stage', job.manual ? t('upload_pending_approval_patient', 'Upload awaits approval') : t('url_tracker_complete', 'Complete!')));
+            if (job.manual || job.itemId) state.append(link(job.manual ? '/pending' : `/${job.itemId}`, t('url_tracker_view', 'View →')));
+        } else {
+            state.append(text('upload-job-stage', stageText(job)));
+            if (job.speed) state.append(text('upload-job-speed', job.eta ? `${job.speed} · ETA ${job.eta}` : job.speed));
+        }
+        const parts = [head, state];
+        if (!job.done) {
+            const bar = document.createElement('progress');
+            bar.max = 100;
+            // (without a value the bar only says that something is going on)
+            if (job.percent > 0) bar.value = Math.min(job.percent, 100);
+            parts.push(bar);
+        }
+        row.replaceChildren(...parts);
+    };
+
+    const render = () => {
+        lists().forEach(list => {
+            list.querySelectorAll('.upload-job').forEach(row => { if (!jobs.has(row.dataset.job)) row.remove(); });
+            jobs.forEach((job, jobId) => {
+                let row = [...list.children].find(r => r.dataset.job === jobId);
+                if (!row) {
+                    row = document.createElement('div');
+                    row.dataset.job = jobId;
+                    list.prepend(row);
+                }
+                fill(row, jobId, job);
+            });
         });
     };
 
-    // ── Visibility + badge ────────────────────────────────────────────────────
-    const _sync = () => {
-        _ensurePanel();
-        const panel = _$('url-upload-tracker');
-        panel.classList.toggle('uut-visible', _active.size > 0 && !_closed);
+    const update = (jobId, patch) => {
+        const job = jobs.get(jobId);
+        // (an answer that was still on its way when the job ended changes nothing any more)
+        if (!job || job.done) return;
+        Object.assign(job, patch);
+        render();
+        if (!job.remote) tell(jobId, job);
+    };
 
-        const badge = _$('uut-badge');
-        if (badge) {
-            const active = [..._active.values()].filter(j => !j.resolved).length;
-            badge.textContent = active || '';
-            badge.style.display = active ? '' : 'none';
+    // The finished item goes into the open listing
+    const showItem = (itemId) => {
+        const notifications = window.NotificationSystemInstance;
+        const grid = document.querySelector('.posts');
+        if (!itemId || typeof notifications?.handleNewItem !== 'function' || !grid || grid.querySelector(`a[href$="/${itemId}"]`)) return;
+        fetch(`/api/v2/item/${itemId}`)
+            .then(r => r.json())
+            .then(res => {
+                const item = res && res.success && res.rows;
+                if (!item) return;
+                notifications.handleNewItem({
+                    id: item.id,
+                    dest: item.dest,
+                    mime: item.mime,
+                    username: item.username,
+                    display_name: item.display_name || null,
+                    tag_id: item.rating_tag_id || item.tag_id || 0,
+                    is_oc: !!item.is_oc,
+                    slug: item.slug,
+                    visibility: item.visibility || 0,
+                    is_album: !!item.is_album,
+                    album_count: item.album_count || 0
+                });
+            })
+            .catch(err => console.error('[UPLOAD] Failed to fetch the new item:', err));
+    };
+
+    const finish = (jobId, { error, itemId, manual }) => {
+        const job = jobs.get(jobId);
+        if (!job || job.done) return;
+        clearTimeout(job.timer);
+        update(jobId, { done: true, error: error || null, itemId: itemId || null, manual: !!manual });
+        if (!seen() && typeof window.flashMessage === 'function') {
+            if (error) window.flashMessage('✕ ' + error, 4500, 'error');
+            else window.flashMessage(t('notif_upload_success', 'Your background upload is finished!'), 3500, 'success');
         }
+        window.NotificationSystemInstance?.pollDebounced?.();
+        if (!error && !manual) showItem(itemId);
     };
 
-    // ── Active job row ────────────────────────────────────────────────────────
-    const _renderJob = (jobId) => {
-        _ensurePanel();
-        const job = _active.get(jobId);
-        const list = _$('uut-active-list');
-        if (!list || !job) return;
-
-        let row = list.querySelector(`[data-jid="${CSS.escape(jobId)}"]`);
-        if (!row) {
-            row = document.createElement('div');
-            row.className = 'uut-job';
-            row.dataset.jid = jobId;
-            list.appendChild(row);
-        }
-
-        const pct = Math.min(Math.max(job.percent || 0, 0), 100);
-        const t = i18n();
-        const labels = {
-            queued:      t.url_tracker_queued      || 'Queued',
-            downloading: t.url_tracker_downloading || 'Downloading',
-            analyzing:   t.url_tracker_analyzing   || 'Analyzing',
-            saving:      t.url_tracker_saving      || 'Saving',
-            processing:  t.url_tracker_processing  || 'Processing',
-            extracting:  t.url_tracker_extracting  || 'Extracting',
-        };
-        const label  = labels[job.stage] || job.stage || 'Processing';
-        const status = (job.stage === 'downloading' && pct > 0) ? `${label} ${pct.toFixed(1)}%` : label;
-        const speed  = (job.speed && job.eta) ? `${job.speed} · ETA ${job.eta}` : (job.speed || '');
-
-        row.innerHTML = `
-            <div class="uut-job-row">
-                <div class="uut-spinner"></div>
-                <div class="uut-job-info">
-                    <span class="uut-url" title="${window.escapeHtmlUpload(job.url)}">${window.escapeHtmlUpload(job.url)}</span>
-                    <div class="uut-meta">
-                        <span class="uut-stage">${status}</span>
-                        ${speed ? `<span class="uut-speed">${speed}</span>` : ''}
-                    </div>
-                </div>
-            </div>
-            <div class="uut-bar"><div class="uut-bar-fill" style="width:${pct}%"></div></div>
-        `;
-
-        if (!job._remote) {
-            _broadcast({ type: 'job_update', jobId, state: { url: job.url, percent: job.percent, stage: job.stage, speed: job.speed, eta: job.eta } });
-        }
+    const poll = async (jobId) => {
+        const job = jobs.get(jobId);
+        if (!job || job.done) return;
+        try {
+            const resp = await fetch(`/api/v2/upload-url/progress/${jobId}?t=${Date.now()}`, { cache: 'no-store' });
+            // the server knows nothing of it any more: it was restarted
+            if (resp.status === 404) return finish(jobId, { error: t('url_tracker_failed', 'Upload failed') });
+            const state = resp.ok ? await resp.json() : {};
+            if (state.success && state.done) return finish(jobId, state);
+            if (state.success) update(jobId, { percent: state.percent || 0, stage: state.stage, speed: state.speed, eta: state.eta });
+        } catch { /* the next round tries again */ }
+        if (!job.done) job.timer = setTimeout(poll, POLL_INTERVAL, jobId);
     };
 
-    // ── Polling ───────────────────────────────────────────────────────────────
-    const _stopPoll = (jobId) => {
-        const j = _active.get(jobId);
-        if (j?.pollTimer) { clearTimeout(j.pollTimer); j.pollTimer = null; }
-    };
-
-    const _startPolling = (jobId) => {
-        const job = _active.get(jobId);
-        if (!job || !jobId) return;
-        const poll = async () => {
-            if (!_active.has(jobId) || job.resolved) return;
-            try {
-                const resp = await fetch(`/api/v2/upload-url/progress/${jobId}?t=${Date.now()}`, { cache: 'no-store' });
-                if (!resp.ok) { job.pollTimer = setTimeout(poll, POLL_INTERVAL); return; }
-                const state = await resp.json();
-                if (!state.success) { job.pollTimer = setTimeout(poll, POLL_INTERVAL); return; }
-                if (state.percent !== undefined) job.percent = state.percent;
-                if (state.stage)                job.stage   = state.stage;
-                if (state.speed !== undefined)  job.speed   = state.speed;
-                if (state.eta   !== undefined)  job.eta     = state.eta;
-                _renderJob(jobId);
-                if (state.done) {
-                    job.pollTimer = null;
-                    setTimeout(() => {
-                        if (!job.resolved) {
-                            _resolveJob(jobId, {
-                                type: state.error ? 'upload_error' : 'upload_success',
-                                item_id: state.itemId || null,
-                                data: state.error ? { msg: state.error } : null
-                            });
-                        }
-                    }, 500);
-                    return;
-                }
-            } catch {}
-            job.pollTimer = setTimeout(poll, POLL_INTERVAL);
-        };
-        job.pollTimer = setTimeout(poll, POLL_INTERVAL);
-    };
-
-    // ── Resolve ───────────────────────────────────────────────────────────────
-    const _resolveJob = (jobId, notif) => {
-        const job = _active.get(jobId);
-        if (!job || job.resolved) return;
-        job.resolved = true;
-        _stopPoll(jobId);
-        _broadcast({ type: 'job_resolved', jobId, notif });
-
-        const success = notif.type === 'upload_success';
-
-        if (success) {
-            // Success: fade and remove immediately
-            const row = _$('uut-active-list')?.querySelector(`[data-jid="${CSS.escape(jobId)}"]`);
-            if (row) { row.classList.add('uut-job--fading'); setTimeout(() => row.remove(), 300); }
-            setTimeout(() => { _active.delete(jobId); _sync(); }, 350);
-
-            // Toast flash notification
-            if (typeof window.flashMessage === 'function') {
-                const msg = (window.f0ckI18n && window.f0ckI18n.notif_upload_success) || 'Your background upload is finished!';
-                window.flashMessage(msg, 3500, 'success');
-            }
-
-            // Refresh notification bell count and items
-            if (window.NotificationSystemInstance && typeof window.NotificationSystemInstance.pollDebounced === 'function') {
-                window.NotificationSystemInstance.pollDebounced();
-            }
-
-            const itemId = notif.item_id;
-            if (itemId && window.NotificationSystemInstance && typeof window.NotificationSystemInstance.handleNewItem === 'function') {
-                const grid = document.querySelector('.posts');
-                if (grid && !grid.querySelector(`a[href$="/${itemId}"]`)) {
-                    fetch(`/api/v2/item/${itemId}`)
-                        .then(r => r.json())
-                        .then(res => {
-                            if (res && res.success && res.rows) {
-                                const item = res.rows;
-                                window.NotificationSystemInstance.handleNewItem({
-                                    id: item.id,
-                                    dest: item.dest,
-                                    mime: item.mime,
-                                    username: item.username,
-                                    display_name: item.display_name || null,
-                                    tag_id: item.rating_tag_id || item.tag_id || 0,
-                                    is_oc: !!item.is_oc,
-                                    slug: item.slug,
-                                    visibility: item.visibility || 0,
-                                    is_album: !!item.is_album,
-                                    album_count: item.album_count || 0
-                                });
-                            }
-                        })
-                        .catch(err => console.error('[UrlTracker] Failed to fetch item for live injection:', err));
-                }
-            }
-        } else {
-            // Failure: update the row to show the error, keep until user closes
-            const row = _$('uut-active-list')?.querySelector(`[data-jid="${CSS.escape(jobId)}"]`);
-            const errMsg = notif.data?.msg || i18n().url_tracker_failed || 'Upload failed';
-            if (row) {
-                const stageEl = row.querySelector('.uut-stage');
-                if (stageEl) {
-                    if (notif.item_id) {
-                        stageEl.innerHTML = `${window.escapeHtmlUpload(errMsg)} (<a href="/${notif.item_id}" class="repost-link">view existing</a>)`;
-                    } else {
-                        stageEl.textContent = errMsg;
-                        window.f0ckLinkHelp?.(stageEl);
-                    }
-                    stageEl.style.color = '#ff5050';
-                }
-                const spinner = row.querySelector('.uut-spinner');
-                if (spinner) spinner.style.display = 'none';
-                const barFill = row.querySelector('.uut-bar-fill');
-                if (barFill) { barFill.style.width = '100%'; barFill.style.background = '#ff5050'; barFill.style.backgroundImage = 'none'; barFill.style.animation = 'none'; }
-            }
-            _sync(); // update badge (count stays 0 for resolved jobs)
-
-            if (typeof window.flashMessage === 'function') {
-                window.flashMessage('✕ ' + errMsg, 4500, 'error');
-            }
-            if (window.NotificationSystemInstance && typeof window.NotificationSystemInstance.pollDebounced === 'function') {
-                window.NotificationSystemInstance.pollDebounced();
-            }
-        }
-    };
-
-    // ── Public API ────────────────────────────────────────────────────────────
     const addJob = (url, jobId) => {
-        if (!jobId) jobId = `local_${Date.now()}`;
-        _ensurePanel();
-        _closed = false;
-        _active.set(jobId, { url, percent: 0, stage: 'queued', speed: null, eta: null, resolved: false, pollTimer: null });
-        _renderJob(jobId);
-        _sync();
-        _startPolling(jobId);
-        return jobId;
+        if (!jobId) return;
+        const job = { url, percent: 0, stage: 'queued', speed: null, eta: null, done: false, error: null, itemId: null, manual: false };
+        jobs.set(jobId, job);
+        render();
+        tell(jobId, job);
+        job.timer = setTimeout(poll, POLL_INTERVAL, jobId);
     };
 
-    const resolveByJobId = (jobId, notif) => { if (_active.has(jobId)) { _resolveJob(jobId, notif); return true; } return false; };
-    const resolveByUrl   = (notif, url)   => { for (const [id, j] of _active) { if (!j.resolved && j.url === url) { _resolveJob(id, notif); return true; } } return false; };
-    const resolveOldest  = (notif)        => { for (const [id, j] of _active) { if (!j.resolved) { _resolveJob(id, notif); return true; } } return false; };
-
-    // ── SSE Notifications ─────────────────────────────────────────────────────
+    // The notification may be quicker than the next question about the progress
     document.addEventListener('f0ck:upload_bg_update', (e) => {
-        (e.detail || []).forEach(notif => {
-            let matched = false;
-            const jobId = notif.data?.jobId;
-            if (jobId) matched = resolveByJobId(jobId, notif);
-            if (!matched) { const url = notif.data?.url; if (url) matched = resolveByUrl(notif, url); }
+        (e.detail || []).forEach(n => {
+            const data = n.data || {};
+            // (by the job, not the address: the list holds old failures of the same link too)
+            const jobId = data.jobId;
+            if (!jobs.has(jobId) || jobs.get(jobId).remote) return;
+            const failed = n.type !== 'upload_success';
+            finish(jobId, { error: failed ? data.msg || t('url_tracker_failed', 'Upload failed') : null, itemId: n.item_id, manual: data.manual });
         });
     });
 
-    // ── BroadcastChannel ──────────────────────────────────────────────────────
-    if (_bc) {
-        _bc.onmessage = ({ data }) => {
-            switch (data.type) {
-                case 'hello': {
-                    for (const [jobId, job] of _active) {
-                        if (!job._remote) _broadcast({ type: 'job_update', jobId, state: { url: job.url, percent: job.percent, stage: job.stage, speed: job.speed, eta: job.eta } });
-                    }
-                    break;
-                }
-                case 'job_update': {
-                    const { jobId, state } = data;
-                    if (_active.has(jobId) && !_active.get(jobId)._remote) break;
-                    if (!_active.has(jobId)) {
-                        _active.set(jobId, { ...state, resolved: false, pollTimer: null, _remote: true });
-                    } else {
-                        Object.assign(_active.get(jobId), state);
-                    }
-                    _closed = false;
-                    _renderJob(jobId);
-                    _sync();
-                    break;
-                }
-                case 'job_resolved': {
-                    const job = _active.get(data.jobId);
-                    if (!job?._remote) break;
-                    job.resolved = true;
-                    const n = data.notif || {};
-                    if (n.type === 'upload_success') {
-                        const row = _$('uut-active-list')?.querySelector(`[data-jid="${CSS.escape(data.jobId)}"]`);
-                        if (row) { row.classList.add('uut-job--fading'); setTimeout(() => row.remove(), 300); }
-                        setTimeout(() => { _active.delete(data.jobId); _sync(); }, 350);
-                    } else {
-                        const row = _$('uut-active-list')?.querySelector(`[data-jid="${CSS.escape(data.jobId)}"]`);
-                        if (row) {
-                            const errMsg = n.data?.msg || i18n().url_tracker_failed || 'Upload failed';
-                            const stageEl = row.querySelector('.uut-stage');
-                            if (stageEl) {
-                                if (n.item_id) {
-                                    stageEl.innerHTML = `${window.escapeHtmlUpload(errMsg)} (<a href="/${n.item_id}" class="repost-link">view existing</a>)`;
-                                } else {
-                                    stageEl.textContent = errMsg;
-                                    window.f0ckLinkHelp?.(stageEl);
-                                }
-                                stageEl.style.color = '#ff5050';
-                            }
-                            const spinner = row.querySelector('.uut-spinner');
-                            if (spinner) spinner.style.display = 'none';
-                            const barFill = row.querySelector('.uut-bar-fill');
-                            if (barFill) { barFill.style.width = '100%'; barFill.style.background = '#ff5050'; barFill.style.backgroundImage = 'none'; barFill.style.animation = 'none'; }
-                        }
-                        _sync();
-                    }
-                    break;
-                }
+    if (channel) {
+        channel.onmessage = ({ data }) => {
+            if (data.type === 'hello') {
+                jobs.forEach((job, jobId) => { if (!job.remote && !job.done) tell(jobId, job); });
+            } else if (data.type === 'job' && (!jobs.has(data.jobId) || jobs.get(data.jobId).remote)) {
+                jobs.set(data.jobId, { ...data.state, remote: true });
+                render();
             }
         };
+        channel.postMessage({ type: 'hello' });
     }
 
-    // ── Init ──────────────────────────────────────────────────────────────────
-    _broadcast({ type: 'hello' });
-
-    window.urlUploadTracker = { addJob, resolveByJobId, resolveByUrl, resolveOldest };
+    window.f0ckUploadJobs = { addJob, render };
 })();
-
-
-
-
 
 // Throttled queue to capture the first frame of video files asynchronously without blocking the browser
 class VideoThumbnailQueue {
@@ -541,6 +415,21 @@ window.initUploadForm = (selector) => {
     const modeTabs = form.querySelectorAll('.upload-mode-tab');
     const modeFile = form.querySelector('#mode-file');
     const modeUrl = form.querySelector('#mode-url');
+
+    // After a link was sent: ready for the next one
+    const nextLink = () => {
+        form.querySelector('.upload-mode-tab[data-mode="url"]')?.click();
+        urlInput?.focus({ preventScroll: true });
+    };
+    // Links sent before this form came onto the page; following one to its item closes the dropdown
+    window.f0ckUploadJobs.render();
+    form.querySelector('.upload-jobs')?.addEventListener('click', (e) => {
+        if (!e.target.closest('a')) return;
+        const modal = form.closest('#upload-drag-modal');
+        if (!modal) return;
+        modal.classList.remove('show');
+        document.body.classList.remove('modal-open');
+    });
 
     // The resolution picked for a link (snippets/link-quality.html), '' for the site's highest
     const linkHeight = () => form.querySelector('select[name="max_height"]')?.value || '';
@@ -3043,10 +2932,8 @@ window.initUploadForm = (selector) => {
                     if (data.success) {
                         successCount++;
                         lastData = data;
-                        // If this is a background URL upload, register it with the tracker widget
-                        if (data.pending && window.urlUploadTracker) {
-                            window.urlUploadTracker.addJob(url, data.jobId || null);
-                        }
+                        // If this is a background URL upload, show it in the form's list
+                        if (data.pending) window.f0ckUploadJobs.addJob(url, data.jobId);
                         window.f0ckBustThumb(data.thumb);
                     } else if (!isShitpost) {
                         const err = new Error(data.msg || 'Upload failed');
@@ -3070,21 +2957,15 @@ window.initUploadForm = (selector) => {
             }
 
             if (successCount > 0) {
-                if (lastData?.pending) {
-                    // Background URL upload: close modal gently — delay scroll reset
-                    // so queued pointer/keyboard events don't fire on the underlying page
-                    if (dragModal) dragModal.classList.remove('show');
-                    setTimeout(() => {
-                        if (window.resetGlobalScrollState) window.resetGlobalScrollState();
-                        if (window.hideAllModals) window.hideAllModals();
-                    }, 400);
-                } else {
+                // A link the server still downloads: the form stays open and lists it
+                if (!lastData?.pending) {
                     if (dragModal) dragModal.classList.remove('show');
                     if (window.resetGlobalScrollState) window.resetGlobalScrollState();
                     if (window.hideAllModals) window.hideAllModals();
                 }
 
                 form._f0ckUploader.reset();
+                if (lastData?.pending) nextLink();
 
                 if (isShitpost) {
                     if (lastData?.manual_approval && typeof window.flashMessage === 'function') {
@@ -3373,6 +3254,7 @@ window.initUploadForm = (selector) => {
                             xhr.setRequestHeader('Content-Type', 'application/json');
                             xhr.send(JSON.stringify({
                                 url: item.url,
+                                max_height: item.max_height || undefined,
                                 rating: fileRating,
                                 visibility: fileVisibility,
                                 expiry: fileExpiry,
@@ -3393,10 +3275,8 @@ window.initUploadForm = (selector) => {
                         lastData = res;
                         uploadedResults.push(res);
                         if (res.pending) {
-                            // Background URL download — show tracker widget entry
-                            if (window.urlUploadTracker) {
-                                window.urlUploadTracker.addJob(item.url, res.jobId || null);
-                            }
+                            // Background URL download: shown in the form's list
+                            window.f0ckUploadJobs.addJob(item.url, res.jobId);
                         }
                         window.f0ckBustThumb(res.thumb);
                     } else {
@@ -3446,17 +3326,17 @@ window.initUploadForm = (selector) => {
             if (successCount > 0) {
                 const totalFilesToUpload = selectedFiles.length;
                 const isBgUrlUpload = lastData?.pending && selectedFiles.every(i => i.type === 'url');
-                if (dragModal) dragModal.classList.remove('show');
-                const dropModal = document.getElementById('upload-drag-modal');
-                if (dropModal) dropModal.classList.remove('show');
-                if (window.resetGlobalScrollState) window.resetGlobalScrollState();
-                if (window.hideAllModals) window.hideAllModals();
+                if (!isBgUrlUpload) {
+                    if (dragModal) dragModal.classList.remove('show');
+                    const dropModal = document.getElementById('upload-drag-modal');
+                    if (dropModal) dropModal.classList.remove('show');
+                    if (window.resetGlobalScrollState) window.resetGlobalScrollState();
+                    if (window.hideAllModals) window.hideAllModals();
+                }
                 form._f0ckUploader.reset();
 
                 if (isBgUrlUpload) {
-                    if (typeof window.flashMessage === 'function') {
-                        window.flashMessage((window.f0ckI18n && window.f0ckI18n.url_upload_started) || 'Background upload started', 3000, 'info');
-                    }
+                    nextLink();
                 } else {
                     if (lastData?.manual_approval) {
                         if (typeof window.flashMessage === 'function') {
