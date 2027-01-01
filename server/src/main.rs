@@ -35,6 +35,7 @@ mod maintenance;
 mod media;
 mod media_gate;
 mod migrations;
+mod name_menu;
 mod net_guard;
 mod nojs;
 mod page_vars;

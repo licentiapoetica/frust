@@ -736,7 +736,7 @@ async fn delete_tag(st: AppState, mut req: Req) -> Res {
     j(json!({ "success": reply, "tagid": tagid, "subf0ck_id": sub_json, "tags": fresh }), 200)
 }
 
-/// Takes a tag off an item that the account `user` put there (a guest's: mod_guests.rs). Whether it
+/// Takes a tag off an item that the account `user` put there (a guest's: mod_history.rs). Whether it
 /// was there.
 pub(crate) async fn remove_as(st: &AppState, by: i64, item: i32, tag: &str, user: i32, reason: &str) -> anyhow::Result<bool> {
     let mine = |q: &mut crate::db::Sql| {

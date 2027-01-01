@@ -80,7 +80,7 @@ fn target_link(target_type: &str, target_id: &str, d: &Map<String, Value>) -> Op
     match target_type {
         "item" if is_num(target_id) => Some(format!("/{target_id}")),
         "comment" if is_num(target_id) => nonempty(d.get("item_id")).filter(|i| is_num(i)).map(|i| format!("/{i}#c{target_id}")),
-        "guest" => Some(format!("/mod/guest/{target_id}")),
+        "poster" => Some(format!("/mod/history/{target_id}")),
         "album_item" => nonempty(d.get("postid")).filter(|i| is_num(i)).map(|i| format!("/{i}")),
         "user" => ["target_user", "new_user", "username", "user"].iter().find_map(|k| nonempty(d.get(*k))).map(|u| format!("/user/{}", enc(&u))),
         "hall" if !target_id.is_empty() && target_id != "0" && !is_num(target_id) => Some(format!("/list/{}", enc(target_id))),

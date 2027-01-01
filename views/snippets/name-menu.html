@@ -1,0 +1,8 @@
+{#- The small arrow next to a name and its menu (server/src/name_menu.rs makes the entries: `m`, null for
+    none). nm_kind: comment or item, nm_id: its number. Opens by itself; with JavaScript (name-menu.js) the
+    moderators' entries open dialogs in place. comments.js builds the same markup (f0ckNameMenu). -#}
+{%- macro name_menu(nm_kind, nm_id, m) -%}
+{%- if m -%}
+<details class="f0ck-who" name="f0ck-who" data-kind="{{ nm_kind }}" data-id="{{ nm_id }}"><summary aria-label="Menu"></summary><span class="f0ck-who-box">{% for e in m %}<a href="{{ e.href }}"{% if e.staff or e.act %} rel="nofollow"{% endif %}{% if e.staff %} class="f0ck-who-staff"{% endif %}{% if e.act %} data-who-act="{{ e.act }}"{% endif %}>{{ e.label }}</a>{% endfor %}</span></details>
+{%- endif -%}
+{%- endmacro -%}

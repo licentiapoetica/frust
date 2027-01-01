@@ -1160,5 +1160,14 @@
     "letters": "Typ de bewegende tekens",
     "letters_wrong": "Dat klopt niet. Probeer deze.",
     "letters_alt": "Bewegende letters en cijfers om over te typen"
+  },
+  "name_menu": {
+    "profile": "Profiel",
+    "uploads": "Uploads",
+    "comments": "Opmerkingen",
+    "message": "Bericht sturen",
+    "history": "Berichtgeschiedenis tonen",
+    "ban": "Bannen",
+    "delete": "Berichten verwijderen"
   }
 }

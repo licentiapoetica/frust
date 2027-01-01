@@ -658,7 +658,7 @@ mod tests {
 
             // the menu, for staff only
             for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
-                for (path, page) in [("/2".to_string(), format!("/mod/guest/comment/{c}")), (format!("/{item}"), format!("/mod/guest/item/{item}"))] {
+                for (path, page) in [("/2".to_string(), format!("/mod/history/comment/{c}")), (format!("/{item}"), format!("/mod/history/item/{item}"))] {
                     let see = |cookies: String| {
                         let (t, path, page) = (&t, path.clone(), page.clone());
                         async move { t.get(&path, Some(&cookies)).await.body.contains(&format!("href=\"{page}\"")) }
@@ -668,18 +668,18 @@ mod tests {
                     assert!(!see(format!("frontend={f}")).await, "{f} {path}: a guest");
                 }
             }
-            assert_ne!(t.get(&format!("/mod/guest/comment/{c}"), Some(&alice)).await.status, 200);
+            assert_ne!(t.get(&format!("/mod/history/comment/{c}"), Some(&alice)).await.status, 200);
 
             for page in [format!("comment/{c}"), format!("item/{item}"), format!("log/{log}")] {
-                let p = t.get(&format!("/mod/guest/{page}"), Some(&root)).await;
+                let p = t.get(&format!("/mod/history/{page}"), Some(&root)).await;
                 assert_eq!(p.status, 200, "{page}");
                 for s in ["his words", "histag", &ip, &format!("value=\"i{item}\"")] {
                     assert!(p.body.contains(s), "{page}: {s}");
                 }
                 assert!(!p.body.contains("my words"));
             }
-            assert_eq!(t.get("/mod/guest/comment/1", Some(&root)).await.status, 404, "somebody's comment");
-            assert_eq!(one::<i64>(&t, "SELECT count(*) FROM audit_log WHERE action = 'guest_address'").await, 3);
+            assert_eq!(t.get("/mod/history/comment/999999", Some(&root)).await.status, 404);
+            assert_eq!(one::<i64>(&t, "SELECT count(*) FROM audit_log WHERE action = 'post_history'").await, 3);
 
             let post = |what: &'static str, id: i32, more: &[(&'static str, String)], who: &str| {
                 let mut f = vec![("csrf_token", "testcsrf".to_string()), ("kind", "comment".to_string()), ("id", id.to_string())];
@@ -687,7 +687,7 @@ mod tests {
                 let (t, who) = (&t, who.to_string());
                 async move {
                     let f: Vec<(&str, &str)> = f.iter().map(|(k, v)| (*k, v.as_str())).collect();
-                    t.post(&format!("/api/v2/guests/{what}"), &f, &who, true).await
+                    t.post(&format!("/api/v2/posters/{what}"), &f, &who, true).await
                 }
             };
             let day = || ("duration", "24h".to_string());
@@ -704,9 +704,9 @@ mod tests {
             let p = post("ban", c, &[day(), ("reason", "spam".into())], &root).await;
             assert!(p.body.contains("\"success\":true"), "{}", p.body);
             assert!(banned(HIS).await && !banned("203.0.113.8").await);
-            let info = t.get(&format!("/api/v2/guests/ban?kind=comment&id={c}"), Some(&root)).await.body;
+            let info = t.get(&format!("/api/v2/posters/ban?kind=comment&id={c}"), Some(&root)).await.body;
             assert!(info.contains("Banned for another 24 hours: spam"), "{info}");
-            assert!(t.get(&format!("/mod/guest/item/{item}"), Some(&root)).await.body.contains("Unban"));
+            assert!(t.get(&format!("/mod/history/item/{item}"), Some(&root)).await.body.contains("Unban"));
             // the subnet too, and both are lifted
             assert_eq!(post("ban", c, &[day(), ("range", "1".into())], &root).await.status, 200);
             assert!(banned("203.0.113.8").await && !banned("203.0.114.8").await);
@@ -754,13 +754,13 @@ mod tests {
             let id = one::<i32>(&t, "SELECT id FROM comments WHERE content = 'six'").await.to_string();
             let root = format!("session={}", t.login(12).await);
             let f = [("csrf_token", "testcsrf"), ("kind", "comment"), ("id", id.as_str()), ("duration", "1h")];
-            let p = t.post("/api/v2/guests/ban", &f, &root, true).await;
+            let p = t.post("/api/v2/posters/ban", &f, &root, true).await;
             assert!(p.body.contains("\"success\":true"), "{}", p.body);
             assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:5:aaaa::9").await.is_some(), "hashed: {hashed}");
             assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:6::1").await.is_none());
-            let info = t.get(&format!("/api/v2/guests/ban?kind=comment&id={id}"), Some(&root)).await.body;
+            let info = t.get(&format!("/api/v2/posters/ban?kind=comment&id={id}"), Some(&root)).await.body;
             assert!(info.contains("\"can_lift\":true") && !info.contains("Range"), "{info}");
-            assert_eq!(t.post("/api/v2/guests/unban", &f, &root, true).await.status, 200);
+            assert_eq!(t.post("/api/v2/posters/unban", &f, &root, true).await.status, 200);
             assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:5:aaaa::9").await.is_none());
             t.finish().await;
         }

@@ -404,10 +404,9 @@ img.page-img-center {
   clear: both;
 }
 
-/* The arrow next to the name of somebody who posted without an account, for moderators
-   (snippets/guest-menu.html, guest-menu.js), and its dialogs. Here because every frontend loads this
-   file; the colours are those of the dialogs above. */
-.f0ck-guest {
+/* The small arrow next to a name (snippets/name-menu.html, name-menu.js) and the moderators' dialogs.
+   Here because every frontend loads this file; the colours are those of the dialogs above. */
+.f0ck-who {
   position: relative;
   display: inline-block;
   margin: 0 0 0 .15em;
@@ -420,7 +419,7 @@ img.page-img-center {
 }
 
 /* a small triangle, drawn: the fonts' own ones differ too much. It turns down when the menu is open */
-.f0ck-guest > summary {
+.f0ck-who > summary {
   position: relative;
   top: -.08em;
   display: inline-flex;
@@ -441,11 +440,11 @@ img.page-img-center {
   vertical-align: -.1em;
 }
 
-.f0ck-guest > summary::-webkit-details-marker {
+.f0ck-who > summary::-webkit-details-marker {
   display: none;
 }
 
-.f0ck-guest > summary::before {
+.f0ck-who > summary::before {
   content: "";
   display: block;
   width: .42em;
@@ -456,45 +455,45 @@ img.page-img-center {
   transition: transform .12s;
 }
 
-.f0ck-guest > summary::after {
+.f0ck-who > summary::after {
   content: none;
 }
 
-.f0ck-guest[open] > summary::before {
+.f0ck-who[open] > summary::before {
   transform: rotate(90deg);
 }
 
-.f0ck-guest > summary:hover,
-.f0ck-guest > summary:focus-visible,
-.f0ck-guest[open] > summary {
+.f0ck-who > summary:hover,
+.f0ck-who > summary:focus-visible,
+.f0ck-who[open] > summary {
   opacity: 1;
 }
 
 /* (name and arrow on one line where the name's box is a column) */
-.f0ck-guest-row {
+.f0ck-who-row {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 
 /* f0ckm's comments cut off what reaches out of them */
-.comment:has(.f0ck-guest[open]) {
+.comment:has(.f0ck-who[open]) {
   z-index: 5;
   overflow: visible;
 }
 
 /* (in rows with a gap of their own) */
-.cm-meta .f0ck-guest {
+.cm-meta .f0ck-who {
   margin: 0 0 0 -.2em;
 }
 
-.comment-header-left .f0ck-guest {
+.comment-header-left .f0ck-who {
   margin: -.05em 0 0 -.25em;
   color: var(--white);
   line-height: 1;
 }
 
-.f0ck-guest-box {
+.f0ck-who-box {
   position: absolute;
   z-index: 180;
   top: calc(100% + 3px);
@@ -510,14 +509,14 @@ img.page-img-center {
   white-space: normal;
 }
 
-.f0ck-guest-box.is-left {
+.f0ck-who-box.is-left {
   right: 0;
   left: auto;
 }
 
-.f0ck-guest-box > a,
-.f0ck-guest-box > button,
-.f0ck-guest-state {
+.f0ck-who-box > a,
+.f0ck-who-box > button,
+.f0ck-who-state {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -532,35 +531,41 @@ img.page-img-center {
   overflow-wrap: anywhere;
 }
 
-.f0ck-guest-box > [hidden],
-.f0ck-guest-box.is-unknown > a {
+/* what moderators have begins here */
+.f0ck-who-box > .f0ck-who-staff:not(:first-child) {
+  border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.f0ck-who-box > [hidden],
+.f0ck-who-box.is-unknown > [data-who-act],
+.f0ck-who-box.is-unknown > .f0ck-who-staff {
   display: none;
 }
 
-.f0ck-guest-box > a:hover,
-.f0ck-guest-box > button:hover,
-.f0ck-guest-box > a:focus-visible,
-.f0ck-guest-box > button:focus-visible {
+.f0ck-who-box > a:hover,
+.f0ck-who-box > button:hover,
+.f0ck-who-box > a:focus-visible,
+.f0ck-who-box > button:focus-visible {
   background: color-mix(in srgb, currentColor 15%, transparent);
   color: inherit;
   text-decoration: none;
   cursor: pointer;
 }
 
-.f0ck-guest-state {
+.f0ck-who-state {
   border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   font-size: 12px;
 }
 
-.f0ck-guest-field {
+.f0ck-who-field {
   display: flex;
   flex-direction: column;
   gap: .25rem;
   margin: 0;
 }
 
-.f0ck-guest-dialog .f0ck-guest-field input,
-.f0ck-guest-dialog .f0ck-guest-field select {
+.f0ck-who-dialog .f0ck-who-field input,
+.f0ck-who-dialog .f0ck-who-field select {
   box-sizing: border-box;
   width: 100%;
   max-width: none;
@@ -573,21 +578,22 @@ img.page-img-center {
   font: inherit;
 }
 
-.f0ck-guest-dialog select:not(:has(option[value="custom"]:checked)) + .ban-duration-custom {
+.f0ck-who-dialog select:not(:has(option[value="custom"]:checked)) + .ban-duration-custom {
   display: none;
 }
 
-.f0ck-guest-check {
+.f0ck-who-check {
   display: flex;
   align-items: flex-start;
   gap: .5rem;
   margin: 0;
 }
 
-.f0ck-guest-check[hidden] {
+.f0ck-who-check[hidden],
+.f0ck-who-field[hidden] {
   display: none;
 }
 
-.f0ck-guest-now {
+.f0ck-who-now {
   white-space: pre-line;
 }

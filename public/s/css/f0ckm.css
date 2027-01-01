@@ -41054,8 +41054,8 @@ body .item-layout-container.item-share-view .item-main-content {
   border-top: 1px solid var(--nav-border-color);
 }
 
-/* /mod/guest/<kind>/<id> (views/mod/guest.html) */
-.adm-guest-thumb {
+/* /mod/history/<kind>/<id> (views/mod/history.html) */
+.adm-history-thumb {
   display: block;
   width: 48px;
   height: 48px;

@@ -37,7 +37,7 @@
     <!-- modes -->
     <div class="mode-filter">
       <button id="nav-shuffle-btn" class="shuffle-btn" title="Random Mode — shuffle all items"><span class="shuffle-icon">( - _ - )</span> {{ t("filter.random_mode") }}</button>
-      <div class="rating-selector {% if (_isGuest or _isSingleRating) %} locked {% endif %}" id="rating-selector" {% if _isGuest %} data-guest-locked="true" data-locked-rating="sfw" {% elif _isSingleRating %} data-locked-rating="{{ _singleRating }}" {% endif %}>
+      <div class="rating-selector {% if (_isGuest or _isSingleRating) %} locked {% endif %}" id="rating-selector" {% if _isGuest %} data-who-locked="true" data-locked-rating="sfw" {% elif _isSingleRating %} data-locked-rating="{{ _singleRating }}" {% endif %}>
         {% if _showSfw %}
         <button class="rating-toggle-btn {% if (_isGuest or (_isSingleRating and _singleRating == "sfw")) %} active locked excluded-tags-locked-on {% endif %}" data-rating="sfw" id="rating-btn-sfw" title="SFW"{% if (_isGuest or (_isSingleRating and _singleRating == "sfw")) %} disabled{% endif %}>SFW{% if (_isGuest or (_isSingleRating and _singleRating == "sfw")) %}<i class="fa-solid fa-lock excluded-tags-lock-icon"></i>{% endif %}</button>
         {% endif %}
