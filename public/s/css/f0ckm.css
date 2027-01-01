@@ -27210,9 +27210,17 @@ html.no-js .adm-file-copy {
   cursor: pointer;
 }
 
-#main .adm-pt-own input[type="number"] {
+#main .adm-pt-own input:not([type="color"]) {
   width: 80px;
   cursor: text;
+}
+
+#main .adm-pt-label {
+  margin: 0 6px 0 8px;
+}
+
+#main .adm-pt-panes[data-mode="split"] .adm-pt-preview img {
+  cursor: pointer;
 }
 
 #main .adm-pt .adm-page-intro {

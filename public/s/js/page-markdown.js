@@ -6,6 +6,19 @@
 // The placeholders' values for this visitor come with the script tag (data-vars, server/src/page_vars.rs).
 // null while marked.min.js isn't loaded.
 window.f0ckPageVars = JSON.parse((document.currentScript && document.currentScript.dataset.vars) || 'null') || window.f0ckPageVars || {};
+// A picture's size and place, written as its title: ![cat](/cat.png "right 100"), "center", "50%".
+// null when the title is anything else (then it is one).
+window.f0ckPagePicture = function (title) {
+  var out = { place: '', size: '' };
+  var words = (title || '').trim().toLowerCase().split(/\s+/);
+  return words.every(function (w) {
+    var m = /^(\d{1,4})(px|%)?$/.exec(w);
+    if (m && !out.size && +m[1]) out.size = m[2] === '%' ? Math.min(100, +m[1]) + '%' : String(Math.min(4000, +m[1]));
+    else if (/^(left|right|center|centre)$/.test(w) && !out.place) out.place = w === 'centre' ? 'center' : w;
+    else return false;
+    return true;
+  }) ? out : null;
+};
 window.f0ckPageMarkdown = function (text, opts) {
   'use strict';
   if (typeof marked === 'undefined') return null;
@@ -99,6 +112,15 @@ window.f0ckPageMarkdown = function (text, opts) {
     ['href', 'src', 'title', 'alt'].forEach(function (a) {
       if (el.hasAttribute(a)) el.setAttribute(a, fill(el.getAttribute(a), a === 'href' || a === 'src'));
     });
+  });
+  // (the looks: comment-fx.css)
+  body.querySelectorAll('img[title]').forEach(function (img) {
+    var pic = window.f0ckPagePicture(img.title);
+    if (!pic) return;
+    img.removeAttribute('title');
+    if (pic.size) img.setAttribute('width', pic.size);
+    img.classList.add('page-img');
+    if (pic.place) img.classList.add('page-img-' + pic.place);
   });
   body.querySelectorAll('script,iframe,object,embed,form,button,select,textarea,meta,link,base,style,input:not([type="checkbox"][disabled])').forEach(function (el) { el.remove(); });
   body.querySelectorAll('*').forEach(function (node) {

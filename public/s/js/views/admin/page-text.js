@@ -17,6 +17,8 @@
   var status = part('status');
   var draftBar = part('draft');
   var sizeField = part('size-own');
+  var picBar = part('pic');
+  var picField = part('pic-own');
   var saveBtn = form.querySelector('button[type="submit"]');
   var DRAFT = 'f0ck_page_text_draft_' + page;
   var MODE = 'f0ck_page_text_mode';
@@ -108,6 +110,7 @@
       }
     }
     ta.setSelectionRange(from, to);
+    showPic();
   }
 
   // Marks around the selection, or gone if they are there. Several lines: around each one's text.
@@ -196,6 +199,54 @@
     });
   }
 
+  // ── The picture at the cursor: its size and place, kept as its title (f0ckPagePicture) ──
+  function pictures() {
+    var re = /!\[((?:[^\[\]\\\n]|\\.)*)\]\(\s*(<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))+)(?:\s+("[^"\n]*"|'[^'\n]*'))?\s*\)/g, out = [], m;
+    while ((m = re.exec(ta.value))) {
+      var title = m[3] ? m[3].slice(1, -1) : '';
+      out.push({ start: m.index, end: re.lastIndex, head: '![' + m[1] + '](' + m[2], src: m[2].replace(/^<|>$/g, ''), look: window.f0ckPagePicture(title) || { place: '', size: '' } });
+    }
+    return out;
+  }
+  function picture() {
+    return pictures().find(function (p) { return p.start <= ta.selectionStart && ta.selectionEnd <= p.end; });
+  }
+  function showPic() {
+    var pic = picture();
+    picBar.hidden = !pic;
+    if (!pic) return;
+    picBar.querySelectorAll('[data-pt-place]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ptPlace === pic.look.place)); });
+    picBar.querySelectorAll('[data-pt-width]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ptWidth === pic.look.size)); });
+    if (document.activeElement !== picField) picField.value = pic.look.size;
+  }
+  function setPic(key, value) {
+    var pic = picture();
+    if (!pic) return;
+    pic.look[key] = value;
+    var look = [pic.look.place, pic.look.size].filter(Boolean).join(' ');
+    var out = pic.head + (look ? ' "' + look + '"' : '') + ')';
+    replace(pic.start, pic.end, out, pic.start, pic.start + out.length);
+  }
+  function ownWidth() {
+    var look = window.f0ckPagePicture(picField.value);
+    if (look && look.size) setPic('size', look.size);
+    else showPic();
+  }
+  // A click on a picture in the preview selects it in the text
+  content.addEventListener('click', function (e) {
+    var img = e.target.closest('img');
+    if (!img || panes.dataset.mode === 'preview') return;
+    var src = img.getAttribute('src');
+    var nth = Array.from(content.querySelectorAll('img')).filter(function (i) { return i.getAttribute('src') === src; }).indexOf(img);
+    var pic = pictures().filter(function (p) { return p.src === src; })[nth];
+    if (!pic) return;
+    e.preventDefault();
+    ta.focus();
+    ta.setSelectionRange(pic.start, pic.end);
+    showPic();
+  });
+  ['input', 'keyup', 'click', 'select', 'focus'].forEach(function (name) { ta.addEventListener(name, showPic); });
+
   // The whole lines the selection touches
   function lines() {
     var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
@@ -268,6 +319,7 @@
     sizes: function () { toggleRow('sizes'); },
     ownsize: ownSize,
     vars: function () { toggleRow('vars'); },
+    ownwidth: ownWidth,
     asguest: function () {
       asGuest = !asGuest;
       root.querySelector('[data-pt-cmd="asguest"]').setAttribute('aria-pressed', String(asGuest));
@@ -473,7 +525,7 @@
   // The field keeps the cursor when a button is clicked
   form.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
   root.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size], [data-pt-var]');
+    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size], [data-pt-var], [data-pt-place], [data-pt-width]');
     if (!b) return;
     if (b.dataset.ptColor !== undefined) {
       tag('color', b.dataset.ptColor);
@@ -481,6 +533,14 @@
     }
     if (b.dataset.ptSize !== undefined) {
       tag('size', b.dataset.ptSize);
+      return;
+    }
+    if (b.dataset.ptPlace !== undefined) {
+      setPic('place', b.dataset.ptPlace);
+      return;
+    }
+    if (b.dataset.ptWidth !== undefined) {
+      setPic('size', b.dataset.ptWidth);
       return;
     }
     if (b.dataset.ptVar) {
@@ -498,10 +558,12 @@
   // (once it is chosen, not for every shade on the way there)
   part('color-own').addEventListener('change', function (e) { tag('color', e.target.value); });
   // (Enter in a field would save the page)
-  sizeField.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    ownSize();
+  [[sizeField, ownSize], [picField, ownWidth]].forEach(function (pair) {
+    pair[0].addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      pair[1]();
+    });
   });
   root.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
