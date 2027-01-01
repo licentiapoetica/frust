@@ -332,7 +332,7 @@ async fn ip_ban(st: AppState, mut req: Req) -> Res {
 }
 
 /// Ban an address, the hash of one, a range or a hashed subnet from the site. `post`: the guest's post
-/// it was banned for (mod_guests.rs). The error: why not.
+/// it was banned for (mod_history.rs). The error: why not.
 pub(crate) async fn ban_address(st: &AppState, req: &Req, ip: &str, reason: Option<String>, duration: Option<&str>, post: Option<&str>) -> anyhow::Result<()> {
     let cfg = st.cfg();
     let ip = ip.to_string();

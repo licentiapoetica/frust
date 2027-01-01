@@ -1281,7 +1281,7 @@ window.cancelAnimFrame = (function () {
 
     // User is NOT a guest (anonymous user or registered member)
     delete selector.dataset.guestLocked;
-    selector.removeAttribute('data-guest-locked');
+    selector.removeAttribute('data-who-locked');
 
     // Check single allowed mode restrictions
     const anonPerms = window.f0ckSession?.anon_permissions;
@@ -1357,7 +1357,7 @@ window.cancelAnimFrame = (function () {
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.rating-toggle-btn');
     if (!btn) return;
-    if (isGuestUser() || btn.disabled || btn.classList.contains('locked') || btn.closest('#rating-selector[data-locked-rating]') || btn.closest('#rating-selector[data-guest-locked]') || btn.closest('#rating-selector.locked')) {
+    if (isGuestUser() || btn.disabled || btn.classList.contains('locked') || btn.closest('#rating-selector[data-locked-rating]') || btn.closest('#rating-selector[data-who-locked]') || btn.closest('#rating-selector.locked')) {
       e.preventDefault();
       e.stopPropagation();
       return;

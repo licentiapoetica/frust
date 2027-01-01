@@ -2,7 +2,7 @@
 {# Used by: members with use_new_layout = false #}
 {#- Where the item's own links (id, timestamp) point: a 4chan post links to its rehosted copy, or to
     its /4/ page while it isn't rehosted. Never /<4chan post number>: that is a different local item. -#}
-{%- from "snippets/guest-menu.html" import guest_menu -%}
+{%- from "snippets/name-menu.html" import name_menu -%}
 {%- set item_href = (((item.local_path or item.local_id) if item.local_id else ("4/" ~ item.external_board ~ "/" ~ item.external_tid ~ "/" ~ item.external_id)) if item.is_chan else (item.slug if (enable_item_slugs and item.slug) else item.id)) -%}
 {%- set item_label = (((item.local_path or item.local_id) if item.local_id else item.external_id) if item.is_chan else item_href) %}
 <div class="item-layout-container" data-item-id="{{ (item.local_id or item.id) }}" data-thumb="{{ (item.thumbnail or "") }}" data-requested-subf0ck="{{ (item.requested_subf0ck_slug or "") }}">
@@ -121,7 +121,7 @@
                         <div class="user-infobox-header">
                             <div class="user-infobox-username-container">
                                 {% if not is_anonymized %}
-                                <a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if (session and not session.is_anon) %} tooltip="ID: {{ item.author_id }}" {% endif %} class="user-infobox-username{% if (item.author_display_name or item.username)|short_letters %} name-short{% endif %}">{{ (item.author_display_name or item.username) }}</a>{% if guest_upload %}{{ guest_menu("item", item.id) }}{% endif %}
+                                <a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if (session and not session.is_anon) %} tooltip="ID: {{ item.author_id }}" {% endif %} class="user-infobox-username{% if (item.author_display_name or item.username)|short_letters %} name-short{% endif %}">{{ (item.author_display_name or item.username) }}</a>{{ name_menu("item", item.id, item_menu) }}
                                 {% else %}
                                 <span class="user-infobox-username">Anonymous</span>
                                 {% endif %}
@@ -191,7 +191,7 @@
                 {# Meta row: user / OC on the left, time (and expiry) on the right #}
                 <div class="blahlol-meta-row{% if user_alternative_infobox %} item-legacy-meta-row-hidden{% endif %}">
                     <div class="badge badge-dark blahlol-id-badge">
-                        {% if not user_alternative_infobox %}{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{% if guest_upload %}{{ guest_menu("item", item.id) }}{% endif %}{% else %}<span>Anonymous</span>{% endif %} {% endif %}
+                        {% if not user_alternative_infobox %}{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{{ name_menu("item", item.id, item_menu) }}{% else %}<span>Anonymous</span>{% endif %} {% endif %}
                         {% if not user_alternative_infobox %}
                         <span id="oc-badge-container">{% if enable_oc and item.is_oc %} — <span class="oc-badge" tooltip="Original Content">OC</span>{% endif %}</span>
                         {% endif %}

@@ -1628,7 +1628,15 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         list.sort_unstable();
     }
 
-    let can_ban = perms::can(st, session, P::ModBan);
+    // the arrow next to a name
+    let menu = |c: &Row, id: i64| {
+        if anonymized {
+            return Value::Null;
+        }
+        let anon = c.get("is_anon").map(crate::config::truthy).unwrap_or(false);
+        let author = crate::name_menu::Author { user: c.str("username").unwrap_or(""), id: c.i64("user_id"), anon };
+        crate::name_menu::entries(st, &tr, session, &author, "comment", id)
+    };
     let view = |c: &Row| -> Value {
         let id = c.i64("id").unwrap_or(0);
         let content = c.str("content").unwrap_or("").to_string();
@@ -1682,8 +1690,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             "backlinks": backlinks.get(&id).cloned().unwrap_or_default(),
             "replied_by": replied_by.get(&id).cloned().unwrap_or_default(),
             "can_delete": can_mod || (own && can_delete_own),
-            // the arrow next to a guest's name (snippets/guest-menu.html)
-            "guest_menu": can_ban && c.str("username") == Some(crate::guest::LOGIN),
+            "menu": menu(c, id),
             "can_report": can_report && !own,
             "replies": [],
         })

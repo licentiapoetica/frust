@@ -1189,5 +1189,14 @@
     "letters": "Type the moving letters",
     "letters_wrong": "Not quite. Try these.",
     "letters_alt": "Moving letters and digits to type in"
+  },
+  "name_menu": {
+    "profile": "Profile",
+    "uploads": "Uploads",
+    "comments": "Comments",
+    "message": "Send message",
+    "history": "Show post history",
+    "ban": "Ban",
+    "delete": "Delete their posts"
   }
 }

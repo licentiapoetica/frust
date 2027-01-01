@@ -1,8 +1,8 @@
-// Everything from a guest's address (views/mod/guest.html): its forms are sent with fetch, then the page's
+// Everything from a guest's address (views/mod/history.html): its forms are sent with fetch, then the page's
 // contents come again from a fresh render.
 (function () {
   'use strict';
-  var root = document.getElementById('adm-guest');
+  var root = document.getElementById('adm-history');
   if (!root || root.dataset.wired) return;
   root.dataset.wired = '1';
   var url = location.pathname;
@@ -12,7 +12,7 @@
   }
 
   root.addEventListener('submit', function (e) {
-    var form = e.target.closest('form[data-guest-form]');
+    var form = e.target.closest('form[data-who-form]');
     if (!form) return;
     e.preventDefault();
     if (!form.dataset.confirm) { send(form); return; }
@@ -40,8 +40,8 @@
         return fetch(url, { credentials: 'same-origin', cache: 'no-store' })
           .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
           .then(function (html) {
-            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-guest-live]');
-            var cur = root.querySelector('[data-guest-live]');
+            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-who-live]');
+            var cur = root.querySelector('[data-who-live]');
             if (fresh && cur) cur.replaceWith(document.importNode(fresh, true));
           });
       })

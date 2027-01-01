@@ -64,6 +64,7 @@
     "fileupload_comments_size": {{ fileupload_comments_size|safe }},
     "fileupload_comments_max": {{ fileupload_comments_max|safe }},
     "fileupload_comments_mode": {{ fileupload_comments_mode|string|tojson }},
+    "private_messages": {% if private_messages %} true {% else %} false {% endif %},
     "dm_attachments": {% if dm_attachments %} true {% else %} false {% endif %},
     "dm_unencrypted": {% if dm_unencrypted %} true {% else %} false {% endif %},
     "allow_comment_deletion": {% if allow_comment_deletion %} true {% else %} false {% endif %},

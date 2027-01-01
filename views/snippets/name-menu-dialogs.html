@@ -1,0 +1,26 @@
+{#- The dialogs of the arrow next to a name (name-menu.js opens them for a post), on every page for
+    who may ban. Without JavaScript the menu's links lead to /mod/history/… instead. -#}
+{%- from "snippets/name-menu-fields.html" import duration, spans -%}
+{%- set gd_delete = (session.can.mod_comments or session.can.mod_delete_items or session.can.mod_tags) -%}
+<dialog class="f0ck-ask f0ck-who-dialog" data-who-dialog="ban" aria-label="Ban">
+    <form class="f0ck-ask-form" method="post" action="/api/v2/posters/ban">
+        <p class="f0ck-ask-text" data-who-title></p>
+        <p class="f0ck-who-now" hidden></p>
+        <label class="f0ck-who-field">Reason (they see it)<input type="text" name="reason" maxlength="300" autocomplete="off"></label>
+        <div class="f0ck-who-field"><span>For</span>{{ duration(session.admin) }}</div>
+        {% if gd_delete %}<label class="f0ck-who-field" data-who-bulk>Delete what they posted<select name="delete"><option value="">nothing</option>{{ spans() }}</select></label>{% endif %}
+        <label class="f0ck-who-check"><input type="checkbox" name="range" value="1"> Also the addresses around it (the whole subnet)</label>
+        <p class="f0ck-ask-problem" role="alert" hidden></p>
+        <div class="f0ck-ask-buttons"><button type="button" class="f0ck-ask-no" data-who-close>Cancel</button><button type="submit" class="f0ck-ask-yes">Ban</button></div>
+    </form>
+</dialog>
+{% if gd_delete %}
+<dialog class="f0ck-ask f0ck-who-dialog" data-who-dialog="delete" aria-label="Delete their posts">
+    <form class="f0ck-ask-form" method="post" action="/api/v2/posters/delete">
+        <p class="f0ck-ask-text">Delete what they posted</p>
+        <label class="f0ck-who-field">Comments, uploads and tags of<select name="hours">{{ spans() }}</select></label>
+        <p class="f0ck-ask-problem" role="alert" hidden></p>
+        <div class="f0ck-ask-buttons"><button type="button" class="f0ck-ask-no" data-who-close>Cancel</button><button type="submit" class="f0ck-ask-yes">Delete</button></div>
+    </form>
+</dialog>
+{% endif %}
