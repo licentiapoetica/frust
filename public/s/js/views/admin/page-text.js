@@ -45,7 +45,7 @@
   function draw() {
     timer = null;
     if (panes.dataset.mode === 'write') return;
-    var html = ta.value.trim() ? window.f0ckPageMarkdown(ta.value, asGuest ? { vars: Object.assign({}, window.f0ckPageVars, { user: '', display_name: '' }) } : {}) : '';
+    var html = ta.value.trim() ? window.f0ckPageMarkdown(ta.value, { page: page, vars: asGuest ? Object.assign({}, window.f0ckPageVars, { user: '', display_name: '' }) : null }) : '';
     if (html) {
       content.innerHTML = html;
       // links open beside the editor
@@ -509,6 +509,8 @@
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok || !data.success) throw new Error(data.msg || 'The server answered ' + res.status);
       saved = text;
+      // {{lastedited}} in the preview
+      if (data.edited) window.f0ckPageVars.edited = Object.assign({}, window.f0ckPageVars.edited, { [page]: data.edited });
       draftBar.hidden = true;
       // (typed on while it was saving: that part is unsaved)
       changed();

@@ -10,7 +10,7 @@
   function render() {
     if (!raw || !el) return;
     var bytes = Uint8Array.from(atob(raw.textContent.trim()), function(c) { return c.charCodeAt(0); });
-    var html = window.f0ckPageMarkdown(new TextDecoder('utf-8').decode(bytes), { headingShift: shift });
+    var html = window.f0ckPageMarkdown(new TextDecoder('utf-8').decode(bytes), { headingShift: shift, page: page });
     if (html === null) return;
     el.innerHTML = html;
     el.classList.add('is-rendered');

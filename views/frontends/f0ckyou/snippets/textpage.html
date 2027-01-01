@@ -10,7 +10,7 @@
   <article class="fy-article">
     <h1>{{ tp_title }}</h1>
     {% if tp_text %}
-    <div class="dynamic-page-content fy-md" id="{{ tp_page }}-dynamic-content">{{ tp_text|page_vars }}</div>
+    <div class="dynamic-page-content fy-md" id="{{ tp_page }}-dynamic-content">{{ tp_text|page_vars(tp_page) }}</div>
     <script id="{{ tp_page }}-raw-data" type="application/json">{{ tp_b64|safe }}</script>
     {% else %}
     {% include "frontends/f0ckyou/snippets/text-" ~ tp_page ~ ".html" %}

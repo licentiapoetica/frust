@@ -614,16 +614,25 @@ async fn text_page(st: AppState, req: Req, page: PageText) -> Res {
 async fn text_save(st: AppState, mut req: Req, page: PageText) -> Res {
     let text = body_str(req.post().await?, page.key()).unwrap_or_default();
     let old = setting_value(&st, page.key()).await.unwrap_or_default();
-    let r = save_setting(&st, page.key(), &text).await;
+    let mut r = save_setting(&st, page.key(), &text).await;
+    // {{lastedited}} (crate::page_vars)
+    if r.is_ok() && text != old {
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        r = save_setting(&st, &format!("{}_edited", page.key()), &now).await;
+        st.settings.update(|s| {
+            s.text_edited.insert(page.name().to_string(), now);
+        });
+    }
     Ok(match r {
         Ok(()) => {
+            let edited = st.settings.get().text_edited.get(page.name()).map(|t| crate::page_vars::shown_time(t));
             st.settings.update(|s| match page {
                 PageText::About => s.about_text = text.clone(),
                 PageText::Rules => s.rules_text = text.clone(),
                 PageText::Terms => s.terms_text = text.clone(),
             });
             crate::audit::log(&st, sid(&req), &format!("update_{}", page.key()), "system", None, json!({ "old_content": old, "new_content": text })).await;
-            saved(&req, json!({ "success": true }), &format!("/admin/{}", page.name()))
+            saved(&req, json!({ "success": true, "edited": edited }), &format!("/admin/{}", page.name()))
         }
         Err(e) => {
             tracing::error!("[ADMIN] {} Save failed: {e:#}", page.name());

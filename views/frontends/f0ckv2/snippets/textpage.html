@@ -2,7 +2,7 @@
     raw text shows as is; /s/js/views/dynamic-page.js renders the Markdown. -#}
 <div id="main">
   <div class="about v2-textpage">
-    <div class="dynamic-page-content v2-md" id="{{ tp_page }}-dynamic-content">{{ tp_text|page_vars }}</div>
+    <div class="dynamic-page-content v2-md" id="{{ tp_page }}-dynamic-content">{{ tp_text|page_vars(tp_page) }}</div>
     <script id="{{ tp_page }}-raw-data" type="application/json">{{ tp_b64|safe }}</script>
   </div>
 </div>
