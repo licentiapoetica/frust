@@ -1460,6 +1460,13 @@ mod tests {
                 "{fe}: {field}"
             );
             assert!(html.contains("name=\"rules_text\"") && html.contains("<form action=\"/admin/rules\" method=\"POST\""), "{fe}");
+            // the Markdown library is there without comments too
+            let mut quiet = ctx.clone();
+            quiet["enable_comments"] = false.into();
+            for view in ["admin/page-text.html", &rules] {
+                let page = env.get_template(view).unwrap().render(to_jvalue(&quiet)).unwrap();
+                assert!(page.contains("<script src=\"/s/js/marked.min.js"), "{fe} {view}");
+            }
             let files = render("admin/files.html");
             assert!(files.contains("Used in: Rules") && files.contains("Not used in a page"), "{fe}");
             // the page itself is drawn by the same renderer

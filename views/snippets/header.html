@@ -64,8 +64,9 @@
   {% if user_font_css %}<link rel="stylesheet" id="user-font-css" href="{{ user_font_css }}">{% endif %}
   {% include "snippets/header-data.html" %}
   {% if (not private_society or session) %}
-  {% if enable_comments %}
+  {#- Markdown: comments, the message of the day, the text pages and their editor -#}
   <script src="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}" defer></script>
+  {% if enable_comments %}
   <script src="/s/js/comments.js?v={{ ts|safe }}" defer></script>
   {% endif %}
   {% endif %}
