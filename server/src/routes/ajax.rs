@@ -504,7 +504,7 @@ async fn item(st: AppState, req: Req) -> Res {
                 e["title"] = json!(title);
             } else if titles {
                 let owner = r.string("username");
-                let owns = session.is_some_and(|s| !owner.is_empty() && s.user.to_lowercase() == owner.to_lowercase());
+                let owns = session.is_some_and(|s| s.is_called(&owner));
                 e["edit"] = json!(crate::perms::may_edit_item(&st, session, owns));
             }
             e["mode"] = json!(["nsfl", "nsfw", "sfw"].into_iter().find(|m| r.bool(m)).unwrap_or("untagged"));

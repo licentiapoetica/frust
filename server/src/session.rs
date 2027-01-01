@@ -165,6 +165,12 @@ impl Session {
         if self.is_anonymous_user() { 0 } else { self.id as i32 }
     }
 
+    /// `name` (`items.username`, a profile) is this member. Never for anonymous sessions: each of them
+    /// is called "anonymous", which is also the name of the guests' shared account (crate::guest).
+    pub fn is_called(&self, name: &str) -> bool {
+        !self.is_anon && !self.user.is_empty() && self.user.to_lowercase() == name.to_lowercase()
+    }
+
     /// Anonymous (passkey shadow) user or legacy `anon_` account.
     pub fn is_anonymous_user(&self) -> bool {
         self.is_anon || self.user == "anonymous" || self.user.starts_with("anon_")

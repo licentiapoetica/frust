@@ -1,7 +1,7 @@
 {% include "frontends/f0ckv2/snippets/header.html" %}
 {%- set uname = (user.user or "") -%}
 {%- set ulink = "/user/" ~ (uname|lower|encode_uri_component) -%}
-{%- set is_me = (session and ((session.user|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
+{%- set is_me = (session and ((("" if session.is_anon else session.user)|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
 <div id="main">
   <div class="profile_head{% if (user_banner_enabled and user.banner_file) %} v2-has-banner{% endif %}"{% if (user_banner_enabled and user.banner_file) %} style="--banner: url('/a/{{ user.banner_file }}')"{% endif %}>
     <div class="profile_head_avatar">

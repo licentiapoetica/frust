@@ -114,7 +114,7 @@ async fn user_profile(st: AppState, req: Req) -> Res {
     let raw_user = req.param("user").unwrap_or("");
     if s::is_anonymize_session(&cfg, session) {
         let requested = crate::util::decode_lossy(raw_user).to_lowercase();
-        let is_self = session.map(|s| requested == s.user.to_lowercase() || requested == s.login.to_lowercase()).unwrap_or(false);
+        let is_self = session.map(|s| s.is_called(&requested) || requested == s.login.to_lowercase()).unwrap_or(false);
         if !is_self {
             return Ok(redirect(if session.is_some() { "/" } else { "/login" }));
         }
@@ -388,7 +388,7 @@ async fn generic(st: AppState, req: Req) -> Res {
         let is_self = session
             .as_ref()
             .filter(|s| !s.user.is_empty())
-            .map(|s| target == s.user.to_lowercase() || (!s.login.is_empty() && target == s.login.to_lowercase()))
+            .map(|s| s.is_called(&target) || (!s.login.is_empty() && target == s.login.to_lowercase()))
             .unwrap_or(false);
         if !is_self {
             return Ok(redirect(if session.is_some() { "/" } else { "/login" }));
@@ -749,7 +749,7 @@ pub(crate) fn item_template_flags(st: &AppState, data: &mut Value, session: Opti
     let cfg = &st.cfg();
     let item_user = data["item"]["username"].as_str().unwrap_or("").to_string();
     let is_mod_or_admin = session.map(|s| s.admin || s.is_moderator).unwrap_or(false);
-    let owns = session.map(|s| !s.user.is_empty() && !item_user.is_empty() && s.user.to_lowercase() == item_user.to_lowercase()).unwrap_or(false);
+    let owns = session.is_some_and(|s| s.is_called(&item_user));
     let can_manage = crate::perms::may_edit_item(st, session, owns);
     let owner_name = s::session_owner_name(session);
     let owns_as = owner_name.map(|n| !item_user.is_empty() && n.to_lowercase() == item_user.to_lowercase()).unwrap_or(false);

@@ -364,8 +364,7 @@ async fn album_visibility(
         }
         let Some(list) = subs_by_item.get(&row.i64("id").unwrap_or(0)) else { continue };
         let username = row.string("username").to_lowercase();
-        let owner_or_admin =
-            o.session.map(|s| (!s.user.is_empty() && !username.is_empty() && s.user.to_lowercase() == username) || s.admin || s.is_moderator).unwrap_or(false);
+        let owner_or_admin = o.session.map(|s| s.is_called(&username) || s.admin || s.is_moderator).unwrap_or(false);
         let tags_of = |s: &Row| tags_by_sub.get(&s.i64("subf0ck_id").unwrap_or(0)).unwrap_or(&no_tags);
         let mut visible: Vec<&Row> = list.iter().filter(|s| owner_or_admin || vis.visible(tags_of(s))).collect();
 

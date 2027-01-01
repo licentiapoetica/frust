@@ -1,7 +1,7 @@
 {#- f0ckyou: the tags a user gave, under their channel header (the Tags tab), as tag cards with page links. -#}
 {%- set fy_title = "Tags by " ~ (user.display_name or user.user or "") -%}
 {%- set fy_page = "channel" -%}
-{%- set fy_is_me = (session and user and ((session.user|lower) == ((user.user or "")|lower))) -%}
+{%- set fy_is_me = (session and user and ((("" if session.is_anon else session.user)|lower) == ((user.user or "")|lower))) -%}
 {%- set fy_nav = ("tags_user" if fy_is_me else "none") -%}
 {% include "frontends/f0ckyou/snippets/head.html" %}
 {% include "frontends/f0ckyou/snippets/chrome.html" %}

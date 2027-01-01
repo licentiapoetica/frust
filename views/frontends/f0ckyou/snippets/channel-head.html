@@ -5,7 +5,7 @@
 {% import "frontends/f0ckyou/snippets/macros.html" as fy %}
 {%- set ch_name = (ch_user.user or "") -%}
 {%- set ch_link = "/user/" ~ (ch_name|lower|encode_uri_component) -%}
-{%- set ch_is_me = (session and ((session.user|lower) == (ch_name|lower) or (session.login and (session.login|lower) == (ch_name|lower)))) -%}
+{%- set ch_is_me = (session and ((("" if session.is_anon else session.user)|lower) == (ch_name|lower) or (session.login and (session.login|lower) == (ch_name|lower)))) -%}
 {%- set ch_c = (ch_count if (ch_count is defined and ch_count) else none) -%}
 {%- set ch_tabs = [["home", ch_link, "Home"], ["uploads", ch_link ~ "/uploads", "F0cks"]]
     + ([["favs", ch_link ~ "/favs", "Liked"]] if not ch_user.is_ghost else [])

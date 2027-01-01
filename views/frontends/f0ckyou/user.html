@@ -4,7 +4,7 @@
 {%- set ulink = "/user/" ~ (uname|lower|encode_uri_component) -%}
 {%- set fy_page = "channel" -%}
 {%- set fy_title = (user.display_name or uname) -%}
-{%- set fy_is_me = (session and ((session.user|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
+{%- set fy_is_me = (session and ((("" if session.is_anon else session.user)|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
 {%- set fy_nav = ("channel" if fy_is_me else "none") -%}
 {% include "frontends/f0ckyou/snippets/head.html" %}
 {% include "frontends/f0ckyou/snippets/chrome.html" %}

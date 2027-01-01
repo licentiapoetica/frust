@@ -21818,7 +21818,7 @@ class NotificationSystem {
       const canManageItem = !!(
         document.querySelector('#tags[data-can-manage="true"]') ||
         isAdminBySession ||
-        (!isAnonymized && window.f0ckSession && window.f0ckSession.user && document.querySelector('#a_username[data-username]')?.dataset?.username?.toLowerCase() === window.f0ckSession.user.toLowerCase())
+        (!isAnonymized && window.f0ckSession && window.f0ckSession.user && !window.f0ckSession.is_anon && document.querySelector('#a_username[data-username]')?.dataset?.username?.toLowerCase() === window.f0ckSession.user.toLowerCase())
       );
 
       // Deduplicate rating tags: guarantee at most one rating tag is kept

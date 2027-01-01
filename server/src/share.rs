@@ -954,7 +954,7 @@ pub async fn item_links(st: &AppState, item_id: i64, of: Option<i64>) -> Vec<Val
 /// id: everyone's posts and its own, staff any. Not someone else's unlisted or private one.
 /// ([`create`] asks the item page itself; this is the menu's answer.)
 fn may_share_item(session: Option<&Session>, visibility: i64, uploader: &str) -> bool {
-    visibility == 0 || session.is_some_and(|s| s.admin || s.is_moderator || (!s.user.is_empty() && s.user.to_lowercase() == uploader.to_lowercase()))
+    visibility == 0 || session.is_some_and(|s| s.admin || s.is_moderator || s.is_called(uploader))
 }
 
 /// The item page's share menu (snippets/share-modal.html): the item's link and, with the

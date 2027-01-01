@@ -64,7 +64,7 @@ async fn count(st: &AppState, req: &Req, item_id: i32) -> bool {
     let viewer = match req.session().filter(|s| s.id != 0) {
         Some(s) => {
             let uploader = item.string("username").to_lowercase();
-            if !uploader.is_empty() && (uploader == s.user.to_lowercase() || uploader == s.login.to_lowercase()) {
+            if !uploader.is_empty() && (s.is_called(&uploader) || uploader == s.login.to_lowercase()) {
                 return false;
             }
             format!("u:{}", s.id)

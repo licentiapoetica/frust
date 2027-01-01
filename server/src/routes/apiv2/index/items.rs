@@ -63,7 +63,7 @@ pub(super) async fn set_title(st: AppState, mut req: Req) -> Res {
     let Some(item) = sql!("SELECT id, username FROM items WHERE id = ", id, " AND active = true LIMIT 1").fetch_optional(&st.db).await? else {
         return j(json!({ "success": false, "msg": "Item not found" }), 404);
     };
-    let owner = session.user == item.string("username");
+    let owner = session.is_called(&item.string("username"));
     if !perms::may_edit_item(&st, Some(&session), owner) {
         return j(json!({ "success": false, "msg": "Forbidden" }), 403);
     }
@@ -169,7 +169,7 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
     if !item.bool("is_album") {
         return j(json!({ "success": false, "msg": "Item is not an album" }), 400);
     }
-    let owner = !session.user.is_empty() && !item.string("username").is_empty() && session.user.to_lowercase() == item.string("username").to_lowercase();
+    let owner = session.is_called(&item.string("username"));
     if !((owner && perms::can(&st, Some(&session), P::EditOwnItems)) || perms::can(&st, Some(&session), P::ModDeleteItems)) {
         return j(json!({ "success": false, "msg": "Unauthorized" }), 403);
     }
@@ -691,7 +691,7 @@ async fn owned_item(st: &AppState, req: &Req, cols: &str) -> anyhow::Result<Resu
         return Ok(Err(j(json!({ "success": false, "msg": "Item not found" }), 404)));
     };
     let session = req.session();
-    let owner = session.map(|s| s.user == item.string("username")).unwrap_or(false);
+    let owner = session.is_some_and(|s| s.is_called(&item.string("username")));
     if !perms::may_edit_item(st, session, owner) {
         return Ok(Err(j(json!({ "success": false, "msg": "Unauthorized" }), 403)));
     }

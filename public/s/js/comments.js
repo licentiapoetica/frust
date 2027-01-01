@@ -2278,7 +2278,7 @@ class CommentSystem {
 
         let userDeleteButton = '';
         if (!this.isAdmin && !isDeleted && window.f0ckSession?.logged_in && window.f0ckSession?.allow_comment_deletion) {
-            if (comment.username && comment.username === window.f0ckSession.user) {
+            if (comment.username && !window.f0ckSession.is_anon && comment.username === window.f0ckSession.user) {
                 userDeleteButton = `<button class="delete-btn" data-id="${comment.id}" title="Delete Comment">${this.icons.delete}</button>`;
             }
         }

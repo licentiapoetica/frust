@@ -15,7 +15,7 @@
   {%- set fy_title = (tmp.user_name or tmp.user) ~ (" - Liked" if tmp.view_mode == "favs" else " - F0cks") -%}
   {%- set fy_q = "" -%}
   {%- set fy_page = "channel" -%}
-  {%- set fy_is_me = (session and ((session.user|lower) == (tmp.user|lower) or (session.login and (session.login|lower) == (tmp.user|lower)))) -%}
+  {%- set fy_is_me = (session and ((("" if session.is_anon else session.user)|lower) == (tmp.user|lower) or (session.login and (session.login|lower) == (tmp.user|lower)))) -%}
   {%- set fy_nav = ((("favs" if tmp.view_mode == "favs" else "uploads")) if fy_is_me else "none") -%}
 {%- elif tmp and tmp.tag -%}
   {%- set fy_chip_base = "/tag/" ~ (tmp.tag|encode_uri_component) ~ "/" -%}

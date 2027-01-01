@@ -332,7 +332,7 @@ async fn activate(st: AppState, mut req: Req) -> Res {
         let row = sql!(
             r#"UPDATE "user" SET activated = true, activation_token = NULL WHERE id = "#,
             uid,
-            " AND login NOT IN ('deleted_user', 'board_anonymous', 'anon_guest') RETURNING login"
+            " AND login NOT IN ('deleted_user', 'board_anonymous', 'anonymous') RETURNING login"
         )
         .fetch_optional(&st.db)
         .await?
@@ -368,7 +368,7 @@ async fn set_password(st: AppState, mut req: Req) -> Res {
             hash,
             ", force_password_change = true WHERE id = ",
             uid,
-            " AND login NOT IN ('deleted_user', 'board_anonymous', 'anon_guest') RETURNING id"
+            " AND login NOT IN ('deleted_user', 'board_anonymous', 'anonymous') RETURNING id"
         )
         .fetch_optional(&st.db)
         .await?
@@ -981,11 +981,10 @@ async fn set_display_name(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
         let uid = require_id(&body, "user_id")?;
-        let target =
-            sql!(r#"SELECT login, "user" FROM "user" WHERE id = "#, uid, " AND login NOT IN ('deleted_user', 'board_anonymous', 'anon_guest') LIMIT 1")
-                .fetch_optional(&st.db)
-                .await?
-                .ok_or_else(|| anyhow::anyhow!("User not found or account is protected."))?;
+        let target = sql!(r#"SELECT login, "user" FROM "user" WHERE id = "#, uid, " AND login NOT IN ('deleted_user', 'board_anonymous', 'anonymous') LIMIT 1")
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("User not found or account is protected."))?;
         let trimmed = body_str(&body, "display_name").unwrap_or_default().trim().to_string();
         let name: Option<String> = (!trimmed.is_empty()).then(|| trimmed.clone());
         sql!(
