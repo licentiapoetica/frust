@@ -65,8 +65,16 @@ async fn act(st: AppState, mut req: Req) -> Res {
         if !regen::KINDS.iter().any(|k| k.0 == kind) || !regen::AT_ONCE.contains(&at_once) {
             return Ok(json_resp(&json!({ "success": false, "msg": "Unknown choice" }), 400));
         }
-        let w = regen::Wanted { kind, blur_only: body_truthy(&body, "blur"), missing_only: body_truthy(&body, "missing"), at_once };
-        details = json!({ "kind": w.kind, "blur_only": w.blur_only, "missing_only": w.missing_only, "at_once": w.at_once });
+        // (empty: from the newest one; 0 is an item too)
+        let start_id = match body_str(&body, "start_id").filter(|s| !s.trim().is_empty()) {
+            Some(_) => match body_id(&body, "start_id").filter(|n| *n >= 0) {
+                Some(n) => Some(n as i32),
+                None => return Ok(json_resp(&json!({ "success": false, "msg": "The item to start at has to be a number" }), 400)),
+            },
+            None => None,
+        };
+        let w = regen::Wanted { kind, blur_only: body_truthy(&body, "blur"), missing_only: body_truthy(&body, "missing"), at_once, start_id };
+        details = json!({ "kind": w.kind, "blur_only": w.blur_only, "missing_only": w.missing_only, "at_once": w.at_once, "start_id": w.start_id });
         regen::start(&st, &w, me).await
     } else {
         regen::change(&st, &action).await

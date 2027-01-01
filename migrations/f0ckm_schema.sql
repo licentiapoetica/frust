@@ -4514,7 +4514,8 @@ CREATE TABLE IF NOT EXISTS public.thumb_runs (
     started_by integer REFERENCES public."user"(id) ON DELETE SET NULL,
     started_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    finished_at timestamp with time zone
+    finished_at timestamp with time zone,
+    start_id integer
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_thumb_runs_one ON public.thumb_runs ((true)) WHERE (status IN ('running', 'paused'));
 
