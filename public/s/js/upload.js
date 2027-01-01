@@ -454,8 +454,8 @@ window.initUploadForm = (selector) => {
         const last = ends[ends.length - 1];
         return { success: true, itemid: last.itemId, manual_approval: last.manual, msg: window.f0ckI18n?.notif_upload_success };
     };
-    // Links sent before this form came onto the page; following one to its item closes the dropdown
-    window.f0ckUploadJobs.render();
+    // Links that still download from before this form came onto the page; following one to its item closes the dropdown
+    window.f0ckUploadJobs.clearDone();
     form.querySelector('.upload-jobs')?.addEventListener('click', (e) => {
         if (!e.target.closest('a')) return;
         const modal = form.closest('#upload-drag-modal');

@@ -53,6 +53,8 @@
 
     const showModal = () => {
         if (!dragModal) return;
+        // Links from before are no longer listed, only what still downloads
+        if (!dragModal.classList.contains('show')) window.f0ckUploadJobs?.clearDone();
         dragModal.classList.add('show', 'is-dropdown');
         document.body.classList.add('modal-open');
         positionModal();
