@@ -2,7 +2,7 @@
     item.html (the item page) and ajax-item.html (the Onara viewer: index.html shows it over the grid). -#}
 {%- set item_ref = (item.slug if (enable_item_slugs and item.slug) else item.id) -%}
 {%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else ("/" ~ item_ref)) -%}
-{%- set uploader = ("anonymous" if is_anonymized else (item.username or user.name or "")) -%}
+{%- set uploader = ("Anonymous" if is_anonymized else (item.username or user.name or "")) -%}
 {#- a public link's page (crate::share): only the item -#}
 {%- set v2_share = (share_view is defined and share_view) -%}
 <div class="container{% if v2_share %} v2-share-view{% endif %}" data-item-id="{{ item.id }}">
@@ -182,7 +182,7 @@
       {% if (fav.hide_fav_badge and not (session and session.user and fav.user and (session.user|lower) == (fav.user|lower))) %}
       <a class="v2-favghost" tooltip="?" flow="up"><img src="/s/img/ghost_fav.svg" alt="" class="v2-favava" /></a>
       {% elif ((is_anonymized is defined and is_anonymized) or fav.is_anon) %}
-      <a class="v2-favghost" tooltip="anonymous" flow="up"><img src="/s/fe/f0ckv2/img/default.png" alt="" class="v2-favava" /></a>
+      <a class="v2-favghost" tooltip="Anonymous" flow="up"><img src="/s/fe/f0ckv2/img/default.png" alt="" class="v2-favava" /></a>
       {% else %}
       <a href="/user/{{ (fav.login or fav.user)|lower|encode_uri_component }}/favs" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file and fav.avatar_file != "default.png" %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}{{ thumb_url(fav.avatar) }}{% else %}/s/fe/f0ckv2/img/default.png{% endif %}" alt="" class="v2-favava" /></a>
       {% endif %}

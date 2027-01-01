@@ -99,7 +99,7 @@ fn process(st: &AppState, s: &Session, mut n: Row) -> Value {
     };
     if is_anonymize_session(&st.cfg(), Some(s)) && n.val("from_user_id").as_i64().is_some_and(|i| i != 0) {
         n.insert("from_user".into(), json!("anonymous"));
-        n.insert("from_display_name".into(), json!(""));
+        n.insert("from_display_name".into(), json!("Anonymous"));
         n.insert("from_user_id".into(), json!(0));
         n.insert("username_color".into(), Value::Null);
     }
@@ -1166,7 +1166,7 @@ async fn dispatch_json(st: &AppState, channel: &str, mut data: Value) {
             let ev = json!({ "type": kind, "data": data });
             let mut nameless = ev.clone();
             nameless["data"]["username"] = json!("anonymous");
-            nameless["data"]["display_name"] = Value::Null;
+            nameless["data"]["display_name"] = json!("Anonymous");
             for c in HUB.snapshot() {
                 if lower_eq(c.username.as_deref(), ev["data"]["username"].as_str()) {
                     c.send(&ev);

@@ -122,7 +122,7 @@
                                 {% if not is_anonymized %}
                                 <a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if (session and not session.is_anon) %} tooltip="ID: {{ item.author_id }}" {% endif %} class="user-infobox-username{% if (item.author_display_name or item.username)|short_letters %} name-short{% endif %}">{{ (item.author_display_name or item.username) }}</a>
                                 {% else %}
-                                <span class="user-infobox-username name-short">anonymous</span>
+                                <span class="user-infobox-username">Anonymous</span>
                                 {% endif %}
                             </div>
                             <span class="user-infobox-timestamp"><a href="/{{ item_href }}" class="timestamp-link"><time class="timeago" tooltip="{{ item.timestamp.timefull }}">{{ item.timestamp.timeago }}</time></a>{% if item.expires_at and not item.burn_claimed %} <span class="badge badge-warning item-expiring-badge" tooltip="Self-destructs {{ ((item.expires_at|int) * 1000)|locale_string }} {{ ((item.expires_at|int) * 1000)|tz_label }}" data-local-time="{{ item.expires_at }}" data-local-time-attr="tooltip" data-local-time-prefix="Self-destructs " flow="up"><i class="fa-solid fa-clock"></i><span class="item-expiring-time" data-countdown="{{ item.expires_at }}">{{ item.expires_countdown }}</span></span>{% endif %}{% if item.burn_after_read %} <span class="badge badge-warning item-expiring-badge item-burn-badge" tooltip="Burn after read: {{ ("opened by its first viewer: it's being deleted" if item.burn_claimed else "only the first person to open it sees it, then it's deleted") }}" flow="up" aria-label="Burn after read"><i class="fa-solid fa-fire"></i></span>{% endif %}</span>
@@ -190,7 +190,7 @@
                 {# Meta row: user / OC on the left, time (and expiry) on the right #}
                 <div class="blahlol-meta-row{% if user_alternative_infobox %} item-legacy-meta-row-hidden{% endif %}">
                     <div class="badge badge-dark blahlol-id-badge">
-                        {% if not user_alternative_infobox %}{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{% else %}<span>anonymous</span>{% endif %} {% endif %}
+                        {% if not user_alternative_infobox %}{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{% else %}<span>Anonymous</span>{% endif %} {% endif %}
                         {% if not user_alternative_infobox %}
                         <span id="oc-badge-container">{% if enable_oc and item.is_oc %} — <span class="oc-badge" tooltip="Original Content">OC</span>{% endif %}</span>
                         {% endif %}
@@ -297,7 +297,7 @@
                     {% if (fav.hide_fav_badge and (not session or session.user != fav.user)) %}
                     <a class="ghost-fav" tooltip="?" flow="up"><img src="/s/img/ghost_fav.svg" class="item-fav-avatar" loading="lazy" /></a>
                     {% elif (is_anonymized or fav.is_anon) %}
-                    <a class="ghost-fav" tooltip="anonymous" flow="up"><img src="/a/default.png" class="item-fav-avatar" loading="lazy" /></a>
+                    <a class="ghost-fav" tooltip="Anonymous" flow="up"><img src="/a/default.png" class="item-fav-avatar" loading="lazy" /></a>
                     {% else %}
                     <a href="/user/{{ fav.user|lower }}" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}{{ thumb_url(fav.avatar) }}{% else %}/a/default.png{% endif %}" class="item-fav-avatar"{% if fav.username_color %} style="border-color: {{ fav.username_color }}"{% endif %} loading="lazy" /></a>
                     {% endif %}

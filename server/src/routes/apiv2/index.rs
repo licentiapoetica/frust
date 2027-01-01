@@ -511,7 +511,7 @@ async fn favs_feed(st: AppState, req: Req) -> Res {
             for it in items.iter_mut() {
                 if let Value::Object(m) = it {
                     m.insert("username".into(), json!("anonymous"));
-                    m.insert("display_name".into(), json!("anonymous"));
+                    m.insert("display_name".into(), json!("Anonymous"));
                     m.insert("username_color".into(), Value::Null);
                 }
             }
@@ -568,7 +568,7 @@ async fn tag_feed(st: AppState, req: Req) -> Res {
         for it in items.iter_mut() {
             if let Value::Object(m) = it {
                 m.insert("username".into(), json!("anonymous"));
-                m.insert("display_name".into(), json!("anonymous"));
+                m.insert("display_name".into(), json!("Anonymous"));
                 m.insert("username_color".into(), Value::Null);
                 m.insert("avatar".into(), json!("/a/default.png"));
                 m.insert("avatar_file".into(), Value::Null);

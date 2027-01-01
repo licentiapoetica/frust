@@ -22017,7 +22017,7 @@ class NotificationSystem {
       } else if (isAnonymized || isFavAnon) {
         const a = document.createElement('a');
         a.className = 'ghost-fav';
-        a.setAttribute('tooltip', 'anonymous');
+        a.setAttribute('tooltip', 'Anonymous');
         a.setAttribute('flow', 'up');
         a.style.cursor = 'default';
 
@@ -22035,7 +22035,7 @@ class NotificationSystem {
 
         const a = document.createElement('a');
         a.href = `/user/${(fav.user || '').toLowerCase()}`;
-        a.setAttribute('tooltip', fav.display_name || fav.user || 'anonymous');
+        a.setAttribute('tooltip', fav.display_name || fav.user || 'Anonymous');
         a.setAttribute('flow', 'up');
 
         const img = document.createElement('img');

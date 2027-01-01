@@ -393,7 +393,7 @@ pub fn anonymize(mut c: Row, viewer: Option<i64>) -> Row {
     }
     for (k, v) in [
         ("username", json!("anonymous")),
-        ("display_name", Value::Null),
+        ("display_name", json!("Anonymous")),
         ("username_color", Value::Null),
         ("avatar", Value::Null),
         ("avatar_file", Value::Null),

@@ -1417,7 +1417,7 @@
       ? `<div class="scroll-meta-top">
           <img class="scroll-avatar" src="/a/default.png" alt="" loading="lazy">
           <div>
-            <div class="scroll-username">anonymous</div>
+            <div class="scroll-username">Anonymous</div>
             <div class="scroll-timeago">${esc(item.stamp ? timeAgo(item.stamp * 1000) : (item.timeago || ''))}</div>
           </div>
         </div>`
@@ -2271,7 +2271,7 @@
     const av = isAnonGuest ? '/a/default.png'
       : (c._avatarUrl || (c.avatar_file ? `/a/${c.avatar_file}` : (c.avatar ? c.avatar_thumb : '/a/default.png')));
     const color = isAnonGuest ? '' : safeColor(c.username_color);
-    const uname = isAnonGuest ? 'anonymous' : (c.display_name || c.username || 'anon');
+    const uname = isAnonGuest ? 'Anonymous' : (c.display_name || c.username || 'anon');
     const profile = (!anon && c.username) ? `/user/${encodeURIComponent(c.username)}` : '';
     const isUploader = !anon && commentsUploader && c.username === commentsUploader;
     const time = c.created_at ? timeAgo(c.created_at) : tr('ta_just_now', tr('just_now', 'just now'));

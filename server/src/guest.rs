@@ -128,7 +128,8 @@ async fn account(st: &AppState) -> anyhow::Result<i64> {
     sql!(
         "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, display_name) VALUES (",
         id,
-        ", 0, 'amoled', 0, null, 'Anonymous') ON CONFLICT (user_id) DO NOTHING"
+        ", 0, 'amoled', 0, null, 'Anonymous') ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name \
+         WHERE COALESCE(user_options.display_name, '') IN ('', 'anonymous')"
     )
     .execute(&mut *tx)
     .await?;
@@ -362,6 +363,7 @@ mod tests {
         sqlx::raw_sql(
             "INSERT INTO \"user\" (id, login, \"user\", password, admin, is_moderator, activated) VALUES (77, 'anonymous', 'anonymous', '!', false, false, true);
              INSERT INTO \"user\" (id, login, \"user\", password, admin, is_moderator, activated) VALUES (78, 'anon_guest', 'anon_guest', '!', false, false, true);
+             INSERT INTO user_options (user_id, mode, theme, display_name) VALUES (77, 0, 'amoled', 'anonymous');
              INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (78, 'guest!', 'SHA256:guest');
              UPDATE items SET username = 'anonymous', visibility = 2 WHERE id = 3",
         )
@@ -373,6 +375,7 @@ mod tests {
         }
         assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comments WHERE user_id = 77").await, 2);
         assert_eq!(one::<i64>(&t, "SELECT count(*) FROM anon_identities WHERE user_id = 77").await, 1);
+        assert_eq!(one::<String>(&t, "SELECT display_name::text FROM user_options WHERE user_id = 77").await, "Anonymous");
 
         let anon = format!("session={}", t.login(13).await);
         assert_ne!(t.get("/3", Some(&anon)).await.status, 200, "somebody else's private item");

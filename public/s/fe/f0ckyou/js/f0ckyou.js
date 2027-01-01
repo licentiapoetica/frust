@@ -888,7 +888,7 @@
     const key = v.slug || v.id;
     const tags = Array.isArray(v.tags) ? v.tags.map(t => (typeof t === 'object' && t ? (t.tag || t.name || '') : String(t))).filter(Boolean) : [];
     const title = (v.title && v.title.trim()) || (tags.length ? '#' + tags.join(' #') : String(key));
-    const who = anon ? 'anonymous' : (v.display_name || v.username || '');
+    const who = anon ? 'Anonymous' : (v.display_name || v.username || '');
     const mime = v.mime || '';
     const li = el('li');
     li.dataset.id = String(v.id);

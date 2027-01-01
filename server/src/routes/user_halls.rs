@@ -384,7 +384,7 @@ async fn hall_item(st: AppState, req: Req) -> Res {
                 item.insert(k.into(), Value::Null);
             }
             if let Some(Value::Object(up)) = data.get_mut("uploader") {
-                up.insert("name".into(), json!("anonymous"));
+                up.insert("name".into(), json!("Anonymous"));
                 up.insert("id".into(), Value::Null);
                 up.insert("color".into(), Value::Null);
             }

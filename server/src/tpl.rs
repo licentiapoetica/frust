@@ -3747,9 +3747,9 @@ mod tests {
         assert!(html.contains("<span class=\"w0bm-msg-from w0bm-usercolor\" style=\"--user-color: #f00\">Kibi</span> commented on your video #abc"));
         assert!(html.contains(">Bob</span> replied"));
         let anon = tpl.render(to_jvalue(serde_json::json!({ "notifications": [row("anon_x1", "upload_comment")] }))).unwrap();
-        assert!(anon.contains("<span class=\"w0bm-msg-from\">anonymous</span> commented on your video #abc") && !anon.contains("anon_x1"));
+        assert!(anon.contains("<span class=\"w0bm-msg-from\">Anonymous</span> commented on your video #abc") && !anon.contains("anon_x1"));
         let hidden = tpl.render(to_jvalue(serde_json::json!({ "is_anonymized": true, "notifications": [row("Kibi", "upload_comment")] }))).unwrap();
-        assert!(hidden.contains(">anonymous</span>") && !hidden.contains("Kibi"));
+        assert!(hidden.contains(">Anonymous</span>") && !hidden.contains("Kibi"));
     }
 
     /// w0bm's comments: the shared comment part (snippets/comments/section.html) in the sidebar, in
@@ -4076,7 +4076,7 @@ mod tests {
         assert!(favs.contains("<a href=\"/user/bob/favs\" tooltip=\"Bob\" flow=\"up\"><img src=\"/a/me.webp\""), "own fav with a hidden badge: {favs}");
         assert!(favs.contains("<a class=\"v2-favghost\" tooltip=\"?\" flow=\"up\"><img src=\"/s/img/ghost_fav.svg\""), "someone else's hidden badge");
         assert!(!favs.contains("al.webp"));
-        assert!(favs.contains("<a class=\"v2-favghost\" tooltip=\"anonymous\" flow=\"up\"><img src=\"/s/fe/f0ckv2/img/default.png\""));
+        assert!(favs.contains("<a class=\"v2-favghost\" tooltip=\"Anonymous\" flow=\"up\"><img src=\"/s/fe/f0ckv2/img/default.png\""));
         assert!(favs.contains("<a href=\"/user/cy/favs\" tooltip=\"cy\" flow=\"up\"><img src=\"/s/fe/f0ckv2/img/default.png\""));
     }
 

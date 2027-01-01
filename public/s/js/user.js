@@ -343,14 +343,14 @@
           selfBadge.setAttribute('flow', 'up');
           if (isAnonymized || isAnon) {
             selfBadge.className = 'ghost-fav';
-            selfBadge.setAttribute('tooltip', 'anonymous');
+            selfBadge.setAttribute('tooltip', 'Anonymous');
             const img = document.createElement('img');
             img.src = '/a/default.png';
             img.className = 'item-fav-avatar';
             selfBadge.appendChild(img);
           } else {
             selfBadge.href = `/user/${currentUser}`;
-            selfBadge.setAttribute('tooltip', window.f0ckSession?.display_name || window.f0ckSession?.user || 'anonymous');
+            selfBadge.setAttribute('tooltip', window.f0ckSession?.display_name || window.f0ckSession?.user || 'Anonymous');
             const img = document.createElement('img');
             const avatarFile = window.f0ckSession?.avatar_file;
             const avatar = window.f0ckSession?.avatar_thumb;
@@ -478,7 +478,7 @@
                   const a = document.createElement('a');
                   a.className = 'ghost-fav';
                   if (isSelf) a.dataset.self = 'true';
-                  a.setAttribute('tooltip', 'anonymous');
+                  a.setAttribute('tooltip', 'Anonymous');
                   a.setAttribute('flow', 'up');
 
                   const img = document.createElement('img');
@@ -491,7 +491,7 @@
                   const a = document.createElement('a');
                   if (isSelf) a.dataset.self = 'true';
                   a.href = `/user/${(f.user || '').toLowerCase()}`;
-                  a.setAttribute('tooltip', f.display_name || f.user || 'anonymous');
+                  a.setAttribute('tooltip', f.display_name || f.user || 'Anonymous');
                   a.setAttribute('flow', 'up');
 
                   const img = document.createElement('img');

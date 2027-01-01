@@ -596,7 +596,7 @@
             ? `<span class="sidebar-avatar-link"><img src="/a/default.png" class="sidebar-avatar" loading="eager" /></span>`
             : `<a href="/user/${c.username.toLowerCase()}" class="sidebar-avatar-link"><img src="${avatarSrc}" class="sidebar-avatar" loading="eager" data-on="load:sidebar-img-loaded error:sidebar-img-loaded,img-fallback" data-fallback="/a/default.png" /></a>`;
         const authorNameHtml = isAnonGuest
-            ? `<span class="comment-author name-short">anonymous</span>`
+            ? `<span class="comment-author">Anonymous</span>`
             : `<a href="/user/${c.username.toLowerCase()}" class="comment-author${isShortName(c.display_name || c.username) ? ' name-short' : ''}" ${c.username_color ? `style="color: ${c.username_color}"` : ''}>${escapeHtml(c.display_name || c.username)}</a>`;
 
         return `
@@ -1224,7 +1224,7 @@
         }
 
         const isAnonGuest = window.f0ckSession?.is_anonymized ?? (window.f0ckSession?.guest_anonymize && !window.f0ckSession?.logged_in);
-        const authorName = isAnonGuest ? 'anonymous' : (video.display_name || video.username);
+        const authorName = isAnonGuest ? 'Anonymous' : (video.display_name || video.username);
         const userColorStyle = (!isAnonGuest && video.username_color) ? `style="color: ${escapeHtml(video.username_color)}"` : '';
 
         const timeStr = video.stamp 

@@ -514,7 +514,7 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         });
         if anonymized {
             item["username"] = json!("anonymous");
-            item["display_name"] = json!("anonymous");
+            item["display_name"] = json!("Anonymous");
             item["avatar"] = json!("/a/default.png");
             item["username_color"] = Value::Null;
             item["src_host"] = json!("");

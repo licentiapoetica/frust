@@ -183,7 +183,7 @@
         icon.classList.toggle('fa-user-secret', isAnon);
         icon.classList.toggle('fa-user', !isAnon);
       }
-      if (label) label.textContent = isAnon ? 'anonymous' : 'guest';
+      if (label) label.textContent = isAnon ? 'Anonymous' : 'guest';
 
       if (window.f0ckSession && window.f0ckSession.enable_anonymous_access === false) {
         if (label) label.textContent = 'guest';
