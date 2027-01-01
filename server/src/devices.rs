@@ -24,6 +24,12 @@ const COOKIE: &str = "device";
 /// Browsers keep no cookie longer than 400 days; every sign-in starts them again.
 const KEEP_DAYS: i64 = 400;
 pub const NOTIFICATION: &str = "new_login";
+/// Site setting: also mail the owner about a sign-in from a new browser.
+pub const MAIL: &str = "websrv.new_login_mail";
+/// The mails sent, counted in `login_attempts` by address: nobody has to confirm an address, so an
+/// account with somebody else's must not become a way to flood them.
+pub const MAIL_KIND: &str = "new_login_mail";
+pub const MAILS_PER_DAY: i64 = 5;
 
 pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/settings\/sessions\/revoke$", Guard::RegisteredUser, revoke);
@@ -114,7 +120,49 @@ async fn remember(st: &AppState, req: &Req, uid: i32, session: &NewSession, new_
         sql!("INSERT INTO notifications (user_id, type, reference_id, data) VALUES (", uid, ", ", NOTIFICATION, ", 0, ", json!({ "device": name }), ")")
             .execute(&st.db)
             .await?;
+        mail_owner(st, req, uid, &name).await?;
     }
+    Ok(())
+}
+
+/// Are owners mailed about new sign-ins? (Switched on, and there is a mail server.)
+pub fn mails(cfg: &Config) -> bool {
+    cfg.truthy(MAIL) && cfg.truthy("smtp.enabled") && cfg.truthy("smtp.host")
+}
+
+/// In the owner's language, without the IP: mail passes through other people's servers.
+async fn mail_owner(st: &AppState, req: &Req, uid: i32, device: &str) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    if !mails(&cfg) {
+        return Ok(());
+    }
+    let owner = sql!(r#"SELECT u.email, u."user", o.language FROM "user" u LEFT JOIN user_options o ON o.user_id = u.id WHERE u.id = "#, uid)
+        .fetch_optional(&st.db)
+        .await?
+        .unwrap_or_default();
+    let to = owner.string("email").trim().to_lowercase();
+    if !to.contains('@') || crate::security::failed_attempts_for_user(st, &to, MAIL_KIND).await >= MAILS_PER_DAY {
+        return Ok(());
+    }
+    crate::security::record_attempt(st, &req.real_ip(), Some(&to), MAIL_KIND, true).await;
+
+    let lang = owner.str("language").filter(|l| !l.is_empty()).unwrap_or_else(|| cfg.str_or("websrv.language", "en"));
+    let tr = st.i18n.translator(lang);
+    let device = if device == "?" { tr.t("settings.devices_unknown") } else { device.to_string() };
+    let subject = tr.t("notifications.new_login_mail_subject").replace("{site}", cfg.domain());
+    let body = tr
+        .t("notifications.new_login_mail")
+        .replace("{site}", cfg.domain())
+        .replace("{device}", &device)
+        .replace("{time}", &chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string())
+        .replace("{link}", &format!("{}/settings#sessions", cfg.url_full().trim_end_matches('/')))
+        .replace("{user}", owner.str("user").unwrap_or(""));
+    // in the background: the login doesn't wait for the mail server
+    tokio::spawn(async move {
+        if let Err(e) = crate::smtp::send_mail(&cfg, crate::smtp::Mail { to: &to, subject: &subject, body: &body }).await {
+            tracing::error!("[SMTP] Mail about a new sign-in not sent: {e}");
+        }
+    });
     Ok(())
 }
 
@@ -318,6 +366,83 @@ mod tests {
         assert_eq!((count(&t, SESSIONS).await, count(&t, "SELECT count(*) FROM known_devices WHERE user_id = 10").await), (0, 0));
         assert_eq!(count(&t, "SELECT count(*) FROM user_sessions WHERE user_id = 11").await, 1);
         t.finish().await;
+    }
+
+    /// A mail server that takes everything: what it got, one entry per mail.
+    async fn mail_server() -> (u16, std::sync::Arc<parking_lot::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (port, got) = (l.local_addr().unwrap().port(), std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())));
+        let box_ = got.clone();
+        tokio::spawn(async move {
+            while let Ok((s, _)) = l.accept().await {
+                let (r, mut w) = s.into_split();
+                let (mut lines, mut mail, mut data) = (BufReader::new(r).lines(), String::new(), false);
+                w.write_all(b"220 test\r\n").await.unwrap();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if data && line != "." {
+                        mail.push_str(&line);
+                        mail.push('\n');
+                        continue;
+                    }
+                    let reply = match line.as_str() {
+                        "." => {
+                            data = false;
+                            box_.lock().push(std::mem::take(&mut mail));
+                            "250 ok\r\n"
+                        }
+                        "DATA" => {
+                            data = true;
+                            "354 go\r\n"
+                        }
+                        _ => "250 ok\r\n",
+                    };
+                    if w.write_all(reply.as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        (port, got)
+    }
+
+    /// The owner is mailed when the setting is on, never more than a few times a day.
+    #[tokio::test]
+    async fn new_browsers_are_mailed() {
+        for on in [true, false] {
+            let (port, got) = mail_server().await;
+            let Some(t) = open(|c| {
+                c["websrv"]["captcha"] = json!({ "login": "off" });
+                c["websrv"]["new_login_mail"] = on.into();
+                c["smtp"] = json!({ "enabled": true, "host": "127.0.0.1", "port": port, "secure": false, "from": "site@example.com" });
+            })
+            .await
+            else {
+                return;
+            };
+            with_password(&t, 10).await;
+            let name: String =
+                sqlx::query_scalar(r#"UPDATE "user" SET email = 'Alice@example.com' WHERE id = 10 RETURNING login"#).fetch_one(t.db()).await.unwrap();
+            let first = sign_in(&t, &name, "").await;
+            sign_in(&t, &name, first.split("; ").nth(1).unwrap()).await;
+            for _ in 0..MAILS_PER_DAY + 2 {
+                sign_in(&t, &name, "").await;
+            }
+            let want = if on { MAILS_PER_DAY as usize } else { 0 };
+            for _ in 0..50 {
+                if got.lock().len() >= want.max(1) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            let mails = got.lock().clone();
+            assert_eq!(mails.len(), want, "on: {on}");
+            if let Some(m) = mails.first() {
+                assert!(m.contains("To: alice@example.com") && m.contains("Firefox, Linux") && m.contains("/settings#sessions"), "{m}");
+                assert!(!m.contains("127.0.0.1") && !m.contains("{"), "no address, nothing left to fill in: {m}");
+            }
+            t.finish().await;
+        }
     }
 
     /// Too old is over, however much it is used; staff have a limit of their own, 0 is none.

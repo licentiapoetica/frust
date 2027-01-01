@@ -968,8 +968,9 @@
             {% if smtp_enabled %}
             {{ t("settings.email_warning_smtp") }}
             {% else %}
-            {{ t("settings.email_info_no_smtp") }}
+            {% if not login_mails %}{{ t("settings.email_info_no_smtp") }}{% endif %}
             {% endif %}
+            {% if login_mails %}{{ t("settings.email_info_new_login") }}{% endif %}
             <div id="email-status" class="avatar-status"></div>
           </div>
         </div>

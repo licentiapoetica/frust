@@ -214,6 +214,7 @@ fn window(kind: &str) -> (i64, i64, bool) {
         "password_reset_request" => (1440, 1, false),
         "password_reset_execution" => (60, 5, false),
         "session_password" => (1440, 5, true),
+        crate::devices::MAIL_KIND => (1440, crate::devices::MAILS_PER_DAY, false),
         _ => (RATE_LIMIT_WINDOW_MINUTES, MAX_ATTEMPTS, true),
     }
 }
