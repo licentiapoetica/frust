@@ -375,7 +375,7 @@ pub const SETTINGS: &[Setting] = &[
     sw("websrv.enable_danmaku", "Comments & social", "Danmaku", "Comments scrolling over videos.", true),
     sw("websrv.enable_global_chat", "Comments & social", "Chat", "The site-wide chat.", false),
     sw("websrv.private_messages", "Comments & social", "Direct messages", "Members message each other, end-to-end encrypted.", false),
-    sw("websrv.dm_attachments", "Comments & social", "Files in direct messages", "Members attach files to direct messages.", true),
+    sw("websrv.dm_attachments", "Comments & social", "Files in direct messages", "Members attach files to direct messages.", false),
     sw(
         "websrv.dm_unencrypted",
         "Comments & social",

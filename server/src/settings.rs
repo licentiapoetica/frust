@@ -101,7 +101,7 @@ impl Settings {
                 bypass_duplicate_check: false,
                 protect_files: false,
                 private_messages: true,
-                dm_attachments: true,
+                dm_attachments: false,
                 dm_unencrypted: false,
                 default_layout: "modern".into(),
                 enable_pdf: false,
