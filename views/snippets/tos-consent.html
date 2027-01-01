@@ -20,5 +20,5 @@
   </div>
 </div>
 <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}" data-vars='{{ page_vars()|tojson }}'></script>
-<script src="/s/js/views/snippets/tos-consent.js?v={{ mtime("/public/s/js/views/snippets/tos-consent.js") }}" data-marked="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}"></script>
+<script src="/s/js/views/snippets/tos-consent.js?v={{ mtime("/public/s/js/views/snippets/tos-consent.js") }}" {% if tos_read %}data-read {% endif %}data-marked="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}"></script>
 {% endif %}

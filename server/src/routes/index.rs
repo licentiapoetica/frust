@@ -1054,7 +1054,7 @@ async fn how_search_works(st: AppState, req: Req) -> Res {
 /// registering (snippets/tos-consent.html, tos-consent.js).
 async fn tos_texts(st: AppState, _req: Req) -> Res {
     let s = st.settings.get();
-    Ok(crate::http::json_resp(&json!({ "success": true, "rules": s.rules_text, "terms": s.terms_text }), 200))
+    Ok(crate::http::json_resp(&json!({ "success": true, "rules": s.rules_text, "terms": s.terms_text, "version": st.settings.tos_version() }), 200))
 }
 
 async fn rules(st: AppState, req: Req) -> Res {

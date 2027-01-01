@@ -186,6 +186,13 @@ impl Settings {
     pub fn protect_files(&self) -> bool {
         self.inner.read().protect_files
     }
+    /// Which rules and terms these are: in the `tos_read` cookie of who has read them, so a changed text
+    /// is read again (snippets/tos-consent.html).
+    pub fn tos_version(&self) -> String {
+        let s = self.inner.read();
+        crate::util::sha256(&format!("{}\0{}", s.rules_text.trim(), s.terms_text.trim()))[..16].to_string()
+    }
+
     pub fn private_messages(&self) -> bool {
         self.inner.read().private_messages
     }

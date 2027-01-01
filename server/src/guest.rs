@@ -619,6 +619,13 @@ mod tests {
             assert!(p.status == 403 && p.body.contains("rules and terms"), "{}", p.body);
         }
         assert_eq!(upload(&t, GIF, &[]).await.status, 200);
+        // who has read them before finds the box ticked, until one of the texts changes
+        let ticked = async |version: &str| t.get("/upload", Some(&format!("tos_read={version}"))).await.body.contains("name=\"tos\" value=\"1\" checked");
+        let version = t.st.settings.tos_version();
+        assert!(t.get("/api/v2/tos", None).await.body.contains(&version));
+        assert!(ticked(&version).await && !ticked("").await && !ticked("other").await);
+        t.st.settings.update(|s| s.rules_text = "No cats.".into());
+        assert!(!ticked(&version).await && ticked(&t.st.settings.tos_version()).await);
         let bob = format!("session={}", t.login(11).await);
         for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
             for path in ["/", "/upload"] {
