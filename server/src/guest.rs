@@ -132,9 +132,18 @@ async fn account(st: &AppState) -> anyhow::Result<i64> {
     )
     .execute(&mut *tx)
     .await?;
-    sql!("INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (", id, ", ", CREDENTIAL, ", ", FINGERPRINT, ") ON CONFLICT DO NOTHING")
-        .execute(&mut *tx)
-        .await?;
+    // (an account that had it and was renamed gives it up)
+    sql!(
+        "INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (",
+        id,
+        ", ",
+        CREDENTIAL,
+        ", ",
+        FINGERPRINT,
+        ") ON CONFLICT (fingerprint) DO UPDATE SET user_id = EXCLUDED.user_id"
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(id.into())
 }
@@ -352,6 +361,8 @@ mod tests {
         let Some(t) = with_guests(|_| {}).await else { return };
         sqlx::raw_sql(
             "INSERT INTO \"user\" (id, login, \"user\", password, admin, is_moderator, activated) VALUES (77, 'anonymous', 'anonymous', '!', false, false, true);
+             INSERT INTO \"user\" (id, login, \"user\", password, admin, is_moderator, activated) VALUES (78, 'anon_guest', 'anon_guest', '!', false, false, true);
+             INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (78, 'guest!', 'SHA256:guest');
              UPDATE items SET username = 'anonymous', visibility = 2 WHERE id = 3",
         )
         .execute(t.db())
