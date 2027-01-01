@@ -2,7 +2,10 @@
 // themselves (views/dynamic-page.js), the rules and terms before registering (tos-consent.js) and the
 // preview of their editor (views/admin/page-text.js), so the preview shows what visitors get.
 //   f0ckPageMarkdown(text, { headingShift: 3 })   # becomes <h4>, ## <h5>, ... (w0bm)
+//   f0ckPageMarkdown(text, { vars: {...} })       other values for the placeholders ({{user}}, ...)
+// The placeholders' values for this visitor come with the script tag (data-vars, server/src/page_vars.rs).
 // null while marked.min.js isn't loaded.
+window.f0ckPageVars = JSON.parse((document.currentScript && document.currentScript.dataset.vars) || 'null') || window.f0ckPageVars || {};
 window.f0ckPageMarkdown = function (text, opts) {
   'use strict';
   if (typeof marked === 'undefined') return null;
@@ -66,8 +69,28 @@ window.f0ckPageMarkdown = function (text, opts) {
     return out.join('\n');
   }
 
+  // {{user}}, {{commit:unknown}}: the value, else the text after the colon. In texts (code too) as
+  // plain text, in addresses encoded (Markdown has written { } as %7B %7D there).
+  var vars = (opts && opts.vars) || window.f0ckPageVars;
+  function fill(str, address) {
+    return str.replace(/(?:\{|%7B){2}(?:\s|%20)*(user|display_name|commit|domain)(?:\s|%20)*(?::((?:(?!%7B|%7D)[^{}\n])*))?(?:\}|%7D){2}/gi, function (m, name, other) {
+      var value = vars[name.toLowerCase()] || '';
+      if (!address) return value || (other || '').trim();
+      if (value) return encodeURIComponent(value);
+      try { return encodeURIComponent(decodeURIComponent(other || '').trim()); } catch (e) { return ''; }
+    });
+  }
+
   // Cleaned in a document of its own: nothing in it loads or runs before it is clean
   var body = new DOMParser().parseFromString(marked.parse(ownMarks(text), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
+  // (before the cleaning, so that sees the addresses as they will be)
+  var texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) texts.currentNode.data = fill(texts.currentNode.data);
+  body.querySelectorAll('[href], [src], [title], [alt]').forEach(function (el) {
+    ['href', 'src', 'title', 'alt'].forEach(function (a) {
+      if (el.hasAttribute(a)) el.setAttribute(a, fill(el.getAttribute(a), a === 'href' || a === 'src'));
+    });
+  });
   body.querySelectorAll('script,iframe,object,embed,form,button,select,textarea,meta,link,base,style,input:not([type="checkbox"][disabled])').forEach(function (el) { el.remove(); });
   body.querySelectorAll('*').forEach(function (node) {
     Array.from(node.attributes).forEach(function (attr) {

@@ -209,6 +209,12 @@ fn opt_lang(state: &State, lang: Option<String>) -> Option<String> {
     lang.or_else(|| state.lookup("__date_lang").and_then(|v| v.as_str().map(str::to_string)))
 }
 
+fn page_vars(state: &State) -> Value {
+    let text = |k: &str| state.lookup(k).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    let session = state.lookup("session").and_then(|v| serde_json::to_value(v).ok()).unwrap_or_default();
+    crate::page_vars::values(&session, &text("git_hash"), &text("domain"))
+}
+
 pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static> {
     let mut env = Environment::new();
     // The project directory (views/ sits in it): mtime() paths ("/public/...") are relative to it
@@ -326,6 +332,10 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
     // plain text (profile descriptions) as HTML: line breaks and braille art kept (crate::comment_render)
     env.add_filter("text_html", |v: JValue| JValue::from_safe_string(crate::comment_render::text_html(&js_to_string(&v))));
     env.add_filter("js", |v: JValue| JValue::from_safe_string(crate::util::json_for_script(&Value::String(js_to_string(&v)))));
+    // The placeholders of the text pages (crate::page_vars): their values for this visitor, and a
+    // text with them filled in
+    env.add_function("page_vars", |state: &State| to_jvalue(page_vars(state)));
+    env.add_filter("page_vars", |state: &State, v: JValue| crate::page_vars::fill(&js_to_string(&v), &page_vars(state)));
     env.add_filter("b64", |v: JValue| {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD.encode(js_to_string(&v))
@@ -1403,8 +1413,8 @@ mod tests {
     fn page_text_editor_renders() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nplain [color=#e5484d]red[/color]\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
-        let base = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
+        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nHi {{user:guest}}, `{{commit}}`\nplain [color=#e5484d]red[/color]\n\n![pic](/s/img/f0ck.png)\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
+        let base = serde_json::json!({ "domain": "f0ck.test", "git_hash": "a1b2c3d", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontends": ["f0ckm", "f0ckgle", "w0bm"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "nsfl_tag_id": 3,
             "anon_permissions_json": "{}", "captcha_scopes": [], "session": { "user": "bob", "id": 1, "admin": true, "avatar": 5 }, "tmp": {},
             "url": { "pathname": "/admin/rules", "search": "", "qs": {} }, "rules_text": text, "rules_text_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text),
@@ -1434,6 +1444,10 @@ mod tests {
             // the page itself is drawn by the same renderer
             let page = render(&rules);
             assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
+            // its placeholders: the values for the script, the plain text already filled in
+            assert!(page.contains("\"user\": \"bob\"") && page.contains("\"commit\": \"a1b2c3d\""), "{fe}");
+            assert!(fe == "f0ckm" || page.contains("Hi bob, `a1b2c3d`"), "{fe}");
+            assert!(field.contains("Hi {{user:guest}}"), "{fe}");
             if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}-rules.html")), &page).unwrap();

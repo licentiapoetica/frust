@@ -10,7 +10,7 @@
   <article class="fy-article">
     <h1>{{ tp_title }}</h1>
     {% if tp_text %}
-    <div class="dynamic-page-content fy-md" id="{{ tp_page }}-dynamic-content">{{ tp_text }}</div>
+    <div class="dynamic-page-content fy-md" id="{{ tp_page }}-dynamic-content">{{ tp_text|page_vars }}</div>
     <script id="{{ tp_page }}-raw-data" type="application/json">{{ tp_b64|safe }}</script>
     {% else %}
     {% include "frontends/f0ckyou/snippets/text-" ~ tp_page ~ ".html" %}
@@ -19,7 +19,7 @@
 </main>
 {% if tp_text %}
 <script src="/s/js/marked.min.js?v={{ mtime("/public/s/js/marked.min.js") }}"></script>
-<script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
+<script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}" data-vars='{{ page_vars()|tojson }}'></script>
 <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="{{ tp_page }}"></script>
 {% endif %}
 {% include "frontends/f0ckyou/snippets/footer.html" %}
