@@ -2823,8 +2823,10 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     bottom: auto;
     z-index: 1030;
     display: grid !important;
-    grid-template-columns: auto minmax(0, 1fr) !important;
+    /* the buttons keep their width, the brand is cut off before they would cover it */
+    grid-template-columns: minmax(0, 1fr) auto !important;
     grid-template-areas: "brand nav" !important;
+    container: v2-navbar / inline-size;
     align-items: center;
     gap: 4px 6px;
     padding: 0 6px 0 0;
@@ -2833,6 +2835,8 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
   .navbar.navbar-expand-lg > .navbar-brand {
     grid-area: brand !important;
     align-self: stretch;
+    justify-self: start;
+    max-width: 100%;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -2931,6 +2935,32 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
   /* f0ck.css left 45px under the metadata for the bottom navbar */
   .metadata {
     margin-bottom: 0 !important;
+  }
+  /* each box as wide as its text, the rows filled up: in two columns the longer texts wrapped and
+     left their neighbours half empty */
+  .container .metadata {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .container .metadata > .badge {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .container .metadata > #tags {
+    flex-basis: 100%;
+  }
+}
+/* very narrow (also a phone with a large text size, which zooms the page): smaller buttons, so the
+   brand still fits beside them */
+@container v2-navbar (max-width: 310px) {
+  .navbar.navbar-expand-lg :is(.navbar-nav, ul.navbar-nav-guests) {
+    gap: 2px;
+  }
+  .navbar.navbar-expand-lg .nav-link:not(.user) {
+    min-width: 28px;
+    padding: 0 4px;
+    font-size: 12px;
   }
 }
 
