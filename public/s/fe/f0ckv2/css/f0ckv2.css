@@ -17,15 +17,53 @@ body {
   overscroll-behavior-y: auto;
 }
 
-/* dropdowns also open with the keyboard (and on touch, where :hover is sticky anyway) */
-.navbar .nav-item:focus-within .dropdown-menu {
+/* The navbar's dropdowns open by a click (.v2-open, f0ck.js <navbar dropdowns>). Without JavaScript
+   on hover (f0ck.css) and with the keyboard. */
+html.no-js .navbar .nav-item:focus-within .dropdown-menu,
+html:not(.no-js) .navbar .nav-item.v2-open > .dropdown-menu {
   display: block;
 }
 
-.dropdown:focus-within .nav-link {
+html:not(.no-js) .navbar .nav-item:not(.v2-open) > .dropdown-menu {
+  display: none;
+}
+
+html.no-js .dropdown:focus-within .nav-link,
+.dropdown.v2-open .nav-link {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   background-color: var(--nav-link-hover-bg);
+}
+
+/* hovered but closed: the button keeps its corners */
+html:not(.no-js):not([theme^="f0ck95"]) .dropdown:not(.v2-open):hover > .nav-link {
+  border-bottom-left-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+
+/* the arrow turns while the menu is open (a box of its own, so it turns around its middle) */
+.nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
+  content: "\25bc";
+  display: inline-block;
+  margin-left: 1ch;
+  transition: transform .25s ease;
+}
+
+.dropdown.v2-open > .nav-link[data-toggle="dropdown"]::after {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
+    transition: none;
+  }
+}
+
+/* no arrows where there is no room for them (f0ck.css) */
+@media (max-width: 1240px) {
+  .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
+    display: none;
+  }
 }
 
 /* ── grid thumbnails (was an inline background-image) ─────────────────────── */
@@ -1849,16 +1887,7 @@ a.v2-nrow:hover {
   padding: 5px;
 }
 
-/* the navbar's bell: unread count, and the panel, opened by a click (.v2-nopen) as in f0ckm;
-   without JavaScript it opens on hover like the other dropdowns */
-html:not(.no-js) #notifs:not(.v2-nopen) > .v2-npanel {
-  display: none;
-}
-
-html:not(.no-js) #notifs.v2-nopen > .v2-npanel {
-  display: block;
-}
-
+/* the navbar's bell: its panel */
 #notifs > .v2-npanel {
   width: 360px;
   max-width: calc(100vw - 12px);
@@ -2617,6 +2646,7 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
 }
 /* theme / filter / mode / frontend side by side */
 .navbar .nav-item:hover > .dropdown-menu.v2-megamenu,
+html:not(.no-js) .navbar .nav-item.v2-open > .dropdown-menu.v2-megamenu,
 .navbar .nav-item:focus-within > .dropdown-menu.v2-megamenu {
   display: grid;
 }
@@ -2873,12 +2903,6 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     max-width: calc(100vw - 12px);
     max-height: calc(100vh - 120px);
     overflow-y: auto;
-  }
-  .navbar .nav-item.v2-open > .dropdown-menu {
-    display: block;
-  }
-  .navbar .nav-item.v2-open > .dropdown-menu.v2-megamenu {
-    display: grid;
   }
   .container {
     padding-bottom: 15px;

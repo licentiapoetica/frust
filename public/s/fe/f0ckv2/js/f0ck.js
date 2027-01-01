@@ -54,6 +54,44 @@ const v2SetPageSize = n => {
   try { localStorage.setItem('v2PageSize', n); } catch { /* ignore */ }
 };
 
+// <navbar dropdowns> with JavaScript a click opens one (.v2-open) and the next click closes it; the
+// links they are (/settings, the profile, ...) stand in the menus too and are followed without
+// JavaScript, where the menus open on hover. Other scripts: v2Dropdown.close(), and the event
+// v2:dropdown before one opens.
+window.v2Dropdown = (() => {
+  const TOGGLE = '.navbar .nav-item.dropdown > [data-toggle="dropdown"]';
+  const opened = () => document.querySelector('.navbar .nav-item.v2-open');
+  const set = (li, open) => {
+    li.classList.toggle('v2-open', open);
+    li.querySelector('[data-toggle="dropdown"]').setAttribute('aria-expanded', open);
+  };
+  const close = () => { const li = opened(); if(li) set(li, false); };
+  document.addEventListener('click', e => {
+    if(e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const li = e.target.closest(TOGGLE)?.parentElement;
+    const was = opened();
+    if(li) {
+      e.preventDefault();
+      close();
+      if(li === was) return;
+      document.dispatchEvent(new CustomEvent('v2:dropdown', { detail: li }));
+      set(li, true);
+      return;
+    }
+    // elsewhere, or a link of the menu (the themes stay, to try them out; the bell's panel: notifs.js)
+    const inside = was?.contains(e.target);
+    if(!inside || (e.target.closest('a[href]:not([data-theme])') && !e.target.closest('.v2-npanel'))) close();
+  });
+  document.addEventListener('keydown', e => {
+    const li = e.key === 'Escape' && opened();
+    if(!li) return;
+    close();
+    li.querySelector('[data-toggle="dropdown"]').focus();
+  });
+  return { close };
+})();
+// </navbar dropdowns>
+
 window.v2Page.onPage(() => {
   document.querySelectorAll('div.posts > a').forEach(v2CheckThumb);
   // the item's view, for every page shown (f0ck-core.js; the first one counts there by itself)
@@ -648,24 +686,6 @@ window.v2Page.onPage(() => {
   }
   // </report>
 
-  // <touch dropdowns> no hover on touch screens: the first tap on a navbar dropdown opens it
-  // (.v2-open), a second tap follows its link; a tap anywhere else closes it
-  const touch = window.matchMedia ? window.matchMedia('(hover: none)') : { matches: false };
-  v2On(document, 'click', e => {
-    const open = [...document.querySelectorAll('.navbar .nav-item.v2-open')];
-    const t = e.target.closest('.navbar .nav-item.dropdown > [data-toggle="dropdown"]');
-    if(!t || !touch.matches) {
-      if(!e.target.closest('.navbar .nav-item.v2-open')) open.forEach(li => li.classList.remove('v2-open'));
-      return;
-    }
-    const li = t.parentElement;
-    if(li.classList.contains('v2-open')) return;
-    e.preventDefault();
-    open.forEach(o => o.classList.remove('v2-open'));
-    li.classList.add('v2-open');
-  });
-  // </touch dropdowns>
-
   // <soft view switch> filter and mode change the listing in place, without reloading the page.
   // Listings load again (<navigation>); on an item page they only refresh prev/next
   // (the player keeps playing).
@@ -958,6 +978,7 @@ window.v2Page.onPage(() => {
     if(!a || !a.href) return false;
     if(a.target && a.target !== '_self') return false;
     if(a.hasAttribute('download') || a.closest('[data-no-ajax]')) return false;
+    if(a.matches('.navbar [data-toggle="dropdown"]')) return false; // opens its menu
     const raw = a.getAttribute('href') || '';
     if(!raw || raw.startsWith('#') || /^(javascript|mailto|tel):/i.test(raw)) return false;
     let u;

@@ -1,4 +1,5 @@
-{#- f0ckv2 navbar. Dropdowns open on :hover / :focus-within (no JavaScript needed). -#}
+{#- f0ckv2 navbar. Dropdowns open by a click (f0ck.js <navbar dropdowns>), without
+    JavaScript on :hover / :focus-within. -#}
 {%- set v2_themes = ["f0ck", "p1nk", "orange", "amoled", "paper", "atmos", "term", "iced", "f0ck95", "f0ck95d"] -%}
 {%- set nav_themes = (themes or [])|select("in", v2_themes)|list -%}
 {%- if tmp and tmp.user -%}
@@ -52,7 +53,7 @@
       </li>
       <li class="nav-item dropdown" id="notifs">
         <a class="nav-link v2-nav-iconlink" id="nav-notifs" href="/notifications" data-toggle="dropdown" title="notifications" aria-controls="v2-npanel"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#bell_solid"></use></svg><span class="v2-sr">notifications</span><span class="v2-ncount" id="v2-bell-count" hidden>0</span></a>
-        {#- with JavaScript a click opens it, as f0ckm's bell (notifs.js fills it); without, the two links on hover -#}
+        {#- filled by notifs.js, works as f0ckm's bell; without JavaScript only the two links -#}
         <div class="dropdown-menu v2-npanel" id="v2-npanel">
           <div class="v2-ntabs js-only">
             {% if enable_comments %}<button type="button" class="v2-ntab active" data-ntab="user">{{ t("nav.notif_tab_user") }}<span class="v2-ncount" data-ncount="user" hidden>0</span></button>{% endif %}
