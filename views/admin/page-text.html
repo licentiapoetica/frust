@@ -86,6 +86,20 @@
                     {% endfor %}
                     <button type="button" class="adm-pt-btn" data-pt-cmd="asguest" aria-pressed="false" title="The preview as visitors see it who aren't logged in">Preview as guest</button>
                 </div>
+                {#- (shown while the cursor is on a picture) #}
+                <div class="adm-pt-colors" role="group" aria-label="Picture" data-pt-pic data-pt-tools hidden>
+                    <span class="adm-pt-label">Picture:</span>
+                    {% for place, label in [("", "In the text"), ("left", "Left"), ("center", "Centre"), ("right", "Right")] %}
+                    <button type="button" class="adm-pt-btn" data-pt-place="{{ place }}" aria-pressed="false">{{ label }}</button>
+                    {% endfor %}
+                    <span class="adm-pt-label">Width:</span>
+                    {% for n in [50, 100, 200, 400] %}
+                    <button type="button" class="adm-pt-btn" data-pt-width="{{ n }}" aria-pressed="false">{{ n }}</button>
+                    {% endfor %}
+                    <button type="button" class="adm-pt-btn" data-pt-width="" aria-pressed="false">Original</button>
+                    <label class="adm-pt-own">Other <input type="text" maxlength="6" placeholder="px or %" autocomplete="off" data-pt-pic-own></label>
+                    <button type="button" class="adm-pt-btn" data-pt-cmd="ownwidth">Set</button>
+                </div>
             </div>
             <div class="adm-pt-panes" data-pt-panes data-mode="split">
                 {#- (the line break after the tag isn't part of the text; without it the text's own first one would be lost) #}
@@ -132,6 +146,7 @@
                 <div><dt>Text for visitors who aren't logged in</dt><dd><code>{% raw %}Hello {{user:guest}}{% endraw %}</code></dd></div>
                 <div><dt>Link</dt><dd><code>[text](https://example.com)</code></dd></div>
                 <div><dt>Image</dt><dd><code>![description](/path/picture.png)</code></dd></div>
+                <div><dt>Image, placed and sized (left, center, right; pixels or %)</dt><dd><code>![description](/path/picture.png "right 100")</code></dd></div>
                 <div><dt>Lists</dt><dd><code>- a point
                     1. a numbered point</code></dd></div>
                 <div><dt>Greentext</dt><dd><code>&gt;like this</code></dd></div>

@@ -371,3 +371,35 @@ html:not(.no-js):not(.w0bm-nojs) .f0ck-replace-form input[type="file"] {
 /* the player the thumbnails stand in for (its box keeps its own background) */
 body.f0ck-skimming :is(.media-object, .w0bm-media, .fy-player, .fg-media, .ch-media) * { visibility: hidden !important; }
 body.onara-modal-open > .f0ck-skim { z-index: 100000; }
+
+/* Text pages (/about, /rules, /terms): pictures with a size or a place (page-markdown.js) */
+img.page-img {
+  max-width: 100%;
+  height: auto;
+}
+
+img.page-img-left {
+  float: left;
+  margin: 0 16px 8px 0;
+}
+
+img.page-img-right {
+  float: right;
+  margin: 0 0 8px 16px;
+}
+
+img.page-img-center {
+  display: block;
+  margin: 0 auto;
+}
+
+/* Text runs beside such a picture up to the next line (---) or the end of the page */
+:is(.dynamic-page-content, .w0bm-md) hr {
+  clear: both;
+}
+
+:is(.dynamic-page-content, .w0bm-md)::after {
+  content: "";
+  display: block;
+  clear: both;
+}
