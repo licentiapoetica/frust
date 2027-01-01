@@ -2,11 +2,15 @@
 //! Also covers debug/thumbnailer.mjs (`--all`), debug/blur_existing_thumbnails.mjs
 //! (`--blur --missing`) and scripts/recreate_covers.mjs (`--audio`).
 //!
+//! The same for many items from the browser, going on after a restart: /admin/thumbnails
+//! ([`crate::media::regen`], which also does the work here).
+//!
 //! Flash items are always skipped: their thumbnails come from the Ruffle snapshot.
 
 use super::Args;
 use crate::db::{Row, RowExt, Sql};
-use crate::media::{mime, queue};
+use crate::media::mime;
+use crate::media::regen::{self, Outcome};
 use crate::sql;
 use crate::state::AppState;
 use anyhow::Result;
@@ -124,28 +128,14 @@ pub async fn run(st: &AppState, args: &Args) -> Result<i32> {
             }
         }
         processed += 1;
-        if blur_only {
-            if queue::gen_blurred_thumbnail(&cfg, id, false).await {
-                println!("[{id}] ✓ Blurred thumbnail regenerated");
-            } else {
-                println!("[{id}] ✗ FAILED (see log)");
+        println!("[{id}] Regenerating: {dest} ({mime_type})");
+        match regen::one(st, id, &dest, &mime_type, &src, blur_only).await {
+            Outcome::Made => println!("[{id}] ✓ Regenerated"),
+            Outcome::Failed => {
+                println!("[{id}] ✗ FAILED, the old thumbnail stays if there was one (see log)");
                 failed += 1;
             }
-        } else {
-            println!("[{id}] Regenerating: {dest} ({mime_type})");
-            let r = queue::gen_thumbnail(&cfg, &dest, &mime_type, id, &src, false, queue::thumb_size(0)).await;
-            if mime_type.starts_with("audio/") {
-                sql!("UPDATE items SET has_coverart = ", r.cover_extracted, " WHERE id = ", id as i32).execute(&st.db).await?;
-                println!("[{id}] ✓ {}", if r.cover_extracted { "Cover art extracted and saved" } else { "No cover art found, placeholder generated" });
-            } else if r.ok {
-                println!("[{id}] ✓ Thumbnail regenerated");
-            } else {
-                println!("[{id}] ✗ Thumbnail failed, placeholder written");
-                failed += 1;
-            }
-            if queue::gen_blurred_thumbnail(&cfg, id, false).await {
-                println!("[{id}] ✓ Blurred thumbnail regenerated");
-            }
+            Outcome::Skipped => println!("[{id}] Skipped (nothing here to make it from)"),
         }
         // Checkpoint for --resume
         let _ = std::fs::write(state_file(st), serde_json::json!({ "lastId": id, "timestamp": chrono::Utc::now().to_rfc3339() }).to_string());

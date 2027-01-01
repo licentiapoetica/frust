@@ -9,6 +9,7 @@ pub mod mime;
 pub mod multipart;
 pub mod preview;
 pub mod queue;
+pub mod regen;
 pub mod transcode;
 pub mod youtube_cookies;
 

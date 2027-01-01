@@ -11,6 +11,7 @@
 //! * `chatbots` — /admin/chatbots, the chat bots and who may use their admin commands
 //!   (crate::bot::config)
 //! * `bans` — ban lists and (un)ban APIs, per-user IP history
+//! * `thumbnails` — /admin/thumbnails, new thumbnails for many items (crate::media::regen)
 //! * `users` — user management and admin impersonation
 //! * `upload_page` — GET /upload
 //!
@@ -28,6 +29,7 @@ mod maintenance;
 pub(crate) mod permissions;
 mod scrapers;
 mod site_settings;
+mod thumbnails;
 mod upload_page;
 mod users;
 pub(crate) use users::delete_account;
@@ -51,6 +53,7 @@ pub fn register(r: &mut Router) {
     chatbots::register(r);
     permissions::register(r);
     bans::register(r);
+    thumbnails::register(r);
     users::register(r);
     upload_page::register(r);
 }
