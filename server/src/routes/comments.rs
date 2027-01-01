@@ -1682,7 +1682,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             "backlinks": backlinks.get(&id).cloned().unwrap_or_default(),
             "replied_by": replied_by.get(&id).cloned().unwrap_or_default(),
             "can_delete": can_mod || (own && can_delete_own),
-            // the "?" next to a guest's name (snippets/guest-menu.html)
+            // the arrow next to a guest's name (snippets/guest-menu.html)
             "guest_menu": can_ban && c.str("username") == Some(crate::guest::LOGIN),
             "can_report": can_report && !own,
             "replies": [],

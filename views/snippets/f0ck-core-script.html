@@ -15,6 +15,6 @@
 <script src="/s/js/admin-confirm.js?v={{ mtime("/public/s/js/admin-confirm.js") }}"></script>
 {% endif %}
 {% if session and session.can is defined and session.can and session.can.mod_ban %}
-{#- the "?" next to the names of who posts without an account (crate::guest) -#}
+{#- the arrow next to the names of who posts without an account (crate::guest) -#}
 {% include "snippets/guest-menu-dialogs.html" %}
 {% endif %}

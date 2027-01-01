@@ -2339,7 +2339,7 @@ class CommentSystem {
                 ? `<a href="/user/${comment.username}" class="comment-author${shortCls}" tooltip="ID: ${authorUserId ?? ''}" ${authorUsernameColor ? `style="color: ${authorUsernameColor}"` : ''}>${this.escapeHtml(comment.display_name || comment.username)}</a>`
                 : '<span class="comment-author">System</span>');
 
-        // moderators: the "?" next to the name of somebody without an account (guest-menu.js)
+        // moderators: the arrow next to the name of somebody without an account (guest-menu.js)
         const guestMenu = (!isAnonGuest && comment.username === 'anonymous' && window.f0ckSession?.can?.mod_ban && window.f0ckGuestMenu)
             ? window.f0ckGuestMenu('comment', comment.id) : '';
 

@@ -3,7 +3,7 @@
 //! log; `id`), so the address itself is in no link.
 //!
 //! * `/mod/guest/<kind>/<id>`: everything from that address, bans, deleting. Looking is in the audit log.
-//! * `/api/v2/guests/ban` (GET: is it banned), `/ban`, `/unban`, `/delete`: the "?" next to a guest's name
+//! * `/api/v2/guests/ban` (GET: is it banned), `/ban`, `/unban`, `/delete`: the arrow next to a guest's name
 //!   (snippets/guest-menu.html, guest-menu.js) and the page's forms.
 
 use crate::db::{Row, RowExt};

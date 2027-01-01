@@ -627,7 +627,7 @@ mod tests {
         t.finish().await;
     }
 
-    /// A moderator's "?" next to a guest's name: the page of the address, bans of it and its subnet,
+    /// A moderator's arrow next to a guest's name: the page of the address, bans of it and its subnet,
     /// deleting what came from it. Nobody else sees any of it, and another address keeps its posts.
     #[tokio::test]
     async fn guests_are_banned_from_their_posts() {

@@ -417,7 +417,7 @@
                                             {{ (act.user or act.login) }}
                                         </a>
                                         {#- posted without an account: everything from that address (routes/mod_guests.rs) -#}
-                                        {% if act.fingerprint == "SHA256:guest" and act.ip %}<a href="/mod/guest/log/{{ act.id }}" class="adm-bans-target-link" title="Everything from this address">?</a>{% endif %}
+                                        {% if act.fingerprint == "SHA256:guest" and act.ip %}<a href="/mod/guest/log/{{ act.id }}" class="adm-bans-target-link" title="Show post history">&#9656;</a>{% endif %}
                                     {% else %}
                                         <span class="adm-bans-muted">UID: {{ act.user_id }}</span>
                                     {% endif %}

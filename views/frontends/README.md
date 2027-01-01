@@ -73,7 +73,7 @@ comment, tag and upload (`server/src/guest.rs`). They have no session: every tem
 (`snippets/cap-gate.html`) is included for everyone. Polls, files in comments, uploads by link and
 private uploads need an account.
 
-**The "?" next to a guest's name** (moderators with "Ban": `server/src/routes/mod_guests.rs`). Comments have it
+**The arrow next to a guest's name** (moderators with "Ban": `server/src/routes/mod_guests.rs`). Comments have it
 in the shared part. An item page puts it behind the uploader's name:
 `{% if guest_upload %}{{ guest_menu("item", item.id) }}{% endif %}`, with
 `{% from "snippets/guest-menu.html" import guest_menu %}`. Script and dialogs come with
