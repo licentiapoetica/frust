@@ -735,3 +735,22 @@ async fn delete_tag(st: AppState, mut req: Req) -> Res {
     notify(&st, "tags", &json!({ "item_id": postid, "subf0ck_id": sub_json, "fresh": true, "tags": fresh })).await;
     j(json!({ "success": reply, "tagid": tagid, "subf0ck_id": sub_json, "tags": fresh }), 200)
 }
+
+/// Takes a tag off an item that the account `user` put there (a guest's: mod_guests.rs). Whether it
+/// was there.
+pub(crate) async fn remove_as(st: &AppState, by: i64, item: i32, tag: &str, user: i32, reason: &str) -> anyhow::Result<bool> {
+    let mine = |q: &mut crate::db::Sql| {
+        q.push(" AND user_id = ").bind(user).push(" AND tag_id IN (SELECT id FROM tags WHERE lower(tag) = lower(").bind(tag).push("))");
+    };
+    let mut q = sql!("DELETE FROM album_items_tags_assign WHERE album_item_id IN (SELECT id FROM album_items WHERE item_id = ", item, ")");
+    mine(&mut q);
+    q.execute(&st.db).await?;
+    let mut q = sql!("DELETE FROM tags_assign WHERE item_id = ", item);
+    mine(&mut q);
+    if q.execute(&st.db).await? == 0 {
+        return Ok(false);
+    }
+    audit_log(st, by, "delete_tag", "item", &item.to_string(), Some(json!({ "tag": tag, "reason": reason }))).await;
+    notify_items(st, vec![item], false);
+    Ok(true)
+}

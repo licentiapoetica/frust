@@ -600,6 +600,7 @@ async fn generic(st: AppState, req: Req) -> Res {
 
     if is_item && data["item"].is_object() {
         item_template_flags(&st, &mut data, page_session, req.session());
+        crate::routes::mod_guests::mark_item(&st, &mut data, page_session).await;
         // ?meta=1: the "extract metadata" tool's tag suggestions rendered with the page, so the
         // frontends' edit dialogs (f0ckgle, f0ckyou) offer them without JavaScript too
         // (meta_fields, or meta_error with the reason). Only for whoever may manage the item.

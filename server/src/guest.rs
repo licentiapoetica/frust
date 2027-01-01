@@ -210,15 +210,26 @@ pub async fn uploads_remaining(st: &AppState, req: &Req) -> anyhow::Result<i64> 
     Ok((upload_quota(&st.cfg()) - used).max(0))
 }
 
-/// A guest's post in the activity log, with their address.
+/// A guest's address as it is kept with their posts: like everyone's (security::storable_ip), but of an
+/// IPv6 one the /64, in which a visitor picks a new address at will. So their posts stay together, and
+/// a ban of what is stored keeps them out.
+pub fn stored_ip(cfg: &Config, req: &Req) -> Option<String> {
+    crate::security::storable_ip(cfg, &crate::security::rate_key(&req.real_ip()))
+}
+
+/// A guest's post in the activity log, with their address and its subnet (hashed, to ban the range).
 pub async fn log(st: &AppState, req: &Req, me: &Session, action: &str, target_id: Option<i64>, details: Value) {
+    let ip = stored_ip(&st.cfg(), req);
+    let net = ip.as_ref().and_then(|_| crate::security::subnet_hash(&st.cfg(), &req.real_ip()));
     let q = sql!(
-        "INSERT INTO anon_activity_log (user_id, fingerprint, ip, action, target_id, details) VALUES (",
+        "INSERT INTO anon_activity_log (user_id, fingerprint, ip, subnet, action, target_id, details) VALUES (",
         me.id as i32,
         ", ",
         FINGERPRINT,
         ", ",
-        crate::security::storable_ip(&st.cfg(), &req.real_ip()),
+        ip,
+        ", ",
+        net,
         ", ",
         action,
         ", ",
@@ -614,5 +625,144 @@ mod tests {
         assert!(comment(&t, "one").await.body.contains("\"success\":true"));
         assert!(comment(&t, "two").await.body.contains("captcha_required"), "one each");
         t.finish().await;
+    }
+
+    /// A moderator's "?" next to a guest's name: the page of the address, bans of it and its subnet,
+    /// deleting what came from it. Nobody else sees any of it, and another address keeps its posts.
+    #[tokio::test]
+    async fn guests_are_banned_from_their_posts() {
+        const HIS: &str = "203.0.113.7";
+        for hashed in [false, true] {
+            let Some(t) = with_guests(|c| c["websrv"]["hash_user_ips"] = hashed.into()).await else { return };
+            let dir = t.scratch_storage();
+            let cfg = t.st.cfg();
+            assert_eq!(comment(&t, "his words").await.status, 200);
+            assert!(tag(&t, "histag").await.body.contains("\"success\":true"));
+            assert_eq!(upload(&t, GIF, &[]).await.status, 200);
+            // (every request here comes from this machine: these get another address)
+            let ip = if hashed { crate::security::hash_ip(&cfg, HIS) } else { HIS.to_string() };
+            let net = crate::security::subnet_hash(&cfg, HIS).unwrap();
+            for q in [
+                "UPDATE comments SET ip = $1 WHERE user_id IN (SELECT id FROM \"user\" WHERE login = 'anonymous')",
+                "UPDATE items SET uploader_ip = $1, active = true WHERE username = 'anonymous'",
+            ] {
+                sqlx::query(q).bind(&ip).execute(t.db()).await.unwrap();
+            }
+            sqlx::query("UPDATE anon_activity_log SET ip = $1, subnet = $2").bind(&ip).bind(&net).execute(t.db()).await.unwrap();
+            assert_eq!(comment(&t, "my words").await.status, 200);
+            let c = one::<i32>(&t, "SELECT id FROM comments WHERE content = 'his words'").await;
+            let mine = one::<i32>(&t, "SELECT id FROM comments WHERE content = 'my words'").await;
+            let item = one::<i32>(&t, "SELECT max(id) FROM items WHERE username = 'anonymous'").await;
+            let log = one::<i32>(&t, "SELECT id FROM anon_activity_log WHERE action = 'tag'").await;
+            let (root, alice) = (format!("session={}", t.login(12).await), format!("session={}", t.login(10).await));
+
+            // the menu, for staff only
+            for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+                for (path, page) in [("/2".to_string(), format!("/mod/guest/comment/{c}")), (format!("/{item}"), format!("/mod/guest/item/{item}"))] {
+                    let see = |cookies: String| {
+                        let (t, path, page) = (&t, path.clone(), page.clone());
+                        async move { t.get(&path, Some(&cookies)).await.body.contains(&format!("href=\"{page}\"")) }
+                    };
+                    assert!(see(format!("{root}; frontend={f}")).await, "{f} {path}");
+                    assert!(!see(format!("{alice}; frontend={f}")).await, "{f} {path}: a member");
+                    assert!(!see(format!("frontend={f}")).await, "{f} {path}: a guest");
+                }
+            }
+            assert_ne!(t.get(&format!("/mod/guest/comment/{c}"), Some(&alice)).await.status, 200);
+
+            for page in [format!("comment/{c}"), format!("item/{item}"), format!("log/{log}")] {
+                let p = t.get(&format!("/mod/guest/{page}"), Some(&root)).await;
+                assert_eq!(p.status, 200, "{page}");
+                for s in ["his words", "histag", &ip, &format!("value=\"i{item}\"")] {
+                    assert!(p.body.contains(s), "{page}: {s}");
+                }
+                assert!(!p.body.contains("my words"));
+            }
+            assert_eq!(t.get("/mod/guest/comment/1", Some(&root)).await.status, 404, "somebody's comment");
+            assert_eq!(one::<i64>(&t, "SELECT count(*) FROM audit_log WHERE action = 'guest_address'").await, 3);
+
+            let post = |what: &'static str, id: i32, more: &[(&'static str, String)], who: &str| {
+                let mut f = vec![("csrf_token", "testcsrf".to_string()), ("kind", "comment".to_string()), ("id", id.to_string())];
+                f.extend_from_slice(more);
+                let (t, who) = (&t, who.to_string());
+                async move {
+                    let f: Vec<(&str, &str)> = f.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                    t.post(&format!("/api/v2/guests/{what}"), &f, &who, true).await
+                }
+            };
+            let day = || ("duration", "24h".to_string());
+            let banned = |who: &'static str| {
+                let st = t.st.clone();
+                async move { crate::security::is_ip_banned(&st, who).await.is_some() }
+            };
+            assert_ne!(post("ban", c, &[day()], &alice).await.status, 200);
+            let own = post("ban", mine, &[day()], &root).await;
+            assert!(own.status == 400 && own.body.contains("your own address"), "{}", own.body);
+            assert_eq!(post("ban", c, &[], &root).await.status, 400, "no length");
+            assert!(!banned(HIS).await);
+
+            let p = post("ban", c, &[day(), ("reason", "spam".into())], &root).await;
+            assert!(p.body.contains("\"success\":true"), "{}", p.body);
+            assert!(banned(HIS).await && !banned("203.0.113.8").await);
+            let info = t.get(&format!("/api/v2/guests/ban?kind=comment&id={c}"), Some(&root)).await.body;
+            assert!(info.contains("Banned for another 24 hours: spam"), "{info}");
+            assert!(t.get(&format!("/mod/guest/item/{item}"), Some(&root)).await.body.contains("Unban"));
+            // the subnet too, and both are lifted
+            assert_eq!(post("ban", c, &[day(), ("range", "1".into())], &root).await.status, 200);
+            assert!(banned("203.0.113.8").await && !banned("203.0.114.8").await);
+            assert_eq!(post("unban", c, &[], &root).await.status, 200);
+            assert!(!banned(HIS).await && !banned("203.0.113.8").await);
+            assert_eq!(post("unban", c, &[], &root).await.status, 404);
+
+            // ticked ones, then a ban that takes the rest along
+            let p = post("delete", c, &[("posts", format!("t{log},c{mine}"))], &root).await;
+            assert!(p.body.contains("Deleted: 1 tag."), "{}", p.body);
+            assert_eq!(
+                one::<i64>(&t, "SELECT count(*) FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = 2 AND t.tag = 'histag'").await,
+                0
+            );
+            let p = post("ban", c, &[day(), ("delete", "1".into())], &root).await;
+            assert!(p.body.contains("Deleted: 1 comment, 1 upload."), "{}", p.body);
+            assert!(one::<bool>(&t, "SELECT is_deleted FROM items WHERE username = 'anonymous'").await);
+            assert_eq!(
+                one::<String>(
+                    &t,
+                    "SELECT string_agg(content, ',' ORDER BY id) FROM comments WHERE user_id IN (SELECT id FROM \"user\" WHERE login = 'anonymous')"
+                )
+                .await,
+                "[deleted],my words"
+            );
+            assert!(post("delete", c, &[("hours", "all".into())], &root).await.body.contains("Nothing to delete"));
+
+            // an address forgotten since (retention.rs)
+            sqlx::query("UPDATE comments SET ip = NULL WHERE id = $1").bind(c).execute(t.db()).await.unwrap();
+            let p = post("ban", c, &[day()], &root).await;
+            assert!(p.status == 400 && p.body.contains("No address"), "{}", p.body);
+            std::fs::remove_dir_all(dir).ok();
+            t.finish().await;
+        }
+    }
+
+    /// Of an IPv6 address the /64 is kept, so that a ban of it holds when the visitor picks another one.
+    #[tokio::test]
+    async fn ipv6_guests_stay_banned() {
+        for hashed in [false, true] {
+            let Some(t) = with_guests(|c| c["websrv"]["hash_user_ips"] = hashed.into()).await else { return };
+            assert_eq!(comment(&t, "six").await.status, 200);
+            let kept = crate::security::storable_ip(&t.st.cfg(), &crate::security::rate_key("2001:db8:0:5::1")).unwrap();
+            sqlx::query("UPDATE comments SET ip = $1 WHERE content = 'six'").bind(&kept).execute(t.db()).await.unwrap();
+            let id = one::<i32>(&t, "SELECT id FROM comments WHERE content = 'six'").await.to_string();
+            let root = format!("session={}", t.login(12).await);
+            let f = [("csrf_token", "testcsrf"), ("kind", "comment"), ("id", id.as_str()), ("duration", "1h")];
+            let p = t.post("/api/v2/guests/ban", &f, &root, true).await;
+            assert!(p.body.contains("\"success\":true"), "{}", p.body);
+            assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:5:aaaa::9").await.is_some(), "hashed: {hashed}");
+            assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:6::1").await.is_none());
+            let info = t.get(&format!("/api/v2/guests/ban?kind=comment&id={id}"), Some(&root)).await.body;
+            assert!(info.contains("\"can_lift\":true") && !info.contains("Range"), "{info}");
+            assert_eq!(t.post("/api/v2/guests/unban", &f, &root, true).await.status, 200);
+            assert!(crate::security::is_ip_banned(&t.st, "2001:db8:0:5:aaaa::9").await.is_none());
+            t.finish().await;
+        }
     }
 }

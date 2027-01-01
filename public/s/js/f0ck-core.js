@@ -256,7 +256,7 @@ window.ModAction = ModAction;
  *   run       async (password) => {...}: done before the dialog closes; what it throws is shown in it
  */
 window.f0ckAsk = (text, { yes = 'Yes', no = 'Cancel', password = null, run = null } = {}) => new Promise(done => {
-  if (document.querySelector('dialog.f0ck-ask')) { done(false); return; }
+  if (document.querySelector('dialog.f0ck-ask[open]')) { done(false); return; }
   const make = (tag, cls, content) => { const n = document.createElement(tag); n.className = cls; if (content) n.textContent = content; return n; };
   const dlg = make('dialog', 'f0ck-ask');
   const form = make('form', 'f0ck-ask-form');

@@ -17,6 +17,7 @@ pub mod halls;
 pub mod index;
 pub mod messages;
 pub mod mod_audit;
+pub mod mod_guests;
 pub mod mod_panel;
 pub mod notifications;
 pub mod nsfp;
@@ -68,6 +69,7 @@ pub fn build() -> Router {
     subscriptions::register(&mut r);
     mod_audit::register(&mut r);
     mod_panel::register(&mut r);
+    mod_guests::register(&mut r);
     reports::register(&mut r);
     warnings::register(&mut r);
     pending::register(&mut r);

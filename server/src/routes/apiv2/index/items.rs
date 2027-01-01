@@ -104,6 +104,16 @@ async fn notify_uploader(st: &AppState, username: &str, by: i64, item_id: i32, r
     Ok(())
 }
 
+/// Moves an item (its file: `dest`) to the trash, with the entry in the audit log and the live event.
+pub(crate) async fn remove_item(st: &AppState, by: i64, id: i32, dest: &str, reason: &str) -> anyhow::Result<()> {
+    sql!(r#"update "items" set active = 'false', is_deleted = true where id = "#, id).execute(&st.db).await?;
+    crate::routes::reports::resolve_for_deleted_items(st, vec![id], Some(by as i32)).await;
+    mdel::trash_item(st, id as i64, dest).await?;
+    audit_log(st, by, "delete_item", "item", &id.to_string(), Some(json!({ "filename": dest, "reason": reason }))).await;
+    notify(st, "delete_item", &json!({ "id": id })).await;
+    Ok(())
+}
+
 pub(super) async fn delete_post(st: AppState, mut req: Req) -> Res {
     let post = req.post_value().await;
     let session = req.session().cloned().unwrap_or_default();
@@ -123,14 +133,8 @@ pub(super) async fn delete_post(st: AppState, mut req: Req) -> Res {
     let (Some(id), Some(f0ck)) = (id, f0ck) else {
         return j(json!({ "success": false, "msg": format!("f0ck {}: f0ck not found", crate::util::js_num(n)) }), 200);
     };
-    sql!(r#"update "items" set active = 'false', is_deleted = true where id = "#, id).execute(&st.db).await?;
-    crate::routes::reports::resolve_for_deleted_items(&st, vec![id], Some(session.id as i32)).await;
-    let dest = f0ck.string("dest");
-    mdel::trash_item(&st, id as i64, &dest).await?;
-
     let reason = js_str(post.get("reason")).filter(|r| !r.is_empty()).unwrap_or_else(|| "No reason provided".into());
-    audit_log(&st, session.id, "delete_item", "item", &id.to_string(), Some(json!({ "filename": dest, "reason": reason }))).await;
-    notify(&st, "delete_item", &json!({ "id": id })).await;
+    remove_item(&st, session.id, id, &f0ck.string("dest"), &reason).await?;
     if let Err(e) = notify_uploader(&st, &f0ck.string("username"), session.id, id, &reason).await {
         tracing::error!("[DELETEPOST] Failed to notify uploader: {e}");
     }

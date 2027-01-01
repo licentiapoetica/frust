@@ -4526,7 +4526,8 @@ html.w0bm-nojs .cm-w0bm .cm-js {
     content: "by";
     order: 0;
 }
-.cm-w0bm .cm-author { order: 1; }
+.cm-w0bm .cm-author,
+.cm-w0bm .f0ck-guest { order: 1; }
 .cm-w0bm .cm-time {
     order: 2;
     font-size: 11.9px;

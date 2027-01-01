@@ -73,6 +73,12 @@ comment, tag and upload (`server/src/guest.rs`). They have no session: every tem
 (`snippets/cap-gate.html`) is included for everyone. Polls, files in comments, uploads by link and
 private uploads need an account.
 
+**The "?" next to a guest's name** (moderators with "Ban": `server/src/routes/mod_guests.rs`). Comments have it
+in the shared part. An item page puts it behind the uploader's name:
+`{% if guest_upload %}{{ guest_menu("item", item.id) }}{% endif %}`, with
+`{% from "snippets/guest-menu.html" import guest_menu %}`. Script and dialogs come with
+`snippets/f0ck-core-script.html`, the looks with comment-fx.css.
+
 **Palette.** Set these on `html.f0ck-shell`; they style the shared pages through `/s/css/f0ck-shell.css`:
 - `--fe-accent`, `--fe-accent-rgb`;
 - `--fe-bg`, `--fe-surface`, `--fe-surface-2`, `--fe-border`;

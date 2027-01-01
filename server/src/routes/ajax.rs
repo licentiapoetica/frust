@@ -187,6 +187,7 @@ async fn prepare_item(st: &AppState, req: &Req, data: &mut Value, itemid: &str, 
         // getf0ck already computed item.show_repost_row; keep its value
         let repost = data["item"].get("show_repost_row").cloned();
         super::index::item_template_flags(st, data, session, session);
+        super::mod_guests::mark_item(st, data, session).await;
         match repost {
             Some(v) => data["item"]["show_repost_row"] = v,
             None => {

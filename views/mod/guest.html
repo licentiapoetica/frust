@@ -1,0 +1,130 @@
+{#- Everything from the address a guest's post came from (server/src/routes/mod_guests.rs): what a profile is
+    for somebody with an account. Opening it is recorded in the audit log. Plain forms;
+    /s/js/views/mod/guest.js sends them with fetch. -#}
+{%- from "snippets/guest-ban-fields.html" import duration, spans -%}
+{%- set here = "/mod/guest/" ~ kind ~ "/" ~ post_id -%}
+{%- set may_delete = (can_comments or can_items or can_pending or can_tags) -%}
+{%- macro hidden(csrf, kind, id, back) %}
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+<input type="hidden" name="back" value="{{ back }}">
+<input type="hidden" name="kind" value="{{ kind }}">
+<input type="hidden" name="id" value="{{ id }}">
+{%- endmacro %}
+{%- macro count(list) %}<span class="adm-count">{{ list|length }}{% if list|length == shown %}+{% endif %}</span>{% endmacro %}
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-boards" id="adm-guest">
+        <h2>{{ title }}</h2>
+        <p class="adm-page-intro">Everything posted without an account from one address. That you looked is in the audit log.</p>
+        <div data-guest-live>
+        <section class="adm-section">
+            <h2 class="adm-section-title">Address</h2>
+            <div class="adm-panel">
+                <dl class="adm-board-facts">
+                    {% if name %}<div><dt>Name shown</dt><dd>{{ name }}</dd></div>{% endif %}
+                    <div><dt>IP address</dt><dd><code>{{ ip }}</code>{% if hashed %} (hashed){% endif %}</dd></div>
+                    <div><dt>First seen</dt><dd>{% if seen.first %}<time title="{{ seen.first|locale_string }}">{{ seen.first|time_ago }}</time>{% else %}unknown{% endif %}</dd></div>
+                    <div><dt>Last seen</dt><dd>{% if seen.last %}<time title="{{ seen.last|locale_string }}">{{ seen.last|time_ago }}</time>{% else %}unknown{% endif %}</dd></div>
+                    {% if range %}<div><dt>Same subnet</dt><dd>{{ neighbours }} other address{{ "" if neighbours == 1 else "es" }} posted</dd></div>{% endif %}
+                    {% if ban %}<div><dt>Ban</dt><dd>{% for l in ban.lines %}<strong>{{ l }}</strong>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endif %}
+                </dl>
+                {% if post_url %}<p><a href="{{ post_url }}">Go to the post</a></p>{% endif %}
+            </div>
+        </section>
+
+        <section class="adm-section" id="ban">
+            <h2 class="adm-section-title">Ban</h2>
+            <div class="adm-panel">
+                {% if ban and ban.can_lift %}
+                <form method="post" action="/api/v2/guests/unban" class="adm-board-deleteby" data-guest-form>{{ hidden(csrf_token, kind, post_id, here) }}<button type="submit" class="adm-btn">Unban</button></form>
+                {% endif %}
+                {% if own %}
+                <p class="adm-muted">This is your own address.</p>
+                {% else %}
+                <form method="post" action="/api/v2/guests/ban" class="adm-board-form" data-guest-form>
+                    {{ hidden(csrf_token, kind, post_id, here) }}
+                    <div class="adm-board-grid">
+                        <label class="adm-board-field"><span>Reason (they see it)</span><input type="text" name="reason" class="adm-text" maxlength="300"></label>
+                        <div class="adm-board-field"><span>For</span>{{ duration(session.admin) }}<small>Custom: m minutes, h hours, d days, w weeks, mo months, y years.{% if not session.admin %} At most 48 hours.{% endif %}</small></div>
+                    </div>
+                    {% if range %}<div class="adm-board-checks"><label><input type="checkbox" name="range" value="1"> Also the addresses around it (the whole subnet)</label></div>{% endif %}
+                    <button type="submit" class="adm-btn adm-btn-danger">{{ "Change the ban" if ban else "Ban" }}</button>
+                </form>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if may_delete %}
+        <section class="adm-section" id="delete">
+            <h2 class="adm-section-title">Delete</h2>
+            <div class="adm-panel">
+                <form method="post" action="/api/v2/guests/delete" data-guest-form data-confirm="Delete all comments, uploads and tags of that time from this address?">
+                    {{ hidden(csrf_token, kind, post_id, here) }}
+                    <label>Delete comments, uploads and tags of <select name="hours" class="adm-text adm-select">{{ spans() }}</select></label>
+                    <button type="submit" class="adm-btn adm-btn-danger">Delete</button>
+                </form>
+            </div>
+        </section>
+        {% endif %}
+
+        <form method="post" action="/api/v2/guests/delete" data-guest-form data-confirm="Delete the selected posts?">
+        {{ hidden(csrf_token, kind, post_id, here) }}
+        <section class="adm-section">
+            <h2 class="adm-section-title">Comments {{ count(comments) }}</h2>
+            <div class="adm-panel">
+                <ul class="adm-board-posts">
+                    {% for c in comments %}
+                    <li{% if c.is_deleted %} class="adm-muted"{% endif %}>
+                        {% if can_comments and not c.is_deleted %}<input type="checkbox" name="posts" value="c{{ c.id }}" aria-label="Select comment {{ c.id }}">{% endif %}
+                        <a href="/{{ c.item_id }}#c{{ c.id }}">/{{ c.item_id }}#c{{ c.id }}</a>
+                        <span class="adm-muted">{{ c.created_at|time_ago }}{% if c.is_deleted %}, deleted{% endif %}</span>
+                        {% if not c.is_deleted %}<span class="adm-board-excerpt">{{ (c.content or "")[:300] }}</span>{% endif %}
+                    </li>
+                    {% else %}<li class="adm-muted">None</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        <section class="adm-section">
+            <h2 class="adm-section-title">Uploads {{ count(items) }}</h2>
+            <div class="adm-panel">
+                <ul class="adm-board-posts">
+                    {% for i in items %}
+                    <li{% if i.is_deleted %} class="adm-muted"{% endif %}>
+                        {% if not i.is_deleted and (can_items if i.active else can_pending) %}<input type="checkbox" name="posts" value="i{{ i.id }}" aria-label="Select upload {{ i.id }}">{% endif %}
+                        {% if i.thumb %}<a href="/{{ i.id }}"><img class="adm-guest-thumb" src="{{ i.thumb }}" alt="" width="48" height="48" loading="lazy"></a>{% endif %}
+                        {% if i.active and not i.is_deleted %}<a href="/{{ i.id }}">/{{ i.id }}</a>{% else %}<span>/{{ i.id }}</span>{% endif %}
+                        <span class="adm-muted">{{ i.created_at|time_ago }}, {{ i.mime }}{% if i.is_deleted %}, deleted{% elif not i.active %}, waiting for approval{% endif %}</span>
+                        {% if i.title %}<span class="adm-board-excerpt">{{ i.title }}</span>{% endif %}
+                    </li>
+                    {% else %}<li class="adm-muted">None</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        <section class="adm-section">
+            <h2 class="adm-section-title">Tags {{ count(tags) }}</h2>
+            <div class="adm-panel">
+                <ul class="adm-board-posts">
+                    {% for t in tags %}
+                    <li{% if not t.stands %} class="adm-muted"{% endif %}>
+                        {% if can_tags and t.stands %}<input type="checkbox" name="posts" value="t{{ t.id }}" aria-label="Select the tag {{ t.tag }}">{% endif %}
+                        <a href="/{{ t.item_id }}">/{{ t.item_id }}</a>
+                        <span class="adm-board-excerpt">{{ t.tag }}</span>
+                        <span class="adm-muted">{{ t.created_at|time_ago }}{% if not t.stands %}, gone{% endif %}</span>
+                    </li>
+                    {% else %}<li class="adm-muted">None</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        {% if may_delete and (comments or items or tags) %}<button type="submit" class="adm-btn adm-btn-danger">Delete the selected</button>{% endif %}
+        </form>
+        </div>
+    </div>
+    <script src="/s/js/views/mod/guest.js?v={{ mtime("/public/s/js/views/mod/guest.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

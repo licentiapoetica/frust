@@ -15,6 +15,7 @@
     checkbox). With JavaScript public/s/js/comments-shared.js does the same in place and swaps in
     [data-cm-region] parts from /api/comments/<id>/html (views/comments-fragment.html), also when a
     comment arrives live. -#}
+{%- from "snippets/guest-menu.html" import guest_menu -%}
 {%- from "snippets/comment-poll.html" import poll -%}
 {%- set s = comment_section -%}
 {%- set cm = (cm if (cm is defined and cm) else {}) -%}
@@ -66,7 +67,7 @@
   <div class="cm-main">
     <header class="cm-meta">
       {% if c.is_pinned %}<span class="cm-pin-badge" title="{{ w.pinned }}">{% if x.icons %}<i class="fa-solid fa-thumbtack"></i>{% else %}{{ w.pinned }}{% endif %}</span>{% endif %}
-      {% if c.username %}<a class="cm-author{% if c.username_color %} cm-colored{% endif %}" href="/user/{{ c.username|lower|encode_uri_component }}"{% if c.username_color %} style="--user-color: {{ c.username_color }}"{% endif %}>{{ c.name }}</a>{% else %}<span class="cm-author cm-anon">{{ c.name or w.anonymous }}</span>{% endif %}
+      {% if c.username %}<a class="cm-author{% if c.username_color %} cm-colored{% endif %}" href="/user/{{ c.username|lower|encode_uri_component }}"{% if c.username_color %} style="--user-color: {{ c.username_color }}"{% endif %}>{{ c.name }}</a>{% else %}<span class="cm-author cm-anon">{{ c.name or w.anonymous }}</span>{% if c.guest_menu %}{{ guest_menu("comment", c.id) }}{% endif %}{% endif %}
       <a class="cm-time" href="#c{{ c.id }}" title="{{ c.iso }}" data-iso="{{ c.iso }}">{{ c.timeago }}</a>
       <a class="cm-id" href="#c{{ c.id }}">{{ x.id_prefix }}{{ c.id }}</a>
       {% if c.backlinks %}<span class="cm-backlinks">{% for b in c.backlinks %}<a href="#c{{ b }}" class="comment-context-link cm-backlink" data-id="{{ b }}">&gt;&gt;{{ b }}</a>{% if not loop.last %} {% endif %}{% endfor %}</span>{% endif %}

@@ -629,6 +629,10 @@ html[theme="f0ck95d"] .cm-f0ckv2 > summary.cm-summary {
   min-height: 24px;
   font-size: 12px;
 }
+.cm-f0ckv2 .f0ck-guest {
+  order: 1;
+}
+
 .cm-f0ckv2 .cm-author {
   order: 1;
   font-weight: bold;
