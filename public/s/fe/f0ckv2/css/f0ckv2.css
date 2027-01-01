@@ -1689,64 +1689,253 @@ a.v2-chip.active {
   color: #ff6b6b;
 }
 
-/* ── notifications ─────────────────────────────────────────────────────────── */
-.v2-notifs-page .v2-tabs a.active {
-  text-decoration: underline;
+/* ── notifications: the page (notifications.html) and the bell's panel (navbar.html), notifs.js ── */
+.v2-ntabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--black);
 }
 
-table.v2-notif-table {
-  margin: 0;
+.v2-ntab {
+  padding: 0 10px;
+  border: 1px solid var(--black);
+  color: var(--accent);
+  background-color: var(--nav-bg);
+  background-image: linear-gradient(to bottom, var(--nav-link-background-linear-gradient));
+  font: inherit;
+  line-height: 1.7;
+  text-transform: lowercase;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-table.v2-notif-table td {
+.v2-ntab:hover,
+.v2-ntab.active {
+  background-color: var(--nav-link-hover-bg);
+  text-decoration: none;
+}
+
+.v2-ntab.active {
+  border-color: var(--accent);
+}
+
+.v2-ncount {
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: .85em;
+  font-weight: bold;
+  color: #fff;
+  background: var(--badge-nsfw);
+}
+
+.v2-ncount[hidden] {
+  display: none;
+}
+
+.v2-nlist {
   text-align: left;
-  line-height: 1.5;
 }
 
-td.v2-notif-thumb {
-  width: 48px;
+.v2-nrow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  margin: 5px;
+  padding: 5px 6px 5px 8px;
+  color: var(--white);
+  background: var(--badge-bg);
+  border: 1px solid var(--black);
+  text-decoration: none;
+  line-height: 1.4;
 }
 
-td.v2-notif-thumb img {
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
+a.v2-nrow:hover {
+  color: var(--white);
+  background: var(--dropdown-item-hover);
+  text-decoration: none;
+}
+
+.v2-nrow.v2-unread {
+  padding-left: 6px;
+  border-left: 3px solid var(--accent);
+}
+
+.v2-nrow.v2-nhl {
+  border-color: var(--accent);
+}
+
+.v2-nthumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  overflow: hidden;
   background: var(--gray);
 }
 
-td.v2-notif-time {
-  white-space: nowrap;
-  opacity: .7;
-  width: 1%;
+.v2-nthumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-tr.v2-unread td.v2-notif-text {
+/* outside the visitor's mode: blurred until the mouse is over it, or for good after a click */
+.v2-nthumb.v2-nblur:not(:hover) img {
+  filter: blur(8px);
+}
+
+.v2-nicon {
+  width: 24px;
+  height: 24px;
+  fill: var(--accent);
+}
+
+.v2-ntext {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+
+.v2-nhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v2-nwho {
+  color: var(--accent);
+  min-width: 0;
+}
+
+.v2-nwho.v2-ncolor {
+  color: var(--user-color);
+}
+
+.v2-unread .v2-nwho {
   font-weight: bold;
 }
 
-tr.v2-unread td:first-child {
-  box-shadow: inset 2px 0 0 var(--accent);
+.v2-ntime {
+  flex: none;
+  font-size: 12px;
+  opacity: .7;
 }
 
-/* navbar notification counter */
-#nav-notifs.v2-has-notifs {
-  color: var(--accent);
-  box-shadow: inset 0 -2px 0 var(--accent);
+.v2-nreason,
+.v2-nurl {
+  font-size: 12px;
+  opacity: .7;
 }
 
-#notifs .dropdown-menu {
-  min-width: 260px;
+.v2-nempty {
+  margin: 0;
+  padding: 15px 5px;
+}
+
+.v2-nlist:has(> .v2-nrow) + .v2-nempty {
+  display: none;
+}
+
+.v2-nmore {
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+  padding: 5px;
+}
+
+/* the navbar's bell: unread count, and the panel, opened by a click (.v2-nopen) as in f0ckm;
+   without JavaScript it opens on hover like the other dropdowns */
+html:not(.no-js) #notifs:not(.v2-nopen) > .v2-npanel {
+  display: none;
+}
+
+html:not(.no-js) #notifs.v2-nopen > .v2-npanel {
+  display: block;
+}
+
+#notifs > .v2-npanel {
+  width: 360px;
+  max-width: calc(100vw - 12px);
   text-align: left;
 }
 
-#notifs .dropdown-menu li a {
-  padding: 0 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 320px;
+html.no-js #notifs > .v2-npanel {
+  width: max-content;
+}
+
+.v2-npanel .v2-nreadall {
+  margin-left: auto;
+}
+
+.v2-npanel .v2-nlist {
+  max-height: min(400px, 60vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-color) transparent;
+}
+
+.v2-npanel .v2-nrow {
+  grid-template-columns: 48px minmax(0, 1fr);
+  width: auto;
+  gap: 8px;
+  padding: 4px 4px 4px 6px;
+  font-size: 13px;
   text-transform: none;
 }
+
+.v2-npanel .v2-nrow.v2-unread {
+  padding-left: 4px;
+}
+
+.v2-npanel a.v2-nrow {
+  display: grid;
+}
+
+.v2-npanel .v2-nthumb {
+  height: 48px;
+}
+
+.v2-nfoot {
+  display: flex;
+  border-top: 1px solid var(--black);
+}
+
+.v2-npanel .v2-nfoot a {
+  flex: 1;
+  padding: 2px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.v2-npanel .v2-nfoot a:hover {
+  background: var(--dropdown-item-hover);
+}
+
+/* themes whose accent or white can't be read on these boxes */
+html[theme="f0ck95"] :is(.v2-notifs-page, .v2-npanel) {
+  --accent: #000;
+  --white: #000;
+  --badge-bg: #dfdfdf;
+}
+
+html[theme="paper"] .v2-nrow,
+html[theme="paper"] a.v2-nrow:hover {
+  color: var(--accent);
+}
+
+html[theme="paper"] .v2-nicon {
+  fill: #fff;
+}
+
+html[theme="f0ck95d"] .v2-nicon {
+  fill: #000;
+}
+
 .v2-tos { max-width: 280px; font-size: 12px; line-height: 1.4; }
 
 /* Registration by application: "Do you have an invite token?" shows either the token field or the
@@ -2414,7 +2603,6 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
   fill: currentColor;
   vertical-align: -2px;
 }
-/* the bell's unread count: "(3)" from .ddcontent, without the dropdown arrow text getting long */
 .nav-link.v2-nav-iconlink {
   white-space: nowrap;
   align-items: center;
@@ -2663,12 +2851,13 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     width: 28px;
     margin: 0;
   }
-  /* no ▼ on phones (no room); the notification count stays */
+  /* no ▼ on phones (no room) */
   .navbar.navbar-expand-lg .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
     content: none;
   }
-  .navbar.navbar-expand-lg #nav-notifs.ddcontent::after {
-    content: "\00a0" attr(content);
+  /* as wide as the window allows: placed from the navbar, not from the bell */
+  #notifs {
+    position: static;
   }
   /* dropdowns open downwards, right-aligned so they stay in the window */
   .navbar .dropdown-menu {

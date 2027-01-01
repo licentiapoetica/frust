@@ -1,0 +1,63 @@
+{#- The rows of the notifications page in f0ckv2's look: the page itself and GET /ajax/notifications
+    (older pages, new rows while the page is open; notifs.js). What each links to and says is as in
+    f0ckm (snippets/notifications-list.html). The bell's rows are notifs.js's (same classes). -#}
+{%- set icons = "/s/fe/f0ckv2/img/iconset.svg?v=" ~ mtime("/public/s/fe/f0ckv2/img/iconset.svg") -%}
+{%- for n in (notifications or []) -%}
+{%- set key = (n.item_slug or n.item_id) -%}
+{%- set data = (n.data or {}) -%}
+{%- set is_comment = n.type in ["comment", "comment_reply", "mention", "subscription", "upload_comment"] -%}
+{%- set href = ("" if (n.unavailable or n.type == "warning")
+    else "/mod/approve" if n.type == "admin_pending"
+    else "/mod/reports" if n.type == "report"
+    else "/admin/tokens#invite-requests" if n.type == "invite_request"
+    else "/admin/applications" if n.type == "account_application"
+    else "/admin/errors" if n.type == "server_error"
+    else "/settings" if n.type in ["invite_approved", "invite_denied"]
+    else "" if not n.item_id
+    else ("/" ~ key ~ "#c" ~ (n.comment_id or n.reference_id)) if is_comment
+    else ("/" ~ key)) -%}
+{%- set who = ((n.from_display_name or n.from_user) if is_comment
+    else t("notifications.admin") if n.type == "admin_pending"
+    else t("notifications.moderation") if n.type in ["report", "item_deleted"]
+    else (data.username or "???") if n.type in ["invite_request", "account_application"]
+    else "server error" if n.type == "server_error"
+    else t("notifications.system")) -%}
+{%- set text = (t("notifications.unavailable") if n.unavailable
+    else t("notifications.replied") if n.type == "comment_reply"
+    else t("notifications.subscribed") if n.type == "subscription"
+    else t("notifications.mentioned") if n.type == "mention"
+    else t("notifications.commented_on_upload") if is_comment
+    else t("notifications.upload_approved") if n.type == "approve"
+    else t("notifications.upload_denied") if n.type == "deny"
+    else t("notifications.upload_deleted") if n.type == "item_deleted"
+    else t("notifications.upload_success") if n.type == "upload_success"
+    else t("notifications.upload_error") if n.type == "upload_error"
+    else t("notifications.upload_pending") if n.type == "admin_pending"
+    else t("notifications.new_report") if n.type == "report"
+    else t("account_warning.title") if n.type == "warning"
+    else "invite request" if n.type == "invite_request"
+    else "account application" if n.type == "account_application"
+    else "your invite request was approved, your token is in the settings" if n.type == "invite_approved"
+    else ("your invite token was revoked" if data.revoked else "your invite request was denied") if n.type == "invite_denied"
+    else (data.message or "") if n.type == "server_error"
+    else n.type) -%}
+{%- set id_in_text = (n.reference_id if n.type == "report" else key) -%}
+{%- set reason = ((t("notifications.reason_label") ~ " " ~ n.reason) if n.type in ["deny", "item_deleted", "warning"]
+    else data.reason if n.type in ["invite_request", "account_application"]
+    else data.location if n.type == "server_error"
+    else data.msg if n.type == "upload_error"
+    else "") -%}
+{#- the pictures of pending and deleted items have addresses of their own -#}
+{%- set own_thumb = (("/pending/t/" ~ n.item_id ~ ".webp") if n.type == "admin_pending" else ("/mod/deleted/t/" ~ n.item_id ~ ".webp")) -%}
+{%- set blurred = ((active_mode == 0 and n.item_mode in ["nsfw", "nsfl"]) or (active_mode == 1 and n.item_mode == "nsfl") or (active_mode == 4 and n.item_mode in ["sfw", "nsfw"])) -%}
+{%- set tag = ("a" if href else "div") %}
+<{{ tag }}{% if href %} href="{{ href }}"{% endif %} class="v2-nrow{% if not n.is_read %} v2-unread{% endif %}" id="notif-{{ n.id }}" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="{{ (n.item_id or "") }}" data-item-slug="{{ (n.item_slug or "") }}">
+  <span class="v2-nthumb{% if blurred %} v2-nblur{% endif %}">{% if n.item_id %}<img src="{{ (own_thumb if n.type in ["admin_pending", "deny", "item_deleted"] else thumb_url(n.item_id)) }}" alt="" loading="lazy" data-on="error:img-fallback" data-fallback="{{ thumb_url(n.item_id) }}" data-fallback-hide>{% else %}<svg class="v2-nicon" aria-hidden="true"><use href="{{ icons }}#{{ ("warning" if n.type in ["warning", "server_error", "upload_error"] else "cross" if n.type == "invite_denied" else "bell_solid" if is_comment else "info") }}"></use></svg>{% endif %}</span>
+  <span class="v2-ntext">
+    <span class="v2-nhead"><span class="v2-nwho{% if (is_comment and n.username_color) %} v2-ncolor" style="--user-color: {{ n.username_color }}{% endif %}">{{ who }}</span> <time class="v2-ntime timeago" data-iso="{{ n.created_at }}" tooltip="{{ n.created_at|locale_string }}">{{ n.created_at|time_ago }}</time></span>
+    <span class="v2-nmsg">{{ (text|string).replace("{id}", (id_in_text or "")|string, 1) }}</span>
+    {% if reason %}<span class="v2-nreason">{{ reason }}</span>{% endif %}
+    {% if (n.type == "upload_error" and data.url) %}<span class="v2-nurl">{{ data.url }}</span>{% endif %}
+  </span>
+</{{ tag }}>
+{%- endfor -%}

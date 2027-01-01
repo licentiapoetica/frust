@@ -3633,6 +3633,76 @@ mod tests {
         }
     }
 
+    /// f0ckv2's notifications: the rows of every type link and read as in f0ckm, thumbnails outside the
+    /// visitor's mode are blurred, tabs / mark read / older pages work without JavaScript, and the bell
+    /// has its panel. F0CKM_DUMP_F0CKV2_NOTIFS=<dir> writes the page out.
+    #[test]
+    fn f0ckv2_notifications_render() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let row = |id: i64, ty: &str, extra: Value| {
+            let mut n = serde_json::json!({ "id": id, "type": ty, "item_id": 7, "item_slug": null, "reference_id": 3, "is_read": id % 2 == 0, "data": null, "item_mode": "sfw",
+                "created_at": "2026-12-31T10:00:00.000Z", "from_user": "System", "from_display_name": "", "reason": "No reason provided" });
+            n.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            n
+        };
+        let rows = serde_json::json!([
+            row(21, "comment_reply", serde_json::json!({ "from_user": "bob", "from_display_name": "Bob <b>", "username_color": "#f0a" })),
+            row(20, "mention", serde_json::json!({ "from_user": "eve", "item_mode": "nsfw" })),
+            row(19, "subscription", serde_json::json!({ "from_user": "eve", "item_slug": "abcdefghijk" })),
+            row(18, "upload_comment", serde_json::json!({ "from_user": "al" })),
+            row(17, "comment_reply", serde_json::json!({ "from_user": "al", "item_id": null, "reference_id": null, "unavailable": true })),
+            row(16, "approve", serde_json::json!({})),
+            row(15, "deny", serde_json::json!({ "reason": "blurry" })),
+            row(14, "item_deleted", serde_json::json!({ "reason": "spam" })),
+            row(13, "upload_success", serde_json::json!({})),
+            row(12, "upload_error", serde_json::json!({ "item_id": null, "data": { "msg": "HTTP 404", "url": "https://example.com/a.mp4" } })),
+            row(11, "admin_pending", serde_json::json!({})),
+            row(10, "report", serde_json::json!({ "reference_id": 44 })),
+            row(9, "warning", serde_json::json!({ "item_id": null, "reason": "be nice" })),
+            row(8, "invite_approved", serde_json::json!({ "item_id": null })),
+            row(7, "invite_denied", serde_json::json!({ "item_id": null, "data": { "revoked": true } })),
+            row(6, "invite_request", serde_json::json!({ "item_id": null, "data": { "username": "newbie", "reason": "let me in" } })),
+        ]);
+        let ctx = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": "f0ckv2", "enable_comments": true, "themes_json": "[]",
+            "custom_brand_images_json": "[]", "allowed_comment_images_json": "[]", "nsfl_tag_id": 3, "anon_permissions_json": "{}", "captcha_scopes": [],
+            "modes": ["sfw", "nsfw", "untagged", "all"], "mode": 0, "active_mode": 0, "url": { "pathname": "/notifications", "search": "", "qs": {} },
+            "session": { "user": "root", "id": 12, "admin": true, "mode": 0, "ruffle_volume": 0.5 }, "activeTab": "user",
+            "tabUnread": { "user": 120, "system": 2, "admin": 0 }, "pagination": { "page": 2, "next": 3 }, "notifications": rows });
+        let html = env.get_template("frontends/f0ckv2/notifications.html").unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{e:#}"));
+        if let Ok(dir) = std::env::var("F0CKM_DUMP_F0CKV2_NOTIFS") {
+            std::fs::write(PathBuf::from(dir).join("notifications.html"), &html).unwrap();
+        }
+        let of = |id: i64| {
+            let at = html.find(&format!("id=\"notif-{id}\"")).unwrap_or_else(|| panic!("no row {id}"));
+            let start = html[..at].rfind('<').unwrap();
+            &html[start..at + html[at..].find("</time>").unwrap() + html[at + html[at..].find("</time>").unwrap()..].find("\n</").unwrap()]
+        };
+        assert!(
+            of(21).starts_with("<a href=\"/7#c3\" class=\"v2-nrow v2-unread\"")
+                && of(21).contains("Bob &lt;b&gt;</span>")
+                && of(21).contains("--user-color: #f0a")
+        );
+        assert!(of(20).contains("class=\"v2-nrow\"") && of(20).contains("v2-nthumb v2-nblur") && !of(21).contains("v2-nblur"));
+        assert!(of(19).contains("href=\"/abcdefghijk#c3\"") && of(19).contains("(#abcdefghijk)"));
+        assert!(of(18).contains("commented on your upload #7"));
+        assert!(of(17).starts_with("<div class=") && of(17).contains("Unavailable post"));
+        assert!(of(16).contains("href=\"/7\"") && of(15).contains("Reason: blurry") && of(14).contains("/mod/deleted/t/7.webp"));
+        assert!(of(12).starts_with("<div class=") && of(12).contains("HTTP 404") && of(12).contains("https://example.com/a.mp4"));
+        assert!(of(11).contains("href=\"/mod/approve\"") && of(11).contains("/pending/t/7.webp"));
+        assert!(of(10).contains("href=\"/mod/reports\"") && of(10).contains("(#44)"));
+        assert!(of(9).starts_with("<div class=") && of(9).contains("be nice"));
+        assert!(of(8).contains("href=\"/settings\"") && of(7).contains("was revoked") && of(6).contains("newbie</span>"));
+        // without JavaScript: tabs and older pages are links, mark read is a form
+        assert!(
+            html.contains("<a href=\"/notifications?tab=user\" class=\"v2-ntab active\" aria-current=\"page\">")
+                && html.contains("<a href=\"/notifications?tab=admin\"")
+        );
+        assert!(html.contains("action=\"/api/notifications/read?tab=user\"") && html.contains("name=\"back\" value=\"/notifications?tab=user\""));
+        assert!(html.contains("&amp;page=1\">") && html.contains("&amp;page=3\" id=\"v2-notif-older\" data-page=\"3\""));
+        assert!(html.contains("id=\"v2-npanel\"") && html.contains("/s/fe/f0ckv2/js/notifs.js"));
+    }
+
     /// w0bm's notification rows name who commented (anonymous for anon accounts and anonymized viewers).
     #[test]
     fn w0bm_notifications_name_the_commenter() {

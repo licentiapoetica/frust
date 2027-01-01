@@ -1,48 +1,34 @@
 {% include "frontends/f0ckv2/snippets/header.html" %}
-{#- Notification history in f0ckv2's table look (server-rendered; tabs are links). -#}
+{#- Notification history. Works as f0ckm's (views/notifications.html), live with notifs.js: the tabs
+    (links, swapped in place), mark all read per tab, older ones load at the end, new ones come in on
+    top. Without JavaScript the links and the form do the same. -#}
+{%- set tab_q = (activeTab or "")|encode_uri_component -%}
+{%- set page = (pagination.page if (pagination is defined and pagination and pagination.page) else 1) -%}
+{%- set tabs = ([["user", t("nav.notif_tab_user")]] if enable_comments else [])
+    + [["system", t("nav.notif_tab_system")]]
+    + ([["admin", "Admin"]] if (session and session.admin) else []) -%}
 <div id="main">
   <div class="v2-comments v2-comments-page v2-notifs-page">
     <div class="f0cks-header">
       <span>notifications</span>
-      <span class="v2-tabs">
-        {% if enable_comments %}<a href="/notifications?tab=user"{% if activeTab == "user" %} class="active"{% endif %}>user</a> / {% endif %}<a href="/notifications?tab=system"{% if activeTab == "system" %} class="active"{% endif %}>system</a>{% if session and session.admin %} / <a href="/notifications?tab=admin"{% if activeTab == "admin" %} class="active"{% endif %}>admin</a>{% endif %}
- - <form method="post" action="/api/notifications/read?tab={{ (activeTab or "")|encode_uri_component }}" class="v2-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="/notifications?tab={{ (activeTab or "")|encode_uri_component }}"><button type="submit" class="v2-linkbtn">mark all read</button></form>
-      </span>
+      <form method="post" action="/api/notifications/read?tab={{ tab_q }}" class="v2-inline-form" id="v2-notif-readall"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="/notifications?tab={{ tab_q }}"><button type="submit" class="v2-linkbtn">mark all read</button></form>
     </div>
-    <table class="table v2-notif-table">
-      <tbody>
-      {% for n in (notifications or []) %}
-        {% set ref = (n.item_slug or n.item_id) %}
-        {% set is_comment = n.type in ["comment", "comment_reply", "mention", "subscription", "upload_comment"] %}
-        <tr class="{{ ("" if n.is_read else "v2-unread") }}">
-          <td class="v2-notif-thumb">{% if n.item_id %}<a href="/{{ ref }}{% if is_comment and n.reference_id %}#c{{ n.reference_id }}{% endif %}"><img src="{{ thumb_url(n.item_id) }}" alt="" loading="lazy"></a>{% endif %}</td>
-          <td class="v2-notif-text">
-            {% if is_comment %}
-              <a href="/user/{{ (n.from_user or "")|lower|encode_uri_component }}">{{ (n.from_display_name or n.from_user) }}</a>
-              {% if n.type == "comment_reply" %}replied to your comment{% elif n.type == "mention" %}mentioned you{% elif n.type == "upload_comment" %}commented on your upload{% else %}commented{% endif %}
-              {% if n.item_id %}on <a href="/{{ ref }}#c{{ n.reference_id }}">#{{ ref }}</a>{% elif n.unavailable %}on an unavailable post{% endif %}
-            {% elif n.type == "approve" %}your upload <a href="/{{ ref }}">#{{ ref }}</a> was approved
-            {% elif n.type == "deny" %}your upload #{{ ref }} was denied: {{ n.reason }}
-            {% elif n.type == "item_deleted" %}your upload #{{ ref }} was deleted: {{ n.reason }}
-            {% elif n.type == "upload_success" %}upload <a href="/{{ ref }}">#{{ ref }}</a> is done
-            {% elif n.type == "upload_error" %}upload failed: {{ n.reason }}
-            {% elif n.type == "admin_pending" %}new upload waiting for <a href="/mod/approve">approval</a>
-            {% elif n.type == "report" %}new <a href="/mod/reports">report</a> #{{ n.reference_id }}
-            {% elif n.type == "warning" %}you got a warning: {{ n.reason }}
-            {% elif n.type == "invite_request" %}new <a href="/admin/tokens#invite-requests">invite request</a>
-            {% elif n.type == "account_application" %}new <a href="/admin/applications">account application</a>
-            {% elif n.type == "server_error" %}new <a href="/admin/errors">server error</a>{% if n.data and n.data.message %}: {{ n.data.message }}{% endif %}
-            {% elif n.type == "invite_approved" %}your invite request was approved
-            {% elif n.type == "invite_denied" %}your invite request was denied
-            {% else %}{{ n.type }}{% endif %}
-          </td>
-          <td class="v2-notif-time"><time tooltip="{{ n.created_at|locale_string }}">{{ n.created_at|time_ago }}</time></td>
-        </tr>
-      {% else %}
-        <tr><td colspan="3">nothing here</td></tr>
+    <div class="v2-ntabs">
+      {% for tab in tabs %}
+      {% set c = ((tabUnread[tab[0]] or 0) if tabUnread else 0) %}
+      <a href="/notifications?tab={{ tab[0] }}" class="v2-ntab{% if activeTab == tab[0] %} active{% endif %}"{% if activeTab == tab[0] %} aria-current="page"{% endif %}>{{ tab[1] }}<span class="v2-ncount" data-ncount="{{ tab[0] }}"{% if not c %} hidden{% endif %}>{{ c }}</span></a>
       {% endfor %}
-      </tbody>
-    </table>
+    </div>
+    <div class="v2-nlist" id="v2-notif-list" data-tab="{{ activeTab }}">
+      {% include "frontends/f0ckv2/snippets/notifications-list.html" %}
+    </div>
+    <p class="v2-empty v2-nempty">{{ t("nav.no_notifications") }}</p>
+    {% if (page > 1 or (pagination is defined and pagination and pagination.next)) %}
+    <div class="v2-nmore">
+      {% if page > 1 %}<a href="/notifications?tab={{ tab_q }}&amp;page={{ page - 1 }}">&lsaquo; newer</a>{% endif %}
+      {% if pagination.next %}<a href="/notifications?tab={{ tab_q }}&amp;page={{ pagination.next }}" id="v2-notif-older" data-page="{{ pagination.next }}">older &rsaquo;</a>{% endif %}
+    </div>
+    {% endif %}
   </div>
 </div>
 {% include "frontends/f0ckv2/snippets/footer.html" %}

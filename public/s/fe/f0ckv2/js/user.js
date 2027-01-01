@@ -1,4 +1,4 @@
-// f0ckv2 frontend, logged-in visitors: favs, tags, subscriptions, delete, notifications.
+// f0ckv2 frontend, logged-in visitors: favs, tags, subscriptions, delete.
 // Port of f0ckv2's user.js/admin.js to the f0ckm API (/api/v2/togglefav, /api/v2/tags/:id, …).
 // The page setup runs for every page shown (v2Page.onPage, early.js: pages change without reloading).
 (() => {
@@ -42,58 +42,6 @@
   const data = JSON.parse(document.getElementById('f0ckv2-data')?.textContent || '{}');
   // hooks for the shared live events (f0ck-frontend.js, views/frontends/README.md)
   const fe = window.f0ckFrontend = window.f0ckFrontend || {};
-
-  // <notifications> unread count on the navbar, newest few in its dropdown
-  const notifLink = document.getElementById('nav-notifs');
-  if(notifLink) {
-    const refresh = async () => {
-      const res = await get('/api/notifications').catch(() => null);
-      if(!res || !res.success) return;
-      const list = res.notifications || [];
-      notifLink.classList.toggle('ddcontent', list.length > 0);
-      notifLink.classList.toggle('v2-has-notifs', list.length > 0);
-      if(list.length) notifLink.setAttribute('content', list.length > 99 ? '99+' : list.length);
-      else notifLink.removeAttribute('content');
-      const menu = notifLink.parentElement.querySelector('.dropdown-menu');
-      menu.querySelectorAll('.v2-notif').forEach(li => li.remove());
-      list.slice(0, 8).reverse().forEach(n => {
-        const li = document.createElement('li');
-        li.className = 'v2-notif';
-        const ref = n.item_slug || n.item_id;
-        const who = n.from_display_name || n.from_user || 'system';
-        const what = ({
-          comment: 'commented', comment_reply: 'replied', mention: 'mentioned you', subscription: 'new comment',
-          upload_comment: 'commented on your upload', approve: 'upload approved', deny: 'upload denied',
-          item_deleted: 'upload deleted', upload_success: 'upload done', upload_error: 'upload failed',
-          report: 'new report', admin_pending: 'pending upload', warning: 'warning'
-        })[n.type] || n.type;
-        const href = n.item_id ? `/${ref}${['comment', 'comment_reply', 'mention', 'subscription', 'upload_comment'].includes(n.type) && n.reference_id ? '#c' + n.reference_id : ''}` : '/notifications';
-        li.innerHTML = `<a href="${esc(href)}" data-notif="${+n.id}">${esc(who)}: ${esc(what)}${n.unavailable ? ' (unavailable post)' : n.item_id ? ' #' + esc(ref) : ''}</a>`;
-        menu.insertAdjacentElement('afterbegin', li);
-      });
-      if(list.length && !menu.querySelector('.v2-notif-readall')) {
-        const li = document.createElement('li');
-        li.className = 'v2-notif-readall';
-        li.innerHTML = '<a href="#">mark all read</a>';
-        li.firstChild.addEventListener('click', async e => {
-          e.preventDefault();
-          await post('/api/notifications/read', {});
-          li.remove();
-          refresh();
-        });
-        menu.appendChild(li);
-      }
-    };
-    notifLink.parentElement.addEventListener('click', e => {
-      const a = e.target.closest('[data-notif]');
-      if(a) post(`/api/notifications/${a.dataset.notif}/read`, {});
-    });
-    refresh();
-    fe.notify = () => refresh();
-    // live events update it; this only catches a dropped connection
-    window.v2Page.every(() => { if(!document.hidden) refresh(); }, 300000);
-  }
-  // </notifications>
 
   // unread direct messages: messages.js keeps #dm-badge (next to "messages" in the user menu) up to
   // date; without it (DMs off) the live event lands here
