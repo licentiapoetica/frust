@@ -404,13 +404,13 @@ img.page-img-center {
   clear: both;
 }
 
-/* The "?" next to the name of somebody who posted without an account, for moderators
+/* The arrow next to the name of somebody who posted without an account, for moderators
    (snippets/guest-menu.html, guest-menu.js), and its dialogs. Here because every frontend loads this
    file; the colours are those of the dialogs above. */
 .f0ck-guest {
   position: relative;
   display: inline-block;
-  margin: 0 0 0 .3em;
+  margin: 0 0 0 .15em;
   padding: 0;
   border: 0;
   background: none;
@@ -419,31 +419,49 @@ img.page-img-center {
   vertical-align: baseline;
 }
 
+/* a small triangle, drawn: the fonts' own ones differ too much. It turns down when the menu is open */
 .f0ck-guest > summary {
-  display: inline-block;
+  position: relative;
+  top: -.08em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  min-width: 1.35em;
+  width: 1.1em;
+  height: 1.1em;
   margin: 0;
-  padding: 0 .3em;
-  border: 1px solid currentColor;
+  padding: 0;
+  border: 0;
   background: none;
   color: inherit;
-  font-size: .8em;
-  line-height: 1.25;
-  text-align: center;
   list-style: none;
   cursor: pointer;
-  opacity: .65;
+  opacity: .4;
   user-select: none;
+  vertical-align: -.1em;
 }
 
 .f0ck-guest > summary::-webkit-details-marker {
   display: none;
 }
 
-.f0ck-guest > summary::before,
+.f0ck-guest > summary::before {
+  content: "";
+  display: block;
+  width: .42em;
+  height: .6em;
+  margin: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transition: transform .12s;
+}
+
 .f0ck-guest > summary::after {
   content: none;
+}
+
+.f0ck-guest[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .f0ck-guest > summary:hover,
@@ -452,7 +470,7 @@ img.page-img-center {
   opacity: 1;
 }
 
-/* (name and "?" on one line where the name's box is a column) */
+/* (name and arrow on one line where the name's box is a column) */
 .f0ck-guest-row {
   display: flex;
   align-items: center;
@@ -465,8 +483,14 @@ img.page-img-center {
   overflow: visible;
 }
 
+/* (in rows with a gap of their own) */
+.cm-meta .f0ck-guest {
+  margin: 0 0 0 -.2em;
+}
+
 .comment-header-left .f0ck-guest {
-  margin: 0;
+  margin: -.05em 0 0 -.25em;
+  color: var(--white);
   line-height: 1;
 }
 

@@ -1,4 +1,4 @@
-// The "?" next to the name of somebody who posted without an account (views/snippets/guest-menu.html),
+// The arrow next to the name of somebody who posted without an account (views/snippets/guest-menu.html),
 // for moderators: ban, delete, everything from the address (server/src/routes/mod_guests.rs). The menu
 // opens by itself (<details>); this asks whether the address is banned and opens the dialogs in place.
 (() => {
@@ -13,7 +13,7 @@
   /** The menu as markup, for comments drawn in the browser (comments.js); same as the snippet. */
   window.f0ckGuestMenu = (kind, id) => {
     const page = `/mod/guest/${kind}/${id}`;
-    return `<details class="f0ck-guest" name="f0ck-guest" data-kind="${kind}" data-id="${id}"><summary title="Guest: ban, delete, other posts" aria-label="Menu of this guest">?</summary><span class="f0ck-guest-box"><a href="${page}#ban" rel="nofollow" data-guest-act="ban">Ban</a><a href="${page}#delete" rel="nofollow" data-guest-act="delete">Delete their posts</a><a href="${page}" rel="nofollow">Everything from this address</a></span></details>`;
+    return `<details class="f0ck-guest" name="f0ck-guest" data-kind="${kind}" data-id="${id}"><summary title="Guest: post history, ban, delete" aria-label="Menu of this guest"></summary><span class="f0ck-guest-box"><a href="${page}" rel="nofollow">Show post history</a><a href="${page}#ban" rel="nofollow" data-guest-act="ban">Ban</a><a href="${page}#delete" rel="nofollow" data-guest-act="delete">Delete their posts</a></span></details>`;
   };
 
   const api = async (url, body) => {
