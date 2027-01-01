@@ -1148,6 +1148,7 @@ async fn privacy(st: AppState, req: Req) -> Res {
         "hw": anon && s::hw_fingerprint_enabled(&cfg),
         "https": cfg.str_or("main.url.full", "").starts_with("https"),
         "ip_secret_env": crate::security::ip_hash_secrets(&cfg).source.starts_with("env"),
+        "login_mails": crate::devices::mails(&cfg),
         "domain": cfg.str_or("main.url.domain", ""),
         "frontend_switch": crate::tpl::frontend_switch_enabled(&cfg),
         "scraper": crate::scraper_guard::settings(&st).mode != crate::scraper_guard::Mode::Off,

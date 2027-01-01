@@ -749,6 +749,14 @@ pub const SETTINGS: &[Setting] = &[
         restart: false,
     },
     toggle(
+        crate::devices::MAIL,
+        "registration",
+        "",
+        "Mail about new sign-ins",
+        "When someone signs in to an account from a browser it hasn't used before, its owner gets a mail as well as the notification, if the account has an email address. At most 5 a day per address, without the IP. Needs the mail server in config.yaml (smtp).",
+        false,
+    ),
+    toggle(
         "smtp.mail_reset_password",
         "registration",
         "",

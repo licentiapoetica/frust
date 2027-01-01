@@ -79,6 +79,7 @@ async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
         "has_passkeys": user.bool("has_passkeys"),
         // Where the account is signed in
         "sessions": sessions,
+        "login_mails": crate::devices::mails(&cfg),
         "user_banner_enabled": cfg.enabled("websrv.user_banner_enabled"),
         "enable_swf": cfg.truthy("websrv.enable_swf"),
         "enable_data_export": !anon && cfg.truthy("websrv.enable_data_export"),
