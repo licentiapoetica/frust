@@ -5,7 +5,7 @@
 {%- from "snippets/comment-poll.html" import poll -%}
 {%- set fy_title = "Comments by " ~ (user.display_name or user.user or "") -%}
 {%- set fy_page = "channel" -%}
-{%- set fy_is_me = (session and user and ((session.user|lower) == ((user.user or "")|lower))) -%}
+{%- set fy_is_me = (session and user and ((("" if session.is_anon else session.user)|lower) == ((user.user or "")|lower))) -%}
 {%- set fy_nav = ("comments" if fy_is_me else "none") -%}
 {% include "frontends/f0ckyou/snippets/head.html" %}
 {% include "frontends/f0ckyou/snippets/chrome.html" %}

@@ -61,7 +61,7 @@
     const canManage = !!(
       document.querySelector('#tags[data-can-manage="true"]') ||
       (window.f0ckSession && (window.f0ckSession.is_admin || window.f0ckSession.is_moderator)) ||
-      (window.f0ckSession && window.f0ckSession.user && document.querySelector('#a_username[data-username]')?.dataset?.username?.toLowerCase() === window.f0ckSession.user.toLowerCase())
+      (window.f0ckSession && window.f0ckSession.user && !window.f0ckSession.is_anon && document.querySelector('#a_username[data-username]')?.dataset?.username?.toLowerCase() === window.f0ckSession.user.toLowerCase())
     );
 
     // Only remove existing dynamically generated tags

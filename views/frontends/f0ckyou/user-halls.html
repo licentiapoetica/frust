@@ -10,7 +10,7 @@
 {%- set pl_name = (pl_owner.display_name or pl_owner.user or "") -%}
 {%- set fy_title = "Playlists by " ~ pl_name -%}
 {%- set fy_page = "channel" -%}
-{%- set fy_is_me = (session and ((session.user|lower) == ((ownerUser.user or "")|lower))) -%}
+{%- set fy_is_me = (session and ((("" if session.is_anon else session.user)|lower) == ((ownerUser.user or "")|lower))) -%}
 {%- set fy_nav = ("halls_user" if fy_is_me else "none") -%}
 {%- set here = ((url.pathname ~ url.search) if (url and url.pathname) else ("/user/" ~ ((ownerUser.user or "")|lower|encode_uri_component) ~ "/lists")) -%}
 {%- set pl_link = "/user/" ~ ((ownerUser.user or "")|lower|encode_uri_component) ~ "/list/" -%}

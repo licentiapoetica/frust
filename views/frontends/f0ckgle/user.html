@@ -2,7 +2,7 @@
     and favs as image results with "View all". -#}
 {%- set uname = (user.user or "") -%}
 {%- set ulink = "/user/" ~ (uname|lower|encode_uri_component) -%}
-{%- set is_me = (session and ((session.user|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
+{%- set is_me = (session and ((("" if session.is_anon else session.user)|lower) == (uname|lower) or (session.login and (session.login|lower) == (uname|lower)))) -%}
 {%- set fg_page = "user" -%}
 {%- set fg_q = "user:" ~ (uname|lower) -%}
 {%- set fg_title = (user.display_name or uname) -%}

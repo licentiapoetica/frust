@@ -88,7 +88,7 @@ impl FeedOpts<'_> {
         }
         [&self.user, &self.tagger, &self.user_hall_owner].into_iter().flatten().filter(|n| !n.is_empty()).any(|n| {
             let name = decode_component(n).to_lowercase();
-            !self.session.is_some_and(|s| [&s.user, &s.login].into_iter().any(|own| !own.is_empty() && own.to_lowercase() == name))
+            !self.session.is_some_and(|s| s.is_called(&name) || (!s.login.is_empty() && s.login.to_lowercase() == name))
         })
     }
 
@@ -910,7 +910,7 @@ pub(crate) async fn user_hall_row(st: &AppState, owner: &str, slug: &str, viewer
     .fetch_optional(&st.db)
     .await?;
     Ok(row.filter(|r| {
-        let is_owner = || viewer.is_some_and(|s| !s.user.is_empty() && s.user.to_lowercase() == r.string("owner_name").to_lowercase());
+        let is_owner = || viewer.is_some_and(|s| s.is_called(&r.string("owner_name")));
         !r.bool("is_private") || viewer.is_some_and(|s| s.admin) || is_owner()
     }))
 }

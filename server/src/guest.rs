@@ -23,8 +23,10 @@ use axum::response::Response;
 use serde_json::{Value, json};
 
 /// The account all guests' posts belong to. Nobody can log in to it or register it
-/// (`boards::is_system_login`), and a passkey's account is `anon_` + hex digits.
-pub const LOGIN: &str = "anon_guest";
+/// (`boards::is_system_login`). A site that was moved from elsewhere may have one by this name for
+/// its old uploads without an account: that one is used then. Passkey accounts are `anon_` + hex
+/// digits, but their sessions are called "anonymous" too: `Session::is_called` tells them apart.
+pub const LOGIN: &str = "anonymous";
 /// Its row in `anon_identities`, which is what hides an account's name everywhere. The part
 /// behind the prefix is what the comments show as an anonymous account's short fingerprint.
 pub const FINGERPRINT: &str = "SHA256:guest";
@@ -115,10 +117,14 @@ async fn account(st: &AppState) -> anyhow::Result<i64> {
     )
     .execute(&mut *tx)
     .await?;
-    let id: i32 = sql!(r#"SELECT id FROM "user" WHERE login = "#, LOGIN, " AND password = '!' LIMIT 1")
-        .fetch_scalar(&mut *tx)
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("an account named {LOGIN} exists already; rename it, posting without an account needs that name"))?;
+    let id: i32 = sql!(
+        r#"SELECT id FROM "user" WHERE login = "#,
+        LOGIN,
+        " AND password = '!' AND NOT EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = \"user\".id) LIMIT 1"
+    )
+    .fetch_scalar(&mut *tx)
+    .await?
+    .ok_or_else(|| anyhow::anyhow!("somebody's account is named {LOGIN}; rename it, posting without an account needs that name"))?;
     sql!(
         "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, display_name) VALUES (",
         id,
@@ -275,7 +281,7 @@ mod tests {
         assert_eq!(t.get("/upload", None).await.location.as_deref(), Some("/login"));
         let p = t.get("/2", None).await.body;
         assert!(!p.contains("id=\"a_addtag\"") && p.contains("main-input is-guest"));
-        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM \"user\" WHERE login = 'anon_guest'").await, 0);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM \"user\" WHERE login = 'anonymous'").await, 0);
         t.finish().await;
     }
 
@@ -302,7 +308,7 @@ mod tests {
         assert!(p.body.contains("\"success\":true"), "{}", p.body);
         assert_eq!(own(&p), 0, "{:?}", p.cookies);
         let (ip, visibility): (String, i32) =
-            sqlx::query_as("SELECT uploader_ip, visibility::int FROM items WHERE username = 'anon_guest' ORDER BY id DESC LIMIT 1")
+            sqlx::query_as("SELECT uploader_ip, visibility::int FROM items WHERE username = 'anonymous' ORDER BY id DESC LIMIT 1")
                 .fetch_one(t.db())
                 .await
                 .unwrap();
@@ -316,7 +322,7 @@ mod tests {
             one::<i64>(&t, "SELECT count(*) FROM anon_identities WHERE hw_fingerprint IS NOT NULL OR created_ip IS NOT NULL OR last_ip IS NOT NULL").await,
             0
         );
-        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comment_subscriptions cs JOIN \"user\" u ON u.id = cs.user_id WHERE u.login = 'anon_guest'").await, 0);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comment_subscriptions cs JOIN \"user\" u ON u.id = cs.user_id WHERE u.login = 'anonymous'").await, 0);
         let log: Vec<(String, String)> = sqlx::query_as("SELECT action, ip FROM anon_activity_log ORDER BY id").fetch_all(t.db()).await.unwrap();
         assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["comment", "tag", "comment", "upload"]);
         assert!(log.iter().all(|(_, ip)| ip == "127.0.0.1"));
@@ -326,13 +332,41 @@ mod tests {
         for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
             let p = t.get("/2", Some(&format!("frontend={fe}; {alice}"))).await.body;
             assert!(p.contains("hello from nobody") && p.contains("guesttag"), "{fe}");
-            assert!(!p.contains("anon_guest") && !p.contains("127.0.0.1"), "{fe}");
+            assert!(!p.contains("127.0.0.1"), "{fe}");
         }
         // the log's rows can be banned by address; the shared account isn't an identity to ban
         let root = format!("session={}", t.login(12).await);
         let p = t.get("/admin/bans", Some(&root)).await.body;
         assert!(p.contains("Ban IP address") && !p.contains("SHA256:guest"));
         let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
+    /// A moved site's account for old uploads without an account is used, and none of its posts (nor
+    /// the guests') belong to somebody with a passkey, whose session is called "anonymous" too.
+    #[tokio::test]
+    async fn an_imported_account_is_shared() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        sqlx::raw_sql(
+            "INSERT INTO \"user\" (id, login, \"user\", password, admin, is_moderator, activated) VALUES (77, 'anonymous', 'anonymous', '!', false, false, true);
+             UPDATE items SET username = 'anonymous', visibility = 2 WHERE id = 3",
+        )
+        .execute(t.db())
+        .await
+        .unwrap();
+        for text in ["one", "two"] {
+            assert_eq!(comment(&t, text).await.status, 200);
+        }
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comments WHERE user_id = 77").await, 2);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM anon_identities WHERE user_id = 77").await, 1);
+
+        let anon = format!("session={}", t.login(13).await);
+        assert_ne!(t.get("/3", Some(&anon)).await.status, 200, "somebody else's private item");
+        sqlx::query("UPDATE items SET visibility = 0 WHERE id = 3").execute(t.db()).await.unwrap();
+        assert!(!t.get("/3", Some(&anon)).await.body.contains("data-can-manage=\"true\""));
+        let s = crate::session::Session { user: "anonymous".into(), is_anon: true, ..Default::default() };
+        assert!(!s.is_called("anonymous"));
+        assert!(crate::session::Session { user: "Bob".into(), ..Default::default() }.is_called("bob"));
         t.finish().await;
     }
 
@@ -441,7 +475,7 @@ mod tests {
             f[13] = n;
             let p = upload(&t, &f, &[]).await.body;
             assert!(p.contains("\"success\":true"), "{p}");
-            sqlx::query("UPDATE items SET active = true WHERE username = 'anon_guest' AND id < (SELECT max(id) FROM items)").execute(t.db()).await.unwrap();
+            sqlx::query("UPDATE items SET active = true WHERE username = 'anonymous' AND id < (SELECT max(id) FROM items)").execute(t.db()).await.unwrap();
         }
         assert!(!one::<bool>(&t, "SELECT active FROM items ORDER BY id DESC LIMIT 1").await);
         let _ = std::fs::remove_dir_all(dir);

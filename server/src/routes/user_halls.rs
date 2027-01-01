@@ -112,7 +112,7 @@ fn truthy_flag(v: &Value) -> bool {
 async fn resolve_hall(st: &AppState, owner: &str, slug: &str, viewer: Option<&Session>) -> Option<Row> {
     let hall = halls::get_user_hall_by_owner_name(st, owner, slug).await?;
     if hall.bool("is_private") {
-        let is_owner = viewer.map(|s| s.user.to_lowercase() == owner.to_lowercase()).unwrap_or(false);
+        let is_owner = viewer.is_some_and(|s| s.is_called(owner));
         let is_admin = viewer.map(|s| s.admin).unwrap_or(false);
         if !is_owner && !is_admin {
             return None;
@@ -313,7 +313,7 @@ async fn hall_item(st: AppState, req: Req) -> Res {
         // it clearly meant `data.item`.
         let item_user = item.get("username").and_then(Value::as_str).unwrap_or("").to_string();
         let is_mod_or_admin = session.map(|s| s.admin || s.is_moderator).unwrap_or(false);
-        let owns = session.is_some_and(|s| !s.user.is_empty() && !item_user.is_empty() && s.user.to_lowercase() == item_user.to_lowercase());
+        let owns = session.is_some_and(|s| s.is_called(&item_user));
         let can_manage = crate::perms::may_edit_item(&st, session, owns);
         let owner = session_owner_name(session);
         let owns_as = owner.map(|o| !item_user.is_empty() && o.to_lowercase() == item_user.to_lowercase()).unwrap_or(false);

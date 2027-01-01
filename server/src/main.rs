@@ -274,7 +274,7 @@ async fn ban_inactive_users(st: &state::AppState, days: i64) {
     use db::RowExt;
     let cutoff = (util::now_secs() - days * 24 * 3600) as i32;
     let targets = match sql!(
-        r#"SELECT id, login FROM "user" WHERE banned = false AND activated = true AND admin = false AND is_moderator = false AND login NOT IN ('deleted_user', 'board_anonymous', 'anon_guest') AND last_seen <= "#,
+        r#"SELECT id, login FROM "user" WHERE banned = false AND activated = true AND admin = false AND is_moderator = false AND login NOT IN ('deleted_user', 'board_anonymous', 'anonymous') AND last_seen <= "#,
         cutoff
     )
     .fetch_all(&st.db)
