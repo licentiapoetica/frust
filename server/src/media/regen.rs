@@ -1,5 +1,5 @@
 //! New thumbnails for many items: a run started at /admin/thumbnails (routes/admin/thumbnails.rs),
-//! done here in the background, newest item first.
+//! done here in the background, from the oldest item to the newest.
 //!
 //! A run is a row in `thumb_runs`. Its place (`last_id`) and counts are saved after every step (as
 //! many items as are done at once), so after a restart it goes on with the next item; a step that was
@@ -106,7 +106,7 @@ pub async fn one(st: &AppState, id: i64, dest: &str, mime_type: &str, src: &str,
     Outcome::Made
 }
 
-/// The live items of a kind, from `start` down (None: all).
+/// The live items of a kind, from `start` up (None: all).
 fn items(select: &str, kind: &str, start: Option<i32>) -> Sql {
     let mut q = Sql::new(select);
     q.push(" FROM items WHERE active AND NOT is_deleted AND mime NOT IN ('application/x-shockwave-flash', 'application/vnd.adobe.flash.movie')");
@@ -119,7 +119,7 @@ fn items(select: &str, kind: &str, start: Option<i32>) -> Sql {
         _ => "",
     });
     if let Some(id) = start {
-        q.push(" AND id <= ").bind(id);
+        q.push(" AND id >= ").bind(id);
     }
     q
 }
@@ -129,7 +129,7 @@ pub struct Wanted {
     pub blur_only: bool,
     pub missing_only: bool,
     pub at_once: i16,
-    /// The item to start at; the newest one without.
+    /// The item to start at; the oldest one without.
     pub start_id: Option<i32>,
 }
 
@@ -216,9 +216,9 @@ pub async fn step(st: &AppState) -> Result<bool> {
 
     let mut q = items("SELECT id, dest, mime, src", &run.string("kind"), run.i64("start_id").map(|n| n as i32));
     if let Some(last) = run.i64("last_id") {
-        q.push(" AND id < ").bind(last as i32);
+        q.push(" AND id > ").bind(last as i32);
     }
-    q.push(" ORDER BY id DESC LIMIT ").bind(LOOK);
+    q.push(" ORDER BY id LIMIT ").bind(LOOK);
     let rows = q.fetch_all(&mut *tx).await?;
     if rows.is_empty() {
         let n = |k: &str| run.i64(k).unwrap_or(0);
@@ -285,7 +285,7 @@ mod tests {
     use super::*;
     use crate::testdb;
 
-    /// A run goes over the items newest first, a fresh start goes on after the last one, nobody loses
+    /// A run goes over the items from the oldest up, a fresh start goes on after the last one, nobody loses
     /// a thumbnail, and the page starts, pauses, resumes and stops it (with and without JavaScript).
     #[tokio::test]
     async fn a_run_goes_on_where_it_was() {
@@ -300,7 +300,7 @@ mod tests {
             .execute(t.db())
             .await
             .unwrap();
-        // 4 is fine, 3 is broken and has a thumbnail, 2's file isn't here, 1 is broken without one, 0 is fine
+        // 0 is fine, 1 is broken and has a thumbnail, 2's file isn't here, 3 is broken without one, 4 is fine
         for id in [4, 0] {
             crate::proc::spawn("magick", &["-size", "40x30", "xc:red", &paths.b.join(format!("r{id}.png")).to_string_lossy()]).await.unwrap();
         }
@@ -308,7 +308,7 @@ mod tests {
             std::fs::write(paths.b.join(format!("r{id}.png")), "no picture").unwrap();
         }
         let thumb = |id: i64| paths.t.join(crate::thumbs::file(id));
-        for id in [3, 2] {
+        for id in [1, 2] {
             std::fs::write(thumb(id), "OLD").unwrap();
         }
 
@@ -334,9 +334,9 @@ mod tests {
 
         assert!(step(st).await.unwrap());
         let r = last().await;
-        assert_eq!((r.i64("last_id"), r.i64("made"), r.i64("failed")), (Some(3), Some(1), Some(1)));
-        assert!(there(&thumb(4)).await && there(&paths.t.join(crate::thumbs::blur_file(4i64))).await);
-        assert_eq!(std::fs::read(thumb(3)).unwrap(), b"OLD", "a failed one keeps its thumbnail");
+        assert_eq!((r.i64("last_id"), r.i64("made"), r.i64("failed")), (Some(1), Some(1), Some(1)));
+        assert!(there(&thumb(0)).await && there(&paths.t.join(crate::thumbs::blur_file(0i64))).await);
+        assert_eq!(std::fs::read(thumb(1)).unwrap(), b"OLD", "a failed one keeps its thumbnail");
 
         assert!(post("pause", &[], true).await.body.contains("\"success\":true"));
         assert!(!step(st).await.unwrap(), "paused");
@@ -344,34 +344,34 @@ mod tests {
         assert!(post("resume", &[], true).await.body.contains("\"success\":true"));
 
         // Another process has nothing but the database: it goes on with item 2
-        std::fs::remove_file(thumb(4)).unwrap();
+        std::fs::remove_file(thumb(0)).unwrap();
         while step(st).await.unwrap() {}
         let r = last().await;
-        assert_eq!((r.string("status").as_str(), r.i64("last_id")), ("done", Some(0)), "item 0 too");
+        assert_eq!((r.string("status").as_str(), r.i64("last_id")), ("done", Some(4)));
         assert_eq!((r.i64("made"), r.i64("failed"), r.i64("skipped")), (Some(2), Some(2), Some(1)));
-        assert!(!there(&thumb(4)).await, "not done a second time");
+        assert!(!there(&thumb(0)).await, "not done a second time");
         assert_eq!(std::fs::read(thumb(2)).unwrap(), b"OLD", "no file here: left alone");
         let page = t.get("/admin/thumbnails", Some(&root)).await.body;
         assert!(page.contains("href=\"/3\"") && page.contains("href=\"/1\"") && page.contains("/api/v2/admin/thumbnails/start"), "{page}");
 
-        // Only missing ones: 4 (its thumbnail went above); then stopped
+        // Only missing ones: 0 (its thumbnail went above); then stopped
         assert!(post("start", &[("kind", "image"), ("missing", "1")], true).await.body.contains("\"success\":true"));
-        assert!(step(st).await.unwrap() && there(&thumb(4)).await);
+        assert!(step(st).await.unwrap() && there(&thumb(0)).await);
         assert!(post("stop", &[], true).await.body.contains("\"success\":true"));
         assert!(!step(st).await.unwrap());
         assert_eq!(last().await.string("status"), "stopped");
         assert!(post("resume", &[], true).await.body.contains("\"success\":false"), "a stopped one stays stopped");
 
-        // From an item on, that one included; an empty field is the newest
+        // From an item on, that one included; an empty field is the oldest
         for bad in ["x", "-1", "1.5", "99999999999"] {
             assert!(post("start", &[("start_id", bad)], true).await.body.contains("\"success\":false"), "{bad}");
         }
-        assert!(post("start", &[("start_id", "0")], true).await.body.contains("\"success\":true"));
+        assert!(post("start", &[("start_id", "4")], true).await.body.contains("\"success\":true"));
         while step(st).await.unwrap() {}
         let r = last().await;
-        assert_eq!((r.i64("total"), r.i64("made"), r.i64("last_id")), (Some(1), Some(1), Some(0)));
+        assert_eq!((r.i64("total"), r.i64("made"), r.i64("last_id")), (Some(1), Some(1), Some(4)));
         assert!(post("start", &[("start_id", "2")], true).await.body.contains("\"success\":true"));
-        assert!(t.get("/admin/thumbnails", Some(&root)).await.body.contains("from item 2 down"));
+        assert!(t.get("/admin/thumbnails", Some(&root)).await.body.contains("from item 2 up"));
         assert_eq!(last().await.i64("total"), Some(3));
         assert!(post("stop", &[], true).await.body.contains("\"success\":true"));
         assert!(post("start", &[("start_id", "")], true).await.body.contains("\"success\":true"));
