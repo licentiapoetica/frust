@@ -155,6 +155,7 @@
       <h2><i class="fa-solid fa-cookie"></i> Sessions, cookies and browser storage</h2>
       <ul class="pv-list">
         <li><strong><code>session</code> cookie</strong>: 32 random bytes; the server stores only its SHA-256, so a database leak doesn't expose usable sessions. Flags: <code>HttpOnly</code>, <code>SameSite=Lax</code>{% if pv.https %}, <code>Secure</code>{% endif %}.</li>
+        <li><strong><code>device</code> cookie</strong>: 32 random bytes, set when you sign in and kept for 400 days after the last sign-in, so a sign-in from a browser your account hasn't used before can be reported to you. The server stores only a hash of it together with the account, which doesn't show whether two accounts share a browser. Flags: <code>HttpOnly</code>, <code>SameSite=Lax</code>{% if pv.https %}, <code>Secure</code>{% endif %}.</li>
         <li>Per session the server keeps: user agent string, creation time, last-used time, the last path requested, a CSRF token{% if pv.log_ips %}, and the IP{% endif %}.</li>
         <li><code>localStorage</code>: UI preferences{% if pv.hw %}, and for anonymous users the device fingerprint hash{% endif %}. If you set a password to delete your posts on the boards with, your browser remembers it here; the server keeps only its Argon2id hash with the post.</li>
         <li><code>f0ck_banned</code> cookie / <code>f0ck_anon_tombstone</code>: only set if you are banned, to show the ban notice.</li>

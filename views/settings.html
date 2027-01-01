@@ -35,6 +35,7 @@
         <a href="#anon-passkey"><i class="fa-solid fa-fingerprint"></i> Passkey</a>
         {% else %}
         <a href="#passkeys"><i class="fa-solid fa-fingerprint"></i> Passkeys</a>
+        <a href="#sessions"><i class="fa-solid fa-laptop"></i> {{ t("settings.devices_title") }}</a>
         {% endif %}
         {% if not session.is_anon %}
         <a href="#account"><i class="fa-solid fa-shield-halved"></i> {{ t("settings.account") }}</a>
@@ -820,13 +821,13 @@
           Passkeys let you sign in without a password using your OS, Bitwarden, or any compatible password manager. They are phishing-resistant and device-bound.
         </p>
 
-        <div id="settings-passkey-list" class="settings-pk-list-wrap">
+        <div id="settings-passkey-list" class="settings-pk-list-wrap" data-ask-remove="{{ t("settings.passkey_ask_remove") }}" data-remove="{{ t("settings.passkey_remove") }}" data-cancel="{{ t("settings.ask_cancel") }}">
           <p class="settings-muted settings-small-note">Loading...</p>
         </div>
 
         {% if not password_disabled %}
-        <!-- A new passkey is confirmed with one the account has, the first one with the current password
-             (a stolen session alone can't add one); settings.passkeys.js shows what's needed -->
+        <!-- A passkey is added and removed with one the account has, the first one with the current password
+             (a stolen session alone can't do either); settings.passkeys.js shows what's needed -->
         <input type="password" id="settings-passkey-current-password" class="input settings-reauth-input{% if has_passkeys %} settings-hidden{% endif %}"
           placeholder="{{ t("settings.current_password") }}" autocomplete="current-password">
         {% endif %}
@@ -841,6 +842,48 @@
         <div id="settings-passkey-status" class="settings-pk-status"></div>
       </div>
       <script src="/s/js/views/settings.passkeys.js?v={{ mtime("/public/s/js/views/settings.passkeys.js") }}"></script>
+
+      <!-- ═══════════════════════════════ DEVICES ═══════════════════════════════ -->
+      {#- Every login of the account (server/src/devices.rs). Plain forms; settings.sessions.js sends them in place -#}
+      <h2 id="sessions"><i class="fa-solid fa-laptop"></i> {{ t("settings.devices_title") }}</h2>
+      <div class="account-settings-wrapper" id="settings-sessions">
+        <p class="settings-muted">{{ t("settings.devices_desc") }}</p>
+        <div class="pk-list">
+          {% for d in sessions %}
+          <div class="pk-card settings-session">
+            <i class="pk-icon fa-solid {{ ("fa-mobile-screen" if d.phone else "fa-desktop") }}" aria-hidden="true"></i>
+            <div class="pk-main">
+              <div class="pk-title">{{ (t("settings.devices_unknown") if d.name == "?" else d.name) }}
+                {% if d.passkey %}<span class="pk-chip">{{ t("settings.devices_passkey") }}</span>{% endif %}
+                {% if d.current %}<span class="pk-chip is-current"><i class="fa-solid fa-circle"></i> {{ t("settings.devices_current") }}</span>{% endif %}
+              </div>
+              <div class="pk-meta">
+                <span>{{ t("settings.devices_since").replace("{t}", d.created_at|locale_string) }}</span>
+                {% if not d.current %}<span>{{ t("settings.devices_last_used").replace("{t}", d.last_used|locale_string) }}</span>{% endif %}
+              </div>
+            </div>
+            {% if not d.current and not session.is_impersonating %}
+            <form method="post" action="/api/v2/settings/sessions/revoke">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="back" value="/settings#sessions">
+              <input type="hidden" name="id" value="{{ d.id }}">
+              <button type="submit" class="button button-danger">{{ t("settings.devices_sign_out") }}</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% if not session.is_impersonating %}
+        <form method="post" action="/api/v2/settings/sessions/revoke-all" data-ask="{{ t("settings.devices_ask_all") }}" data-yes="{{ t("settings.devices_sign_out_all") }}" data-no="{{ t("settings.ask_cancel") }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="/login">
+          <button type="submit" class="button button-danger"><i class="fa-solid fa-right-from-bracket"></i> {{ t("settings.devices_sign_out_all") }}</button>
+          <p class="settings-muted settings-small-note">{{ t("settings.devices_sign_out_all_hint") }}</p>
+        </form>
+        {% endif %}
+        <p class="settings-pk-error settings-small-note" id="settings-sessions-status" role="alert" hidden></p>
+      </div>
+      <script src="/s/js/views/settings.sessions.js?v={{ mtime("/public/s/js/views/settings.sessions.js") }}"></script>
       {% endif %}
 
       {% if (not guest and not session.is_anon) %}

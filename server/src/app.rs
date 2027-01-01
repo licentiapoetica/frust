@@ -563,6 +563,12 @@ async fn session_middleware(st: &AppState, req: &mut Req) -> Result<Option<Respo
                 st.invalidate_session_cache(&hash);
                 None
             }
+            // Older than a login may get: sign in again
+            Some(r) if crate::devices::expired(&cfg, &r) => {
+                sql!("delete from user_sessions where id = ", r.i64("sess_id").unwrap_or(0) as i32).execute(&st.db).await?;
+                st.invalidate_session_cache(&hash);
+                None
+            }
             r => r,
         };
 

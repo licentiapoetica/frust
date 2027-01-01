@@ -19,6 +19,7 @@
 {% elif n.type == "invite_request" %}{% set href = "/admin/tokens#invite-requests" %}{% set icon = "fa-ticket" %}{% set subject = "Invite request" ~ ((" from " ~ n.data.username) if (n.data and n.data.username) else "") %}
 {% elif n.type == "account_application" %}{% set href = "/admin/applications" %}{% set icon = "fa-user-plus" %}{% set subject = "Account application" ~ ((" from " ~ n.data.username) if (n.data and n.data.username) else "") %}
 {% elif n.type == "server_error" %}{% set href = "/admin/errors" %}{% set icon = "fa-bug" %}{% set subject = "Server error – " ~ ((n.data.message if n.data else "") or "") %}
+{% elif n.type == "new_login" %}{% set href = "/settings#sessions" %}{% set icon = "fa-sign-in" %}{% set subject = t("notifications.new_login") ~ (": " ~ n.data.device if (n.data and n.data.device and n.data.device != "?") else "") %}
 {% elif n.type == "warning" %}{% set href = "/notifications" %}{% set icon = "fa-exclamation-triangle" %}{% set subject = "Account Warning – " ~ (n.reason or "") %}
 {% else %}{% set href = "/" ~ ref ~ "#c" ~ (n.comment_id or n.reference_id) %}{% set icon = ("fa-reply" if n.type == "comment_reply" else ("fa-at" if n.type == "mention" else "fa-bell")) %}{% set from = true %}{% set subject = ((t("notifications.replied") if n.type == "comment_reply" else (t("notifications.subscribed") if n.type == "subscription" else t("notifications.mentioned")))).replace("{id}", ref|string, 1) %}
 {% endif %}

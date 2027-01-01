@@ -739,13 +739,12 @@
       return finishData;
     }
 
-    async deletePasskey(credentialId) {
-      const res = await fetch('/api/v2/settings/passkeys/delete', {
+    async deletePasskey(credentialId, currentPassword) {
+      const data = await window.f0ckWithReauth(() => fetch('/api/v2/settings/passkeys/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken() },
-        body: JSON.stringify({ credential_id: credentialId })
-      });
-      const data = await res.json();
+        body: JSON.stringify({ credential_id: credentialId, current_password: currentPassword || '' })
+      }));
       if (!data.success) throw new Error(data.msg || 'Delete failed');
       return data;
     }

@@ -41,8 +41,19 @@ pub fn register(r: &mut Router) {
 }
 
 const USER_TYPES: [&str; 4] = ["comment_reply", "subscription", "mention", "upload_comment"];
-const SYSTEM_TYPES: [&str; 10] =
-    ["approve", "deny", "item_deleted", "upload_success", "upload_error", "admin_pending", "report", "warning", "invite_approved", "invite_denied"];
+const SYSTEM_TYPES: [&str; 11] = [
+    "approve",
+    "deny",
+    "item_deleted",
+    "upload_success",
+    "upload_error",
+    "admin_pending",
+    "report",
+    "warning",
+    "invite_approved",
+    "invite_denied",
+    crate::devices::NOTIFICATION,
+];
 const ADMIN_TYPES: [&str; 3] = ["invite_request", "account_application", "server_error"];
 
 fn type_filter(tab: Option<&str>) -> Option<Vec<String>> {
@@ -140,7 +151,7 @@ fn unread_filter(s: &Session) -> crate::db::Sql {
         WHERE n.user_id = "#,
         s.id as i32,
         r#" AND n.is_read = false
-        AND (n.type IN ('admin_pending', 'deny', 'item_deleted', 'report', 'approve', 'warning', 'invite_request', 'account_application', 'invite_approved', 'invite_denied')
+        AND (n.type IN ('admin_pending', 'deny', 'item_deleted', 'report', 'approve', 'warning', 'invite_request', 'account_application', 'invite_approved', 'invite_denied', 'new_login')
              OR ("#,
         !dnd,
         r#" AND (

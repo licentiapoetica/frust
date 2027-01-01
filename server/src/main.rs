@@ -20,6 +20,7 @@ mod config;
 mod config_write;
 mod csp;
 mod db;
+mod devices;
 mod errlog;
 mod f0cklib;
 mod fonts;
@@ -208,6 +209,11 @@ fn spawn_background_tasks(st: &state::AppState) {
                 Ok(n) if n > 0 => tracing::info!("[SESSION CLEANUP] Purged {n} stale sessions (unused >30 days)"),
                 Ok(_) => {}
                 Err(e) => tracing::error!("[SESSION CLEANUP] Failed: {e}"),
+            }
+            match devices::purge(&s).await {
+                Ok(n) if n > 0 => tracing::info!("[SESSION CLEANUP] Ended {n} sessions that reached their maximum age"),
+                Ok(_) => {}
+                Err(e) => tracing::error!("[SESSION CLEANUP] Maximum age: {e:#}"),
             }
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
         }

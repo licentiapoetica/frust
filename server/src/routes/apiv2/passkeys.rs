@@ -94,6 +94,17 @@ fn passkey_name(body: &Value) -> Option<String> {
     body_str(body, "name").map(|n| n.trim().chars().take(64).collect::<String>()).filter(|n| !n.is_empty())
 }
 
+/// Before the account's passkeys change: one of them confirms it, or the password if it was typed.
+/// `Some` is the refusal.
+async fn confirm_owner(st: &AppState, req: &Req, body: &Value) -> anyhow::Result<Option<axum::response::Response>> {
+    let typed = body_str(body, "current_password").is_some_and(|p| !p.is_empty());
+    let sess = req.session().map(|s| s.sess_id).unwrap_or(0);
+    if !typed && !wa::recently_confirmed(sess) && wa::count(st, session_id(req)).await? > 0 {
+        return Ok(Some(json_resp(&json!({ "success": false, "msg": "Please confirm with one of your passkeys.", "reauth": "passkey" }), 403)));
+    }
+    super::settings::reauth_check(st, req, body).await
+}
+
 async fn register_begin(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let uid = session_id(&req);
@@ -103,13 +114,7 @@ async fn register_begin(st: AppState, mut req: Req) -> Res {
         PasskeyChange::Refused(r) => return Ok(r),
         PasskeyChange::Confirmed => {}
         PasskeyChange::AsUsual => {
-            // one of the account's passkeys confirms the next one; the password only if it was typed
-            let typed = body_str(&body, "current_password").is_some_and(|p| !p.is_empty());
-            let sess = req.session().map(|s| s.sess_id).unwrap_or(0);
-            if !typed && !wa::recently_confirmed(sess) && wa::count(&st, uid).await? > 0 {
-                return j(json!({ "success": false, "msg": "Please confirm with one of your passkeys.", "reauth": "passkey" }), 403);
-            }
-            if let Some(r) = super::settings::reauth_check(&st, &req, &body).await? {
+            if let Some(r) = confirm_owner(&st, &req, &body).await? {
                 return Ok(r);
             }
         }
@@ -174,8 +179,15 @@ async fn delete_credential(st: &AppState, req: &mut Req, cred_id: &str) -> Res {
     if is_last_passkey_of_passkey_only(st, uid).await? {
         return fail(LAST_PASSKEY_MSG, 400);
     }
-    if let PasskeyChange::Refused(r) = crate::admin_confirm::passkey_change(st, req, Some(cred_id)).await? {
-        return Ok(r);
+    match crate::admin_confirm::passkey_change(st, req, Some(cred_id)).await? {
+        PasskeyChange::Refused(r) => return Ok(r),
+        PasskeyChange::Confirmed => {}
+        PasskeyChange::AsUsual => {
+            let body = req.post_value().await;
+            if let Some(r) = confirm_owner(st, req, &body).await? {
+                return Ok(r);
+            }
+        }
     }
     let rows = sql!("DELETE FROM webauthn_credentials WHERE cred_id = ", cred_id, " AND user_id = ", uid as i32, " RETURNING id").fetch_all(&st.db).await?;
     if rows.is_empty() {
@@ -303,6 +315,7 @@ async fn login_finish(st: AppState, mut req: Req) -> Res {
         SessionSpec { user_id, kmsi: true, last_action: "/passkey-login", passkey_credential_id: Some(&cred_id), csrf_bytes: 32 },
     )
     .await?;
+    crate::devices::signed_in(&st, &req, user_id, &s, false).await;
     crate::security::log_user_ip(&st, user_id, &req.real_ip()).await;
     req.set_cookie(crate::auth::session_cookie(&cfg, &s.session, true));
     j(json!({ "success": true, "user": row.val("user"), "login": row.val("login"), "force_password_change": row.bool("force_password_change") }), 200)

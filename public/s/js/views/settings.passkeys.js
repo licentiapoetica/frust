@@ -73,14 +73,22 @@
         };
 
         window.settingsPasskeyDelete = async function(credentialId) {
-          if (!confirm('Remove this passkey? You will no longer be able to use it to sign in.')) return;
+          var words = document.getElementById('settings-passkey-list').dataset;
+          if (!await window.f0ckAsk(words.askRemove, { yes: words.remove, no: words.cancel })) return;
           var status = document.getElementById('settings-passkey-status');
+          // confirmed with a passkey of the account, or the password when it was typed
+          var pw = document.getElementById('settings-passkey-current-password');
           try {
-            await window.f0ckPasskeyManager.deletePasskey(credentialId);
+            if (!(pw && pw.value) && status) {
+              status.style.display = 'block';
+              status.style.color = '';
+              status.textContent = 'Confirm with one of your passkeys.';
+            }
+            await window.f0ckPasskeyManager.deletePasskey(credentialId, pw ? pw.value : '');
             if (status) { status.style.display = 'block'; status.style.color = '#98c379'; status.textContent = 'Passkey removed.'; }
             await loadPasskeys();
           } catch (err) {
-            if (status) { status.style.display = 'block'; status.style.color = '#e06c75'; status.textContent = 'Error: ' + err.message; }
+            if (status) { status.style.display = 'block'; status.style.color = '#e06c75'; status.textContent = err.name === 'NotAllowedError' ? 'Not confirmed, the passkey is still there.' + (pw ? ' No passkey at hand? Use "Confirm with password instead", then remove it again.' : '') : 'Error: ' + err.message; }
           }
         };
 

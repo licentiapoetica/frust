@@ -4115,6 +4115,9 @@
           } else if (n.type === 'report') {
             link = '/mod/reports'; user = i18n.notif_moderation || 'Moderator';
             msg = i18n.notif_new_report || 'New user report';
+          } else if (n.type === 'new_login') {
+            link = '/settings#sessions'; user = i18n.notif_system || 'System';
+            msg = i18n.notif_new_login || 'New sign-in to your account';
           } else if (n.type === 'warning') {
             link = `/notifications?tab=system#notif-${n.id}`; user = i18n.notif_system || 'System';
             msg = (i18n.account_warning && i18n.account_warning.title) || 'Account Warning';

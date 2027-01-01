@@ -86,6 +86,7 @@ pub fn build() -> Router {
     admin_media::register(&mut r);
     admin::register(&mut r);
     crate::admin_confirm::register(&mut r);
+    crate::devices::register(&mut r);
     chan::register(&mut r);
     external::register(&mut r);
     messages::register(&mut r);

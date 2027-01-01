@@ -5,7 +5,7 @@
   // the tabs, as in routes/notifications.rs
   const TABS = {
     user: ['comment_reply', 'subscription', 'mention', 'upload_comment'],
-    system: ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied'],
+    system: ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied', 'new_login'],
     admin: ['invite_request', 'account_application', 'server_error']
   };
   // not read by looking at the item, only by a click on them (routes/notifications.rs read_item)
@@ -51,6 +51,7 @@
       case 'account_application': return { href: '/admin/applications', who: d.username || '???', text: 'account application', reason: d.reason };
       case 'invite_approved': return { href: '/settings', who: system, text: 'your invite request was approved, your token is in the settings' };
       case 'invite_denied': return { href: '/settings', who: system, text: d.revoked ? 'your invite token was revoked' : 'your invite request was denied', icon: 'cross' };
+      case 'new_login': return { href: '/settings#sessions', who: system, text: tr('notif_new_login', 'New sign-in to your account') + (d.device && d.device !== '?' ? `: ${d.device}` : ''), reason: tr('notif_new_login_hint', ''), icon: 'warning' };
       case 'server_error': return { href: '/admin/errors', who: 'server error', text: d.message, reason: d.location, icon: 'warning' };
     }
     const what = {

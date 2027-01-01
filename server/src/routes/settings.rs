@@ -62,6 +62,7 @@ async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
         false => None,
     }
     .map(|k| json!({ "preview": format!("****{}", k.string("key_tail")), "created_at": k.val("created_at") }));
+    let sessions = if anon { vec![] } else { crate::devices::list(&st, s.id, s.sess_id).await? };
     let session = if s.user.is_empty() { Value::Bool(false) } else { req.session_value() };
     let data = json!({
         "tmp": null,
@@ -76,6 +77,8 @@ async fn render_page(st: AppState, req: Req, new_api_key: Option<&str>) -> Res {
         "password_disabled": user.bool("password_disabled"),
         // A passkey can confirm account changes instead of the password
         "has_passkeys": user.bool("has_passkeys"),
+        // Where the account is signed in
+        "sessions": sessions,
         "user_banner_enabled": cfg.enabled("websrv.user_banner_enabled"),
         "enable_swf": cfg.truthy("websrv.enable_swf"),
         "enable_data_export": !anon && cfg.truthy("websrv.enable_data_export"),
