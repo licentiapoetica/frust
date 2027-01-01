@@ -45,7 +45,16 @@ window.f0ckPageMarkdown = function (text, opts) {
   // Not in code blocks. The empty line keeps such a line out of a list, table or heading beside it.
   function ownMarks(src) {
     var fence = null, green = false, out = [];
+    var empty = 0;
     src.replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+      // Empty lines after the first one: as much space on the page (Markdown drops them). Not before an
+      // indented line, which may belong to the list item above.
+      if (!fence && !line.trim()) {
+        empty++;
+      } else {
+        for (var i = 1; i < empty && empty < out.length && !/^\s/.test(line); i++) out.push('<br>', '');
+        empty = 0;
+      }
       var last = out.length ? out[out.length - 1] : '';
       var f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (fence) {
