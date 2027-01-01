@@ -28,7 +28,7 @@
 use crate::config::Config;
 use crate::db::RowExt;
 use crate::http::Req;
-use crate::routes::uploads::{assign_tag, ensure_tag};
+use crate::routes::uploads::{assign_tag, ensure_any_tag};
 use crate::sql;
 use crate::state::AppState;
 use anyhow::{Context, Result, bail};

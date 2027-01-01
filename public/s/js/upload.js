@@ -1862,6 +1862,7 @@ window.initUploadForm = (selector) => {
             let titleUI = '';
             if (isShitpost) {
                 const nsflEnabled = !!form.querySelector('input[name="rating"][value="nsfl"]');
+                const nsfwEnabled = !!form.querySelector('input[name="rating"][value="nsfw"]');
                 // Build per-item rating HTML
                 const ratingValue = item.rating;
                 ratingSwitch = `
@@ -1870,10 +1871,12 @@ window.initUploadForm = (selector) => {
                             <input type="radio" name="rating_${index}" value="sfw" ${ratingValue === 'sfw' ? 'checked' : ''}>
                             <span class="item-rating-label sfw">SFW</span>
                         </label>
+                        ${nsfwEnabled ? `
                         <label class="item-rating-option">
                             <input type="radio" name="rating_${index}" value="nsfw" ${ratingValue === 'nsfw' ? 'checked' : ''}>
                             <span class="item-rating-label nsfw">NSFW</span>
                         </label>
+                        ` : ''}
                         ${nsflEnabled ? `
                         <label class="item-rating-option">
                             <input type="radio" name="rating_${index}" value="nsfl" ${ratingValue === 'nsfl' ? 'checked' : ''}>

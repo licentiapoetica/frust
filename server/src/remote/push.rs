@@ -140,7 +140,7 @@ pub(super) async fn merge_tags(st: &AppState, rc: &RemoteCfg, item: i64, uploade
         let tag_id = match w.name.as_str() {
             "sfw" => 1,
             "nsfw" => 2,
-            _ => match ensure_tag(st, &w.tag).await? {
+            _ => match ensure_any_tag(st, &w.tag).await? {
                 Some(id) => id,
                 None => continue,
             },
@@ -643,7 +643,7 @@ mod tests {
         // Item 2 is 102 there
         sql!("DELETE FROM tags_assign WHERE item_id IN (2, 3)").execute(&st.db).await.unwrap();
         sql!("INSERT INTO remote_items (item_id, source, remote_id, remote_dest) VALUES (2, ", base.clone(), ", 102, 'x.png')").execute(&st.db).await.unwrap();
-        let tag = async |item: i64, name: &str, by: i64| assign_tag(st, item, ensure_tag(st, name).await.unwrap().unwrap(), by).await.unwrap();
+        let tag = async |item: i64, name: &str, by: i64| assign_tag(st, item, ensure_any_tag(st, name).await.unwrap().unwrap(), by).await.unwrap();
         let untag = async |item: i32, name: &str| {
             sql!("DELETE FROM tags_assign WHERE item_id = ", item, " AND tag_id = (SELECT id FROM tags WHERE tag = ", name, ")").execute(&st.db).await.unwrap()
         };
