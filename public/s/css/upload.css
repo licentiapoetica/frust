@@ -2369,3 +2369,39 @@ html:not(.no-js) .link-quality:not(.is-youtube) {
   margin-right: 2px;
 }
 
+
+/* Uploads without an account: "I have read the rules and terms" (snippets/upload-tos.html) */
+.upload-tos {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+  font-size: 0.9em;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* (w0bm's own form, which shows everything at once, has it always) */
+.upload-form .upload-tos.upload-await-file {
+  display: none;
+}
+
+.upload-tos input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.upload-tos a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* its dialog above the upload dropdown */
+div#tos-consent-modal {
+  z-index: 100000;
+}

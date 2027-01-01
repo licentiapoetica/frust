@@ -4008,6 +4008,29 @@ div.fg-card > form {
   cursor: not-allowed;
 }
 
+/* Rules and terms (snippets/tos-consent.html): the same dialog, opened and closed through the hidden
+   attribute */
+#tos-consent-modal {
+  display: flex;
+}
+
+#tos-consent-modal[hidden] {
+  display: none;
+}
+
+#tos-consent-modal .pc-md {
+  overflow-wrap: anywhere;
+}
+
+#tos-consent-modal .pc-md-plain {
+  white-space: pre-wrap;
+}
+
+#tos-consent-modal .pc-md-empty {
+  font-style: italic;
+  opacity: .7;
+}
+
 #anon-setup-modal .lm-error {
   margin-top: .75rem;
   padding: .5rem .75rem;

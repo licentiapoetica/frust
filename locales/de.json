@@ -35,6 +35,7 @@
     "abyss": "Abgrund"
   },
   "upload": {
+    "tos_confirm": "Ich habe die [rules] und die [terms] gelesen und verstanden",
     "title": "Hochladen",
     "drop_anywhere": "Fallen lassen zum Hochladen",
     "unlimited": "Unbegrenzte Uploads",

@@ -24,6 +24,9 @@
 {#- quick upload ("u", drag & drop): f0ckm's upload dropdown; not in a frontend that sets
     no_quick_upload (chan: files go into threads) -#}
 {% if not (no_quick_upload is defined and no_quick_upload) %}{% include "snippets/upload-modal-frontend.html" %}{% endif %}
+{#- the rules and terms, read before a guest's upload (snippets/upload-tos.html); w0bm has the dialog in
+    its navigation already, for the register form there -#}
+{% if not session and guest_can.upload and frontend != "w0bm" %}{% include "snippets/tos-consent.html" %}{% endif %}
 {#- live events (comments, new uploads, notifications, …) for every visitor, like f0ckm.js -#}
 <script src="/s/js/f0ck-frontend.js?v={{ mtime("/public/s/js/f0ck-frontend.js") }}"></script>
 {#- the site chat, skinned by the frontend's CSS (snippets/globalchat-head.html in its <head>) -#}

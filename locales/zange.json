@@ -35,6 +35,7 @@
     "abyss": "Abgrund"
   },
   "upload": {
+    "tos_confirm": "Ich habe das Regelwerk ([rules]) und die [terms] gelesen und verstanden",
     "title": "Aufladieren",
     "drop_anywhere": "Überall ablegen zum Aufladieren",
     "unlimited": "Unbegrenzte Aufladierungen",

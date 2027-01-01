@@ -292,7 +292,7 @@ mod tests {
     }
 
     async fn upload(t: &TestDb, file: &[u8], more: &[(&str, &str)]) -> Page {
-        let mut f = vec![("rating", "sfw"), ("tags", "one,two,three,four,five")];
+        let mut f = vec![("tos", "1"), ("rating", "sfw"), ("tags", "one,two,three,four,five")];
         f.extend_from_slice(more);
         t.multipart("/api/v2/upload", &f, Some(("file", "a.gif", file)), "", true).await
     }
@@ -474,12 +474,12 @@ mod tests {
                 assert!(has("sfw") && has("nsfw") == nsfw && !has("nsfl"), "{f} {nsfw}");
             }
             let tags = ("tags", "one,two,three,four,five,nsfw!");
-            let p = t.multipart("/api/v2/upload", &[("rating", "nsfl"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+            let p = t.multipart("/api/v2/upload", &[("tos", "1"), ("rating", "nsfl"), tags], Some(("file", "a.gif", GIF)), "", true).await;
             assert_eq!(p.status, 403, "{}", p.body);
-            let p = t.multipart("/api/v2/upload", &[("rating", "nsfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+            let p = t.multipart("/api/v2/upload", &[("tos", "1"), ("rating", "nsfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
             assert_eq!(p.status, if nsfw { 200 } else { 403 }, "{}", p.body);
             if !nsfw {
-                let p = t.multipart("/api/v2/upload", &[("rating", "sfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+                let p = t.multipart("/api/v2/upload", &[("tos", "1"), ("rating", "sfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
                 assert_eq!(p.status, 200, "{}", p.body);
                 let rated = "SELECT count(*) FROM tags_assign a JOIN items i ON i.id = a.item_id WHERE i.username = 'anonymous' AND a.tag_id = 2";
                 assert_eq!(one::<i64>(&t, rated).await, 0);
@@ -603,6 +603,35 @@ mod tests {
             sqlx::query("UPDATE items SET active = true WHERE username = 'anonymous' AND id < (SELECT max(id) FROM items)").execute(t.db()).await.unwrap();
         }
         assert!(!one::<bool>(&t, "SELECT active FROM items ORDER BY id DESC LIMIT 1").await);
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
+    /// An upload needs the rules and terms confirmed: every form a guest gets has the checkbox and the
+    /// dialog they are read in, once; members aren't asked.
+    #[tokio::test]
+    async fn uploads_need_the_rules_confirmed() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        let f = [("rating", "sfw"), ("tags", "one,two,three,four,five")];
+        for more in [&[][..], &[("tos", "0")][..]] {
+            let p = t.multipart("/api/v2/upload", &[&f, more].concat(), Some(("file", "a.gif", GIF)), "", true).await;
+            assert!(p.status == 403 && p.body.contains("rules and terms"), "{}", p.body);
+        }
+        assert_eq!(upload(&t, GIF, &[]).await.status, 200);
+        let bob = format!("session={}", t.login(11).await);
+        for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            for path in ["/", "/upload"] {
+                if (f, path) == ("chan", "/") {
+                    continue; // no quick upload there
+                }
+                let guest = t.get(path, Some(&format!("frontend={f}"))).await.body;
+                assert!(guest.contains("class=\"upload-tos "), "{f} {path}: the checkbox");
+                assert_eq!(guest.matches("id=\"tos-consent-modal\"").count(), 1, "{f} {path}: the dialog");
+                let member = t.get(path, Some(&format!("{bob}; frontend={f}"))).await.body;
+                assert!(!member.contains("class=\"upload-tos "), "{f} {path}: a member");
+            }
+        }
         let _ = std::fs::remove_dir_all(dir);
         t.finish().await;
     }

@@ -1,0 +1,11 @@
+{#- Visitors without an account confirm the rules and terms with every upload (upload.rs asks for it too):
+    the register forms' checkbox, which ticks once both were read in the dialog (snippets/tos-consent.html).
+    In snippets/upload-form.html and w0bm's upload page. -#}
+{% if not session and not private_society %}
+{%- set ut_rules %}<a href="/rules" target="_blank">{{ t("auth.tos_rules") }}</a>{% endset -%}
+{%- set ut_terms %}<a href="/terms" target="_blank">{{ t("auth.tos_terms") }}</a>{% endset -%}
+<label class="upload-tos upload-await-file">
+    <input type="checkbox" name="tos" value="1">
+    <span>{% for part in t("upload.tos_confirm")|replace("[rules]", "|rules|")|replace("[terms]", "|terms|")|split("|") %}{% if part == "rules" %}{{ ut_rules }}{% elif part == "terms" %}{{ ut_terms }}{% else %}{{ part }}{% endif %}{% endfor %}</span>
+</label>
+{% endif %}
