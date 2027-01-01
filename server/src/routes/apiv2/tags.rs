@@ -183,7 +183,7 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
             let mut valid: Vec<String> = Vec::new();
             for t in &raw {
                 let t = t.as_str().map(str::trim).unwrap_or("");
-                if !t.is_empty() && t.encode_utf16().count() <= 85 && !PROTECTED.contains(&t.to_lowercase().as_str()) && !valid.iter().any(|v| v == t) {
+                if !t.is_empty() && t.encode_utf16().count() <= 85 && !valid.iter().any(|v| v == t) && !crate::routes::uploads::is_rating_name(&st, t).await? {
                     valid.push(t.to_string());
                 }
             }
@@ -397,7 +397,7 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
         return j(json!({ "success": false, "msg": "missing postid or tag" }), 200);
     };
     let tagname = raw_tagname.trim().to_string();
-    if PROTECTED.contains(&tagname.to_lowercase().as_str()) {
+    if crate::routes::uploads::is_rating_name(&st, &tagname).await? {
         return j(json!({ "success": false, "msg": format!("The tag \"{tagname}\" is reserved for system rating modes.") }), 200);
     }
     if tagname.encode_utf16().count() > 85 {

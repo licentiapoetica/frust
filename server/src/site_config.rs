@@ -836,7 +836,7 @@ pub const SETTINGS: &[Setting] = &[
         "guests",
         "Posting without an account",
         "Guests upload",
-        "The same for uploading files (no links). The upload limit counts per address. With manual approval, or a number of uploads before an uploader is trusted, all of them wait for approval.",
+        "The same for uploading files (no links). They can rate them NSFW only with \"NSFW for guests\" on, and never NSFL. The upload limit counts per address. With manual approval, or a number of uploads before an uploader is trusted, all of them wait for approval.",
         false,
     ),
     toggle(

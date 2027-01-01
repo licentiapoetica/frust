@@ -20,9 +20,9 @@
         <div class="w0bm-ul-row">
             <span class="w0bm-ul-label">Rating</span>
             <div class="w0bm-ul-seg" role="radiogroup" aria-label="Rating">
-                <input type="radio" name="rating" value="sfw" id="rating-sfw" required><label for="rating-sfw" class="w0bm-ul-sfw">SFW</label>
-                <input type="radio" name="rating" value="nsfw" id="nsfw"><label id="nsfw-label" for="nsfw" class="w0bm-ul-nsfw">NSFW</label>
-                {% if enable_nsfl %}<input type="radio" name="rating" value="nsfl" id="rating-nsfl"><label for="rating-nsfl" class="w0bm-ul-nsfl">NSFL</label>{% endif %}
+                <input type="radio" name="rating" value="sfw" id="rating-sfw" required{% if not (session or public_nsfw) %} checked{% endif %}><label for="rating-sfw" class="w0bm-ul-sfw">SFW</label>
+                {% if session or public_nsfw %}<input type="radio" name="rating" value="nsfw" id="nsfw"><label id="nsfw-label" for="nsfw" class="w0bm-ul-nsfw">NSFW</label>{% endif %}
+                {% if enable_nsfl and session %}<input type="radio" name="rating" value="nsfl" id="rating-nsfl"><label for="rating-nsfl" class="w0bm-ul-nsfl">NSFL</label>{% endif %}
             </div>
             {% if enable_oc %}
             <div class="w0bm-ul-seg">

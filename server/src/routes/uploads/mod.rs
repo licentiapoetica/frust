@@ -132,14 +132,25 @@ pub(crate) async fn api_key_session(st: &AppState, key: &str) -> anyhow::Result<
     Ok(Some(s))
 }
 
-/// Tag id by normalized name, creating the tag when missing.
+/// Tag id by normalized name, creating the tag when missing. None for the ratings, however they are
+/// written ("nsfw!" has the same normalized name): those are set as a rating, not as a tag.
 pub(crate) async fn ensure_tag(st: &AppState, name: &str) -> anyhow::Result<Option<i64>> {
+    if is_rating_name(st, name).await? { Ok(None) } else { ensure_any_tag(st, name).await }
+}
+
+/// [`ensure_tag`] for the ratings too.
+pub(crate) async fn ensure_any_tag(st: &AppState, name: &str) -> anyhow::Result<Option<i64>> {
     let find = || sql!("select id from tags where normalized = (select slugify(", name, ")) limit 1");
     if let Some(r) = find().fetch_optional(&st.db).await? {
         return Ok(r.i64("id"));
     }
     sql!("insert into tags (tag) values (", name, ")").execute(&st.db).await?;
     Ok(find().fetch_optional(&st.db).await?.and_then(|r| r.i64("id")))
+}
+
+/// The database takes this tag name for one of the ratings.
+pub(crate) async fn is_rating_name(st: &AppState, name: &str) -> anyhow::Result<bool> {
+    Ok(sql!("select slugify(", name, ") in ('sfw', 'nsfw', 'nsfl')").fetch_scalar::<bool, _>(&st.db).await?.unwrap_or(false))
 }
 
 /// `INSERT INTO tags_assign ... ON CONFLICT DO NOTHING`

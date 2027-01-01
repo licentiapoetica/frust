@@ -304,6 +304,9 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     if effective_rating.as_deref() == Some("nsfl") && !cfg.enable_nsfl() {
         return fail(400, "NSFL mode is currently disabled");
     }
+    if let Some(r) = effective_rating.as_deref().filter(|r| session.guest && !crate::guest::may_rate_as(cfg, r)) {
+        return fail(403, &format!("{} uploads need an account", r.to_uppercase()));
+    }
 
     let is_rating = |t: &str| ["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str());
     let user_tags: Vec<String> =

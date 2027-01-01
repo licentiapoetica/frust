@@ -90,14 +90,17 @@
         <label>{{ t("upload.rating") }} <span class="required">*</span></label>
         <div class="rating-options">
             <label class="rating-option">
-                <input type="radio" name="rating" value="sfw" required>
+                <input type="radio" name="rating" value="sfw" required{% if not (session or public_nsfw) %} checked{% endif %}>
                 <span class="rating-label sfw">SFW</span>
             </label>
+            {#- guests: only what guests get to see (guest::may_rate_as) #}
+            {% if session or public_nsfw %}
             <label class="rating-option">
                 <input type="radio" name="rating" value="nsfw">
                 <span class="rating-label nsfw">NSFW</span>
             </label>
-            {% if enable_nsfl %}
+            {% endif %}
+            {% if enable_nsfl and session %}
             <label class="rating-option">
                 <input type="radio" name="rating" value="nsfl">
                 <span class="rating-label nsfl">NSFL</span>

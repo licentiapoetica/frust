@@ -52,6 +52,15 @@ pub fn on(cfg: &Config, p: P) -> bool {
     }
 }
 
+/// Guests may give their uploads this rating: only what guests get to see (never NSFL).
+pub fn may_rate_as(cfg: &Config, rating: &str) -> bool {
+    match rating {
+        "sfw" => true,
+        "nsfw" => cfg.truthy("websrv.public_nsfw"),
+        _ => false,
+    }
+}
+
 /// `guest_can` of the templates and scripts: what this visitor may do as a guest (nothing with a
 /// session, whose permissions count then).
 pub fn can_json(cfg: &Config, session: Option<&Session>) -> Value {
@@ -432,6 +441,47 @@ mod tests {
         assert_eq!(comment(&t, "one").await.status, 200);
         assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comments WHERE guest_name IS NOT NULL").await, 0);
         t.finish().await;
+    }
+
+    /// A rating guests don't see is none they can give: not in the form, not in the upload, and not
+    /// written as a tag the database takes for it.
+    #[tokio::test]
+    async fn guests_rate_what_they_see() {
+        for nsfw in [false, true] {
+            let Some(t) = with_guests(|c| {
+                c["websrv"]["public_nsfw"] = nsfw.into();
+                c["enable_nsfl"] = true.into();
+            })
+            .await
+            else {
+                return;
+            };
+            let dir = t.scratch_storage();
+            for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+                let p = t.get("/upload", Some(&format!("frontend={f}"))).await;
+                let has = |r: &str| p.body.contains(&format!("name=\"rating\" value=\"{r}\""));
+                assert!(has("sfw") && has("nsfw") == nsfw && !has("nsfl"), "{f} {nsfw}");
+            }
+            let tags = ("tags", "one,two,three,four,five,nsfw!");
+            let p = t.multipart("/api/v2/upload", &[("rating", "nsfl"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+            assert_eq!(p.status, 403, "{}", p.body);
+            let p = t.multipart("/api/v2/upload", &[("rating", "nsfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+            assert_eq!(p.status, if nsfw { 200 } else { 403 }, "{}", p.body);
+            if !nsfw {
+                let p = t.multipart("/api/v2/upload", &[("rating", "sfw"), tags], Some(("file", "a.gif", GIF)), "", true).await;
+                assert_eq!(p.status, 200, "{}", p.body);
+                let rated = "SELECT count(*) FROM tags_assign a JOIN items i ON i.id = a.item_id WHERE i.username = 'anonymous' AND a.tag_id = 2";
+                assert_eq!(one::<i64>(&t, rated).await, 0);
+            }
+            let before = one::<i64>(&t, "SELECT count(*) FROM tags_assign WHERE item_id = 2").await;
+            for name in ["nsfw", "NSFW!", "#nsfw", "n.s.f.w", "\u{144}sfw"] {
+                let p = tag(&t, name).await;
+                assert!(p.body.contains("reserved"), "{name}: {}", p.body);
+            }
+            assert_eq!(one::<i64>(&t, "SELECT count(*) FROM tags_assign WHERE item_id = 2").await, before);
+            std::fs::remove_dir_all(dir).ok();
+            t.finish().await;
+        }
     }
 
     /// Every frontend has the controls for guests, and none of those that need an account.
