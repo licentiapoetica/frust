@@ -24,7 +24,8 @@
 //! (views/snippets/cap-image-id.html), so forms with either kind can be on one page.
 //!
 //! IPs with repeated failed logins / registrations (`security::needs_hard_captcha`) get 7
-//! characters instead of 5 (6 instead of 4 in the moving picture) and need such an image where a hard Cap challenge is needed.
+//! characters instead of 5 and need such an image where a hard Cap challenge is needed. The moving
+//! picture has as many as the settings say (`cap.letters_min`, `cap.letters_max`), and two more then.
 
 use crate::cap::Captcha;
 use crate::http::{Req, Res, Router, json_resp, raw};
@@ -41,6 +42,8 @@ const MAX_PENDING: usize = 20_000;
 const IMAGES_PER_IP_MINUTE: u32 = 20;
 /// No look-alikes (0/O, 1/I/L, 2/Z, 5/S, 6/G, 8/B)
 const CHARS: &[u8] = b"ACDEFHJKMNPRTUVWXY345679";
+/// Most characters in a moving picture: two full rows.
+const MAX_LETTERS: i64 = 8;
 const W: usize = 340;
 const H: usize = 100;
 
@@ -75,14 +78,14 @@ fn letters_used(st: &AppState) -> bool {
     crate::cap::in_use(&st.cfg(), crate::cap::Kind::Letters) || crate::boards::list(st).iter().any(crate::boards::Board::wants_letters)
 }
 
-/// GET /api/cap/human → { id, length }: a picture for the widget, at /api/cap/image/<id>.
+/// GET /api/cap/human → { id, length, rows }: a picture for the widget, at /api/cap/image/<id>.
 async fn human_new(st: AppState, req: Req) -> Res {
     if !letters_used(&st) {
         return Ok(raw(404, ""));
     }
     let id = new_id();
     match open(&st, &req, &id, true).await {
-        Some((answer, ..)) => no_store(json!({ "success": true, "id": id, "length": answer.len() })),
+        Some((answer, ..)) => no_store(json!({ "success": true, "id": id, "length": answer.len(), "rows": letter_rows(answer.len()) })),
         None => no_store(json!({ "success": false, "error": "Too many requests, try again in a minute" })),
     }
 }
@@ -182,6 +185,15 @@ async fn image(st: AppState, req: Req) -> Res {
     Ok(r)
 }
 
+/// How many characters a moving picture gets: `cap.letters_min`, or one of the numbers from there to
+/// `cap.letters_max`, picked by `random`. Two more when `hard`.
+fn letter_count(cfg: &crate::config::Config, hard: bool, random: u8) -> usize {
+    let least = cfg.int_or("cap.letters_min", 4).clamp(3, MAX_LETTERS);
+    let most = cfg.int_or("cap.letters_max", 0).clamp(least, MAX_LETTERS);
+    let count = least + i64::from(random) % (most - least + 1);
+    (count + if hard { 2 } else { 0 }).min(MAX_LETTERS) as usize
+}
+
 /// The characters and drawing seed of a picture, chosen the first time its id is asked for. `None`:
 /// too many of them. `moving` counts for a new one; one that is there stays what it is.
 async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(String, u64, bool)> {
@@ -196,8 +208,7 @@ async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(Strin
             }
             let hard = crate::security::needs_hard_captcha(st, &req.real_ip()).await;
             let count = match (moving, hard) {
-                (true, false) => 4,
-                (true, true) => 6,
+                (true, _) => letter_count(&st.cfg(), hard, crate::util::random_bytes(1)[0]),
                 (false, false) => 5,
                 (false, true) => 7,
             };
@@ -283,15 +294,26 @@ fn glyph(c: u8) -> [u8; 7] {
     }
 }
 
+/// Rows of characters in a moving picture: two from six on, so they don't have to get smaller.
+fn letter_rows(count: usize) -> usize {
+    if count > 5 { 2 } else { 1 }
+}
+
 /// Where the characters of the moving picture are: big and bold, a little turned.
 fn moving_mask(text: &str, rng: &mut Rng) -> Vec<bool> {
     use crate::cap_motion::{H, W};
-    let mut mask = vec![false; W * H];
-    let step = (W as f32 - 8.0) / text.len().max(1) as f32;
+    let rows = letter_rows(text.len());
+    let per_row = text.len().div_ceil(rows).max(1);
+    let mut mask = vec![false; W * H * rows];
+    let step = (W as f32 - 8.0) / per_row as f32;
     let (sx, sy) = ((step / 6.2).min(6.2), 6.2);
     for (i, c) in text.bytes().enumerate() {
         let bits = glyph(c);
-        let (cx, cy) = (4.0 + step * (i as f32 + 0.5) + rng.range(-1.0, 1.0), H as f32 / 2.0 + rng.range(-1.5, 1.5));
+        let (row, col) = (i / per_row, i % per_row);
+        // A shorter last row is centred
+        let in_row = per_row.min(text.len() - row * per_row);
+        let left = (W as f32 - step * in_row as f32) / 2.0;
+        let (cx, cy) = (left + step * (col as f32 + 0.5) + rng.range(-1.0, 1.0), H as f32 * (row as f32 + 0.5) + rng.range(-1.5, 1.5));
         let (sin, cos) = rng.range(-0.12, 0.12).sin_cos();
         for (p, m) in mask.iter_mut().enumerate() {
             let (dx, dy) = ((p % W) as f32 - cx, (p / W) as f32 - cy);
@@ -469,6 +491,21 @@ mod tests {
     }
 
     #[test]
+    fn as_many_letters_as_set() {
+        let counts = |cap: Value, hard: bool| {
+            let cfg =
+                crate::config::Config { raw: json!({ "cap": cap }), paths: crate::config::resolve_paths(std::path::Path::new("/tmp")), base: "/tmp".into() };
+            (0..=255).map(|r| letter_count(&cfg, hard, r)).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>()
+        };
+        assert_eq!(counts(json!({}), false), [4]);
+        assert_eq!(counts(json!({}), true), [6]);
+        assert_eq!(counts(json!({ "letters_min": 4, "letters_max": 6 }), false), [4, 5, 6]);
+        assert_eq!(counts(json!({ "letters_min": 4, "letters_max": 6 }), true), [6, 7, 8]);
+        assert_eq!(counts(json!({ "letters_min": 6, "letters_max": 5 }), false), [6], "up to less than at least");
+        assert_eq!(counts(json!({ "letters_min": 7, "letters_max": 8 }), true), [8]);
+    }
+
+    #[test]
     fn every_char_has_a_glyph() {
         assert!(CHARS.iter().all(|c| glyph(*c).iter().any(|r| *r != 0)));
     }
@@ -479,7 +516,9 @@ mod tests {
         if let Ok(out) = std::env::var("F0CKM_DUMP_CAPTCHA") {
             std::fs::write(&out, encode_png(&draw("KX7MP", 99), W, H)).unwrap();
             let mut rng = Rng(99);
-            let mask = moving_mask("KX7M", &mut rng);
+            let mask = moving_mask("KX7MWN3", &mut rng);
+            let eight = moving_mask("KX7MWNH4", &mut Rng(99)).iter().map(|m| if *m { 220 } else { 30 }).collect::<Vec<u8>>();
+            std::fs::write(format!("{out}.mask.png"), encode_png(&eight, crate::cap_motion::W, eight.len() / crate::cap_motion::W)).unwrap();
             std::fs::write(format!("{out}.gif"), crate::cap_motion::gif(&mask, crate::cap_motion::GREYS, move || rng.next())).unwrap();
         }
     }

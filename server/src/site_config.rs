@@ -1398,6 +1398,26 @@ pub const SETTINGS: &[Setting] = &[
         default: "0",
         restart: false,
     },
+    Setting {
+        key: "cap.letters_min",
+        section: "captcha",
+        group: "Moving letters",
+        label: "Letters",
+        description: "Characters in the picture. After repeated failed logins or registrations it has two more (at most 8). From six on they stand in two rows.",
+        kind: Kind::Int { min: 3, max: 8 },
+        default: "4",
+        restart: false,
+    },
+    Setting {
+        key: "cap.letters_max",
+        section: "captcha",
+        group: "Moving letters",
+        label: "Up to",
+        description: "Every picture has a random number of characters, from the number above up to this one (4 and 6: four, five or six). 0, or less than above: always the number above.",
+        kind: Kind::Int { min: 0, max: 8 },
+        default: "0",
+        restart: false,
+    },
     // Remote site
     toggle(
         "remote.enabled",

@@ -11,7 +11,8 @@
 //! the characters in a few lines of code; replacing dots and turning the drift only makes that a little
 //! harder. What movement shows to people, it shows to such a program too.
 
-/// Dots; the page shows each as 2 x 2 pixels, so the picture has the size of the still one.
+/// Dots; the page shows each as 2 x 2 pixels, so the picture has the size of the still one. `H` is one
+/// row of characters: a picture with two rows is twice as high.
 pub const W: usize = 170;
 pub const H: usize = 50;
 /// Two greys, not quite black and white: easier on the eyes. The widget asks for its theme's (cap_image.rs).
@@ -25,34 +26,36 @@ struct Field {
     dots: Vec<bool>,
     x: i32,
     y: i32,
+    h: usize,
 }
 
 impl Field {
-    fn new(rng: &mut impl FnMut() -> u64) -> Field {
-        Field { dots: (0..W * H).map(|_| rng() >> 63 == 1).collect(), x: 0, y: 0 }
+    fn new(h: usize, rng: &mut impl FnMut() -> u64) -> Field {
+        Field { dots: (0..W * h).map(|_| rng() >> 63 == 1).collect(), x: 0, y: 0, h }
     }
 
     /// One step: everything moves by a dot, one in thirty dots is a new one.
     fn step(&mut self, (dx, dy): (i32, i32), rng: &mut impl FnMut() -> u64) {
         self.x -= dx;
         self.y -= dy;
-        for _ in 0..W * H / 30 {
+        for _ in 0..W * self.h / 30 {
             let r = rng();
-            self.dots[(r >> 8) as usize % (W * H)] = r >> 63 == 1;
+            self.dots[(r >> 8) as usize % (W * self.h)] = r >> 63 == 1;
         }
     }
 
     fn at(&self, x: usize, y: usize) -> bool {
         let x = (x as i32 + self.x).rem_euclid(W as i32) as usize;
-        let y = (y as i32 + self.y).rem_euclid(H as i32) as usize;
+        let y = (y as i32 + self.y).rem_euclid(self.h as i32) as usize;
         self.dots[y * W + x]
     }
 }
 
-/// The frames: true = a light dot. `mask` (W x H) says where the characters are.
+/// The frames: true = a light dot. `mask` (W wide, one or more rows of H) says where the characters are.
 fn frames(mask: &[bool], rng: &mut impl FnMut() -> u64) -> Vec<Vec<bool>> {
     const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
-    let (mut text, mut ground) = (Field::new(rng), Field::new(rng));
+    let h = mask.len() / W;
+    let (mut text, mut ground) = (Field::new(h, rng), Field::new(h, rng));
     let mut way = (rng() >> 40) as usize % 8;
     let mut left = 0;
     (0..FRAMES)
@@ -66,7 +69,7 @@ fn frames(mask: &[bool], rng: &mut impl FnMut() -> u64) -> Vec<Vec<bool>> {
             let (dx, dy) = WAYS[way];
             text.step((dx, dy), rng);
             ground.step((-dx, -dy), rng);
-            (0..W * H)
+            (0..W * h)
                 .map(|i| {
                     let r = rng();
                     // One dot in ten flickers
@@ -86,9 +89,10 @@ fn frames(mask: &[bool], rng: &mut impl FnMut() -> u64) -> Vec<Vec<bool>> {
 /// The moving picture of `mask` as a GIF that repeats for ever.
 /// `colors`: the ground's and the dots', as RGB.
 pub fn gif(mask: &[bool], colors: [[u8; 3]; 2], mut rng: impl FnMut() -> u64) -> Vec<u8> {
+    let h = mask.len() / W;
     let mut out = b"GIF89a".to_vec();
     out.extend_from_slice(&(W as u16).to_le_bytes());
-    out.extend_from_slice(&(H as u16).to_le_bytes());
+    out.extend_from_slice(&(h as u16).to_le_bytes());
     out.extend_from_slice(&[0x80, 0, 0]);
     out.extend_from_slice(colors.as_flattened());
     out.extend_from_slice(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00");
@@ -97,7 +101,7 @@ pub fn gif(mask: &[bool], colors: [[u8; 3]; 2], mut rng: impl FnMut() -> u64) ->
         out.extend_from_slice(&DELAY.to_le_bytes());
         out.extend_from_slice(&[0, 0, 0x2c, 0, 0, 0, 0]);
         out.extend_from_slice(&(W as u16).to_le_bytes());
-        out.extend_from_slice(&(H as u16).to_le_bytes());
+        out.extend_from_slice(&(h as u16).to_le_bytes());
         out.push(0);
         lzw(&f, &mut out);
     }
