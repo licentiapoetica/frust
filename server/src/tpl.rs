@@ -335,7 +335,11 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
     // The placeholders of the text pages (crate::page_vars): their values for this visitor, and a
     // text with them filled in
     env.add_function("page_vars", |state: &State| to_jvalue(page_vars(state)));
-    env.add_filter("page_vars", |state: &State, v: JValue| crate::page_vars::fill(&js_to_string(&v), &page_vars(state)));
+    // (line breaks as &#10;: collapse_blank_lines would take the paragraphs)
+    env.add_filter("page_vars", |state: &State, v: JValue| {
+        let text = crate::page_vars::fill(&js_to_string(&v), &page_vars(state));
+        JValue::from_safe_string(crate::util::escape_html(&text).replace('\n', "&#10;"))
+    });
     env.add_filter("b64", |v: JValue| {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD.encode(js_to_string(&v))
@@ -746,10 +750,12 @@ pub fn check_frontends(views: &std::path::Path, public: &std::path::Path) -> Vec
     problems
 }
 
-/// flummpress: `.replace(/\n\s*\n/g, "\n")`
+/// flummpress: `.replace(/\n\s*\n/g, "\n")`, but not in text fields and `<pre>`: their empty lines are
+/// the text's own (an editor would lose them, and save the text without them)
 fn collapse_blank_lines(s: &str) -> String {
-    static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"\n\s*\n").unwrap());
-    RE.replace_all(s, "\n").into_owned()
+    static RE: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?is)<textarea\b.*?</textarea\s*>|<pre\b.*?</pre\s*>|\n\s*\n").unwrap());
+    RE.replace_all(s, |c: &regex::Captures| if c[0].starts_with('<') { c[0].to_string() } else { "\n".to_string() }).into_owned()
 }
 
 // ── Page rendering (globals + per-request values) ───────────────────────────
@@ -1431,11 +1437,16 @@ mod tests {
                 ctx["shell_footer"] = format!("frontends/{fe}/shell/footer.html").into();
                 rules = format!("frontends/{fe}/rules.html");
             }
-            let render = |view: &str| env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe} {view}: {e:#}"));
+            let render = |view: &str| {
+                // (as Templates::render sends it)
+                collapse_blank_lines(&env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{fe} {view}: {e:#}")))
+            };
             let html = render("admin/page-text.html");
             let field = html.split("data-pt-text>\n").nth(1).unwrap().split("</textarea>").next().unwrap();
             assert!(
-                field.starts_with("\n# Rules\n") && field.contains("&lt;b&gt;spam") && field.ends_with("x&lt;&#x2f;a&gt;\n") | field.ends_with("x&lt;/a&gt;\n"),
+                field.starts_with("\n# Rules\n\n1. Be")
+                    && field.contains("&lt;b&gt;spam")
+                    && field.ends_with("x&lt;&#x2f;a&gt;\n") | field.ends_with("x&lt;/a&gt;\n"),
                 "{fe}: {field}"
             );
             assert!(html.contains("name=\"rules_text\"") && html.contains("<form action=\"/admin/rules\" method=\"POST\""), "{fe}");
@@ -1446,7 +1457,7 @@ mod tests {
             assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
             // its placeholders: the values for the script, the plain text already filled in
             assert!(page.contains("\"user\": \"bob\"") && page.contains("\"commit\": \"a1b2c3d\""), "{fe}");
-            assert!(fe == "f0ckm" || page.contains("Hi bob, `a1b2c3d`"), "{fe}");
+            assert!(fe == "f0ckm" || (page.contains("Hi bob, `a1b2c3d`") && page.contains("# Rules&#10;&#10;1. Be")), "{fe}");
             assert!(field.contains("Hi {{user:guest}}"), "{fe}");
             if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();
@@ -5333,5 +5344,11 @@ mod tests {
     #[test]
     fn blank_lines_collapse() {
         assert_eq!(collapse_blank_lines("a\n\n  \nb"), "a\nb");
+        // a text in a field keeps its paragraphs
+        let fields = "<textarea name=\"a\">\n\nx\n\n\ny\n\n</textarea>";
+        assert_eq!(
+            collapse_blank_lines(&format!("a\n\n{fields}\n\n<PRE>1\n\n2</PRE>\n\n{fields}\n \nb")),
+            format!("a\n{fields}\n<PRE>1\n\n2</PRE>\n{fields}\nb")
+        );
     }
 }
