@@ -403,6 +403,45 @@ pub async fn cooldown(st: &AppState, ip: &str, who: &str, kind: &str, seconds: i
     Ok(Ok(id.into()))
 }
 
+/// Counts a `kind` of this address, unless there were `max` of them within the last `seconds`
+/// (`None`). Recorded first, then counted, so requests sent together can't all pass. Returns its
+/// id for [`settle_attempt`].
+pub async fn at_most(st: &AppState, ip: &str, kind: &str, max: i64, seconds: i64) -> anyhow::Result<Option<i64>> {
+    let hash = attempt_hash(&st.cfg(), ip);
+    let id: i32 = sql!("insert into login_attempts (ip_hash, type, success) values (", hash.clone(), ", ", kind, ", true) returning id")
+        .fetch_scalar(&st.db)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("insert returned nothing"))?;
+    let mut q = sql!("select count(*) from login_attempts where type = ", kind, " and ip_hash = ", hash, " and id <= ", id);
+    q.push(" and attempted_at > now() - ").bind(seconds as f64).push(" * interval '1 second'");
+    if q.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0) > max {
+        settle_attempt(st, Some(id.into()), Settle::Withdraw).await;
+        return Ok(None);
+    }
+    Ok(Some(id.into()))
+}
+
+/// Notes a `kind` for this address ([`count_recent`], [`take_one`]).
+pub async fn remember(st: &AppState, ip: &str, kind: &str) -> anyhow::Result<()> {
+    sql!("insert into login_attempts (ip_hash, type, success) values (", attempt_hash(&st.cfg(), ip), ", ", kind, ", true)").execute(&st.db).await?;
+    Ok(())
+}
+
+/// How many `kind`s of this address there were within the last `seconds`.
+pub async fn count_recent(st: &AppState, ip: &str, kind: &str, seconds: i64) -> anyhow::Result<i64> {
+    let mut q = sql!("select count(*) from login_attempts where type = ", kind, " and ip_hash = ", attempt_hash(&st.cfg(), ip));
+    q.push(" and attempted_at > now() - ").bind(seconds as f64).push(" * interval '1 second'");
+    Ok(q.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
+}
+
+/// Takes back one [`remember`]ed `kind` of the last `seconds`; false when there is none left.
+pub async fn take_one(st: &AppState, ip: &str, kind: &str, seconds: i64) -> anyhow::Result<bool> {
+    let mut q =
+        sql!("delete from login_attempts where id = (select id from login_attempts where type = ", kind, " and ip_hash = ", attempt_hash(&st.cfg(), ip));
+    q.push(" and attempted_at > now() - ").bind(seconds as f64).push(" * interval '1 second' order by id limit 1 for update skip locked)");
+    Ok(q.execute(&st.db).await? > 0)
+}
+
 pub enum Settle {
     /// The attempt succeeded.
     Success,
@@ -624,6 +663,12 @@ pub async fn ban_anonymous_user(st: &AppState, b: AnonBan) -> anyhow::Result<Val
     let mut hw = b.hw_fingerprint.clone();
     let banned_by = b.banned_by.map(|v| v as i32);
     let expires: crate::db::Bind = b.expires.into();
+
+    // Everybody who posts without an account shares one: banning it would ban all their addresses
+    let guests = crate::guest::account_id(st).await?;
+    if fp.as_deref() == Some(crate::guest::FINGERPRINT) || (user_id.is_some() && user_id == guests) {
+        anyhow::bail!("All visitors without an account share this one. Ban the address instead.");
+    }
 
     if let (Some(uid), None) = (user_id, &fp) {
         fp = first_str(st, sql!("select fingerprint from anon_identities where user_id = ", uid as i32, " limit 1"), "fingerprint").await;

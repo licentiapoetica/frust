@@ -315,11 +315,18 @@
 <script src="/s/js/koepfe.js?v={{ ts|safe }}"></script>
 {% endif %}
 
-{% if session %}
+{#- without an account only what the site lets them do (guest_can) -#}
+{% if session or guest_can.upload %}
 <script src="/s/js/upload.js?v={{ ts|safe }}"></script>
 <script src="/s/js/f0ck_upload_init.js?v={{ ts|safe }}"></script>
+{% endif %}
+{% if session or guest_can.tag %}
 <script src="/s/js/tag_autocomplete.js?v={{ ts|safe }}"></script>
+{% endif %}
+{% if session %}
 <script src="/s/js/mention_autocomplete.js?v={{ ts|safe }}"></script>
+{% endif %}
+{% if session or guest_can.tag %}
 <script src="/s/js/user.js?v={{ ts|safe }}"></script>
 {% endif %}
 {#- f0ckm's layout: f0ckm's skin, also inside another frontend (its 4chan proxy items) -#}

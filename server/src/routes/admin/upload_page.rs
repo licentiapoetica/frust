@@ -13,7 +13,9 @@ pub fn register(r: &mut Router) {
 async fn upload_page(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     // uploadAuth: anonymous sessions only with the upload permission, others need lib.userauth
-    let Some(session) = req.session().cloned() else { return Ok(redirect("/login")) };
+    // (a visitor without an account: crate::guest)
+    let guest = req.session().is_none() && crate::guest::on(&cfg, P::Upload);
+    let Some(session) = req.session().cloned().or_else(|| guest.then(crate::guest::blank)) else { return Ok(redirect("/login")) };
     let anon = crate::settings::is_anon_session(Some(&session));
     if !anon {
         if let Some(r) = check_guard(&st, &mut req, Guard::UserAuth).await {
@@ -31,6 +33,8 @@ async fn upload_page(st: AppState, mut req: Req) -> Res {
     // Uploads left in the 12 h window (admins/mods are exempt)
     let uploads_remaining = if perms::can(&st, Some(&session), P::UploadUnlimited) {
         Value::Null
+    } else if guest {
+        json!(crate::guest::uploads_remaining(&st, &req).await?)
     } else {
         let since = crate::util::now_secs() - 12 * 3600;
         let count: i64 = sql!("SELECT count(*) FROM items WHERE username = ", session.user.clone(), " AND stamp > ", since, " AND is_deleted = false")
@@ -48,7 +52,7 @@ async fn upload_page(st: AppState, mut req: Req) -> Res {
     let mimes = cfg.mimes();
     let data = json!({
         "tmp": null,
-        "session": if session.user.is_empty() { Value::Bool(false) } else { req.session_value() },
+        "session": if guest || session.user.is_empty() { Value::Bool(false) } else { req.session_value() },
         "max_file_size": crate::util::format_size_f(max),
         "min_tags": st.settings.min_tags(),
         "uploads_remaining": uploads_remaining,

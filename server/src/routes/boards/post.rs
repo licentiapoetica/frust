@@ -632,7 +632,9 @@ pub(crate) async fn from_comment_form(
 ) -> anyhow::Result<Option<axum::response::Response>> {
     let Some(t) = boards::thread_of(st, item_id.into()).await? else { return Ok(None) };
     let refuse = |code: u16, msg: &str| Ok(Some(json_resp(&json!({ "success": false, "message": msg }), code)));
-    if let Some(why) = boards::post_problem(st, &st.cfg(), Some(session), &t.board) {
+    // (without an account: a guest of the board, by its rules for those)
+    let member = (!session.guest).then_some(session);
+    if let Some(why) = boards::post_problem(st, &st.cfg(), member, &t.board) {
         return refuse(403, why);
     }
     if t.archived || (t.locked && !session.is_admin_or_mod()) {
@@ -646,17 +648,30 @@ pub(crate) async fn from_comment_form(
             return refuse(400, &why);
         }
     }
-    let who = Author::User(session.id);
+    let who = match member {
+        Some(s) => Author::User(s.id),
+        None => boards::guest_author(&st.cfg(), req),
+    };
+    if let Author::Guest(key) = &who
+        && let Some(r) = guest_banned(st, req, Some(key)).await?
+    {
+        return Ok(Some(r));
+    }
+    // A guest solves the board's captcha, which the comment form's stands in for when there is one
+    let asked = session.guest && !crate::cap::needed(&st.cfg(), session, Scope::Comment) && t.board.captcha_kind(&st.cfg()) != Kind::Off;
+    if asked && !boards::has_pass(st, req, &who, false) {
+        return refuse(403, &format!("This board asks for a captcha. Please reply on the thread's own page: {}", t.path()));
+    }
     // (the other frontends' comment form has no moving letters)
-    if t.board.letters_needed(&st.cfg(), Some(session)) && !boards::has_pass(st, req, &who, true) {
+    if t.board.letters_needed(&st.cfg(), member) && !boards::has_pass(st, req, &who, true) {
         return refuse(403, &format!("This board asks for a captcha. Please reply on the thread's own page: {}", t.path()));
     }
     if !session.is_admin_or_mod() && t.board.reply_cooldown > 0 {
-        if let Err(left) = crate::security::cooldown(st, &req.real_ip(), &who.key(), "board_reply", t.board.reply_cooldown, false).await? {
+        if let Err(left) = crate::security::cooldown(st, &req.real_ip(), &who.key(), "board_reply", t.board.reply_cooldown, session.guest).await? {
             return refuse(429, &format!("You must wait {left} seconds before posting again."));
         }
     }
-    let name = if t.board.account_names() { account_name(session) } else { trip::Name::default() };
+    let name = if t.board.account_names() && !session.guest { account_name(session) } else { trip::Name::default() };
     let p = NewPost { content: content.to_string(), sage: false, name, capcode: None, file_ids: file_ids.to_vec(), parent: parent_id, password_hash: None };
     let resp = reply(st, req, &who, &t, p, None).await?;
     let posted = http_body_util::BodyExt::collect(resp.into_body()).await.ok().and_then(|b| serde_json::from_slice::<Value>(&b.to_bytes()).ok());

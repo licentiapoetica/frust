@@ -116,6 +116,9 @@ pub struct Session {
 
     // ── Computed per request ────────────────────────────────────────────────
     pub is_anon: bool,
+    /// A visitor without an account who is posting (crate::guest); never a logged-in session
+    #[serde(skip)]
+    pub guest: bool,
     pub fingerprint: Option<String>,
     pub anon_login: Option<String>,
     pub can_chan: bool,

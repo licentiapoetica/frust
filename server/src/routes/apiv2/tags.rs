@@ -15,7 +15,8 @@ pub fn register(r: &mut Router) {
     r.post_g(r"^\/api\/v2\/tags\/bulk\/?$", Guard::LoggedIn, bulk);
     let mut g = Group::new(r, r"^\/api\/v2\/tags\/(?<postid>\d+)");
     g.get_g(r"$", Guard::LoggedIn, get_item_tags);
-    g.post_g(r"$", Guard::LoggedIn, add_tag);
+    // (guests too, when the site lets them: add_tag asks)
+    g.post(r"$", add_tag);
     g.put_g(r"\/cycle-rating$", Guard::LoggedIn, cycle_rating);
     g.put_g(r"\/toggle$", crate::http::Guard::Perm(crate::perms::P::ModEditItems), toggle);
     g.delete_g(r"\/(?<tagname>.*)", crate::http::Guard::Perm(crate::perms::P::ModTags), delete_tag);
@@ -131,9 +132,9 @@ fn item_not_found() -> Res {
 
 /// The captcha before adding tags (`cap.tags`); the answer when it is still to be solved. cap-gate.js
 /// shows the popup for it and sends the request again.
-async fn captcha_missing(st: &AppState, req: &mut Req) -> Option<Res> {
-    let session = req.session().cloned()?;
-    if crate::cap::take_form(&st.cfg(), req, &session, crate::cap::Scope::Tag).await {
+async fn captcha_missing(st: &AppState, req: &mut Req, guest: Option<&Session>) -> Option<Res> {
+    let session = guest.or(req.session()).cloned()?;
+    if crate::cap::take_form(st, req, &session, crate::cap::Scope::Tag).await {
         return None;
     }
     Some(j(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "tag" }), 403))
@@ -189,7 +190,7 @@ async fn bulk(st: AppState, mut req: Req) -> Res {
             if valid.is_empty() {
                 return j(json!({ "success": false, "msg": "Tags invalid or contain only reserved names" }), 400);
             }
-            if let Some(refused) = captcha_missing(&st, &mut req).await {
+            if let Some(refused) = captcha_missing(&st, &mut req, None).await {
                 return refused;
             }
             let res: anyhow::Result<()> = async {
@@ -372,7 +373,22 @@ async fn get_item_tags(st: AppState, req: Req) -> Res {
 // ── POST /api/v2/tags/:postid ───────────────────────────────────────────────
 
 async fn add_tag(st: AppState, mut req: Req) -> Res {
-    if !perms::can(&st, req.session(), P::Tag) {
+    let guest = if req.session().is_none() && crate::guest::on(&st.cfg(), P::Tag) {
+        let token = match req.header("x-csrf-token").map(str::to_string) {
+            Some(t) => Some(t),
+            None => req.post_str("csrf_token").await,
+        };
+        match crate::guest::enter(&st, &req, P::Tag, token.as_deref()).await? {
+            Ok(s) => Some(s),
+            Err(refused) => return Ok(refused),
+        }
+    } else {
+        if let Some(r) = crate::http::check_guard(&st, &mut req, Guard::LoggedIn).await {
+            return Ok(r);
+        }
+        None
+    };
+    if !perms::can(&st, guest.as_ref().or(req.session()), P::Tag) {
         return Ok(perms::denied(P::Tag));
     }
     let body = req.post().await?.clone();
@@ -394,8 +410,14 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
     if !crate::f0cklib::may_read_item(&st, &req, postid).await? {
         return item_not_found();
     }
-    if let Some(refused) = captcha_missing(&st, &mut req).await {
+    if let Some(refused) = captcha_missing(&st, &mut req, guest.as_ref()).await {
         return refused;
+    }
+
+    if guest.is_some()
+        && let Err(refused) = crate::guest::throttle(&st, &req, P::Tag).await?
+    {
+        return Ok(refused);
     }
 
     let sub_raw = first_truthy(&body, &["subf0ck_id", "subf0ck"]);
@@ -403,7 +425,7 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
     let sub_json = sub_raw.clone().unwrap_or(Value::Null);
     let session = req.session().cloned();
     let sref = session.as_ref();
-    let uid = session_id(&req);
+    let uid = guest.as_ref().map_or_else(|| session_id(&req), |g| g.id as i32);
 
     let res: anyhow::Result<bool> = async {
         let album_item = resolve_album_item(&st, postid, sub.as_deref()).await?;
@@ -462,7 +484,9 @@ async fn add_tag(st: AppState, mut req: Req) -> Res {
     }
 
     let fresh = tags_of(&st, postid, sref, sub.as_deref()).await;
-    if sref.map(|s| s.is_anon).unwrap_or(false) {
+    if let Some(g) = &guest {
+        crate::guest::log(&st, &req, g, "tag", Some(postid as i64), json!({ "tag": tagname, "subf0ck_id": sub_json })).await;
+    } else if sref.map(|s| s.is_anon).unwrap_or(false) {
         log_anon_activity(&st, &req, "tag", Some(postid as i64), Some(json!({ "tag": tagname, "subf0ck_id": sub_json }))).await;
     }
     tracing::info!("[API] Notifying 'tags' for item {postid} (subf0ck: {}) with {} tags", sub.as_deref().unwrap_or("none"), fresh.len());

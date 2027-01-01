@@ -240,6 +240,10 @@
 
   <div class="nav-collapse nav-collapse-guest" id="navbarContent">
     <div class="nav-links">
+      {#- without an account, where the site lets them upload (f0ck_upload_init.js opens the dropdown) -#}
+      {% if guest_can.upload %}
+      <a id="nav-upload-link" class="navbar-upload-link" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
+      {% endif %}
       {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i></a>{% endif %}
       <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i></a>
       {% if halls_enabled %}

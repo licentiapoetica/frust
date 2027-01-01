@@ -140,7 +140,7 @@
   "text_class": (cm.text_class or ""), "id_prefix": (cm.id_prefix or "#"), "emoji_icon": (cm.emoji_icon or ""), "poll_in_tools": (cm.poll_in_tools or false),
   "lock_in_tools": ((cm.lock_in_tools or false) and s.can_mod and s.can_post),
   "captcha": (captcha_report or ""), "captcha_comment": (captcha_comment or ""), "captcha_id": (nojs_captcha_id or ""),
-  "polls": (enable_comment_polls if enable_comment_polls is defined else false),
+  "polls": (s.signed_in and (enable_comment_polls if enable_comment_polls is defined else false)),
   "attachments": s.can_attach, "max_files": (fileupload_comments_max if fileupload_comments_max is defined else 5),
   "multifile": (fileupload_comments_multifile if fileupload_comments_multifile is defined else false),
 } -%}

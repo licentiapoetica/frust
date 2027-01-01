@@ -88,6 +88,7 @@
         <ul class="dropdown-menu">
           <li><a href="/?login=1">login</a></li>
           <li><a href="/?register=1">register</a></li>
+          {% if guest_can.upload %}<li><a href="/upload">upload</a></li>{% endif %}
           <li><a href="/about">about</a></li>
           <li><a href="/rules">rules</a></li>
           <li><a href="/terms">terms</a></li>

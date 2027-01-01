@@ -1426,7 +1426,7 @@ class CommentSystem {
         let inputSection = '';
         if (this.isLocked && !this.isAdmin) {
             inputSection = '<div class="lock-notice">🔒 Comments are disabled on this thread.</div>';
-        } else if (currentUserId) {
+        } else if (currentUserId || window.f0ckSession?.guest_can?.comment) {
             inputSection = this.renderInput();
         } else {
             // Guests can read but not comment: an inert look-alike keeps the layout identical
@@ -2338,7 +2338,7 @@ class CommentSystem {
 
         const anonDataAttrs = isAnon ? '' : `data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}"`;
 
-        return `<div class="${commentClass} ${isDeleted ? 'deleted' : ''} ${isPinned ? 'pinned' : ''}" id="c${comment.id}" ${bannerStyle}>${avatarHtml}<div class="comment-body"><div class="comment-header"><div class="comment-header-left">${pinnedBadge}${authorHtml}${contextMarker}${backlinkHtml}</div><a href="#c${comment.id}" class="comment-time timeago" tooltip="${fullDate}" data-iso="${isoDate}" data-id="${comment.id}" ${anonDataAttrs}>${timeAgo}</a></div><div class="comment-content" data-raw="${this.escapeHtml(comment.content)}">${content}</div>${this.renderCommentAttachments(comment.files, comment.content)}${this.renderCommentPoll(comment.poll)}<div class="comment-footer"><div class="comment-footer-right"><div class="comment-actions">${!isDeleted ? `${(currentUserId || window.f0ckAnonSSH?.pubkey) ? `<button class="reply-btn" data-id="${comment.id}" data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}" title="Reply"><i class="fa-solid fa-reply"></i></button><button class="quote-btn" data-id="${comment.id}" data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}" title="Quote with Text"><i class="fa-solid fa-quote-left"></i></button>` : ''}<button class="report-comment-btn" data-id="${comment.id}" title="Report Comment"><i class="fa-solid fa-triangle-exclamation"></i></button>` : ''}${adminButtons}${userDeleteButton}</div></div></div></div><a href="#c${comment.id}" class="comment-permalink" title="Permalink" data-id="${comment.id}" ${anonDataAttrs}>#${comment.id}</a></div>${repliesHtml}`;
+        return `<div class="${commentClass} ${isDeleted ? 'deleted' : ''} ${isPinned ? 'pinned' : ''}" id="c${comment.id}" ${bannerStyle}>${avatarHtml}<div class="comment-body"><div class="comment-header"><div class="comment-header-left">${pinnedBadge}${authorHtml}${contextMarker}${backlinkHtml}</div><a href="#c${comment.id}" class="comment-time timeago" tooltip="${fullDate}" data-iso="${isoDate}" data-id="${comment.id}" ${anonDataAttrs}>${timeAgo}</a></div><div class="comment-content" data-raw="${this.escapeHtml(comment.content)}">${content}</div>${this.renderCommentAttachments(comment.files, comment.content)}${this.renderCommentPoll(comment.poll)}<div class="comment-footer"><div class="comment-footer-right"><div class="comment-actions">${!isDeleted ? `${(currentUserId || window.f0ckSession?.guest_can?.comment || window.f0ckAnonSSH?.pubkey) ? `<button class="reply-btn" data-id="${comment.id}" data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}" title="Reply"><i class="fa-solid fa-reply"></i></button><button class="quote-btn" data-id="${comment.id}" data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}" title="Quote with Text"><i class="fa-solid fa-quote-left"></i></button>` : ''}<button class="report-comment-btn" data-id="${comment.id}" title="Report Comment"><i class="fa-solid fa-triangle-exclamation"></i></button>` : ''}${adminButtons}${userDeleteButton}</div></div></div></div><a href="#c${comment.id}" class="comment-permalink" title="Permalink" data-id="${comment.id}" ${anonDataAttrs}>#${comment.id}</a></div>${repliesHtml}`;
     }
 
     timeAgo(date) {
@@ -3482,7 +3482,9 @@ class CommentSystem {
                     ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
                 };
 
-                if ((!window.f0ckSession?.user || window.f0ckSession?.is_anon) && window.f0ckAnonSSH) {
+                // only for an anonymous account that is logged in: a comment without an account
+                // must not say which passkey this browser has
+                if (window.f0ckSession?.user && window.f0ckSession.is_anon && window.f0ckAnonSSH) {
                     try {
                         const ident = window.f0ckAnonSSH.getIdentity();
                         if (ident && ident.pubkey) {
@@ -3648,7 +3650,7 @@ class CommentSystem {
                         content: text,
                         files: files,
                         created_at: json.comment.created_at || new Date().toISOString(),
-                        username: currentUsername,
+                        username: currentUsername || 'anonymous',
                         user_id: (json.comment && json.comment.user_id) || session.id || session.user_id || null,
                         display_name: session.display_name || null,
                         avatar: resolvedAvatar,
@@ -3676,14 +3678,14 @@ class CommentSystem {
                     if (window.danmakuInstance) {
                         window.danmakuInstance.fire(
                             text,
-                            session.display_name || currentUsername || '?',
+                            session.display_name || currentUsername || 'anonymous',
                             session.username_color || null
                         );
                         window.danmakuInstance.addItem({
                             id: newComment.id,
                             content: text,
                             video_time: newComment.video_time ?? null,
-                            display_name: session.display_name || currentUsername || '?',
+                            display_name: session.display_name || currentUsername || 'anonymous',
                             username_color: session.username_color || null
                         });
                     }

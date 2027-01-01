@@ -28,6 +28,8 @@ const SETTINGS: &[&str] = &[
     "websrv.enable_youtube_upload",
     "websrv.enable_dynamic_thumbs",
     "main.upload_limit",
+    "guest_posting.upload",
+    "guest_posting.tag",
     "main.downloads_per_user",
     "websrv.web_url_upload",
     "main.youtube_direct",

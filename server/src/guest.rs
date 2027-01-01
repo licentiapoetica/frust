@@ -1,0 +1,470 @@
+//! Posting without an account (Site settings → Guests and anonymous accounts → "Posting without an
+//! account"): visitors comment, add tags and upload with no login, passkey or cookie. All that is
+//! kept about them is their address, as far as the site stores addresses at all
+//! (`security::storable_ip`): with the comment, with the upload, and in the activity log of
+//! /admin/bans, where it can be banned.
+//!
+//! A guest has no session: [`enter`] makes one that lives inside the one request that posts, for
+//! the shared account [`LOGIN`] everything belongs to. So nothing a login opens (messages, favs,
+//! deleting "their" comments, which would be everyone's) is open to them: `perms` gives such a
+//! session only what the three switches say ([`on`]).
+//!
+//! What needs telling guests apart goes by address and lives in the database (`login_attempts`), so
+//! it counts on every server: how fast they post ([`throttle`]) and solved captchas ([`has_pass`]).
+
+use crate::cap::Scope;
+use crate::config::Config;
+use crate::http::Req;
+use crate::perms::P;
+use crate::session::Session;
+use crate::sql;
+use crate::state::AppState;
+use axum::response::Response;
+use serde_json::{Value, json};
+
+/// The account all guests' posts belong to. Nobody can log in to it or register it
+/// (`boards::is_system_login`), and a passkey's account is `anon_` + hex digits.
+pub const LOGIN: &str = "anon_guest";
+/// Its row in `anon_identities`, which is what hides an account's name everywhere. The part
+/// behind the prefix is what the comments show as an anonymous account's short fingerprint.
+pub const FINGERPRINT: &str = "SHA256:guest";
+/// No passkey has this id ("!" isn't base64url).
+const CREDENTIAL: &str = "guest!";
+
+/// Comments and tags per address and minute.
+const COMMENTS_PER_MINUTE: i64 = 10;
+const TAGS_PER_MINUTE: i64 = 30;
+
+/// Guests may do this on this site.
+pub fn on(cfg: &Config, p: P) -> bool {
+    // the whole site is behind a login then
+    if cfg.truthy("websrv.private_society") {
+        return false;
+    }
+    match p {
+        // (who can't read the comments doesn't write any)
+        P::Comment => cfg.truthy("guest_posting.comment") && cfg.enabled("enable_comments") && !cfg.truthy("main.hide_comments_from_public"),
+        P::Tag => cfg.truthy("guest_posting.tag"),
+        P::Upload => cfg.truthy("guest_posting.upload"),
+        _ => false,
+    }
+}
+
+/// `guest_can` of the templates and scripts: what this visitor may do as a guest (nothing with a
+/// session, whose permissions count then).
+pub fn can_json(cfg: &Config, session: Option<&Session>) -> Value {
+    let may = |p| session.is_none() && on(cfg, p);
+    json!({ "comment": may(P::Comment), "tag": may(P::Tag), "upload": may(P::Upload) })
+}
+
+fn scope_perm(scope: Scope) -> P {
+    match scope {
+        Scope::Upload => P::Upload,
+        Scope::Comment => P::Comment,
+        Scope::Tag => P::Tag,
+    }
+}
+
+/// A guest as a session, without the shared account behind it: for permissions and settings.
+pub fn blank() -> Session {
+    Session {
+        login: LOGIN.into(),
+        user: "anonymous".into(),
+        anon_login: Some(LOGIN.into()),
+        display_name: Some("Anonymous".into()),
+        fingerprint: Some(FINGERPRINT.into()),
+        is_anon: true,
+        guest: true,
+        ..Default::default()
+    }
+}
+
+/// This captcha is one guests may come across.
+pub fn captcha_scope(cfg: &Config, scope: Scope) -> bool {
+    on(cfg, scope_perm(scope)) && crate::cap::needed(cfg, &blank(), scope)
+}
+
+/// The shared account's id, if a guest has posted yet.
+pub async fn account_id(st: &AppState) -> anyhow::Result<Option<i64>> {
+    let q = sql!(r#"SELECT id FROM "user" WHERE login = "#, LOGIN, " AND password = '!' LIMIT 1");
+    Ok(q.fetch_scalar::<i32, _>(&st.db).await?.map(i64::from))
+}
+
+/// The shared account, made with the first post.
+async fn account(st: &AppState) -> anyhow::Result<i64> {
+    let has_identity = || {
+        sql!(
+            r#"SELECT u.id FROM "user" u JOIN anon_identities ai ON ai.user_id = u.id WHERE u.login = "#,
+            LOGIN,
+            " AND u.password = '!' AND ai.fingerprint = ",
+            FINGERPRINT,
+            " LIMIT 1"
+        )
+    };
+    if let Some(id) = has_identity().fetch_scalar::<i32, _>(&st.db).await? {
+        return Ok(id.into());
+    }
+    // all three rows or none (without the identity, the name would show)
+    let mut tx = st.db.begin().await?;
+    sql!(
+        r#"INSERT INTO "user" (login, "user", password, admin, is_moderator, activated, banned, created_at) VALUES ("#,
+        LOGIN,
+        ", ",
+        LOGIN,
+        ", '!', false, false, true, false, now()) ON CONFLICT (login) DO NOTHING"
+    )
+    .execute(&mut *tx)
+    .await?;
+    let id: i32 = sql!(r#"SELECT id FROM "user" WHERE login = "#, LOGIN, " AND password = '!' LIMIT 1")
+        .fetch_scalar(&mut *tx)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("an account named {LOGIN} exists already; rename it, posting without an account needs that name"))?;
+    sql!(
+        "INSERT INTO user_options (user_id, mode, theme, fullscreen, avatar, display_name) VALUES (",
+        id,
+        ", 0, 'amoled', 0, null, 'Anonymous') ON CONFLICT (user_id) DO NOTHING"
+    )
+    .execute(&mut *tx)
+    .await?;
+    sql!("INSERT INTO anon_identities (user_id, credential_id, fingerprint) VALUES (", id, ", ", CREDENTIAL, ", ", FINGERPRINT, ") ON CONFLICT DO NOTHING")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(id.into())
+}
+
+/// A visitor without a session wants to post: their session for this request, or why not. `token` is
+/// the CSRF token they sent: one means the page was made for somebody logged in whose session is
+/// over by now, and who must not find their words posted as nobody's.
+pub async fn enter(st: &AppState, req: &Req, p: P, token: Option<&str>) -> anyhow::Result<Result<Session, Response>> {
+    let refuse = |code: u16, msg: &str| Ok(Err(crate::http::json_resp(&json!({ "success": false, "msg": msg, "message": msg }), code)));
+    if req.session().is_some() || !on(&st.cfg(), p) {
+        return refuse(401, "Unauthorized");
+    }
+    // (the upload routes come before the CSRF check of app.rs)
+    if !crate::app::origin_allowed(st, req) {
+        return refuse(403, "Invalid origin");
+    }
+    if let Some(b) = crate::security::is_ip_banned(st, &req.real_ip()).await {
+        return Ok(Err(crate::security::ban_response(req, b.get("reason").and_then(Value::as_str), b.get("expires").and_then(Value::as_str))));
+    }
+    // (scripts of a page without a token may send these)
+    if token.is_some_and(|t| !matches!(t.trim(), "" | "undefined" | "null")) {
+        return refuse(401, "You are no longer logged in. Reload the page.");
+    }
+    Ok(Ok(Session { id: account(st).await?, ..blank() }))
+}
+
+/// Counts a guest's post against their address; the attempt to take back when it comes to
+/// nothing, or the refusal.
+pub async fn throttle(st: &AppState, req: &Req, p: P) -> anyhow::Result<Result<i64, Response>> {
+    let (kind, max, seconds) = match p {
+        P::Upload => ("guest_upload", upload_quota(&st.cfg()), crate::routes::uploads::QUOTA_HOURS * 3600),
+        P::Tag => ("guest_tag", TAGS_PER_MINUTE, 60),
+        _ => ("guest_comment", COMMENTS_PER_MINUTE, 60),
+    };
+    Ok(crate::security::at_most(st, &req.real_ip(), kind, max, seconds).await?.ok_or_else(|| {
+        let msg = match p {
+            P::Upload => format!("Rate limit exceeded. You can only upload {max} files every {} hours.", crate::routes::uploads::QUOTA_HOURS),
+            _ => "You're posting too fast. Please slow down.".to_string(),
+        };
+        crate::http::json_resp(&json!({ "success": false, "msg": msg, "message": msg }), 429)
+    }))
+}
+
+fn upload_quota(cfg: &Config) -> i64 {
+    crate::routes::uploads::upload_quota(cfg)
+}
+
+/// Uploads this address has left, for the upload page.
+pub async fn uploads_remaining(st: &AppState, req: &Req) -> anyhow::Result<i64> {
+    let used = crate::security::count_recent(st, &req.real_ip(), "guest_upload", crate::routes::uploads::QUOTA_HOURS * 3600).await?;
+    Ok((upload_quota(&st.cfg()) - used).max(0))
+}
+
+/// A guest's post in the activity log, with their address.
+pub async fn log(st: &AppState, req: &Req, me: &Session, action: &str, target_id: Option<i64>, details: Value) {
+    let q = sql!(
+        "INSERT INTO anon_activity_log (user_id, fingerprint, ip, action, target_id, details) VALUES (",
+        me.id as i32,
+        ", ",
+        FINGERPRINT,
+        ", ",
+        crate::security::storable_ip(&st.cfg(), &req.real_ip()),
+        ", ",
+        action,
+        ", ",
+        target_id.and_then(|t| i32::try_from(t).ok()),
+        ", ",
+        details,
+        ")"
+    );
+    if let Err(e) = q.execute(&st.db).await {
+        tracing::error!("[GUEST] Failed to log activity: {e}");
+    }
+}
+
+// ── captcha passes (crate::cap), per address ──
+
+fn pass_kind(scope: Scope) -> String {
+    format!("guest_cap_{}", scope.name())
+}
+
+pub async fn grant_pass(st: &AppState, req: &Req, scope: Scope) -> anyhow::Result<()> {
+    crate::security::remember(st, &req.real_ip(), &pass_kind(scope)).await
+}
+
+pub async fn has_pass(st: &AppState, req: &Req, scope: Scope, seconds: i64) -> anyhow::Result<bool> {
+    Ok(crate::security::count_recent(st, &req.real_ip(), &pass_kind(scope), seconds).await? > 0)
+}
+
+/// Uses one pass up; two requests can't share it.
+pub async fn use_pass(st: &AppState, req: &Req, scope: Scope, seconds: i64) -> anyhow::Result<bool> {
+    crate::security::take_one(st, &req.real_ip(), &pass_kind(scope), seconds).await
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testdb::{Page, TestDb, open};
+    use serde_json::json;
+
+    const GIF: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+
+    async fn with_guests(more: impl FnOnce(&mut serde_json::Value)) -> Option<TestDb> {
+        open(|c| {
+            c["guest_posting"] = json!({ "comment": true, "tag": true, "upload": true });
+            c["cap"] = json!({ "enabled": false });
+            c["websrv"]["log_user_ips"] = true.into();
+            c["websrv"]["hash_user_ips"] = false.into();
+            c["main"]["hide_comments_from_public"] = false.into();
+            c["enable_private_uploads"] = true.into();
+            c["allow_user_upload_visibility"] = true.into();
+            more(c);
+        })
+        .await
+    }
+
+    async fn comment(t: &TestDb, text: &str) -> Page {
+        t.post("/api/comments", &[("item_id", "2"), ("content", text)], "", true).await
+    }
+
+    async fn tag(t: &TestDb, name: &str) -> Page {
+        t.post("/api/v2/tags/2", &[("tagname", name)], "", true).await
+    }
+
+    async fn upload(t: &TestDb, file: &[u8], more: &[(&str, &str)]) -> Page {
+        let mut f = vec![("rating", "sfw"), ("tags", "one,two,three,four,five")];
+        f.extend_from_slice(more);
+        t.multipart("/api/v2/upload", &f, Some(("file", "a.gif", file)), "", true).await
+    }
+
+    async fn one<T: Send + Unpin>(t: &TestDb, q: &'static str) -> T
+    where
+        (T,): for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow>,
+    {
+        sqlx::query_as::<_, (T,)>(q).fetch_one(t.db()).await.unwrap().0
+    }
+
+    /// Switched off (the default), nothing is open to visitors without an account.
+    #[tokio::test]
+    async fn off_by_default() {
+        let Some(t) = open(|_| {}).await else { return };
+        assert_eq!(comment(&t, "hi").await.status, 401);
+        assert_eq!(upload(&t, GIF, &[]).await.status, 401);
+        assert!(!tag(&t, "hi").await.body.contains("\"success\":true"));
+        assert_eq!(t.get("/upload", None).await.location.as_deref(), Some("/login"));
+        let p = t.get("/2", None).await.body;
+        assert!(!p.contains("id=\"a_addtag\"") && p.contains("main-input is-guest"));
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM \"user\" WHERE login = 'anon_guest'").await, 0);
+        t.finish().await;
+    }
+
+    /// Switched on, a visitor comments, tags and uploads: nothing is kept but the address, no cookie
+    /// is set, and the pages show no name.
+    #[tokio::test]
+    async fn guests_post() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+
+        let p = comment(&t, "hello from nobody").await;
+        assert!(p.status == 200 && p.body.contains("\"success\":true"), "{}", p.body);
+        // (which ratings are shown: every visitor has these)
+        let own = |p: &Page| p.cookies.iter().filter(|c| !c.starts_with("mode=") && !c.starts_with("ratings=")).count();
+        assert_eq!(own(&p), 0, "{:?}", p.cookies);
+        assert_eq!(one::<String>(&t, "SELECT ip FROM comments WHERE content = 'hello from nobody'").await, "127.0.0.1");
+        let p = tag(&t, "guesttag").await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        // the plain form
+        let p = t.post("/api/comments", &[("item_id", "2"), ("content", "no script"), ("csrf_token", ""), ("back", "/2#comments-container")], "", false).await;
+        assert!(matches!(p.status, 302 | 303) && p.location.is_some_and(|l| l.starts_with("/2")), "{}", p.body);
+
+        let p = upload(&t, GIF, &[("visibility", "2"), ("comment", "first")]).await;
+        assert!(p.body.contains("\"success\":true"), "{}", p.body);
+        assert_eq!(own(&p), 0, "{:?}", p.cookies);
+        let (ip, visibility): (String, i32) =
+            sqlx::query_as("SELECT uploader_ip, visibility::int FROM items WHERE username = 'anon_guest' ORDER BY id DESC LIMIT 1")
+                .fetch_one(t.db())
+                .await
+                .unwrap();
+        assert_eq!((ip.as_str(), visibility), ("127.0.0.1", 1), "never private");
+        assert_eq!(one::<String>(&t, "SELECT ip FROM comments WHERE content = 'first'").await, "127.0.0.1");
+
+        // nothing else about them is kept
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM user_sessions").await, 0);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM user_ips").await, 0);
+        assert_eq!(
+            one::<i64>(&t, "SELECT count(*) FROM anon_identities WHERE hw_fingerprint IS NOT NULL OR created_ip IS NOT NULL OR last_ip IS NOT NULL").await,
+            0
+        );
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comment_subscriptions cs JOIN \"user\" u ON u.id = cs.user_id WHERE u.login = 'anon_guest'").await, 0);
+        let log: Vec<(String, String)> = sqlx::query_as("SELECT action, ip FROM anon_activity_log ORDER BY id").fetch_all(t.db()).await.unwrap();
+        assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["comment", "tag", "comment", "upload"]);
+        assert!(log.iter().all(|(_, ip)| ip == "127.0.0.1"));
+
+        // what others see
+        let alice = format!("session={}", t.login(10).await);
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            let p = t.get("/2", Some(&format!("frontend={fe}; {alice}"))).await.body;
+            assert!(p.contains("hello from nobody") && p.contains("guesttag"), "{fe}");
+            assert!(!p.contains("anon_guest") && !p.contains("127.0.0.1"), "{fe}");
+        }
+        // the log's rows can be banned by address; the shared account isn't an identity to ban
+        let root = format!("session={}", t.login(12).await);
+        let p = t.get("/admin/bans", Some(&root)).await.body;
+        assert!(p.contains("Ban IP address") && !p.contains("SHA256:guest"));
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
+    /// Every frontend has the controls for guests, and none of those that need an account.
+    #[tokio::test]
+    async fn pages_have_the_controls() {
+        let Some(t) = with_guests(|c| {
+            c["enable_comment_polls"] = true.into();
+            c["allow_fileupload_comments"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            let ck = format!("frontend={fe}");
+            let p = t.get("/2", Some(&ck)).await.body;
+            assert!(p.contains("action=\"/api/comments\"") && !p.contains("is-guest"), "{fe}: comment");
+            assert!(p.contains("a_addtag") || p.contains("action=\"/api/v2/tags/2\""), "{fe}: tag");
+            assert!(!p.contains("name=\"poll_question\"") && !p.contains("comment-attach-btn\""), "{fe}: poll, files");
+            let p = t.get("/upload", Some(&ck)).await;
+            assert_eq!(p.status, 200, "{fe}");
+            assert!(p.body.contains("upload-form") || p.body.contains("type=\"file\""), "{fe}: upload form");
+            assert!(!p.body.contains("name=\"visibility\" value=\"2\""), "{fe}: private");
+            assert!(t.get("/", Some(&ck)).await.status == 200, "{fe}");
+        }
+        t.finish().await;
+    }
+
+    /// A guest gets only what the switches say.
+    #[tokio::test]
+    async fn guests_get_nothing_else() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        comment(&t, "mine?").await;
+        let id: i32 = one(&t, "SELECT id FROM comments WHERE content = 'mine?'").await;
+        for path in [format!("/api/comments/{id}/delete"), format!("/api/comments/{id}/edit"), "/api/v2/togglefav".into(), "/api/v2/upload-url".into()] {
+            let p = t.post(&path, &[("postid", "2"), ("content", "x"), ("url", "https://example.com/a.png")], "", true).await;
+            assert!(!p.body.contains("\"success\":true"), "{path}: {}", p.body);
+        }
+        assert!(!t.form("DELETE", "/api/v2/tags/2/cats", &[], "", true).await.body.contains("\"success\":true"));
+        // private (6) and admin-only (7) items
+        for item in ["6", "7"] {
+            assert_eq!(t.post("/api/comments", &[("item_id", item), ("content", "x")], "", true).await.status, 404);
+            assert!(!t.post(&format!("/api/v2/tags/{item}"), &[("tagname", "x")], "", true).await.body.contains("\"success\":true"));
+        }
+        // a page of somebody who was logged in doesn't post as nobody
+        let p = t.post("/api/comments", &[("item_id", "2"), ("content", "x"), ("csrf_token", "testcsrf")], "", true).await;
+        assert_eq!(p.status, 401, "{}", p.body);
+        t.finish().await;
+
+        // behind a login, or with the comments hidden from guests
+        let Some(t) = with_guests(|c| c["websrv"]["private_society"] = true.into()).await else { return };
+        assert_ne!(comment(&t, "x").await.status, 200);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comments WHERE content = 'x'").await, 0);
+        t.finish().await;
+        let Some(t) = with_guests(|c| c["main"]["hide_comments_from_public"] = true.into()).await else { return };
+        assert_eq!(comment(&t, "x").await.status, 401);
+        t.finish().await;
+    }
+
+    /// Limits and bans go by address.
+    #[tokio::test]
+    async fn limits_and_bans() {
+        let Some(t) = with_guests(|c| {
+            c["main"]["upload_limit"] = 1.into();
+            c["test_ban_localhost"] = true.into();
+        })
+        .await
+        else {
+            return;
+        };
+        let dir = t.scratch_storage();
+        for i in 0..super::COMMENTS_PER_MINUTE {
+            assert_eq!(comment(&t, &format!("c{i}")).await.status, 200);
+        }
+        assert_eq!(comment(&t, "too many").await.status, 429);
+        // (a refused file doesn't count)
+        assert!(!upload(&t, b"not a picture", &[]).await.body.contains("\"success\":true"));
+        let p = upload(&t, GIF, &[]).await.body;
+        assert!(p.contains("\"success\":true"), "{p}");
+        let mut other = GIF.to_vec();
+        other[13] = 9;
+        let p = upload(&t, &other, &[]).await;
+        assert_eq!(p.status, 429, "{}", p.body);
+
+        sqlx::query("INSERT INTO banned_ips (ip, ip_hash, banned_by, reason) VALUES ('127.0.0.1', $1, 12, 'spam')")
+            .bind(crate::security::hash_ip(&t.st.cfg(), "127.0.0.1"))
+            .execute(t.db())
+            .await
+            .unwrap();
+        assert!(!tag(&t, "banned").await.body.contains("\"success\":true"));
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM tags WHERE tag = 'banned'").await, 0);
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
+    /// With a number of uploads before an uploader is trusted, a guest's always waits: they share one
+    /// account, which would be trusted for all of them.
+    #[tokio::test]
+    async fn uploads_wait_for_approval() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        let dir = t.scratch_storage();
+        t.st.settings.set_trusted_uploads(&json!(1));
+        for n in 0..2u8 {
+            let mut f = GIF.to_vec();
+            f[13] = n;
+            let p = upload(&t, &f, &[]).await.body;
+            assert!(p.contains("\"success\":true"), "{p}");
+            sqlx::query("UPDATE items SET active = true WHERE username = 'anon_guest' AND id < (SELECT max(id) FROM items)").execute(t.db()).await.unwrap();
+        }
+        assert!(!one::<bool>(&t, "SELECT active FROM items ORDER BY id DESC LIMIT 1").await);
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
+    /// "Guests and anonymous accounts" under Captcha asks guests; a solved one is a pass for their address.
+    #[tokio::test]
+    async fn captcha() {
+        let Some(t) = with_guests(|c| {
+            c["cap"] = json!({ "enabled": true, "comments": "anon", "uploads": "off", "kind_comment": "letters", "exempt": "none", "pass_minutes_anon": 0 });
+        })
+        .await
+        else {
+            return;
+        };
+        assert!(t.get("/2", None).await.body.contains("data-scopes=\"comment\""));
+        assert!(comment(&t, "one").await.body.contains("captcha_required"));
+        let token = crate::cap::issue(false, true).unwrap();
+        let p = t.post("/api/cap/pass", &[("scope", "comment"), ("cap-token", &token)], "", true).await.body;
+        assert!(p.contains("\"success\":true"), "{p}");
+        assert!(comment(&t, "one").await.body.contains("\"success\":true"));
+        assert!(comment(&t, "two").await.body.contains("captcha_required"), "one each");
+        t.finish().await;
+    }
+}

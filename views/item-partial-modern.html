@@ -29,7 +29,7 @@
         </div>
         {% endif %}
 
-        {% if session %}
+        {% if session or guest_can.tag %}
         <div class="tag-controls">
             <a href="#" id="a_addtag" class="tag-btn" flow="up-left">
                 <i class="fa-solid fa-plus"></i>

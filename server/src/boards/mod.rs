@@ -57,7 +57,7 @@ const SECRET: &str = "secret:boards";
 
 /// Accounts of the site itself: never banned for inactivity, renamed, deleted or logged in to.
 pub fn is_system_login(login: &str) -> bool {
-    login == "deleted_user" || login == ANON_LOGIN
+    login == "deleted_user" || login == ANON_LOGIN || login == crate::guest::LOGIN
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -203,7 +203,7 @@ pub fn register(r: &mut Router) {
 
 // ── Captcha for uploads, comments and tags ────────────────────────────────────────
 //
-// `cap.uploads` / `cap.comments` / `cap.tags`: "off" (default), "anon" (anonymous accounts only) or "all".
+// `cap.uploads` / `cap.comments` / `cap.tags`: "off" (default), "anon" (anonymous accounts and guests only) or "all".
 // Who [`exempt`] names and API-key uploads never need it. Solving one captcha gives the account a
 // pass for that action for `cap.pass_minutes` (default 10), so a multi-file upload or a few
 // comments in a row don't each need a new one. `pass_minutes: 0` makes every upload and every
@@ -282,11 +282,14 @@ pub fn needed(cfg: &Config, session: &crate::session::Session, scope: Scope) -> 
 
 /// Scopes the current visitor needs a captcha for (for the page, to load the captcha popup).
 pub fn scopes_needed(cfg: &Config, req: &Req) -> Vec<&'static str> {
-    let Some(session) = req.session() else { return Vec::new() };
     if !enabled(cfg) {
         return Vec::new();
     }
-    Scope::ALL.into_iter().filter(|sc| needed(cfg, session, *sc)).map(Scope::name).collect()
+    let ask = |sc: &Scope| match req.session() {
+        Some(s) => needed(cfg, s, *sc),
+        None => crate::guest::captcha_scope(cfg, *sc),
+    };
+    Scope::ALL.into_iter().filter(ask).map(Scope::name).collect()
 }
 
 fn has_pass(session: &crate::session::Session, scope: Scope) -> bool {
@@ -314,15 +317,46 @@ pub fn take(cfg: &Config, session: &crate::session::Session, scope: Scope) -> bo
     PASSES.remove_if(&(session.id, scope), |_, exp| *exp > now).is_some()
 }
 
-/// [`take`] for a plain form: without JavaScript its picture captcha (cap_image.rs) stands in for the popup.
-pub async fn take_form(cfg: &Config, req: &mut Req, session: &crate::session::Session, scope: Scope) -> bool {
+/// [`take`] for anyone who may post: a guest's pass (crate::guest) belongs to their address and is
+/// kept in the database.
+pub async fn take_any(st: &AppState, req: &Req, session: &crate::session::Session, scope: Scope) -> bool {
+    let cfg = st.cfg();
+    if !session.guest {
+        return take(&cfg, session, scope);
+    }
+    if !needed(&cfg, session, scope) {
+        return true;
+    }
+    let seconds = pass_ms(&cfg, session) / 1000;
+    let r = if pass_minutes(&cfg, session) > 0 {
+        crate::guest::has_pass(st, req, scope, seconds).await
+    } else {
+        crate::guest::use_pass(st, req, scope, seconds).await
+    };
+    r.unwrap_or_else(|e| {
+        tracing::error!("[CAP] guest pass: {e:#}");
+        false
+    })
+}
+
+async fn grant_any(st: &AppState, req: &Req, session: &crate::session::Session, scope: Scope) -> bool {
+    if !session.guest {
+        grant(&st.cfg(), session, scope);
+        return true;
+    }
+    crate::guest::grant_pass(st, req, scope).await.inspect_err(|e| tracing::error!("[CAP] guest pass: {e:#}")).is_ok()
+}
+
+/// [`take_any`] for a plain form: without JavaScript its picture captcha (cap_image.rs) stands in for the popup.
+pub async fn take_form(st: &AppState, req: &mut Req, session: &crate::session::Session, scope: Scope) -> bool {
+    let cfg = st.cfg();
     if let Some(id) = req.post_str("cap-image-id").await {
         let answer = req.post_str("cap-image-answer").await;
-        if matches!(verify_form(scope.kind(cfg), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
-            grant(cfg, session, scope);
+        if matches!(verify_form(scope.kind(&cfg), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
+            grant_any(st, req, session, scope).await;
         }
     }
-    take(cfg, session, scope)
+    take_any(st, req, session, scope).await
 }
 
 /// How long a pass from `pass_minutes: 0` stays usable when nothing uses it.
@@ -362,6 +396,9 @@ async fn pass_status(st: AppState, req: Req) -> Res {
     let Some(scope) = req.query("scope").and_then(Scope::parse) else { return reply(json!({ "success": false, "error": "Unknown scope" })) };
     let required = match req.session() {
         Some(s) => !allowed(&cfg, s, scope),
+        None if crate::guest::captcha_scope(&cfg, scope) => {
+            !crate::guest::has_pass(&st, &req, scope, pass_ms(&cfg, &crate::guest::blank()) / 1000).await.unwrap_or(false)
+        }
         None => false,
     };
     reply(json!({ "success": true, "required": required }))
@@ -371,19 +408,23 @@ async fn pass_status(st: AppState, req: Req) -> Res {
 async fn pass_grant(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
     let body = req.post_value().await;
-    let Some(session) = req.session().cloned() else { return reply(json!({ "success": false, "error": "Not logged in" })) };
     let Some(scope) = body.get("scope").and_then(Value::as_str).and_then(Scope::parse) else {
         return reply(json!({ "success": false, "error": "Unknown scope" }));
+    };
+    let session = match req.session().cloned() {
+        Some(s) => s,
+        None if crate::guest::captcha_scope(&cfg, scope) => crate::guest::blank(),
+        None => return reply(json!({ "success": false, "error": "Not logged in" })),
     };
     match verify_form(scope.kind(&cfg), body.get("cap-token").and_then(Value::as_str), None, None, false) {
         Captcha::Ok => {}
         Captcha::Missing => return reply(json!({ "success": false, "error": "Please complete the captcha." })),
         Captcha::Failed => return reply(json!({ "success": false, "error": "Captcha expired or invalid. Please try again." })),
     }
-    let now = crate::util::now_ms();
-    sweep(now);
-    let expires = now + pass_ms(&cfg, &session);
-    PASSES.insert((session.id, scope), expires);
+    if !grant_any(&st, &req, &session, scope).await {
+        return reply(json!({ "success": false, "error": "Something went wrong. Please try again." }));
+    }
+    let expires = crate::util::now_ms() + pass_ms(&cfg, &session);
     reply(json!({ "success": true, "expires": expires }))
 }
 

@@ -137,7 +137,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         id: "guests",
         title: "Guests and anonymous accounts",
-        intro: "Guests are visitors without an account; anonymous accounts are tied to a device instead of a password. What anonymous accounts may do (upload, comment, favourite, ...) is the Anon role on the Permissions page.",
+        intro: "Guests are visitors without an account; anonymous accounts are tied to a device instead of a password. What anonymous accounts may do (upload, comment, favourite, ...) is the Anon role on the Permissions page; what guests may post is set here.",
     },
     Section {
         id: "private",
@@ -307,7 +307,7 @@ fn pick_cap_exempt(_: &AppState) -> Vec<(String, String)> {
 }
 
 fn pick_cap_scope(_: &AppState) -> Vec<(String, String)> {
-    [("off", "Nobody"), ("anon", "Anonymous accounts"), ("all", "Everyone")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
+    [("off", "Nobody"), ("anon", "Guests and anonymous accounts"), ("all", "Everyone")].iter().map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
 
 const fn pick(
@@ -813,6 +813,30 @@ pub const SETTINGS: &[Setting] = &[
         "Guests",
         "Repost links for guests",
         "Guests see the row that links an item to its reposts.",
+        false,
+    ),
+    toggle(
+        "guest_posting.comment",
+        "guests",
+        "Posting without an account",
+        "Guests comment",
+        "Visitors comment and reply without logging in, registering or a passkey, under no name. Only their IP address is kept (Privacy and retention: with \"Log user IPs\" off not even that, and then only a captcha and the limits per address stand against spam). Not while comments are hidden from guests, and not in a private society.",
+        false,
+    ),
+    toggle(
+        "guest_posting.tag",
+        "guests",
+        "Posting without an account",
+        "Guests add tags",
+        "The same for adding tags to items. They can't remove any. Captchas for guests are set under Captcha; adding tags asks nobody for one by default.",
+        false,
+    ),
+    toggle(
+        "guest_posting.upload",
+        "guests",
+        "Posting without an account",
+        "Guests upload",
+        "The same for uploading files (no links). The upload limit counts per address. With manual approval, or a number of uploads before an uploader is trusted, all of them wait for approval.",
         false,
     ),
     toggle(
@@ -1352,8 +1376,8 @@ pub const SETTINGS: &[Setting] = &[
         key: "cap.pass_minutes_anon",
         section: "captcha",
         group: "Before uploads, comments and tags",
-        label: "One captcha covers (anonymous accounts)",
-        description: "The same for anonymous accounts.",
+        label: "One captcha covers (guests and anonymous accounts)",
+        description: "The same for anonymous accounts, and for visitors who post without an account.",
         kind: Kind::Int { min: 0, max: 1440 },
         default: "0",
         restart: false,

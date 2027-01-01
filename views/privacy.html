@@ -123,6 +123,24 @@
     </section>
     {% endif %}
 
+    {# ── Posting without an account ── #}
+    {% if pv.guest.comment or pv.guest.tag or pv.guest.upload %}
+    <section class="pv-sec">
+      <h2><i class="fa-solid fa-user-slash"></i> Posting without an account</h2>
+      <p>Visitors can {% if pv.guest.comment %}comment{% endif %}{% if pv.guest.comment and (pv.guest.tag or pv.guest.upload) %}{{ ", " if (pv.guest.tag and pv.guest.upload) else " and " }}{% endif %}{% if pv.guest.tag %}add tags{% endif %}{% if pv.guest.tag and pv.guest.upload %} and {% endif %}{% if pv.guest.upload %}upload{% endif %} without an account: no login, no passkey, no name and no cookie. Everything posted this way belongs to one shared account, so nothing links one post to another{% if pv.log_ips %} except the IP address{% endif %}.</p>
+      <ul class="pv-list">
+        {% if pv.log_ips %}
+        <li>The IP address{% if pv.hash_ips %} (hashed){% endif %} is kept with {{ "the comment" if pv.guest.comment else "" }}{{ " or " if (pv.guest.comment and pv.guest.upload) else "" }}{{ "the upload" if pv.guest.upload else "" }}{{ ", and " if (pv.guest.comment or pv.guest.upload) else "" }}in <code>anon_activity_log</code> with the action, its target and the time. Only moderators see it.</li>
+        {% else %}
+        <li><code>anon_activity_log</code> keeps the action, its target and the time, without the IP address.</li>
+        {% endif %}
+        <li>To limit how much one address posts and to remember a solved captcha, <code>login_attempts</code> keeps an HMAC of the IP with the time and the kind of action (see the retention table, "Login attempts").</li>
+        <li>No device fingerprint and no browser details are collected. Nobody can edit or delete their posts afterwards: there is no way to tell whose they are.</li>
+        {% if pv.guest.upload %}<li>Uploaded files are published as they are. A photo can hold the place it was taken; the upload form warns about it and can remove it.</li>{% endif %}
+      </ul>
+    </section>
+    {% endif %}
+
     {# ── Scraper protection ── #}
     {% if pv.scraper %}
     <section class="pv-sec">

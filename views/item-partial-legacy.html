@@ -284,7 +284,7 @@
                     {% if (item.tags and (item.tags|length > 10)) %}
                     <a href="#" class="show-tags-toggle" data-count="{{ (item.tags|length - 10) }}">show {{ (item.tags|length - 10) }} more</a>
                     {% endif %}
-                    {% if session %}
+                    {% if session or guest_can.tag %}
                     <div class="tag-controls">
                         <a href="#" id="a_addtag" class="tag-btn" flow="up-left">
                             <i class="fa-solid fa-plus"></i>

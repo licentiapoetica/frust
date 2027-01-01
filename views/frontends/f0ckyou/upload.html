@@ -22,7 +22,7 @@
         </p>
       </div>
     </header>
-    {% if session %}
+    {% if session or guest_can.upload %}
     {% include "snippets/upload-form.html" %}
     <p class="nojs-only fy-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
     {% else %}

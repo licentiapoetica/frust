@@ -256,6 +256,8 @@
   const toggleFavEvent = async (e) => {
     // e is the click event or undefined
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    // without an account (tags only): f0ckm.js says that favs need a login
+    if (!window.f0ckSession?.user) return;
     if (window.f0ckSession?.is_anon && window.f0ckSession?.anon_permissions && window.f0ckSession.anon_permissions.favorite === false) {
       if (typeof window.flashMessage === 'function') {
         window.flashMessage('Anonymous favoriting is disabled.', 3000, 'error');
