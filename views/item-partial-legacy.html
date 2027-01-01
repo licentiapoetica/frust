@@ -119,7 +119,7 @@
                     </div>
                     <div class="user-infobox-info">
                         <div class="user-infobox-header">
-                            <div class="user-infobox-username-container">
+                            <div class="user-infobox-username-container f0ck-who-row">
                                 {% if not is_anonymized %}
                                 <a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ (item.username or "")|lower }}" {% if (session and not session.is_anon) %} tooltip="ID: {{ item.author_id }}" {% endif %} class="user-infobox-username{% if (item.author_display_name or item.username)|short_letters %} name-short{% endif %}">{{ (item.author_display_name or item.username) }}</a>{{ name_menu("item", item.id, item_menu) }}
                                 {% else %}
