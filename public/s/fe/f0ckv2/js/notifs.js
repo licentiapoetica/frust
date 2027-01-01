@@ -14,7 +14,6 @@
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tr = (key, fallback) => (window.f0ckI18n || {})[key] || fallback;
-  const bell = () => document.getElementById('notifs');
   const pageList = () => document.getElementById('v2-notif-list');
   const ofTab = tab => unread.filter(n => TABS[tab].includes(n.type));
 
@@ -265,25 +264,13 @@
     render();
   };
 
-  // ── the panel ──
-  const setOpen = open => {
-    const li = bell();
-    if(!li || li.classList.contains('v2-nopen') === open) return;
-    if(open) renderPanel(); // times and mode of now
-    li.classList.toggle('v2-nopen', open);
-    document.getElementById('nav-notifs').setAttribute('aria-expanded', open);
-  };
+  // ── the panel ── (opened and closed by f0ck.js <navbar dropdowns>)
+  const closePanel = () => window.v2Dropdown.close();
+  document.addEventListener('v2:dropdown', e => { if(e.detail.id === 'notifs') renderPanel(); }); // times and mode of now
 
   document.addEventListener('click', e => {
     const plain = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
-    if(e.target.closest('#nav-notifs')) {
-      if(!plain) return;
-      e.preventDefault();
-      setOpen(!bell().classList.contains('v2-nopen'));
-      return;
-    }
     const panel = e.target.closest('#v2-npanel');
-    if(!panel) setOpen(false);
     const tab = panel && e.target.closest('[data-ntab]');
     if(tab) {
       panelTab = tab.dataset.ntab;
@@ -301,7 +288,7 @@
     }
     const el = e.target.closest('.v2-nrow');
     if(!el) {
-      if(panel && e.target.closest('a')) setOpen(false);
+      if(panel && e.target.closest('a')) closePanel();
       return;
     }
     const blurred = e.target.closest('.v2-nthumb.v2-nblur');
@@ -312,15 +299,9 @@
     }
     readRow(el);
     if(!panel || !plain) return;
-    if(el.matches('a')) setOpen(false);
+    if(el.matches('a')) closePanel();
     el.remove();
     // (the link is followed by f0ck.js <navigation>, or jumps to the comment on this very page)
-  });
-
-  document.addEventListener('keydown', e => {
-    if(e.key !== 'Escape' || !bell()?.classList.contains('v2-nopen')) return;
-    setOpen(false);
-    document.getElementById('nav-notifs').focus();
   });
 
   document.addEventListener('submit', e => {

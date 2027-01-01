@@ -264,7 +264,7 @@ html.f0ck-shell[theme="paper"] {
     }
 
     html.f0ck-shell .f0ck-shell-chrome .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
-      content: "\00a0\25bc" !important;
+      content: "\25bc" !important;
     }
   }
 
