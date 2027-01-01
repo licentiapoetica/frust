@@ -175,6 +175,11 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
         return fail(400, "Invalid content type");
     };
 
+    // (the upload forms have a checkbox for it: snippets/upload-tos.html)
+    if session.guest && !form.flag("tos") {
+        return fail(403, "Confirm that you have read the rules and terms first.");
+    }
+
     match process(&st, &req, &cfg, session, &form, max).await {
         Ok(r) => Ok(r),
         Err(e) => send(json!({ "success": false, "msg": crate::util::log_error(&format!("{:#}", e.0), "Upload failed") }), 500),

@@ -5015,3 +5015,18 @@ html.w0bm-nojs .cm-w0bm .cm-js {
     color: #888;
     font-family: monospace;
 }
+
+/* Uploads without an account: "I have read the rules and terms" (snippets/upload-tos.html) */
+.w0bm-uploadform .upload-tos {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-weight: normal;
+    text-align: left;
+    cursor: pointer;
+}
+.w0bm-uploadform .upload-tos input {
+    flex: none;
+    margin: 3px 0 0;
+}

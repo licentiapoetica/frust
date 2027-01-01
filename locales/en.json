@@ -35,6 +35,7 @@
     "abyss": "Abyss"
   },
   "upload": {
+    "tos_confirm": "I have read and understand the [rules] and the [terms]",
     "title": "Upload Content",
     "drop_anywhere": "Drop anywhere to upload",
     "unlimited": "Unlimited uploads",

@@ -380,6 +380,7 @@ window.initUploadForm = (selector) => {
     const tagCount = form.querySelector('.tag-count');
     const tagSuggestions = form.querySelector('.tag-suggestions');
     const submitBtn = form.querySelector('.btn-upload');
+    const tosBox = form.querySelector('input[name="tos"]');
     const progressContainer = form.querySelector('.upload-progress');
     const progressFill = form.querySelector('.progress-fill');
     const progressText = form.querySelector('.progress-text');
@@ -1143,7 +1144,7 @@ window.initUploadForm = (selector) => {
         // Title, rating, visibility, expiry, tags, comment and the redirect checkbox appear once there's
         // something to upload (a file, or a URL)
         const awaiting = activeMode === 'url' ? !hasContent : selectedFiles.length === 0;
-        form.querySelectorAll('.global-title-section, .global-rating-section, .global-visibility-section, .global-expiry-section, .global-burn-section, .global-tag-section, .global-comment-section, .global-redirect-section')
+        form.querySelectorAll('.global-title-section, .global-rating-section, .global-visibility-section, .global-expiry-section, .global-burn-section, .global-tag-section, .global-comment-section, .global-redirect-section, .upload-tos')
             .forEach(sec => sec.classList.toggle('upload-await-file', awaiting));
 
         if (submitBtn) submitBtn.disabled = !(hasContent && hasRating && hasTags);
@@ -2879,6 +2880,12 @@ window.initUploadForm = (selector) => {
             }
         }
 
+        // Visitors without an account: the rules and terms first (tos-consent.js ticks the box)
+        if (tosBox && !tosBox.checked) {
+            window.f0ckReadTos?.(tosBox);
+            return;
+        }
+
         // Captcha first when the site requires one for uploads (cap.uploads)
         if (window.f0ckCaptchaGate) {
             if (performUpload.captchaOpen) return;
@@ -3093,6 +3100,7 @@ window.initUploadForm = (selector) => {
                 const globalVisEl = form.querySelector('input[name="visibility"]:checked');
                 const formData = new FormData();
                 formData.append('is_album', 'true');
+                if (tosBox) formData.append('tos', '1');
                 formData.append('rating', globalRatingEl ? globalRatingEl.value : 'sfw');
                 formData.append('visibility', globalVisEl ? globalVisEl.value : '0');
                 formData.append('expiry', window.f0ckUploadExpiry(form));
@@ -3258,6 +3266,7 @@ window.initUploadForm = (selector) => {
                 } else {
                     formData.append('file', file);
                 }
+                if (tosBox) formData.append('tos', '1');
                 formData.append('rating', fileRating);
                 formData.append('visibility', fileVisibility);
                 formData.append('expiry', fileExpiry);

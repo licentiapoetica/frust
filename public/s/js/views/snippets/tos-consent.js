@@ -1,5 +1,5 @@
-// Rules and terms before registering (snippets/tos-consent.html). The "I have read the rules and
-// terms" checkbox of a register form (input[name="tos"]) can only be ticked through the dialog:
+// Rules and terms before registering, and before an upload without an account (snippets/tos-consent.html,
+// upload-tos.html). The "I have read the rules and terms" checkbox of such a form (input[name="tos"]) can only be ticked through the dialog:
 // first the rules, then the terms (always both), each scrolled to the end. A register form sent with the box
 // unticked opens the dialog instead. The texts are the admin-edited Markdown (GET /api/v2/tos).
 (function () {
@@ -137,7 +137,12 @@
   });
   closeBtn.addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+  // (first of all: what is open below, the upload form, and the page's own keys don't get any of it)
+  window.addEventListener('keydown', function (e) {
+    if (modal.hidden) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') close();
+  }, true);
 
   // Ticking goes through the dialog; unticking is always allowed. Capture phase, so it also
   // covers forms added later and runs before a frontend's own handlers.
@@ -162,7 +167,7 @@
     }
   }, true);
 
-  // A register form sent with the box unticked: read first
+  // A form sent with the box unticked: read first
   document.addEventListener('submit', function (e) {
     var form = e.target instanceof HTMLFormElement ? e.target : null;
     var box = form && form.querySelector(TOS);
@@ -171,4 +176,6 @@
     e.stopImmediatePropagation();
     open(box);
   }, true);
+
+  window.f0ckReadTos = open;
 })();

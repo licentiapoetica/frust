@@ -73,6 +73,10 @@ comment, tag and upload (`server/src/guest.rs`). They have no session: every tem
 (`snippets/cap-gate.html`) is included for everyone. Polls, files in comments, uploads by link and
 private uploads need an account.
 
+**Uploads without an account** confirm the rules and terms: `snippets/upload-tos.html` (in
+`snippets/upload-form.html`; an upload form of its own includes it above the button). The dialog they are read
+in (`snippets/tos-consent.html`) comes with `snippets/frontend-scripts.html`.
+
 **The small arrow next to a name** (`server/src/name_menu.rs`): profile, uploads, comments, a message; for who
 may ban also the post history (`/mod/history/…`) and a ban. Comments have it in the shared part. An item page
 puts `{{ name_menu("item", item.id, item_menu) }}` behind the uploader's name, with

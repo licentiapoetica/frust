@@ -35,6 +35,7 @@
     "abyss": "Afgrond"
   },
   "upload": {
+    "tos_confirm": "Ik heb de [rules] en de [terms] gelezen en begrepen",
     "title": "Inhoud Uploaden",
     "drop_anywhere": "Overal slepen om te uploaden",
     "unlimited": "Onbeperkte uploads",
