@@ -34,6 +34,10 @@ img {
   image-rendering: pixelated;
 }
 
+img.two-rows {
+  aspect-ratio: 340 / 200;
+}
+
 .new {
   position: absolute;
   top: 0;

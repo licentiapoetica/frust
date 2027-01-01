@@ -1170,6 +1170,25 @@ mod tests {
         assert_eq!(again["success"], false, "one try per picture");
         let puzzles = json(&t.post("/api/cap/challenge", &[("x", "1")], "", true).await);
         assert!(puzzles["error"].is_string());
+
+        // another number of letters (Site settings)
+        let ck = format!("session={}", t.login(12).await);
+        let form = [
+            ("csrf_token", "testcsrf"),
+            ("back", "/admin/settings#captcha"),
+            ("section", "captcha"),
+            ("set:cap.enabled", "on"),
+            ("set:cap.letters_min", "5"),
+            ("set:cap.letters_max", "7"),
+        ];
+        let saved = t.post("/api/v2/admin/settings", &form, &ck, true).await.body;
+        assert!(saved.contains("2 settings saved."), "{saved}");
+        for _ in 0..5 {
+            let new = json(&t.get("/api/cap/human", None).await);
+            let length = new["length"].as_u64().unwrap();
+            assert!((5..=7).contains(&length), "{new}");
+            assert_eq!(new["rows"], if length > 5 { 2 } else { 1 });
+        }
         t.finish().await;
     }
 

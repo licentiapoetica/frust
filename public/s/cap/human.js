@@ -70,7 +70,7 @@
       // The field itself stays in the page (shown through the slot): the pages' keyboard shortcuts look
       // at what is typed in, and would take the letters if all they saw was this element
       this.box.append(picture, make('slot'), this.note, this.done);
-      const css = make('link', { rel: 'stylesheet', href: '/s/cap/human.css?v=2' });
+      const css = make('link', { rel: 'stylesheet', href: '/s/cap/human.css?v=3' });
       this.#styled = new Promise((done) => { css.onload = css.onerror = done; });
       root.append(css, this.box);
       this.append(this.field, this.input);
@@ -112,6 +112,8 @@
       if (!data?.success) { this.#fail(data?.error || 'Network error, please try again.'); return; }
       this.#id = data.id;
       this.#length = data.length;
+      this.img.height = data.rows * 100;
+      this.img.classList.toggle('two-rows', data.rows === 2);
       await this.#styled;
       this.#draw();
     }
