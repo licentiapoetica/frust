@@ -1794,6 +1794,7 @@ a.v2-nrow:hover {
 }
 
 .v2-ntext {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1886,6 +1887,8 @@ html.no-js #notifs > .v2-npanel {
   padding: 4px 4px 4px 6px;
   font-size: 13px;
   text-transform: none;
+  /* the navbar's nowrap would push long links out of the panel */
+  white-space: normal;
 }
 
 .v2-npanel .v2-nrow.v2-unread {
