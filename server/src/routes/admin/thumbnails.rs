@@ -32,7 +32,7 @@ async fn page(st: AppState, req: Req) -> Res {
     let run = regen::latest(&st).await?.map(|r| {
         let n = |k: &str| r.i64(k).unwrap_or(0);
         let gone = n("made") + n("failed") + n("skipped");
-        // (items deleted meanwhile are never reached, new ones aren't in it)
+        // (items deleted meanwhile are never reached, new ones come on top)
         let total = n("total").max(gone);
         let kind = r.string("kind");
         let mut v = Value::Object(r.clone());
@@ -65,7 +65,7 @@ async fn act(st: AppState, mut req: Req) -> Res {
         if !regen::KINDS.iter().any(|k| k.0 == kind) || !regen::AT_ONCE.contains(&at_once) {
             return Ok(json_resp(&json!({ "success": false, "msg": "Unknown choice" }), 400));
         }
-        // (empty: from the newest one; 0 is an item too)
+        // (empty: from the oldest one; 0 is an item too)
         let start_id = match body_str(&body, "start_id").filter(|s| !s.trim().is_empty()) {
             Some(_) => match body_id(&body, "start_id").filter(|n| *n >= 0) {
                 Some(n) => Some(n as i32),
