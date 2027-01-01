@@ -3633,6 +3633,25 @@ mod tests {
         }
     }
 
+    /// f0ckv2's about and rules pages are empty until an admin writes them, like f0ckm's.
+    #[test]
+    fn f0ckv2_text_pages_are_empty_without_a_text() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        for page in ["about", "rules"] {
+            let mut ctx = serde_json::json!({ "domain": "f0ck.test", "csrf_token": "tok", "frontend": "f0ckv2", "themes_json": "[]",
+                "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 0, "anon_permissions_json": "{}", "captcha_scopes": [], "tmp": {},
+                "url": { "pathname": format!("/{page}"), "search": "", "qs": {} } });
+            ctx[format!("{page}_text")] = "".into();
+            let view = format!("frontends/f0ckv2/{page}.html");
+            let render = |ctx: &serde_json::Value| env.get_template(&view).unwrap().render(to_jvalue(ctx)).unwrap_or_else(|e| panic!("{e:#}"));
+            let html = render(&ctx);
+            assert!(html.contains("<div id=\"main\"></div>") && !html.contains("class=\"about"), "{page}: {html}");
+            ctx[format!("{page}_text")] = "Be nice".into();
+            assert!(render(&ctx).contains(&format!("id=\"{page}-dynamic-content\">Be nice</div>")), "{page}");
+        }
+    }
+
     /// f0ckv2's notifications: the rows of every type link and read as in f0ckm, thumbnails outside the
     /// visitor's mode are blurred, tabs / mark read / older pages work without JavaScript, and the bell
     /// has its panel. F0CKM_DUMP_F0CKV2_NOTIFS=<dir> writes the page out.
