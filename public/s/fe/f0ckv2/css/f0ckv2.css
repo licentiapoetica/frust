@@ -1281,6 +1281,11 @@ img.v2-profile-ava {
 }
 .layersoffear {
   grid-template-columns: minmax(0, 1fr);
+  align-self: start;
+}
+/* the name's line starts level with the avatar's top: no taller than its text */
+.profile_head_username {
+  line-height: 1.4;
 }
 .profile_head_username,
 .v2-profile-desc {
