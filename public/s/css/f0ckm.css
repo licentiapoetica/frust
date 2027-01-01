@@ -19230,6 +19230,16 @@ body.layout-modern .user-infobox-block .gapRight > #a_favo.fa-regular::before {
   line-height: 1;
 }
 
+/* (the arrow next to the name takes no height of its own, so the name stays where it is) */
+.user-infobox-header .f0ck-who {
+  margin-block: -0.2em;
+}
+
+.user-infobox-header .f0ck-who-row #a_username {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 
 .user-infobox-timestamp {
   font-size: 0.8em;
