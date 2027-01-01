@@ -983,7 +983,7 @@ async fn file_upload(
     };
 
     let insert = sql!(
-        "insert into items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, original_filename, title, width, height, visibility, slug, expires_at, uploader_ip, is_album, album_count, burn_after_read) values (",
+        "insert into items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, original_filename, title, width, height, visibility, slug, expires_at, uploader_ip, is_album, album_count, burn_after_read, chat_name) values (",
         input_url.clone().unwrap_or_default(),
         ", ",
         filename.clone(),
@@ -1025,6 +1025,8 @@ async fn file_upload(
         if ctx.is_album { ctx.total_album_items as i32 } else { 0 },
         ", ",
         ctx.burn,
+        ", ",
+        ctx.session.guest_name.clone(),
         ") RETURNING id"
     );
     let Some(item_id) = super::insert_in_quota(st, &ctx.owner, ctx.quota, insert).await? else {

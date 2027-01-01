@@ -873,11 +873,16 @@ pub(crate) fn visibility_filter(session: Option<&Session>) -> Sql {
 }
 
 /// The name to show for an item's uploader, as SQL: the account's display name, or for an upload
-/// from a chat without an account the name there (`items.chat_name`); null: `username` itself.
+/// from a chat without an account the name there (`items.chat_name`); null: `username` itself. A
+/// guest's upload has their name in `chat_name` (crate::guest_names), if the site gives them one.
 /// `items.username` is `tg:name` then (bot/parser.rs), and `:` never occurs in an account's name.
 /// `account` is the display name's column, `items` the items table or its alias.
 pub(crate) fn shown_name_sql(account: &str, items: &str) -> String {
-    format!("COALESCE({account}, CASE WHEN strpos({items}.username, ':') > 0 THEN {items}.chat_name END)")
+    let guests = crate::guest::LOGIN;
+    format!(
+        "COALESCE(CASE WHEN {items}.username = '{guests}' THEN {items}.chat_name END, {account}, \
+         CASE WHEN strpos({items}.username, ':') > 0 THEN {items}.chat_name END)"
+    )
 }
 
 /// `decodeURIComponent` that keeps the input when it is malformed (the old code threw a 500).

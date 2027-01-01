@@ -208,7 +208,8 @@ impl TestDb {
             b = b.header("cookie", c);
         }
         let req = b.body(axum::body::Body::empty()).unwrap();
-        let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        // (boxed: the whole request would lie on the stack of every test that sends one)
+        let resp = Box::pin(crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req)).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
         let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
@@ -244,7 +245,7 @@ impl TestDb {
             b = b.header("accept", "text/html");
         }
         let req = b.body(axum::body::Body::from(body)).unwrap();
-        let resp = crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req).await;
+        let resp = Box::pin(crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req)).await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
         let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();
@@ -305,7 +306,8 @@ impl TestDb {
             b = b.header("x-csrf-token", t);
         }
         let resp =
-            crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), b.body(axum::body::Body::from(body)).unwrap()).await;
+            Box::pin(crate::app::handle(State(self.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), b.body(axum::body::Body::from(body)).unwrap()))
+                .await;
         let status = resp.status().as_u16();
         let location = resp.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
         let cookies = resp.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect();

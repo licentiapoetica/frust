@@ -561,6 +561,7 @@ class CommentSystem {
             username: data.username,
             user_id: data.user_id,
             display_name: data.display_name || null,
+            guest_name: data.guest_name || null,
             avatar: data.avatar,
             avatar_thumb: data.avatar_thumb,
             avatar_file: data.avatar_file,
@@ -2331,7 +2332,9 @@ class CommentSystem {
         const authorName = comment.display_name || comment.username || '';
         const shortCls = /[a-z]/.test(authorName) && /^[acegmnopqrsuvwxyz _.,-]+$/.test(authorName) ? ' name-short' : '';
         const authorHtml = isAnon
-            ? `<span class="comment-author name-short">anonymous</span>`
+            ? (!isAnonGuest && comment.guest_name
+                ? `<span class="comment-author${shortCls}">${this.escapeHtml(comment.guest_name)}</span>`
+                : `<span class="comment-author name-short">anonymous</span>`)
             : (comment.username
                 ? `<a href="/user/${comment.username}" class="comment-author${shortCls}" tooltip="ID: ${authorUserId ?? ''}" ${authorUsernameColor ? `style="color: ${authorUsernameColor}"` : ''}>${this.escapeHtml(comment.display_name || comment.username)}</a>`
                 : '<span class="comment-author">System</span>');
@@ -3652,7 +3655,8 @@ class CommentSystem {
                         created_at: json.comment.created_at || new Date().toISOString(),
                         username: currentUsername || 'anonymous',
                         user_id: (json.comment && json.comment.user_id) || session.id || session.user_id || null,
-                        display_name: session.display_name || null,
+                        display_name: json.comment.guest_name || session.display_name || null,
+                        guest_name: json.comment.guest_name || null,
                         avatar: resolvedAvatar,
                         avatar_thumb: resolvedAvatar,
                         avatar_file: resolvedAvatarFile,
@@ -3678,14 +3682,14 @@ class CommentSystem {
                     if (window.danmakuInstance) {
                         window.danmakuInstance.fire(
                             text,
-                            session.display_name || currentUsername || 'anonymous',
+                            newComment.display_name || currentUsername || 'anonymous',
                             session.username_color || null
                         );
                         window.danmakuInstance.addItem({
                             id: newComment.id,
                             content: text,
                             video_time: newComment.video_time ?? null,
-                            display_name: session.display_name || currentUsername || 'anonymous',
+                            display_name: newComment.display_name || currentUsername || 'anonymous',
                             username_color: session.username_color || null
                         });
                     }

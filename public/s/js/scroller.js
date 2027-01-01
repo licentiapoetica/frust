@@ -3172,7 +3172,7 @@
           parent_id: sent.parent_id ?? parentId,
           username: window.scrollerUsername || (window.scrollerLoggedIn ? '' : 'anonymous'),
           is_anon: !window.scrollerLoggedIn || undefined,
-          display_name: window.scrollerDisplayName || window.scrollerUsername || 'you',
+          display_name: sent.guest_name || window.scrollerDisplayName || window.scrollerUsername || 'you',
           username_color: sent.username_color,
           _avatarUrl: window.scrollerUserAvatar || '/a/default.png',
           content: sent.content ?? content,

@@ -840,6 +840,14 @@ pub const SETTINGS: &[Setting] = &[
         false,
     ),
     toggle(
+        "guest_posting.names",
+        "guests",
+        "Posting without an account",
+        "Names for guests",
+        "Guests' comments and uploads carry a name of two words made from their IP address, like \"GuardedSpirit\": always the same one for the same address, so others can recognise them. It doesn't give the address away, but it links everything posted from there, and it isn't proof: two addresses can have the same name, and a new address gets a new one. Posts keep the name they were made with. Where names are hidden from guests, these are too.",
+        false,
+    ),
+    toggle(
         "enable_anonymous_access",
         "guests",
         "Anonymous accounts",
