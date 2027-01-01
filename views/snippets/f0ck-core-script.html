@@ -17,5 +17,5 @@
 {% if not (share_view is defined and share_view) %}
 {#- the small arrow next to names (server/src/name_menu.rs); who may ban has dialogs for it -#}
 {% if session and session.can is defined and session.can and session.can.mod_ban %}{% include "snippets/name-menu-dialogs.html" %}{% endif %}
-<script src="/s/js/name-menu.js?v={{ mtime("/public/s/js/name-menu.js") }}" data-labels='{{ {"profile": t("name_menu.profile"), "uploads": t("name_menu.uploads"), "comments": t("name_menu.comments"), "message": t("name_menu.message"), "history": t("name_menu.history"), "ban": t("name_menu.ban"), "delete": t("name_menu.delete")}|tojson }}'></script>
+<script src="/s/js/name-menu.js?v={{ mtime("/public/s/js/name-menu.js") }}" data-labels='{{ {"profile": t("name_menu.profile"), "uploads": t("name_menu.uploads"), "comments": t("name_menu.comments"), "message": t("name_menu.message"), "history": t("name_menu.history"), "ban": t("name_menu.ban"), "ban_ip": t("name_menu.ban_ip")}|tojson }}'></script>
 {% endif %}

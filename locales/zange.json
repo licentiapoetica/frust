@@ -1159,6 +1159,6 @@
     "message": "Nachricht senden",
     "history": "Beitragsverlauf anzeigen",
     "ban": "Sperren",
-    "delete": "Beiträge löschen"
+    "ban_ip": "IP-Adresse sperren"
   }
 }

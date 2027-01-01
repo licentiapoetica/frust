@@ -1198,6 +1198,6 @@
     "message": "Send message",
     "history": "Show post history",
     "ban": "Ban",
-    "delete": "Delete their posts"
+    "ban_ip": "Ban IP"
   }
 }

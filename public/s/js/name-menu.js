@@ -14,7 +14,7 @@
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   /** The menu as markup, for comments drawn in the browser (comments.js); the entries of name_menu.rs. */
-  window.f0ckNameMenu = (kind, id, { user, uid, anon }) => {
+  window.f0ckNameMenu = (kind, id, { user, uid, anon, guest }) => {
     const me = window.f0ckSession || {};
     if (me.is_anonymized || !user || (!anon && ['deleted_user', 'board_anonymous'].includes(user))) return '';
     const own = !!me.id && Number(uid) === Number(me.id);
@@ -30,8 +30,7 @@
     if (me.can?.mod_ban && !own) {
       const page = `/mod/history/${kind}/${id}`;
       add('history', page, ' rel="nofollow" class="f0ck-who-staff"');
-      add('ban', `${page}#ban`, ' rel="nofollow" data-who-act="ban"');
-      if (anon) add('delete', `${page}#delete`, ' rel="nofollow" data-who-act="delete"');
+      add(guest ? 'ban_ip' : 'ban', `${page}#ban`, ' rel="nofollow" data-who-act="ban"');
     }
     return list.length ? `<details class="f0ck-who" name="f0ck-who" data-kind="${kind}" data-id="${id}"><summary aria-label="Menu"></summary><span class="f0ck-who-box">${list.join('')}</span></details>` : '';
   };
@@ -68,8 +67,7 @@
     box.classList.toggle('is-unknown', !!d.failed || d.stored === false);
     if (d.failed || d.stored === false) { box.prepend(line(d.failed || d.msg)); return; }
     const ban = box.querySelector('[data-who-act="ban"]');
-    ban.hidden = d.own && !d.ban;
-    ban.textContent = d.ban ? 'Change the ban' : (labels.ban || 'Ban');
+    ban.textContent = d.ban ? 'Change the ban' : (labels[d.guest ? 'ban_ip' : 'ban'] || 'Ban');
     if (d.ban?.can_lift) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -107,10 +105,18 @@
       const now = dlg.querySelector('.f0ck-who-now');
       now.textContent = d?.ban ? d.ban.lines.join('\n') : '';
       now.hidden = !d?.ban;
-      dlg.querySelector('[data-who-title]').textContent = d?.guest ? 'Ban the address of this guest' : 'Ban this account';
+      dlg.querySelector('[data-who-title]').textContent = d?.guest ? 'Ban the IP address of this guest' : 'Ban this account';
       dlg.querySelector('.f0ck-who-check').hidden = !d?.range;
       dlg.querySelector('[data-who-bulk]')?.toggleAttribute('hidden', !d?.bulk);
-      dlg.querySelector('[type="submit"]').textContent = d?.ban ? 'Change the ban' : 'Ban';
+      const ok = dlg.querySelector('[type="submit"]');
+      ok.textContent = d?.ban ? 'Change the ban' : (labels[d?.guest ? 'ban_ip' : 'ban'] || 'Ban');
+      // (the server refuses it too: it would lock the moderator out)
+      ok.disabled = !!d?.own;
+      if (d?.own) {
+        const problem = dlg.querySelector('.f0ck-ask-problem');
+        problem.textContent = d.guest ? 'This is your own address, you can\'t ban it.' : 'You can\'t ban yourself.';
+        problem.hidden = false;
+      }
     }
     dlg.showModal();
     return true;

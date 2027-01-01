@@ -30,6 +30,8 @@ pub const LOGIN: &str = "anonymous";
 /// Its row in `anon_identities`, which is what hides an account's name everywhere. The part
 /// behind the prefix is what the comments show as an anonymous account's short fingerprint.
 pub const FINGERPRINT: &str = "SHA256:guest";
+/// ... as the comments carry it (`anon_short_fingerprint`)
+pub const SHORT_FINGERPRINT: &str = "guest";
 /// No passkey has this id ("!" isn't base64url).
 const CREDENTIAL: &str = "guest!";
 
@@ -705,6 +707,8 @@ mod tests {
                         async move { t.get(&path, Some(&cookies)).await.body.contains(&format!("href=\"{page}\"")) }
                     };
                     assert!(see(format!("{root}; frontend={f}")).await, "{f} {path}");
+                    let p = t.get(&path, Some(&format!("{root}; frontend={f}"))).await.body;
+                    assert!(p.contains(">Ban IP</a>") && !p.contains(&format!("{page}#delete\"")), "{f} {path}");
                     assert!(!see(format!("{alice}; frontend={f}")).await, "{f} {path}: a member");
                     assert!(!see(format!("frontend={f}")).await, "{f} {path}: a guest");
                 }

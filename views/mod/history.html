@@ -50,7 +50,7 @@
                         <div class="adm-board-field"><span>For</span>{{ duration(session.admin) }}<small>Custom: m minutes, h hours, d days, w weeks, mo months, y years.{% if not session.admin %} At most 48 hours.{% endif %}</small></div>
                     </div>
                     {% if range %}<div class="adm-board-checks"><label><input type="checkbox" name="range" value="1"> Also the addresses around it (the whole subnet)</label></div>{% endif %}
-                    <button type="submit" class="adm-btn adm-btn-danger">{{ "Change the ban" if ban else "Ban" }}</button>
+                    <button type="submit" class="adm-btn adm-btn-danger">{{ "Change the ban" if ban else ("Ban IP" if who == "guest" else "Ban") }}</button>
                 </form>
                 {% endif %}
             </div>
