@@ -2827,15 +2827,17 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     grid-template-areas: "brand nav" !important;
     align-items: center;
     gap: 4px 6px;
-    padding: 4px 6px;
+    padding: 0 6px 0 0;
   }
+  /* flush with the navbar's left, top and bottom edge, as on wide screens */
   .navbar.navbar-expand-lg > .navbar-brand {
     grid-area: brand !important;
+    align-self: stretch;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    line-height: 30px;
-    min-height: 30px;
+    line-height: 38px;
+    min-height: 38px;
   }
   .navbar.navbar-expand-lg > .navbar-brand > .v2-brand-img {
     max-height: 26px;
@@ -2865,6 +2867,11 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
   .navbar.navbar-expand-lg ul.navbar-nav-guests > li.nav-item {
     margin: 0;
   }
+  /* the wide screens' corners (f0ck.css makes them square here); as weak as f0ck.css' rule, so an
+     open dropdown's button and the Win95 themes keep theirs */
+  .nav-link {
+    border-radius: 3px;
+  }
   /* every button the same size: a 34x30 square (text buttons only as wide as their text) */
   .navbar.navbar-expand-lg .nav-link {
     height: 30px;
@@ -2874,19 +2881,23 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     align-items: center;
     box-sizing: border-box;
   }
+  /* only the avatar: it fills its button up to the border, whose corners clip it */
   .navbar.navbar-expand-lg .nav-link.user {
     padding: 0;
     overflow: hidden;
-    width: 34px;
-    min-width: 34px;
+    width: 30px;
+    min-width: 30px;
   }
   .navbar.navbar-expand-lg .nav-link.user > .navUserName {
     display: none;
   }
   .navbar.navbar-expand-lg .nav-link.user > img.avatar {
-    height: 28px;
-    width: 28px;
+    left: 0;
+    height: 100%;
+    width: 100%;
     margin: 0;
+    border-radius: 0;
+    object-fit: cover;
   }
   /* no ▼ on phones (no room) */
   .navbar.navbar-expand-lg .nav-link[data-toggle="dropdown"]:not(.ddcontent)::after {
