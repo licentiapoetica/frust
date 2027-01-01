@@ -57,7 +57,8 @@
       .then(function (r) { return r.json().catch(function () { return { success: false, msg: 'Error ' + r.status }; }); })
       .then(function (data) {
         flash(data.msg || (data.success ? 'Done' : 'Failed'), data.success ? 'success' : 'error');
-        return refresh(false);
+        // (what was typed stays when it was refused)
+        return refresh(!data.success);
       })
       .catch(function () { flash('Network error', 'error'); })
       .then(function () { if (button.isConnected) button.disabled = false; });

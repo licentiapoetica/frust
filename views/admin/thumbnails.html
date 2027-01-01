@@ -20,7 +20,7 @@
             <section class="adm-section">
                 <h3 class="adm-group-title">{% if run.status == "running" %}Running{% elif run.status == "paused" %}Paused{% elif run.status == "done" %}Last run: done{% else %}Last run: stopped{% endif %}</h3>
                 <div class="adm-panel adm-thumbs-panel">
-                    <p class="adm-thumbs-what">{{ run.kind_label }}{% if run.blur_only %}, only the blurred ones{% endif %}{% if run.missing_only %}, only missing ones{% endif %}, {{ run.at_once }} at once</p>
+                    <p class="adm-thumbs-what">{{ run.kind_label }}{% if run.start_id is not none %}, from item {{ run.start_id }} down{% endif %}{% if run.blur_only %}, only the blurred ones{% endif %}{% if run.missing_only %}, only missing ones{% endif %}, {{ run.at_once }} at once</p>
                     <progress class="adm-thumbs-bar" value="{{ run.gone }}" max="{{ (run.total or 1) }}">{{ run.percent }}%</progress>
                     <p class="adm-thumbs-count"><strong>{{ run.gone|locale_number }}</strong> of {{ run.total|locale_number }} ({{ run.percent }}%){% if run.on and run.left %} · {{ run.left }} left{% endif %}</p>
                     <p class="adm-thumbs-meta">{{ run.made|locale_number }} made · {{ run.failed|locale_number }} failed · {{ run.skipped|locale_number }} left out{% if run.last_id is not none %} · last item <a href="/{{ run.last_id }}">{{ run.last_id }}</a>{% endif %}</p>
@@ -53,6 +53,10 @@
                         <select name="kind" class="adm-text adm-select">
                             {% for k in kinds %}<option value="{{ k.key }}">{{ k.label }}</option>{% endfor %}
                         </select>
+                    </label>
+                    <label class="adm-thumbs-field">Start at item
+                        <input type="number" name="start_id" class="adm-text adm-thumbs-id" min="0" max="2147483646" step="1" inputmode="numeric" placeholder="newest">
+                        <span class="adm-thumbs-meta">and on to the older ones</span>
                     </label>
                     <label class="adm-thumbs-field">At once
                         <select name="at_once" class="adm-text adm-select">

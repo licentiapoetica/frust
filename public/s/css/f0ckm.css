@@ -27857,9 +27857,14 @@ html.no-js #main .adm-pt-panes[data-mode] {
 
 #main .adm-thumbs-field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 0;
+}
+
+#main .adm-thumbs-id {
+  width: 120px;
 }
 
 #main .adm-thumbs-actions {

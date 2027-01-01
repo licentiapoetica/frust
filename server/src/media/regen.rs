@@ -106,8 +106,8 @@ pub async fn one(st: &AppState, id: i64, dest: &str, mime_type: &str, src: &str,
     Outcome::Made
 }
 
-/// The live items of a kind.
-fn items(select: &str, kind: &str) -> Sql {
+/// The live items of a kind, from `start` down (None: all).
+fn items(select: &str, kind: &str, start: Option<i32>) -> Sql {
     let mut q = Sql::new(select);
     q.push(" FROM items WHERE active AND NOT is_deleted AND mime NOT IN ('application/x-shockwave-flash', 'application/vnd.adobe.flash.movie')");
     q.push(match kind {
@@ -118,6 +118,9 @@ fn items(select: &str, kind: &str) -> Sql {
         "youtube" => " AND mime = 'video/youtube'",
         _ => "",
     });
+    if let Some(id) = start {
+        q.push(" AND id <= ").bind(id);
+    }
     q
 }
 
@@ -126,13 +129,15 @@ pub struct Wanted {
     pub blur_only: bool,
     pub missing_only: bool,
     pub at_once: i16,
+    /// The item to start at; the newest one without.
+    pub start_id: Option<i32>,
 }
 
 /// Starts a run. False: there is one already (running or paused).
 pub async fn start(st: &AppState, w: &Wanted, by: i64) -> Result<bool> {
-    let total: i64 = items("SELECT count(*)", &w.kind).fetch_scalar(&st.db).await?.unwrap_or(0);
+    let total: i64 = items("SELECT count(*)", &w.kind, w.start_id).fetch_scalar(&st.db).await?.unwrap_or(0);
     let n = sql!(
-        "INSERT INTO thumb_runs (kind, blur_only, missing_only, at_once, total, started_by) VALUES (",
+        "INSERT INTO thumb_runs (kind, blur_only, missing_only, at_once, start_id, total, started_by) VALUES (",
         w.kind.clone(),
         ", ",
         w.blur_only,
@@ -140,6 +145,8 @@ pub async fn start(st: &AppState, w: &Wanted, by: i64) -> Result<bool> {
         w.missing_only,
         ", ",
         w.at_once,
+        ", ",
+        w.start_id,
         ", ",
         total as i32,
         ", ",
@@ -207,7 +214,7 @@ pub async fn step(st: &AppState) -> Result<bool> {
     let (blur_only, missing_only) = (run.bool("blur_only"), run.bool("missing_only"));
     let at_once = run.i64("at_once").unwrap_or(1).max(1) as usize;
 
-    let mut q = items("SELECT id, dest, mime, src", &run.string("kind"));
+    let mut q = items("SELECT id, dest, mime, src", &run.string("kind"), run.i64("start_id").map(|n| n as i32));
     if let Some(last) = run.i64("last_id") {
         q.push(" AND id < ").bind(last as i32);
     }
@@ -354,6 +361,21 @@ mod tests {
         assert!(!step(st).await.unwrap());
         assert_eq!(last().await.string("status"), "stopped");
         assert!(post("resume", &[], true).await.body.contains("\"success\":false"), "a stopped one stays stopped");
+
+        // From an item on, that one included; an empty field is the newest
+        for bad in ["x", "-1", "1.5", "99999999999"] {
+            assert!(post("start", &[("start_id", bad)], true).await.body.contains("\"success\":false"), "{bad}");
+        }
+        assert!(post("start", &[("start_id", "0")], true).await.body.contains("\"success\":true"));
+        while step(st).await.unwrap() {}
+        let r = last().await;
+        assert_eq!((r.i64("total"), r.i64("made"), r.i64("last_id")), (Some(1), Some(1), Some(0)));
+        assert!(post("start", &[("start_id", "2")], true).await.body.contains("\"success\":true"));
+        assert!(t.get("/admin/thumbnails", Some(&root)).await.body.contains("from item 2 down"));
+        assert_eq!(last().await.i64("total"), Some(3));
+        assert!(post("stop", &[], true).await.body.contains("\"success\":true"));
+        assert!(post("start", &[("start_id", "")], true).await.body.contains("\"success\":true"));
+        assert_eq!(last().await.i64("total"), Some(5));
 
         std::fs::remove_dir_all(dir).ok();
         t.finish().await;
