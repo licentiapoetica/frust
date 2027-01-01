@@ -1268,6 +1268,19 @@ img.v2-profile-ava {
   align-self: start;
 }
 
+/* never wider than the page: f0ck.css' columns grew with a wide description (braille art, which
+   scrolls in its own box: comment-fx.css) and the whole page with them */
+.profile_head {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.layersoffear {
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile_head_username,
+.v2-profile-desc {
+  overflow-wrap: anywhere;
+}
+
 .profile_head.v2-has-banner {
   background-image: linear-gradient(rgba(0, 0, 0, .55), rgba(0, 0, 0, .55)), var(--banner);
   background-size: cover;
