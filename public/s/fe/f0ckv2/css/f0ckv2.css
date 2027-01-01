@@ -1272,6 +1272,12 @@ img.v2-profile-ava {
    scrolls in its own box: comment-fx.css) and the whole page with them */
 .profile_head {
   grid-template-columns: auto minmax(0, 1fr);
+  /* f0ck.css centres the whole page's text below 1325px */
+  text-align: left;
+}
+.f0cks-header,
+.favs-header {
+  text-align: left;
 }
 .layersoffear {
   grid-template-columns: minmax(0, 1fr);
