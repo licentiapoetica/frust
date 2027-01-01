@@ -801,7 +801,7 @@
   // routes/notifications.rs unread_by_tab; the type lists are its USER/SYSTEM/ADMIN_TYPES)
   const NOTIF_TAB = {};
   ['comment_reply', 'subscription', 'mention', 'upload_comment'].forEach((t) => { NOTIF_TAB[t] = 'user'; });
-  ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied'].forEach((t) => { NOTIF_TAB[t] = 'system'; });
+  ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied', 'new_login'].forEach((t) => { NOTIF_TAB[t] = 'system'; });
   NOTIF_TAB.invite_request = 'admin';
   NOTIF_TAB.account_application = 'admin';
   NOTIF_TAB.server_error = 'admin';

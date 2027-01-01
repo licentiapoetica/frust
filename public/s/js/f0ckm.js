@@ -19871,7 +19871,7 @@ if (sbtForm) {
 class NotificationSystem {
   // Notification type categorization
   static USER_TYPES = ['comment_reply', 'subscription', 'mention', 'upload_comment'];
-  static SYSTEM_TYPES = ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied'];
+  static SYSTEM_TYPES = ['approve', 'deny', 'item_deleted', 'upload_success', 'upload_error', 'admin_pending', 'report', 'warning', 'invite_approved', 'invite_denied', 'new_login'];
   static ADMIN_TYPES = ['invite_request', 'account_application', 'server_error'];
 
   constructor() {
@@ -21189,6 +21189,22 @@ class NotificationSystem {
     let msg = '';
     let user = n.from_display_name || n.from_user || 'System';
 
+    if (n.type === 'new_login') {
+      // server/src/devices.rs: a sign-in from a browser the account hasn't used before
+      const i18n = window.f0ckI18n || {};
+      const device = n.data?.device && n.data.device !== '?' ? ': ' + escHTML(n.data.device) : '';
+      return `
+        <a href="/settings#sessions" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="">
+            <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-right-to-bracket"></i></div>
+            <div class="notif-content">
+                <div class="notif-user"><strong>${escHTML(i18n.notif_system || 'System')}</strong></div>
+                <div class="notif-msg">${escHTML(i18n.notif_new_login || 'New sign-in to your account')}${device}<div class="notif-reason">${escHTML(i18n.notif_new_login_hint || '')}</div></div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </a>
+      `;
+    }
+
     if (n.type === 'server_error') {
       // errlog.rs: a new kind of server error (admins only)
       const msg = escHTML(n.data?.message || '');
@@ -21353,6 +21369,22 @@ class NotificationSystem {
     }
 
     const itemKey = n.item_slug || n.slug || n.item_id;
+
+    if (n.type === 'new_login') {
+      // server/src/devices.rs: a sign-in from a browser the account hasn't used before
+      const i18n = window.f0ckI18n || {};
+      const device = n.data?.device && n.data.device !== '?' ? ': ' + escHTML(n.data.device) : '';
+      return `
+        <a href="/settings#sessions" class="notif-item ${n.is_read ? '' : 'unread'} notif-with-thumb" data-id="${n.id}" data-item-id="">
+            <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-right-to-bracket"></i></div>
+            <div class="notif-content">
+                <div class="notif-user"><strong>${escHTML(i18n.notif_system || 'System')}</strong></div>
+                <div class="notif-msg">${escHTML(i18n.notif_new_login || 'New sign-in to your account')}${device}<div class="notif-reason">${escHTML(i18n.notif_new_login_hint || '')}</div></div>
+                <div class="notif-time">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+        </a>
+      `;
+    }
 
     if (n.type === 'server_error') {
       // errlog.rs: a new kind of server error (admins only)

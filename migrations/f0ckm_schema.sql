@@ -27,6 +27,7 @@ ALTER TABLE IF EXISTS ONLY public.remote_tags DROP CONSTRAINT IF EXISTS remote_t
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_item_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_token_fkey;
+ALTER TABLE IF EXISTS ONLY public.known_devices DROP CONSTRAINT IF EXISTS known_devices_user_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_session_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_credential_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_item_id_fkey;
@@ -188,6 +189,7 @@ ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_
 ALTER TABLE IF EXISTS ONLY public.remote_items DROP CONSTRAINT IF EXISTS remote_items_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_view_marks DROP CONSTRAINT IF EXISTS item_view_marks_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_share_claims DROP CONSTRAINT IF EXISTS item_share_claims_pkey;
+ALTER TABLE IF EXISTS ONLY public.known_devices DROP CONSTRAINT IF EXISTS known_devices_pkey;
 ALTER TABLE IF EXISTS ONLY public.admin_confirmations DROP CONSTRAINT IF EXISTS admin_confirmations_pkey;
 ALTER TABLE IF EXISTS ONLY public.item_shares DROP CONSTRAINT IF EXISTS item_shares_pkey;
 ALTER TABLE IF EXISTS ONLY public.user_pubkeys DROP CONSTRAINT IF EXISTS user_pubkeys_pkey;
@@ -300,6 +302,7 @@ DROP TABLE IF EXISTS public.remote_tags;
 DROP TABLE IF EXISTS public.remote_items;
 DROP TABLE IF EXISTS public.item_view_marks;
 DROP TABLE IF EXISTS public.item_share_claims;
+DROP TABLE IF EXISTS public.known_devices;
 DROP TABLE IF EXISTS public.admin_confirmations;
 DROP TABLE IF EXISTS public.item_shares;
 DROP TABLE IF EXISTS public.user_sessions;
@@ -1994,7 +1997,8 @@ CREATE TABLE public.user_sessions (
     kmsi smallint DEFAULT '0'::smallint NOT NULL,
     csrf_token character varying(64),
     ip text,
-    passkey_credential_id text
+    passkey_credential_id text,
+    device character varying(64)
 );
 
 
@@ -2006,6 +2010,20 @@ CREATE TABLE public.item_view_marks (
     item_id integer NOT NULL,
     viewer character varying(80) NOT NULL,
     seen_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: known_devices; Type: TABLE; Schema: public; Owner: -
+-- The browsers an account has signed in with (server/src/devices.rs). token: sha256 of the account
+-- and the browser's device cookie; user_sessions.device is the same value.
+--
+
+CREATE TABLE public.known_devices (
+    user_id integer NOT NULL,
+    token character varying(64) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -2983,6 +3001,14 @@ ALTER TABLE ONLY public.user_pubkeys
 
 ALTER TABLE ONLY public.item_view_marks
     ADD CONSTRAINT item_view_marks_pkey PRIMARY KEY (item_id, viewer);
+
+
+--
+-- Name: known_devices known_devices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.known_devices
+    ADD CONSTRAINT known_devices_pkey PRIMARY KEY (user_id, token);
 
 
 --
@@ -4156,6 +4182,14 @@ ALTER TABLE ONLY public.user_sessions
 
 ALTER TABLE ONLY public.item_view_marks
     ADD CONSTRAINT item_view_marks_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE CASCADE;
+
+
+--
+-- Name: known_devices known_devices_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.known_devices
+    ADD CONSTRAINT known_devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --

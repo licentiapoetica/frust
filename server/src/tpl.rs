@@ -3596,6 +3596,13 @@ mod tests {
             let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
             assert!(html.contains("href=\"/admin/errors\""), "{view}: no link to the errors page");
             assert!(html.contains("item # failed: &lt;timeout&gt;"), "{view}: message missing or not escaped");
+            // a sign-in from a new browser (crate::devices) leads to the device list
+            let mut ctx = ctx.clone();
+            ctx["notifications"] = serde_json::json!([{ "id": 4, "type": "new_login", "reference_id": 0, "item_id": null, "is_read": false,
+                "created_at": "2026-01-01T00:00:00.000Z", "data": { "device": "Firefox, Windows" } }]);
+            let html = env.get_template(view).unwrap().render(to_jvalue(&ctx)).unwrap_or_else(|e| panic!("{view}: {e:#}"));
+            assert!(html.contains("href=\"/settings#sessions\"") && html.contains("New sign-in to your account"), "{view}");
+            assert!(html.contains(": Firefox, Windows"), "{view}: which device");
         }
 
         let errors = serde_json::json!([{ "id": 12, "target": "f0ckm::media::queue", "location": "src/media/queue.rs:42", "sample": "item # failed",

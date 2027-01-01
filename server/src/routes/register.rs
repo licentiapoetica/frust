@@ -252,17 +252,16 @@ async fn login(st: AppState, mut req: Req) -> Res {
     sql!("delete from user_sessions where last_used <= ", (stamp - 604800) as i32, " and kmsi = 0").execute(&st.db).await?;
 
     let s = crate::auth::insert_session(&st, &req, SessionSpec { user_id, kmsi, last_action: "/login", passkey_credential_id: None, csrf_bytes: 32 }).await?;
+    crate::devices::signed_in(&st, &req, user_id, &s, false).await;
     crate::security::log_user_ip(&st, user_id, &ip).await;
 
     let mut r = match return_to.as_deref() {
         Some(path) => location(303, path),
         None => location(301, "/"),
     };
-    let h = r.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, public"));
-    if let Ok(v) = HeaderValue::from_str(&crate::auth::session_cookie(&cfg, &s.session, kmsi)) {
-        h.insert(header::SET_COOKIE, v);
-    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, public"));
+    // (queued, not set on the response: that would drop the device cookie queued before it)
+    req.set_cookie(crate::auth::session_cookie(&cfg, &s.session, kmsi));
     Ok(r)
 }
 
@@ -1074,6 +1073,7 @@ async fn register_passkey(st: AppState, mut req: Req) -> Res {
                 SessionSpec { user_id, kmsi: true, last_action: "/register", passkey_credential_id: Some(&cred_id), csrf_bytes: 32 },
             )
             .await?;
+            crate::devices::signed_in(&st, &req, user_id, &s, true).await;
             crate::security::log_user_ip(&st, user_id, &ip).await;
             req.set_cookie(crate::auth::session_cookie(&cfg, &s.session, true));
             json!({ "success": true, "msg": "Account created, you are signed in.", "logged_in": true })

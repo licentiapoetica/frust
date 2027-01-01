@@ -129,6 +129,15 @@
         <div class="notif-time">{{ n.created_at|locale_string }}</div>
     </div>
 </a>
+{% elif n.type == "new_login" %}
+<a href="/settings#sessions" class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="">
+    <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-right-to-bracket"></i></div>
+    <div class="notif-content">
+        <div class="notif-user"><strong>{{ t("notifications.system") }}</strong></div>
+        <div class="notif-msg">{{ t("notifications.new_login") }}{% if n.data and n.data.device != "?" %}: {{ n.data.device }}{% endif %}<div class="notif-list-reason">{{ t("notifications.new_login_hint") }}</div></div>
+        <div class="notif-time">{{ n.created_at|locale_string }}</div>
+    </div>
+</a>
 {% elif n.type == "warning" %}
 <div class="notif-item {{ ("" if n.is_read else "unread") }} notif-with-thumb" data-id="{{ n.id }}" data-type="{{ n.type }}" data-item-id="{{ (n.item_id or "") }}" data-item-slug="{{ (n.item_slug or "") }}">
     <div class="notif-thumb notif-list-warn-thumb"><i class="fa-solid fa-triangle-exclamation"></i></div>
