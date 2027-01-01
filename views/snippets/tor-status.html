@@ -1,0 +1,10 @@
+{#- Site settings, Tor: what is going on now (`tor`, crate::tor_service::status), above the settings.
+    site-settings.js brings it up to date after a change. -#}
+<div class="adm-panel adm-tor-status" data-site-live="tor">
+    <dl class="adm-board-facts">
+        <div><dt>.onion address</dt><dd>{% if tor.address %}<a href="{{ tor.address }}" rel="noreferrer">{{ tor.address }}</a>{% if not tor.on %} (switched off){% endif %}{% elif tor.found %}{{ tor.found }} (Tor has it ready; switch the service on){% elif tor.on %}none yet: waiting for Tor{% else %}none{% endif %}</dd></div>
+        {% if tor.address and tor.found %}<div><dt>Tor's address</dt><dd><strong>{{ tor.found }}</strong><br>Tor runs the site under this one now. Empty the field below to take it over.</dd></div>{% endif %}
+        <div><dt>Service port</dt><dd>{{ tor.port }}, {% if tor.open %}open for Tor{% elif tor.error %}<strong>can't be opened: {{ tor.error }}</strong>{% elif tor.on %}opening{% else %}closed{% endif %}</dd></div>
+        <div><dt>Tor exits</dt><dd>{% if tor.exits.at %}{{ tor.exits.count }} addresses known, fetched {{ tor.exits.at }}{% if not tor.exits.wanted %} (not refreshed: nothing below needs them){% endif %}{% elif tor.exits.wanted %}not fetched yet, so nobody is recognised on the normal address{% else %}not needed{% endif %}</dd></div>
+    </dl>
+</div>

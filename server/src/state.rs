@@ -102,6 +102,8 @@ pub struct Inner {
     pub features: crate::site_config::State,
     /// Addresses of the Tor exits (crate::tor_exits).
     pub tor_exits: ArcSwap<crate::tor_exits::Exits>,
+    /// The .onion service's port (crate::tor_service).
+    pub tor_service: crate::tor_service::State,
 }
 
 #[derive(Clone)]

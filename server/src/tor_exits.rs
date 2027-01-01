@@ -1,12 +1,12 @@
 //! Tor visitors on the normal address (admin panel → Site settings → Tor, `websrv.tor_visitors`):
 //! allowed, read only, or blocked. Whoever comes through Tor arrives from the address of a Tor exit,
 //! and the exits are public. (Visitors of the .onion service come through crate::tor_listener and
-//! have their own switch, `websrv.enable_tor_hs`; nothing here is about them.)
+//! have their own switch, crate::tor_service.)
 //!
 //! - **The list** is the Tor Project's: the addresses its scanner saw exits use ([`BULK`]) and the
 //!   relay directory's ([`RELAYS`], the only one of the two with IPv6). Only exits, not every
 //!   relay: many people run a relay at home and browse without Tor from the same address.
-//! - **Refresh:** hourly and only while the setting isn't "allow", through `main.socks` like every
+//! - **Refresh:** hourly and only while something needs it ([`wanted`]), through `main.socks` like every
 //!   fetch, by one server at a time (advisory lock). It is kept in `site_settings` ([`KEY`]) and
 //!   announced with `pg_notify`, so every server has the same one, also right after a restart. When
 //!   a source can't be read, the addresses known before stay.
@@ -30,6 +30,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const SETTING: &str = "websrv.tor_visitors";
+/// Guests' posts that came through Tor are marked in their post history ([`way`]).
+pub const MARK_GUESTS: &str = "websrv.tor_mark_guests";
 /// `site_settings` key and pg_notify channel of the list.
 pub const KEY: &str = "tor_exits";
 
@@ -78,6 +80,35 @@ impl Exits {
 /// have an exit's (Tor's own or their circuit's), and a Host header saying .onion can be made up.
 fn from_exit(st: &AppState, req: &Req) -> bool {
     st.tor_exits.load().has(&req.real_ip())
+}
+
+/// How a guest's post came through Tor, as it is kept with it (`anon_activity_log.tor`) while
+/// [`MARK_GUESTS`] is on: `onion` (the .onion address) or `exit` (the normal one). `None`: not through
+/// Tor, or not recognised.
+pub fn way(st: &AppState, req: &Req) -> Option<&'static str> {
+    if !st.cfg().truthy(MARK_GUESTS) {
+        return None;
+    }
+    // (an exit first: its address is certain, a Host header is not)
+    if req.tor_circuit.is_none() && from_exit(st, req) {
+        return Some("exit");
+    }
+    req.is_onion().then_some("onion")
+}
+
+/// A guest's stored address (crate::guest::stored_ip) is one of a Tor exit now. Also finds posts from
+/// before they were marked.
+pub fn is_stored_exit(st: &AppState, stored: &str) -> bool {
+    let (cfg, exits) = (st.cfg(), st.tor_exits.load());
+    if stored.len() != 64 {
+        return exits.ips.iter().any(|ip| crate::security::rate_key(&ip.to_string()) == stored);
+    }
+    exits.ips.iter().any(|ip| crate::security::hash_ip_candidates(&cfg, &crate::security::rate_key(&ip.to_string())).iter().any(|h| h == stored))
+}
+
+/// The list is needed: Tor visitors are limited, or guests can post and their posts are marked.
+fn wanted(cfg: &crate::config::Config) -> bool {
+    mode(cfg) != Mode::Allow || (cfg.truthy(MARK_GUESTS) && crate::guest::any_on(cfg))
 }
 
 // ── What Tor visitors get ───────────────────────────────────────────────────
@@ -149,7 +180,7 @@ fn refuse(st: &AppState, req: &Req, mode: Mode, json: bool) -> Response {
     }
     let cfg = st.cfg();
     // the .onion address is let in on its own: point there when there is one
-    let onion = cfg.str("main.onion").filter(|o| !o.is_empty() && cfg.enabled("websrv.enable_tor_hs"));
+    let onion = crate::tor_service::address(&cfg);
     let mut r = raw(403, crate::tpl::render(st, Some(req), "tor-blocked", json!({ "onion": onion, "read_only": mode == Mode::ReadOnly })));
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex"));
@@ -258,7 +289,7 @@ async fn refresh(st: &AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Keeps the list fresh while the setting needs it; switching it on fetches within seconds.
+/// Keeps the list fresh while it is needed; switching a setting on fetches within seconds.
 pub fn spawn(st: &AppState) {
     let st = st.clone();
     tokio::spawn(async move {
@@ -268,7 +299,7 @@ pub fn spawn(st: &AppState) {
         let mut not_before = 0;
         loop {
             let now = crate::util::now_secs();
-            if mode(&st.cfg()) != Mode::Allow && now >= not_before && is_stale(&st, now) {
+            if wanted(&st.cfg()) && now >= not_before && is_stale(&st, now) {
                 if let Err(e) = refresh(&st).await {
                     tracing::error!("[TOR] The list of exits can't be refreshed ({} known addresses stay): {e:#}", st.tor_exits.load().ips.len());
                     not_before = now + RETRY_SECS;
@@ -288,7 +319,7 @@ pub fn status(st: &AppState) -> Value {
         Mode::ReadOnly => "readonly",
         Mode::Block => "block",
     };
-    json!({ "mode": mode, "count": l.ips.len(), "at": at })
+    json!({ "mode": mode, "wanted": wanted(&st.cfg()), "count": l.ips.len(), "at": at })
 }
 
 #[cfg(test)]
@@ -332,6 +363,7 @@ mod tests {
     }
 
     const EXIT: &str = "192.0.2.66";
+    const ONION: &str = "http://gzt2k3zl2ia3wbodieqsz6dwardmmzl5lmq2nvdfftjqpxajw7yf6wyd.onion";
     const HOME: &str = "198.51.100.7";
 
     /// A request as nginx passes it on: status, Location, flash cookie or body.
@@ -362,7 +394,7 @@ mod tests {
     #[tokio::test]
     async fn tor_visitors_are_allowed_read_only_or_blocked() {
         let Some(t) = crate::testdb::open(|c| {
-            c["main"]["onion"] = "http://abc.onion".into();
+            c["main"]["onion"] = ONION.into();
             c["websrv"]["enable_tor_hs"] = true.into();
         })
         .await
@@ -399,7 +431,7 @@ mod tests {
         set(st, "block").await;
         for who in ["", alice.as_str()] {
             let (s, b) = ask(st, EXIT, "GET", "/2", who, None, false).await;
-            assert!(s == 403 && b.contains("http://abc.onion"), "{s} {b}");
+            assert!(s == 403 && b.contains(ONION), "{s} {b}");
             assert_eq!(ask(st, EXIT, "GET", "/media/x.mp4", who, None, false).await.0, 403);
             assert_eq!(ask(st, EXIT, "GET", "/api/v2/random", who, None, true).await.0, 403);
         }
@@ -453,5 +485,77 @@ mod tests {
         eprintln!("{} addresses", l.ips.len());
         drop(l);
         t.finish().await;
+    }
+
+    /// Guests' posts through Tor are marked when they are made, and the post history says so.
+    #[tokio::test]
+    async fn guests_from_tor_show_in_the_post_history() {
+        for hashed in [false, true] {
+            let Some(t) = crate::testdb::open(|c| {
+                c["guest_posting"] = json!({ "comment": true, "tag": true });
+                c["cap"] = json!({ "enabled": false });
+                c["websrv"]["log_user_ips"] = true.into();
+                c["websrv"]["hash_user_ips"] = hashed.into();
+                c["websrv"]["enable_tor_hs"] = true.into();
+                c["main"]["hide_comments_from_public"] = false.into();
+            })
+            .await
+            else {
+                return;
+            };
+            let st = &t.st;
+            assert!(wanted(&st.cfg()), "the list is fetched for the marks, with Tor allowed");
+            set(st, "allow").await;
+            let say = |ip: &'static str, text: &'static str| async move {
+                let (s, b) = ask(st, ip, "POST", "/api/comments", "", Some(&format!("item_id=2&content={text}")), true).await;
+                assert!(s == 200 && b.contains("\"success\":true"), "{s} {b}");
+            };
+            say(HOME, "fromhome").await;
+            say(EXIT, "fromexit").await;
+            let (_, b) = ask(st, EXIT, "POST", "/api/v2/tags/2", "", Some("tagname=exittag"), true).await;
+            assert!(b.contains("\"success\":true"), "{b}");
+            // on the .onion service's own port
+            let mut req = axum::http::Request::builder()
+                .method("POST")
+                .uri("/api/comments")
+                .header("accept", "application/json")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(axum::body::Body::from("item_id=2&content=fromonion"))
+                .unwrap();
+            req.extensions_mut().insert(crate::tor_listener::Circuit(0x0001_0002));
+            let r = crate::app::handle(State(st.clone()), ConnectInfo("[fc00:dead:beef:4dad::1:2]:5555".parse().unwrap()), req).await;
+            assert_eq!(r.status().as_u16(), 200);
+
+            let log: Vec<(String, Option<String>)> = sqlx::query_as("SELECT action, tor FROM anon_activity_log ORDER BY id").fetch_all(t.db()).await.unwrap();
+            let log: Vec<(&str, Option<&str>)> = log.iter().map(|(a, t)| (a.as_str(), t.as_deref())).collect();
+            assert_eq!(log, [("comment", None), ("comment", Some("exit")), ("tag", Some("exit")), ("comment", Some("onion"))]);
+
+            let root = format!("session={}", t.login(12).await);
+            let history = |text: &'static str| {
+                let (t, root) = (&t, root.clone());
+                async move {
+                    let id: i32 = sqlx::query_scalar("SELECT id FROM comments WHERE content = $1").bind(text).fetch_one(t.db()).await.unwrap();
+                    t.get(&format!("/mod/history/comment/{id}"), Some(&root)).await.body
+                }
+            };
+            assert!(!history("fromhome").await.contains("<dt>Tor</dt>"));
+            let p = history("fromexit").await;
+            assert!(p.contains("Yes, a Tor exit") && p.contains("2 of 2 posts") && p.matches("came through a Tor exit").count() == 2, "{p}");
+            let p = history("fromonion").await;
+            assert!(p.contains("Yes, the .onion address") && p.contains("came through the .onion address\""), "{p}");
+            // nobody else learns it
+            let p = ask(st, HOME, "GET", "/2", "", None, false).await.1;
+            assert!(p.contains("fromexit") && !p.contains("Tor exit"));
+
+            // from before they were marked: recognised by the address
+            sqlx::query("UPDATE anon_activity_log SET tor = NULL").execute(t.db()).await.unwrap();
+            assert!(history("fromexit").await.contains("known as one now"), "hashed: {hashed}");
+            crate::site_config::save(st, &[(MARK_GUESTS, json!(false))]).await.unwrap();
+            assert!(!wanted(&st.cfg()));
+            say(EXIT, "unmarked").await;
+            let n: i64 = sqlx::query_scalar("SELECT count(tor) FROM anon_activity_log").fetch_one(t.db()).await.unwrap();
+            assert_eq!(n, 0);
+            t.finish().await;
+        }
     }
 }

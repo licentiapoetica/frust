@@ -27,6 +27,7 @@ async fn page(st: AppState, req: Req) -> Res {
         m.insert("session".into(), req.session_value());
         m.insert("tmp".into(), Value::Null);
         m.insert("settings_page".into(), json!("/admin/settings"));
+        m.insert("tor".into(), crate::tor_service::status(&st).await);
         m.insert("youtube_cookies".into(), json!(crate::media::youtube_cookies::saved(&st.cfg())));
     }
     Ok(html(crate::tpl::render(&st, Some(&req), "admin/site-settings", data)))
@@ -74,6 +75,10 @@ async fn store(st: &AppState, req: &Req, changes: &[(&'static str, Value)]) -> R
     let details: serde_json::Map<String, Value> = changes.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
     let me = req.session().map(|s| s.id).unwrap_or(0);
     crate::audit::log(st, me, "update_settings", "system", None, Value::Object(details)).await;
+    if changes.iter().any(|(k, _)| matches!(*k, crate::tor_service::ENABLED | crate::tor_service::ADDRESS)) {
+        // the .onion address right away, not with the next look
+        crate::tor_service::fill(st).await?;
+    }
     let n = changes.len();
     Ok(json_resp(&json!({ "success": true, "msg": if n == 1 { "Saved.".to_string() } else { format!("{n} settings saved.") } }), 200))
 }

@@ -34,6 +34,8 @@ services:
       - ./f0ckm-data/hall_custom/:/opt/f0ckm/public/hall_custom/:Z
       - ./f0ckm-data/koepfe/:/opt/f0ckm/public/s/koepfe/:Z
       - ./f0ckm-data/import/:/opt/f0ckm/f0ckm-data/import/:Z
+      # The site's .onion address, written by the tor container (its keys stay out of here)
+      - ./f0ckm-data/onion/:/opt/f0ckm/f0ckm-data/onion/:ro,z
       - ./f0ckm-data/s/img/navbar/:/opt/f0ckm/public/s/img/navbar/:Z
       - ./f0ckm-data/s/img/manifest/:/opt/f0ckm/public/s/img/manifest/:Z
 
@@ -106,6 +108,14 @@ services:
     volumes:
       - ./config/tor:/etc/tor:ro
       - ./f0ckm-data/tor:/var/lib/tor:Z
+      - ./f0ckm-data/onion:/onion:z
+    # Besides the image's own check: hands the .onion address (only the address, not the keys) to f0ckm,
+    # which takes it over by itself (admin panel → Site settings → Tor)
+    healthcheck:
+      test: ["CMD-SHELL", "cat /var/lib/tor/f0ckm_hs/hostname > /onion/hostname; /usr/local/bin/healthcheck.sh"]
+      interval: 30s
+      timeout: 30s
+      start_period: 60s
     networks:
       - f0ckm-net
     restart: always

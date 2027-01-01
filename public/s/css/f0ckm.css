@@ -25360,6 +25360,12 @@ html.no-js :where(.adm) .adm-site-search {
   font-size: 0.9em;
 }
 
+/* Tor: what is going on now, above its settings */
+:where(.adm) .adm-tor-status {
+  margin-bottom: 8px;
+  padding: 10px 14px;
+}
+
 :where(.adm) .adm-site-text {
   width: 260px;
   max-width: 100%;
