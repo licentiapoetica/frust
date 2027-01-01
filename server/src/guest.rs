@@ -619,8 +619,13 @@ mod tests {
             assert!(p.status == 403 && p.body.contains("rules and terms"), "{}", p.body);
         }
         assert_eq!(upload(&t, GIF, &[]).await.status, 200);
-        // who has read them before finds the box ticked, until one of the texts changes
-        let ticked = async |version: &str| t.get("/upload", Some(&format!("tos_read={version}"))).await.body.contains("name=\"tos\" value=\"1\" checked");
+        // who has read them before isn't shown the (ticked) box, until one of the texts changes
+        let ticked = async |version: &str| {
+            let page = t.get("/upload", Some(&format!("tos_read={version}"))).await.body;
+            let (hidden, checked) = (page.contains("class=\"upload-tos upload-await-file\" hidden>"), page.contains("name=\"tos\" value=\"1\" checked"));
+            assert_eq!(hidden, checked);
+            hidden
+        };
         let version = t.st.settings.tos_version();
         assert!(t.get("/api/v2/tos", None).await.body.contains(&version));
         assert!(ticked(&version).await && !ticked("").await && !ticked("other").await);

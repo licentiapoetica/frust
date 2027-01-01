@@ -95,7 +95,10 @@
     accepted = true;
     // remembered for a year, or until one of the texts changes; uploads aren't asked again
     if (version) document.cookie = 'tos_read=' + version + '; Path=/; Max-Age=31536000; SameSite=Lax' + (window.isSecureContext ? '; Secure' : '');
-    document.querySelectorAll('.upload-tos ' + TOS).forEach(function (box) { box.defaultChecked = box.checked = true; });
+    document.querySelectorAll('.upload-tos ' + TOS).forEach(function (box) {
+      box.defaultChecked = box.checked = true;
+      box.closest('.upload-tos').hidden = true;
+    });
     modal.hidden = true;
     if (target) {
       target.checked = true;

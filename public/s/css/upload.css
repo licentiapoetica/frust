@@ -2383,7 +2383,8 @@ html:not(.no-js) .link-quality:not(.is-youtube) {
 }
 
 /* (w0bm's own form, which shows everything at once, has it always) */
-.upload-form .upload-tos.upload-await-file {
+.upload-form .upload-tos.upload-await-file,
+.upload-form .upload-tos[hidden] {
   display: none;
 }
 
