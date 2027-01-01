@@ -1592,7 +1592,7 @@ form.pk-signup-done .reg-fields {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.08);
 }
-/* the resolution of a link's video: once there is a link */
+/* the resolution of a YouTube link's video: once there is one */
 .w0bm-ul-source .link-quality {
     display: flex;
     align-items: center;
@@ -1606,7 +1606,7 @@ form.pk-signup-done .reg-fields {
     background: #161618;
     color: #fff;
 }
-.w0bm-ul-source:has(#ulurl:placeholder-shown) .link-quality {
+html:not(.w0bm-nojs) .w0bm-ul-source .link-quality:not(.is-youtube) {
     display: none;
 }
 .w0bm-ul-or {
