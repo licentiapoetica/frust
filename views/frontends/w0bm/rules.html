@@ -7,9 +7,9 @@
 </div>
 <div class="box">
     {% if rules_text %}
-    <div class="w0bm-prose w0bm-md" id="rules-dynamic-content">{{ rules_text }}</div>
+    <div class="w0bm-prose w0bm-md" id="rules-dynamic-content">{{ rules_text|page_vars }}</div>
     <script id="rules-raw-data" type="application/json">{{ rules_text_b64|safe }}</script>
-    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
+    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}" data-vars='{{ page_vars()|tojson }}'></script>
     <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="rules" data-heading-shift="3"></script>
     {% else %}
     <p><i>Nothing here yet …</i></p>

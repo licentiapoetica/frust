@@ -27258,7 +27258,7 @@ html.no-js .adm-file-copy {
 #main .adm-pt-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 8px;
   padding: 6px;
   border: 1px solid var(--as-border);
   border-bottom: 0;

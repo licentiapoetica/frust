@@ -22,6 +22,7 @@
   var MODE = 'f0ck_page_text_mode';
   // (defaultValue: the server's text, also when the browser filled in an older one)
   var saved = ta.defaultValue;
+  var asGuest = false;
   var timer = null;
   var saving = false;
 
@@ -42,7 +43,7 @@
   function draw() {
     timer = null;
     if (panes.dataset.mode === 'write') return;
-    var html = ta.value.trim() ? window.f0ckPageMarkdown(ta.value) : '';
+    var html = ta.value.trim() ? window.f0ckPageMarkdown(ta.value, asGuest ? { vars: Object.assign({}, window.f0ckPageVars, { user: '', display_name: '' }) } : {}) : '';
     if (html) {
       content.innerHTML = html;
       // links open beside the editor
@@ -179,9 +180,16 @@
     sizeField.value = n;
     tag('size', n === 100 ? '' : String(n));
   }
-  // The rows of colours and sizes under the buttons: one at a time
+  // {{user:guest}}: with the text for visitors who aren't logged in selected, to type over
+  function variable(name) {
+    var s = ta.selectionStart, other = name === 'user' || name === 'display_name' ? 'guest' : '';
+    var out = '{{' + name + (other ? ':' + other : '') + '}}';
+    var at = s + (other ? name.length + 3 : out.length);
+    replace(s, ta.selectionEnd, out, at, at + other.length);
+  }
+  // The rows of colours, sizes and placeholders under the buttons: one at a time
   function toggleRow(name) {
-    ['colors', 'sizes'].forEach(function (n) {
+    ['colors', 'sizes', 'vars'].forEach(function (n) {
       var row = part(n);
       row.hidden = n !== name || !row.hidden;
       root.querySelector('[data-pt-cmd="' + n + '"]').setAttribute('aria-expanded', String(!row.hidden));
@@ -259,6 +267,12 @@
     colors: function () { toggleRow('colors'); },
     sizes: function () { toggleRow('sizes'); },
     ownsize: ownSize,
+    vars: function () { toggleRow('vars'); },
+    asguest: function () {
+      asGuest = !asGuest;
+      root.querySelector('[data-pt-cmd="asguest"]').setAttribute('aria-pressed', String(asGuest));
+      draw();
+    },
     image: openPick,
     closepick: function () { pick.close(); },
     table: function () { block(TABLE, 2, 8); },
@@ -459,7 +473,7 @@
   // The field keeps the cursor when a button is clicked
   form.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
   root.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size]');
+    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size], [data-pt-var]');
     if (!b) return;
     if (b.dataset.ptColor !== undefined) {
       tag('color', b.dataset.ptColor);
@@ -467,6 +481,10 @@
     }
     if (b.dataset.ptSize !== undefined) {
       tag('size', b.dataset.ptSize);
+      return;
+    }
+    if (b.dataset.ptVar) {
+      variable(b.dataset.ptVar);
       return;
     }
     if (b.dataset.ptMode) {

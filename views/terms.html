@@ -5,7 +5,7 @@
     {% if terms_text %}
     <div class="dynamic-page-content" id="terms-dynamic-content"></div>
     <script id="terms-raw-data" type="application/json">{{ terms_text_b64|safe }}</script>
-    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}"></script>
+    <script src="/s/js/page-markdown.js?v={{ mtime("/public/s/js/page-markdown.js") }}" data-vars='{{ page_vars()|tojson }}'></script>
     <script src="/s/js/views/dynamic-page.js?v={{ mtime("/public/s/js/views/dynamic-page.js") }}" data-page="terms"></script>
     {% else %}
     <h1>Terms of Service</h1>
