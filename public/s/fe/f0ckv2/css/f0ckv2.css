@@ -2919,6 +2919,12 @@ html:not([theme="f0ck95"]):not([theme="f0ck95d"]) nav.pagination > a.disabled {
     max-height: calc(100vh - 120px);
     overflow-y: auto;
   }
+  /* the avatar is the row's first button: right-aligned, its menu left the window on the left. The
+     buttons after it leave room for the menu on the right */
+  .navbar .nav-link.user + .dropdown-menu {
+    left: 0 !important;
+    right: auto;
+  }
   .container {
     padding-bottom: 15px;
   }
