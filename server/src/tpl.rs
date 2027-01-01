@@ -1148,6 +1148,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     ctx.insert("allow_fileupload_comments".into(), json!(crate::perms::may_attach_to_comments(st, session)));
     // What a visitor without an account may post (crate::guest)
     ctx.insert("guest_can".into(), crate::guest::can_json(&cfg, session));
+    // ... who has read the rules and terms as they are now (the cookie of tos-consent.js) isn't asked again
+    ctx.insert("tos_read".into(), json!(session.is_none() && req.and_then(|r| r.cookie("tos_read")).is_some_and(|c| c == st.settings.tos_version())));
     // The visitor picks their uploads' visibility (upload form, their default in the settings):
     // admins always, members while the site lets them
     ctx.insert("allow_user_upload_visibility".into(), json!(crate::settings::may_choose_upload_visibility(&cfg, session)));

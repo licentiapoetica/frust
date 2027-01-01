@@ -14,7 +14,9 @@
   var closeBtn = document.getElementById('tos-consent-close');
 
   var TOS = 'input[type="checkbox"][name="tos"]';
-  var accepted = false; // read to the end on this page: the box ticks freely from then on
+  // read to the end, on this page or before (the tos_read cookie): the box ticks freely from then on
+  var accepted = !!document.currentScript && 'read' in document.currentScript.dataset;
+  var version = '';     // of the texts, for the cookie
   var target = null;    // the checkbox being ticked
   var steps = null;     // [{ title, text }], loaded once
   var step = 0;
@@ -54,6 +56,7 @@
     var r = await fetch('/api/v2/tos', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
     var data = await r.json();
     if (!r.ok || !data || data.success === false) throw new Error('bad response');
+    version = data.version || '';
     await loadMarked();
     // Always both, one after the other. A text the admins haven't written yet (/admin/rules,
     // /admin/terms) shows a note in its place, as its page does.
@@ -90,6 +93,9 @@
 
   function finish() {
     accepted = true;
+    // remembered for a year, or until one of the texts changes; uploads aren't asked again
+    if (version) document.cookie = 'tos_read=' + version + '; Path=/; Max-Age=31536000; SameSite=Lax' + (window.isSecureContext ? '; Secure' : '');
+    document.querySelectorAll('.upload-tos ' + TOS).forEach(function (box) { box.defaultChecked = box.checked = true; });
     modal.hidden = true;
     if (target) {
       target.checked = true;
