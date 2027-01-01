@@ -603,7 +603,8 @@ pub async fn gen_blurred_thumbnail(cfg: &Config, itemid: i64, pending: bool) -> 
     if is_symlink(&dst).await {
         let _ = tokio::fs::remove_file(&dst).await;
     }
-    match magick(&[&s(&src), "-blur", "0x48", &s(&dst)]).await {
+    // (first frame: the placeholder is an animation, all of it takes 10 s)
+    match magick(&[&format!("{}[0]", s(&src)), "-blur", "0x48", &s(&dst)]).await {
         Ok(_) => true,
         Err(e) => {
             tracing::error!("[QUEUE] Failed to generate blurred thumbnail for {itemid}: {e}");

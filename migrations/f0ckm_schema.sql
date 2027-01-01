@@ -291,6 +291,7 @@ DROP TABLE IF EXISTS public.wordfilter;
 DROP SEQUENCE IF EXISTS public.webauthn_credentials_id_seq;
 DROP TABLE IF EXISTS public.webauthn_credentials;
 DROP SEQUENCE IF EXISTS public.user_warnings_id_seq;
+DROP TABLE IF EXISTS public.thumb_runs;
 DROP TABLE IF EXISTS public.user_warnings;
 DROP TABLE IF EXISTS public.user_video_views;
 DROP TABLE IF EXISTS public.remote_users;
@@ -4488,6 +4489,34 @@ CREATE TABLE IF NOT EXISTS public.account_applications (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_account_applications_pending_login ON public.account_applications(login) WHERE (status = 'pending');
 CREATE INDEX IF NOT EXISTS idx_account_applications_login ON public.account_applications(login);
 CREATE INDEX IF NOT EXISTS idx_account_applications_status ON public.account_applications(status, created_at);
+
+
+--
+-- Name: thumb_runs; Type: TABLE; Schema: public
+-- Runs over all thumbnails, started at /admin/thumbnails (server/src/media/regen.rs): what to do and
+-- how far it is, so a restarted server goes on where it was. At most one is running or paused.
+--
+
+CREATE TABLE IF NOT EXISTS public.thumb_runs (
+    id SERIAL PRIMARY KEY,
+    status text DEFAULT 'running' NOT NULL CHECK (status IN ('running', 'paused', 'done', 'stopped')),
+    kind text DEFAULT 'all' NOT NULL,
+    blur_only boolean DEFAULT false NOT NULL,
+    missing_only boolean DEFAULT false NOT NULL,
+    at_once smallint DEFAULT 1 NOT NULL,
+    last_id integer,
+    total integer DEFAULT 0 NOT NULL,
+    made integer DEFAULT 0 NOT NULL,
+    failed integer DEFAULT 0 NOT NULL,
+    skipped integer DEFAULT 0 NOT NULL,
+    failed_ids integer[] DEFAULT '{}' NOT NULL,
+    busy_ms bigint DEFAULT 0 NOT NULL,
+    started_by integer REFERENCES public."user"(id) ON DELETE SET NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_thumb_runs_one ON public.thumb_runs ((true)) WHERE (status IN ('running', 'paused'));
 
 
 --

@@ -1,0 +1,74 @@
+{% include (shell_header or "snippets/header.html") %}
+<div class="pagewrapper">
+<div id="main" class="admin-container">
+    {% include "snippets/admin-back.html" %}
+    <div class="container adm adm-thumbs" id="adm-thumbs">
+        <h2>Thumbnails</h2>
+        <p class="adm-page-intro">Makes the thumbnails of many items again, newest first, while the site keeps running. The place is saved after every item: after a restart of the server it goes on where it was. An item whose picture can't be made keeps the one it has. Flash items and items whose file isn't on this server are left out.</p>
+
+        {%- macro button(action, label, class) %}
+        <form method="post" action="/api/v2/admin/thumbnails/{{ action }}" class="adm-thumbs-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="/admin/thumbnails">
+            <button type="submit" class="adm-btn {{ class }}">{{ label }}</button>
+        </form>
+        {%- endmacro %}
+
+        {#- thumbnails.js swaps this for a fresh one while a run is on -#}
+        <div id="adm-thumbs-run"{% if run and run.on %} data-on{% endif %} data-status="{{ run.status if run else "" }}">
+            {% if run %}
+            <section class="adm-section">
+                <h3 class="adm-group-title">{% if run.status == "running" %}Running{% elif run.status == "paused" %}Paused{% elif run.status == "done" %}Last run: done{% else %}Last run: stopped{% endif %}</h3>
+                <div class="adm-panel adm-thumbs-panel">
+                    <p class="adm-thumbs-what">{{ run.kind_label }}{% if run.blur_only %}, only the blurred ones{% endif %}{% if run.missing_only %}, only missing ones{% endif %}, {{ run.at_once }} at once</p>
+                    <progress class="adm-thumbs-bar" value="{{ run.gone }}" max="{{ (run.total or 1) }}">{{ run.percent }}%</progress>
+                    <p class="adm-thumbs-count"><strong>{{ run.gone|locale_number }}</strong> of {{ run.total|locale_number }} ({{ run.percent }}%){% if run.on and run.left %} · {{ run.left }} left{% endif %}</p>
+                    <p class="adm-thumbs-meta">{{ run.made|locale_number }} made · {{ run.failed|locale_number }} failed · {{ run.skipped|locale_number }} left out{% if run.last_id is not none %} · last item <a href="/{{ run.last_id }}">{{ run.last_id }}</a>{% endif %}</p>
+                    <p class="adm-thumbs-meta">Started {{ run.started_at|locale_string(lang) }}{% if run.by_name %} by {{ run.by_name }}{% endif %}{% if run.finished_at %} · ended {{ run.finished_at|locale_string(lang) }}{% endif %}</p>
+                    {% if run.failed_ids %}
+                    <details class="adm-thumbs-failed">
+                        <summary>Failed items{% if run.failed > run.failed_ids|length %} (the first {{ run.failed_ids|length }}){% endif %}</summary>
+                        <p>{% for id in run.failed_ids %}<a href="/{{ id }}">{{ id }}</a> {% endfor %}</p>
+                        <p class="adm-thumbs-meta">The reasons are in the <a href="/admin/errors">server errors</a>.</p>
+                    </details>
+                    {% endif %}
+                    {% if run.on %}
+                    <div class="adm-thumbs-actions">
+                        {% if run.status == "running" %}{{ button("pause", "Pause", "adm-btn-primary") }}{% else %}{{ button("resume", "Resume", "adm-btn-primary") }}{% endif %}
+                        {{ button("stop", "Stop", "adm-btn-danger") }}
+                        <a href="/admin/thumbnails" class="adm-btn adm-btn-ghost adm-thumbs-refresh">Refresh</a>
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+            {% endif %}
+
+            {% if not (run and run.on) %}
+            <section class="adm-section">
+                <h3 class="adm-group-title">New run</h3>
+                <form method="post" action="/api/v2/admin/thumbnails/start" class="adm-thumbs-form adm-panel adm-thumbs-panel">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="back" value="/admin/thumbnails">
+                    <label class="adm-thumbs-field">Items
+                        <select name="kind" class="adm-text adm-select">
+                            {% for k in kinds %}<option value="{{ k.key }}">{{ k.label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="adm-thumbs-field">At once
+                        <select name="at_once" class="adm-text adm-select">
+                            {% for n in at_once %}<option value="{{ n }}">{{ n }}{% if n == 1 %} (gentle){% endif %}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="adm-check"><input type="checkbox" name="missing" value="1"> Only items without a thumbnail</label>
+                    <label class="adm-check"><input type="checkbox" name="blur" value="1"> Only the blurred thumbnails</label>
+                    <div class="adm-thumbs-actions"><button type="submit" class="adm-btn adm-btn-primary">Start</button></div>
+                </form>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+    {#- inside #main: in-page navigation swaps only that -#}
+    <script src="/s/js/views/admin/thumbnails.js?v={{ mtime("/public/s/js/views/admin/thumbnails.js") }}"></script>
+</div>
+</div>
+{% include (shell_footer or "snippets/footer.html") %}

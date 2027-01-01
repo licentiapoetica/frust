@@ -27803,6 +27803,76 @@ html.no-js #main .adm-pt-panes[data-mode] {
   padding: 16px;
 }
 
+/* ---- admin/thumbnails.html (new thumbnails for many items, media/regen.rs) ---- */
+#main .adm-thumbs-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+}
+
+#main .adm-thumbs-panel p,
+#main .adm-thumbs-form {
+  margin: 0;
+}
+
+#main .adm-thumbs-bar {
+  display: block;
+  width: 100%;
+  height: 12px;
+  border: 1px solid var(--adm-border);
+  background: transparent;
+  color: var(--adm-accent);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+#main .adm-thumbs-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+#main .adm-thumbs-bar::-webkit-progress-value {
+  background: var(--adm-accent);
+}
+
+#main .adm-thumbs-bar::-moz-progress-bar {
+  background: var(--adm-accent);
+}
+
+#main .adm-thumbs-meta {
+  font-size: 0.85em;
+  color: var(--adm-muted);
+}
+
+#main .adm-thumbs-failed {
+  max-width: 100%;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+#main .adm-thumbs-failed summary {
+  cursor: pointer;
+}
+
+#main .adm-thumbs-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+#main .adm-thumbs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* with JavaScript the numbers refresh by themselves */
+html:not(.no-js) #main .adm-thumbs-refresh {
+  display: none;
+}
+
 /* ---- admin/errors.html (server errors, errlog.rs) ---- */
 /* Errors / Warnings: the notifications page's tabs (.notif-page-tab), here as links */
 #main .adm-errs-tabs {
@@ -28453,7 +28523,7 @@ html:not(.no-js) .adm-users .adm-users-apply {
 }
 
 /* The admin skin paints every submit button as the solid primary one; here only .adm-btn-primary is */
-.adm-users button.adm-btn {
+:is(.adm-users, .adm-thumbs) button.adm-btn {
   min-height: 0;
   border: 1px solid var(--adm-border);
   background: transparent;
@@ -28464,13 +28534,13 @@ html:not(.no-js) .adm-users .adm-users-apply {
   letter-spacing: normal;
 }
 
-.adm-users button.adm-btn:hover:not(:disabled) {
+:is(.adm-users, .adm-thumbs) button.adm-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.06);
   border-color: var(--adm-accent);
   color: var(--adm-text);
 }
 
-.adm-users button.adm-btn-primary {
+:is(.adm-users, .adm-thumbs) button.adm-btn-primary {
   background: var(--adm-accent);
   border-color: var(--adm-accent);
   color: #000;
@@ -28478,28 +28548,28 @@ html:not(.no-js) .adm-users .adm-users-apply {
   letter-spacing: 0.06em;
 }
 
-.adm-users button.adm-btn-primary:hover:not(:disabled) {
+:is(.adm-users, .adm-thumbs) button.adm-btn-primary:hover:not(:disabled) {
   background: transparent;
   color: var(--adm-accent);
 }
 
-.adm-users button.adm-btn-danger {
+:is(.adm-users, .adm-thumbs) button.adm-btn-danger {
   border-color: rgba(250, 82, 82, 0.5);
   color: #ff8787;
 }
 
-.adm-users button.adm-btn-danger:hover:not(:disabled) {
+:is(.adm-users, .adm-thumbs) button.adm-btn-danger:hover:not(:disabled) {
   background: rgba(250, 82, 82, 0.15);
   border-color: #fa5252;
   color: #ff8787;
 }
 
-.adm-users button.adm-btn-warn {
+:is(.adm-users, .adm-thumbs) button.adm-btn-warn {
   border-color: rgba(252, 196, 25, 0.5);
   color: #ffd43b;
 }
 
-.adm-users button.adm-btn-warn:hover:not(:disabled) {
+:is(.adm-users, .adm-thumbs) button.adm-btn-warn:hover:not(:disabled) {
   background: rgba(252, 196, 25, 0.12);
   border-color: #fcc419;
   color: #ffd43b;

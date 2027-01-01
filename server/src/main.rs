@@ -221,6 +221,9 @@ fn spawn_background_tasks(st: &state::AppState) {
     // Play time of videos and songs (timecodes on thumbnails), every 30 s
     media::duration::spawn_filler(st);
 
+    // New thumbnails for many items (/admin/thumbnails): goes on where the last start left it
+    media::regen::spawn(st);
+
     // Addresses of the Tor exits, hourly while Tor visitors are blocked or read only
     tor_exits::spawn(st);
 
