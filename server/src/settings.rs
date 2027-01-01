@@ -74,6 +74,8 @@ pub struct SiteSettings {
     pub about_text: String,
     pub rules_text: String,
     pub terms_text: String,
+    /// When each of them was last changed (page name -> RFC 3339, crate::page_vars)
+    pub text_edited: std::collections::BTreeMap<String, String>,
     /// Audit log entries older than this many days are deleted (admin panel → audit log), 0 = kept forever
     pub audit_retention_days: i64,
 }
@@ -130,6 +132,7 @@ impl Settings {
                 about_text: String::new(),
                 rules_text: String::new(),
                 terms_text: String::new(),
+                text_edited: Default::default(),
                 audit_retention_days: 0,
             }),
         }
@@ -579,6 +582,9 @@ pub fn check_anon_permission(cfg: &Config, session: Option<&Session>, action: &s
 
 /// Load the DB-backed settings at boot.
 pub async fn load_from_db(st: &crate::state::AppState) {
+    if let Err(e) = crate::page_vars::times_from_audit_log(&st.db).await {
+        tracing::warn!("[BOOT] last edits of the text pages: {e}");
+    }
     let rows = match crate::sql!("SELECT key, value FROM site_settings").fetch_all(&st.db).await {
         Ok(r) => r,
         Err(e) => {
@@ -655,6 +661,9 @@ pub async fn load_from_db(st: &crate::state::AppState) {
                 "about_text" => s.about_text = val,
                 "rules_text" => s.rules_text = val,
                 "terms_text" => s.terms_text = val,
+                "about_text_edited" | "rules_text_edited" | "terms_text_edited" => {
+                    s.text_edited.insert(key.trim_end_matches("_text_edited").to_string(), val);
+                }
                 "nsfp" => {
                     if let Ok(Value::Array(a)) = serde_json::from_str::<Value>(&val) {
                         s.nsfp_ids = a.iter().filter_map(as_int).filter(|n| *n > 0).collect();

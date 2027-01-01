@@ -28,7 +28,7 @@
       document.head.appendChild(s);
     });
   }
-  function renderText(text) {
+  function renderText(text, page) {
     var box = document.createElement('div');
     box.className = 'pc-md dynamic-page-content';
     if (!text) {
@@ -37,7 +37,7 @@
       return box;
     }
     // As on the /rules and /terms pages (page-markdown.js)
-    var html = window.f0ckPageMarkdown(text);
+    var html = window.f0ckPageMarkdown(text, { page: page });
     if (html === null) {
       // No Markdown renderer: the text as written
       box.classList.add('pc-md-plain');
@@ -82,7 +82,7 @@
     hint.textContent = last ? 'Scroll to the end to accept.' : 'Scroll to the end to continue.';
     accept.disabled = true;
     body.textContent = '';
-    body.appendChild(renderText(s.text));
+    body.appendChild(renderText(s.text, s.title.toLowerCase()));
     body.scrollTop = 0;
     // A text short enough not to scroll counts as read
     requestAnimationFrame(checkEnd);

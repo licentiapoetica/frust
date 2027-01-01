@@ -160,7 +160,7 @@ pub fn locale_time_str(d: &DateTime<Local>, lang: Option<&str>) -> String {
 
 /// `Date.prototype.toLocaleString(lang)`
 /// "UTC" or "UTC±hh:mm" for an offset in seconds.
-fn tz_label(secs: i32) -> String {
+pub fn tz_label(secs: i32) -> String {
     if secs == 0 {
         return "UTC".into();
     }
@@ -212,7 +212,12 @@ fn opt_lang(state: &State, lang: Option<String>) -> Option<String> {
 fn page_vars(state: &State) -> Value {
     let text = |k: &str| state.lookup(k).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
     let session = state.lookup("session").and_then(|v| serde_json::to_value(v).ok()).unwrap_or_default();
-    crate::page_vars::values(&session, &text("git_hash"), &text("domain"))
+    crate::page_vars::values(
+        &session,
+        &text("git_hash"),
+        &text("domain"),
+        state.lookup("text_edited").and_then(|v| serde_json::to_value(v).ok()).unwrap_or_default(),
+    )
 }
 
 pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static> {
@@ -336,8 +341,8 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
     // text with them filled in
     env.add_function("page_vars", |state: &State| to_jvalue(page_vars(state)));
     // (line breaks as &#10;: collapse_blank_lines would take the paragraphs)
-    env.add_filter("page_vars", |state: &State, v: JValue| {
-        let text = crate::page_vars::fill(&js_to_string(&v), &page_vars(state));
+    env.add_filter("page_vars", |state: &State, v: JValue, page: String| {
+        let text = crate::page_vars::fill(&js_to_string(&v), &page_vars(state), &page);
         JValue::from_safe_string(crate::util::escape_html(&text).replace('\n', "&#10;"))
     });
     env.add_filter("b64", |v: JValue| {
@@ -896,6 +901,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("about_text", json!(s.about_text));
     put("rules_text", json!(s.rules_text));
     put("terms_text", json!(s.terms_text));
+    put("text_edited", crate::page_vars::edited_times(&s.text_edited));
     put("about_text_b64", json!(b64(&s.about_text)));
     put("rules_text_b64", json!(b64(&s.rules_text)));
     put("terms_text_b64", json!(b64(&s.terms_text)));
@@ -1419,8 +1425,8 @@ mod tests {
     fn page_text_editor_renders() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
-        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nHi {{user:guest}}, `{{commit}}`\nplain [color=#e5484d]red[/color]\n\n![pic](/s/img/f0ck.png)\n\n#### Right ![](/s/img/swf.png \"right 80\")\nbeside\n\n---\nunder\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
-        let base = serde_json::json!({ "domain": "f0ck.test", "git_hash": "a1b2c3d", "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
+        let text = "\n# Rules\n\n1. Be **nice**\n2. No </textarea><b>spam</b>\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [x] done\n> be **me**\n>no box\nHi {{user:guest}}, `{{commit}}`\nLast edited {{lastedited}}\nplain [color=#e5484d]red[/color]\n\n![pic](/s/img/f0ck.png)\n\n#### Right ![](/s/img/swf.png \"right 80\")\nbeside\n\n---\nunder\n\n<a href=\"java\tscript:alert(1)\" onclick=\"x()\">x</a>\n";
+        let base = serde_json::json!({ "domain": "f0ck.test", "git_hash": "a1b2c3d", "text_edited": { "rules": "2027-01-01 22:05 UTC" }, "csrf_token": "tok", "modes": ["sfw", "nsfw", "untagged", "all", "nsfl"], "mode": 1,
             "frontends": ["f0ckm", "f0ckgle", "w0bm"], "frontend_switch": true, "enable_comments": true, "private_messages": true, "nsfl_tag_id": 3,
             "anon_permissions_json": "{}", "captcha_scopes": [], "session": { "user": "bob", "id": 1, "admin": true, "avatar": 5 }, "tmp": {},
             "url": { "pathname": "/admin/rules", "search": "", "qs": {} }, "rules_text": text, "rules_text_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text),
@@ -1457,7 +1463,10 @@ mod tests {
             assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
             // its placeholders: the values for the script, the plain text already filled in
             assert!(page.contains("\"user\": \"bob\"") && page.contains("\"commit\": \"a1b2c3d\""), "{fe}");
-            assert!(fe == "f0ckm" || (page.contains("Hi bob, `a1b2c3d`") && page.contains("# Rules&#10;&#10;1. Be")), "{fe}");
+            assert!(
+                fe == "f0ckm" || (page.contains("Hi bob, `a1b2c3d`&#10;Last edited 2027-01-01 22:05 UTC") && page.contains("# Rules&#10;&#10;1. Be")),
+                "{fe}"
+            );
             assert!(field.contains("Hi {{user:guest}}"), "{fe}");
             if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();

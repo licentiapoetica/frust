@@ -2,6 +2,7 @@
 // themselves (views/dynamic-page.js), the rules and terms before registering (tos-consent.js) and the
 // preview of their editor (views/admin/page-text.js), so the preview shows what visitors get.
 //   f0ckPageMarkdown(text, { headingShift: 3 })   # becomes <h4>, ## <h5>, ... (w0bm)
+//   f0ckPageMarkdown(text, { page: 'rules' })     which page it is, for {{lastedited}}
 //   f0ckPageMarkdown(text, { vars: {...} })       other values for the placeholders ({{user}}, ...)
 // The placeholders' values for this visitor come with the script tag (data-vars, server/src/page_vars.rs).
 // null while marked.min.js isn't loaded.
@@ -95,8 +96,9 @@ window.f0ckPageMarkdown = function (text, opts) {
   // plain text, in addresses encoded (Markdown has written { } as %7B %7D there).
   var vars = (opts && opts.vars) || window.f0ckPageVars;
   function fill(str, address) {
-    return str.replace(/(?:\{|%7B){2}(?:\s|%20)*(user|display_name|commit|domain)(?:\s|%20)*(?::((?:(?!%7B|%7D)[^{}\n])*))?(?:\}|%7D){2}/gi, function (m, name, other) {
-      var value = vars[name.toLowerCase()] || '';
+    return str.replace(/(?:\{|%7B){2}(?:\s|%20)*(user|display_name|commit|domain|last_?edited)(?:\s|%20)*(?::((?:(?!%7B|%7D)[^{}\n])*))?(?:\}|%7D){2}/gi, function (m, name, other) {
+      name = name.toLowerCase();
+      var value = (/^last/.test(name) ? (vars.edited || {})[opts && opts.page] : vars[name]) || '';
       if (!address) return value || (other || '').trim();
       if (value) return encodeURIComponent(value);
       try { return encodeURIComponent(decodeURIComponent(other || '').trim()); } catch (e) { return ''; }
