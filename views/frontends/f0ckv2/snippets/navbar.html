@@ -51,11 +51,19 @@
         </ul>
       </li>
       <li class="nav-item dropdown" id="notifs">
-        <a class="nav-link v2-nav-iconlink" id="nav-notifs" href="/notifications" data-toggle="dropdown" title="notifications"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#bell_solid"></use></svg><span class="v2-sr">notifications</span></a>
-        <ul class="dropdown-menu">
-          <li class="notif-preview-empty"><a href="/notifications">all notifications</a></li>
-          {% if enable_comments %}<li><a href="/subscriptions">subscriptions</a></li>{% endif %}
-        </ul>
+        <a class="nav-link v2-nav-iconlink" id="nav-notifs" href="/notifications" data-toggle="dropdown" title="notifications" aria-controls="v2-npanel"><svg class="v2-nav-icon" aria-hidden="true"><use href="/s/fe/f0ckv2/img/iconset.svg?v={{ mtime("/public/s/fe/f0ckv2/img/iconset.svg") }}#bell_solid"></use></svg><span class="v2-sr">notifications</span><span class="v2-ncount" id="v2-bell-count" hidden>0</span></a>
+        {#- with JavaScript a click opens it, as f0ckm's bell (notifs.js fills it); without, the two links on hover -#}
+        <div class="dropdown-menu v2-npanel" id="v2-npanel">
+          <div class="v2-ntabs js-only">
+            {% if enable_comments %}<button type="button" class="v2-ntab active" data-ntab="user">{{ t("nav.notif_tab_user") }}<span class="v2-ncount" data-ncount="user" hidden>0</span></button>{% endif %}
+            <button type="button" class="v2-ntab{% if not enable_comments %} active{% endif %}" data-ntab="system">{{ t("nav.notif_tab_system") }}<span class="v2-ncount" data-ncount="system" hidden>0</span></button>
+            {% if session.admin %}<button type="button" class="v2-ntab" data-ntab="admin">Admin<span class="v2-ncount" data-ncount="admin" hidden>0</span></button>{% endif %}
+            <button type="button" class="v2-linkbtn v2-nreadall" title="{{ t("nav.mark_all_read") }}">mark read</button>
+          </div>
+          <div class="v2-nlist js-only"></div>
+          <p class="v2-empty v2-nempty js-only">{{ t("nav.no_notifications") }}</p>
+          <div class="v2-nfoot"><a href="/notifications">all notifications</a>{% if enable_comments %}<a href="/subscriptions">subscriptions</a>{% endif %}</div>
+        </div>
       </li>
       <li class="nav-item dropdown" id="browse">
         <a class="nav-link" href="/tags" data-toggle="dropdown">Browse</a>

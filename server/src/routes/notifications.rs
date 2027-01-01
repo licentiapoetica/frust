@@ -271,14 +271,20 @@ fn comments_disabled(st: &AppState) -> bool {
 async fn page(st: AppState, req: Req) -> Res {
     let Some(s) = req.session() else { return Ok(crate::http::redirect("/login")) };
     let tab = if comments_disabled(&st) { "system".to_string() } else { req.query("tab").filter(|t| !t.is_empty()).unwrap_or("user").to_string() };
-    let (list, has_more) = history(&st, s, 1, 50, Some(&tab)).await?;
+    // Older pages by address, for the links without JavaScript; always with the tab: f0ckm's endless
+    // list writes a bare ?page=N into the address and starts from the first page again
+    let page = match req.query("tab").filter(|t| !t.is_empty()) {
+        Some(_) => req.query("page").and_then(crate::social::helpers::js_parse_int).unwrap_or(1).clamp(1, 1_000_000),
+        None => 1,
+    };
+    let (list, has_more) = history(&st, s, page, 50, Some(&tab)).await?;
     let cfg = st.cfg();
     let data = json!({
         "notifications": list,
         "hasMore": has_more,
-        "page": 1,
+        "page": page,
         "hidePagination": true,
-        "pagination": { "page": 1, "next": if has_more { json!(2) } else { Value::Null } },
+        "pagination": { "page": page, "next": if has_more { json!(page + 1) } else { Value::Null } },
         "link": { "main": "/notifications", "path": "/" },
         "activeTab": tab,
         "tabUnread": unread_by_tab(&st, s).await?,
