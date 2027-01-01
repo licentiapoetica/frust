@@ -493,6 +493,29 @@ async fn remove(st: &AppState, by: &crate::session::Session, g: &Poster, span: &
 const TAG_STANDS: &str = " AND EXISTS (SELECT 1 FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id
       WHERE ta.item_id = l.target_id AND ta.user_id = l.user_id AND lower(t.tag) = lower(l.details->>'tag'))";
 
+/// Whether a guest's address is Tor's: `way` (`onion`: a circuit of the .onion service, `exit`), how many
+/// of their posts were marked when they were made (crate::tor_exits::way), and whether the address is a
+/// known exit `now`. Null: no sign of Tor.
+async fn tor_state(st: &AppState, g: &Poster, ip: &str) -> anyhow::Result<Value> {
+    let row = sql!(
+        "SELECT count(*) AS posts, count(tor) AS marked, COALESCE(bool_or(tor = 'onion'), false) AS onion FROM anon_activity_log WHERE user_id = ",
+        g.account,
+        " AND ip = ",
+        ip
+    )
+    .fetch_optional(&st.db)
+    .await?
+    .unwrap_or_default();
+    let circuit = ip.parse().is_ok_and(crate::tor_listener::is_circuit_addr);
+    let now = crate::tor_exits::is_stored_exit(st, ip);
+    let marked = row.i64("marked").unwrap_or(0);
+    if marked == 0 && !circuit && !now {
+        return Ok(Value::Null);
+    }
+    let way = if circuit || row.bool("onion") { "onion" } else { "exit" };
+    Ok(json!({ "way": way, "marked": marked, "posts": row.i64("posts").unwrap_or(0), "now": now }))
+}
+
 async fn page(st: AppState, req: Req) -> Res {
     let (kind, id) = (req.param("kind").unwrap_or("").to_string(), req.param("id").and_then(|i| i.parse().ok()).unwrap_or(0));
     let g = match find(&st, &kind, id).await? {
@@ -501,14 +524,17 @@ async fn page(st: AppState, req: Req) -> Res {
         Found::Gone => return Ok(error_page(&st, &req, "Not found", 404)),
     };
     let mut q = crate::db::Sql::new(
-        "SELECT c.id, c.item_id, c.content, c.created_at, c.guest_name, COALESCE(c.is_deleted, false) AS is_deleted
+        "SELECT c.id, c.item_id, c.content, c.created_at, c.guest_name, COALESCE(c.is_deleted, false) AS is_deleted,
+                (SELECT l.tor FROM anon_activity_log l WHERE l.action = 'comment' AND l.target_id = c.id AND l.user_id = c.user_id AND l.ip = c.ip LIMIT 1) AS tor
            FROM comments c JOIN items i ON i.id = c.item_id AND i.visibility <> 2 WHERE",
     );
     g.rows(&mut q, "c");
     q.push(" AND NOT EXISTS (SELECT 1 FROM board_posts b WHERE b.comment_id = c.id) ORDER BY c.id DESC LIMIT ").bind(SHOWN);
     let comments = q.fetch_all(&st.db).await?;
     let mut q = crate::db::Sql::new(
-        "SELECT i.id, i.title, i.mime, i.active, i.chat_name, COALESCE(i.is_deleted, false) AS is_deleted, to_timestamp(i.stamp) AS created_at FROM items i WHERE",
+        "SELECT i.id, i.title, i.mime, i.active, i.chat_name, COALESCE(i.is_deleted, false) AS is_deleted, to_timestamp(i.stamp) AS created_at,
+                (SELECT l.tor FROM anon_activity_log l WHERE l.action = 'upload' AND l.target_id = i.id AND l.ip = i.uploader_ip LIMIT 1) AS tor
+           FROM items i WHERE",
     );
     g.items(&mut q, "i");
     q.push(" ORDER BY i.id DESC LIMIT ").bind(SHOWN);
@@ -518,7 +544,7 @@ async fn page(st: AppState, req: Req) -> Res {
         i.insert("thumb".into(), json!(thumb));
     }
     let tags = if g.bulk() {
-        let mut q = crate::db::Sql::new("SELECT l.id, l.target_id AS item_id, l.details->>'tag' AS tag, l.created_at, (true");
+        let mut q = crate::db::Sql::new("SELECT l.id, l.target_id AS item_id, l.details->>'tag' AS tag, l.created_at, l.tor, (true");
         q.push(TAG_STANDS).push(") AS stands FROM anon_activity_log l WHERE");
         g.rows(&mut q, "l");
         q.push(" AND l.action = 'tag' ORDER BY l.id DESC LIMIT ").bind(SHOWN);
@@ -550,6 +576,10 @@ async fn page(st: AppState, req: Req) -> Res {
             .unwrap_or(0),
         _ => 0,
     };
+    let tor = match g.ip() {
+        Some(ip) => tor_state(&st, &g, ip).await?,
+        None => Value::Null,
+    };
     let name = match &g.who {
         Who::Member => g.name.clone(),
         Who::Passkey => Some(g.login.clone()),
@@ -577,6 +607,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "hashed": g.ip().is_some_and(is_hash),
         "range": g.net().is_some(),
         "neighbours": neighbours,
+        "tor": tor,
         "own": g.own(&st, &req),
         "ban": ban_state(&g.bans(&st).await?),
         "seen": seen,

@@ -5,7 +5,6 @@ main:
     full: https://example.com
     domain: example.com
     regex: example\.com
-  onion: http://your-onion-address.onion
   # Tor SOCKS proxy for outgoing fetches; socks5h resolves DNS through Tor. The tor container in Docker,
   # socks5h://127.0.0.1:9050 when running the server outside Docker.
   # Fetches of user-supplied URLs always pass the built-in SSRF guard, which connects through this proxy.
@@ -64,7 +63,9 @@ websrv:
   custom_favicon: /s/img/favicon.gif   # admin panel → Branding: an uploaded favicon replaces it
   custom_brand_image: []               # admin panel → Branding: an uploaded image replaces it
   custom_navbar_brand_text: ""         # shown next to the brand image; the admin panel text replaces it
-  enable_tor_hs: false
+  # The .onion service itself is switched on in the admin panel (Site settings → Tor), which also finds
+  # its address. A Tor of your own, not the bundled one: the file it writes the address to, if f0ckm can read it.
+  # tor_hostname_file: /var/lib/tor/f0ckm_hs/hostname
   # Port for the .onion service (config/tor/torrc: HiddenServicePort 80 f0ckm:1338 with
   # HiddenServiceExportCircuitID haproxy). Only takes connections from loopback / the private network.
   tor_port: 1338

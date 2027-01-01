@@ -257,9 +257,9 @@ async fn page(st: AppState, req: Req) -> Res {
             "groups": groups_json,
             "mix": mix_json,
             "top": top_json,
-            "tor_port": st.cfg().int("websrv.tor_port").unwrap_or(1338),
+            "tor_port": crate::tor_service::port(&st.cfg()),
             "tor_exits": crate::tor_exits::status(&st),
-            "tor_on": st.cfg().truthy("websrv.enable_tor_hs"),
+            "tor_on": st.cfg().truthy(crate::tor_service::ENABLED),
         },
         "tmp": null,
     });

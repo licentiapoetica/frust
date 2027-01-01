@@ -1144,6 +1144,7 @@ async fn privacy(st: AppState, req: Req) -> Res {
         "ip_mode": if !log_ips { "off" } else if hash_ips { "hashed" } else { "raw" },
         "anon": anon,
         "guest": crate::guest::can_json(&cfg, None),
+        "guest_tor": cfg.truthy(crate::tor_exits::MARK_GUESTS),
         "guest_names": cfg.truthy("guest_posting.names"),
         "hw": anon && s::hw_fingerprint_enabled(&cfg),
         "https": cfg.str_or("main.url.full", "").starts_with("https"),

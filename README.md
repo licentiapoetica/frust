@@ -354,16 +354,15 @@ On that port Tor starts every connection with a PROXY line naming the visitor's 
 circuit as the visitor's address, so .onion visitors are told apart like clearnet IPs (scraper guard,
 rate limits, bans) instead of all sharing the Tor container's. Forwarding headers (`X-Real-IP`) are
 never believed there, and the port only takes connections from loopback and the private network.
-The port is opened while `websrv.enable_tor_hs` is on. Your own Tor: point `HiddenServicePort` at
+The port is open while the .onion service is switched on. Your own Tor: point `HiddenServicePort` at
 f0ckm's Tor port and add `HiddenServiceExportCircuitID haproxy` (without it .onion still works, but
 every visitor shares one address, and with it one set of limits: a single scraper can get all
 .onion visitors blocked for a while).
 
-When running `docker compose up -d`, Tor automatically generates a `.onion` address for your node. You can find your onion address by running:
-
-```bash
-cat ./f0ckm-data/tor/f0ckm_hs/hostname
-```
+**Switching it on:** Admin → Site settings → Tor → **.onion service**. Tor makes the address on its first
+start; f0ckm takes it over by itself and shows it there (the tor container hands over the address in
+`f0ckm-data/onion/hostname`, never the keys). Nothing needs a restart. With your own Tor, enter the address
+there, or name the file it is in (`websrv.tor_hostname_file`) if f0ckm can read it.
 
 ### Tor visitors on the normal address
 
@@ -374,14 +373,16 @@ Tor Project's public lists of exits, fetched every hour through `main.socks` whi
 "Allow". Blocked means everyone: nobody can sign in through Tor, and admins need a browser without it.
 In read only admins can do everything. Your proxy has to pass on the visitor's address (`X-Real-IP`), as for bans.
 
-### Automatic Onion-Location Header
+### Onion-Location
 
-To advertise your `.onion` address to Tor Browser users visiting your clearnet site, add your `.onion` address to `config.yaml`:
+Tor Browser users who visit the normal address are offered the `.onion` one (the `Onion-Location` header)
+while the service is on. **Offer it in Tor Browser** in the same section switches that off.
 
-```yaml
-main:
-  onion: http://yourgeneratedaddress.onion
-```
+### Guests who post through Tor
+
+With posting without an account switched on, comments, tags and uploads that came through Tor are marked in
+the poster's history (arrow next to the name → Show post history): through the `.onion` address, or through a
+Tor exit on the normal one. **Mark guests' posts from Tor** switches it off.
 
 ## Credits
 

@@ -61,6 +61,7 @@ mod testdb;
 mod thumbs;
 mod tor_exits;
 mod tor_listener;
+mod tor_service;
 mod tpl;
 mod util;
 mod watchdog;
@@ -228,7 +229,7 @@ fn spawn_background_tasks(st: &state::AppState) {
     // New thumbnails for many items (/admin/thumbnails): goes on where the last start left it
     media::regen::spawn(st);
 
-    // Addresses of the Tor exits, hourly while Tor visitors are blocked or read only
+    // Addresses of the Tor exits, hourly while something needs them (tor_exits::wanted)
     tor_exits::spawn(st);
 
     // Postgres LISTEN → live event socket (/api/notifications/ws)
@@ -363,6 +364,7 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
         caches: state::Caches::new(),
         features: Default::default(),
         tor_exits: Default::default(),
+        tor_service: Default::default(),
         git_hash: git_hash(),
         process_secret: util::random_hex(32),
         http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build()?,
@@ -536,18 +538,8 @@ async fn main() -> Result<()> {
     let _config_watcher = watch_config(&st);
 
     let app = axum::Router::new().fallback(app::handle).with_state(st.clone());
-    // The .onion service's own port (crate::tor_listener): Tor tells f0ckm each visitor's circuit there
-    if st.cfg().truthy("websrv.enable_tor_hs") {
-        let tor_port = st.cfg().int("websrv.tor_port").and_then(|p| u16::try_from(p).ok()).unwrap_or(1338);
-        let tor_addr = SocketAddr::from(([0, 0, 0, 0], tor_port));
-        match tokio::net::TcpListener::bind(tor_addr).await {
-            Ok(l) => {
-                tracing::info!("[BOOT] Tor service port on {tor_addr}");
-                tokio::spawn(tor_listener::serve(l, app.clone()));
-            }
-            Err(e) => tracing::error!("[BOOT] cannot listen on {tor_addr} for the Tor service: {e}"),
-        }
-    }
+    // The .onion service's own port, open while it is switched on
+    tor_service::spawn(&st, app.clone());
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("cannot listen on {addr}"))?;
     tracing::info!("[BOOT] listening on {addr}");

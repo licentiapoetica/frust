@@ -54,6 +54,11 @@ pub fn on(cfg: &Config, p: P) -> bool {
     }
 }
 
+/// Guests may post something on this site.
+pub fn any_on(cfg: &Config) -> bool {
+    [P::Comment, P::Tag, P::Upload].iter().any(|p| on(cfg, *p))
+}
+
 /// Guests may give their uploads this rating: only what guests get to see (never NSFL).
 pub fn may_rate_as(cfg: &Config, rating: &str) -> bool {
     match rating {
@@ -219,12 +224,14 @@ pub fn stored_ip(cfg: &Config, req: &Req) -> Option<String> {
     crate::security::storable_ip(cfg, &crate::security::rate_key(&req.real_ip()))
 }
 
-/// A guest's post in the activity log, with their address and its subnet (hashed, to ban the range).
+/// A guest's post in the activity log, with their address, its subnet (hashed, to ban the range) and
+/// whether it came through Tor.
 pub async fn log(st: &AppState, req: &Req, me: &Session, action: &str, target_id: Option<i64>, details: Value) {
     let ip = stored_ip(&st.cfg(), req);
     let net = ip.as_ref().and_then(|_| crate::security::subnet_hash(&st.cfg(), &req.real_ip()));
+    let tor = ip.as_ref().and_then(|_| crate::tor_exits::way(st, req));
     let q = sql!(
-        "INSERT INTO anon_activity_log (user_id, fingerprint, ip, subnet, action, target_id, details) VALUES (",
+        "INSERT INTO anon_activity_log (user_id, fingerprint, ip, subnet, tor, action, target_id, details) VALUES (",
         me.id as i32,
         ", ",
         FINGERPRINT,
@@ -232,6 +239,8 @@ pub async fn log(st: &AppState, req: &Req, me: &Session, action: &str, target_id
         ip,
         ", ",
         net,
+        ", ",
+        tor,
         ", ",
         action,
         ", ",

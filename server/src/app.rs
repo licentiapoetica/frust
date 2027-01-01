@@ -185,8 +185,8 @@ fn security_headers(st: &AppState, req: &Req) -> Option<Response> {
     if cfg.is_false("websrv.enable_tor_hs") && req.is_onion() {
         return Some(raw(503, ""));
     }
-    if cfg.enabled("websrv.enable_tor_hs") && !req.is_onion() {
-        if let Some(onion) = cfg.str("main.onion").filter(|o| !o.is_empty()) {
+    if cfg.enabled(crate::tor_service::ADVERTISE) && !req.is_onion() {
+        if let Some(onion) = crate::tor_service::address(&cfg) {
             let search = if req.raw_query.is_empty() { String::new() } else { format!("?{}", req.raw_query) };
             req.set_header("onion-location", &format!("{}{}{}", onion.trim_end_matches('/'), req.path, search));
         }

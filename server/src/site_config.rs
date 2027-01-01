@@ -3,7 +3,7 @@
 //! The settings of how the site behaves (uploads, comments, registration, guests, privacy,
 //! appearance, ...) used to be config.yaml keys. They are set at /admin/settings now (linked from the
 //! dashboard's Tools) and kept in `site_settings` as `config:<config path>` = the value as JSON.
-//! config.yaml keeps how the server runs: database, domain, port, paths, secrets, Tor. The chat bots
+//! config.yaml keeps how the server runs: database, domain, ports, paths, secrets. The chat bots
 //! have a page of their own (/admin/chatbots, crate::bot::config) and are stored the same way.
 //!
 //! - **Types:** every setting has a [`Kind`] (on/off, a number in a range, one of some options, a
@@ -46,6 +46,8 @@ pub enum Kind {
     Area { max: usize },
     /// a web address (http or https), or empty
     Link,
+    /// an .onion address (crate::tor_service::parse_address), or empty
+    Onion,
     /// a list of texts, one per line (at most `max_items`, each at most `max_len` characters, each
     /// checked as `item` says)
     Lines { max_items: usize, max_len: usize, item: Item },
@@ -157,7 +159,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         id: "tor",
         title: "Tor",
-        intro: "Visitors who open the site's normal address through Tor. They are recognised by the public list of Tor exits, refreshed every hour. A VPN doesn't count as Tor. The .onion address is not affected: config.yaml's websrv.enable_tor_hs switches it on and off.",
+        intro: "The site's own .onion address, and visitors who open its normal address through Tor. The latter are recognised by the public list of Tor exits, refreshed every hour; a VPN doesn't count as Tor.",
     },
     Section {
         id: "appearance",
@@ -1186,16 +1188,50 @@ pub const SETTINGS: &[Setting] = &[
     toggle("enable_nsfl", "media", "Ratings", "NSFL", "The NSFL rating and mode. Off: NSFL uploads are refused and the mode is hidden.", false),
     toggle("enable_item_slugs", "media", "Addresses", "Item slugs", "Items are addressed by a random 11-character slug instead of their number.", true),
     // Tor
+    toggle(
+        crate::tor_service::ENABLED,
+        "tor",
+        ".onion service",
+        "Run it",
+        "The site can be opened at its .onion address. Needs a running Tor: the Docker setup has one that is ready for it. Off: nobody gets in through the .onion address.",
+        false,
+    ),
+    Setting {
+        key: crate::tor_service::ADDRESS,
+        section: "tor",
+        group: ".onion service",
+        label: ".onion address",
+        description: "Tor makes it. Leave it empty and it is filled in by itself, within a minute or two of Tor's first start. Set it by hand for a Tor of your own whose address this server can't read.",
+        kind: Kind::Onion,
+        default: "\"\"",
+        restart: false,
+    },
+    toggle(
+        crate::tor_service::ADVERTISE,
+        "tor",
+        ".onion service",
+        "Offer it in Tor Browser",
+        "Visitors who open the normal address in Tor Browser get the button \".onion available\" (the header Onion-Location). Off: nothing on the normal address points to the .onion one, except the page that blocked Tor visitors get.",
+        true,
+    ),
     Setting {
         key: crate::tor_exits::SETTING,
         section: "tor",
-        group: "",
+        group: "Visitors through Tor",
         label: "Tor on the normal address",
-        description: "\"Read only\": Tor visitors can look around and sign in, but not register, post, comment, upload or change anything. \"Block\": they get a page saying that Tor isn't allowed, with the .onion address if there is one. Nobody can sign in through Tor then, and admins are blocked too: use a browser without Tor. The first list is fetched when you switch this on; the Scrapers page shows how many exits are known.",
+        description: "\"Read only\": Tor visitors can look around and sign in, but not register, post, comment, upload or change anything. \"Block\": they get a page saying that Tor isn't allowed, with the .onion address if there is one. Nobody can sign in through Tor then, and admins are blocked too: use a browser without Tor. The .onion address is not affected. The first list is fetched when you switch this on.",
         kind: Kind::Pick { options: crate::tor_exits::pick_modes, many: false },
         default: r#""allow""#,
         restart: false,
     },
+    toggle(
+        crate::tor_exits::MARK_GUESTS,
+        "tor",
+        "Visitors through Tor",
+        "Mark guests' posts from Tor",
+        "When a guest comments, tags or uploads through Tor, that is kept with the post, and moderators see it in the post history. Only for posting without an account, and only while \"Log user IPs\" is on.",
+        true,
+    ),
     // Admin dashboard
     Setting {
         key: crate::admin_confirm::SETTING,
@@ -1916,6 +1952,11 @@ pub fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
             Some(t) if t.chars().count() <= 300 && url::Url::parse(&t).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) => Ok(json!(t)),
             _ => Err("a web address starting with https:// or http://".into()),
         },
+        Kind::Onion => match text(v) {
+            Some(t) if t.is_empty() => Ok(json!(t)),
+            Some(t) => crate::tor_service::parse_address(&t).map(|a| json!(a)).ok_or_else(|| "an .onion address: 56 letters and digits, then .onion".into()),
+            None => Err("an .onion address".into()),
+        },
         Kind::TypeMap { max_items } => {
             let pairs: Vec<(String, String)> = match v {
                 Value::Object(m) => m.iter().map(|(k, v)| (k.clone(), text(v).unwrap_or_default())).collect(),
@@ -2064,6 +2105,10 @@ fn file_value<'a>(cfg: &'a Config, key: &str) -> &'a Value {
 
 pub fn import_value(cfg: &Config, s: &Setting) -> Value {
     match file_value(cfg, s.key) {
+        // a config.yaml with an address but without the switch had the service on
+        Value::Null if s.key == crate::tor_service::ENABLED => {
+            json!(cfg.str(crate::tor_service::ADDRESS).and_then(crate::tor_service::parse_address).is_some())
+        }
         Value::Null => default_value(s),
         v => normalize(s.kind, v).unwrap_or_else(|e| {
             tracing::warn!("[SETTINGS] config.yaml's {} isn't {e}: the default is used", s.key);
@@ -2504,6 +2549,7 @@ pub fn sections(st: &AppState, req: &Req, shown: impl Fn(&str) -> bool) -> Vec<V
                         Kind::Text { max } => ("text", Value::Null, json!(max), json!([])),
                         Kind::Area { max } => ("area", Value::Null, json!(max), json!([])),
                         Kind::Link => ("link", Value::Null, json!(300), json!([])),
+                        Kind::Onion => ("text", Value::Null, json!(300), json!([])),
                         Kind::Lines { max_items, .. } => ("lines", Value::Null, json!(max_items), json!([])),
                         Kind::Megabytes { max_mb } => ("megabytes", Value::Null, json!(max_mb), json!([])),
                         Kind::TypeMap { max_items } => ("lines", Value::Null, json!(max_items), json!([])),

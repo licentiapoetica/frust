@@ -4328,7 +4328,8 @@ CREATE TABLE IF NOT EXISTS anon_activity_log (
     user_agent TEXT,
     details JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    subnet VARCHAR(128)
+    subnet VARCHAR(128),
+    tor VARCHAR(8)
 );
 
 CREATE INDEX IF NOT EXISTS idx_anon_act_user_id ON anon_activity_log (user_id);

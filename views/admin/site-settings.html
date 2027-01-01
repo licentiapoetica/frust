@@ -6,7 +6,7 @@
         the moment it is made and finds settings as you type -#}
     <div class="container adm adm-site" id="adm-site">
         <h2>Site settings</h2>
-        <p class="adm-page-intro">How the site behaves. config.yaml keeps how the server runs: database, domain, paths, secrets and Tor. The chat bots have <a href="/admin/chatbots">their own page</a>. A change applies at once, on every server.</p>
+        <p class="adm-page-intro">How the site behaves. config.yaml keeps how the server runs: database, domain, paths and secrets. The chat bots have <a href="/admin/chatbots">their own page</a>. A change applies at once, on every server.</p>
 
         {% if ignored %}
         {% set n = ignored|length %}
@@ -42,6 +42,7 @@
             <h3 class="adm-section-title">{{ sec.title }}</h3>
             <p class="adm-site-intro">{{ sec.intro }}</p>
             {% if sec.id == "gate" %}{% include "snippets/gate-editor.html" %}{% endif %}
+            {% if sec.id == "tor" %}{% include "snippets/tor-status.html" %}{% endif %}
             {% include "snippets/admin-settings-form.html" %}
             {% if sec.id == "downloads" %}{% include "snippets/youtube-cookies.html" %}{% endif %}
             {% for s in sec.settings %}{% if s.kind == "image" %}

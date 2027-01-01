@@ -48,9 +48,23 @@
         var heads = root.querySelector('[data-site-live="koepfe"]');
         var freshHeads = doc.querySelector('[data-site-live="koepfe"]');
         if (heads && freshHeads && heads.innerHTML !== freshHeads.innerHTML) heads.innerHTML = freshHeads.innerHTML;
+        syncTor(doc);
         syncPreset(doc);
       })
       .catch(function () { /* the marks catch up on the next load */ });
+  }
+
+  // Tor: what is going on now, and the .onion address when the server filled it in
+  function syncTor(doc) {
+    var box = root.querySelector('[data-site-live="tor"]');
+    var fresh = doc.querySelector('[data-site-live="tor"]');
+    if (!box || !fresh) return;
+    if (box.innerHTML !== fresh.innerHTML) box.innerHTML = fresh.innerHTML;
+    var field = document.getElementById('set-main-onion');
+    var now = doc.getElementById('set-main-onion');
+    if (field && now && field !== document.activeElement && field.value === field.defaultValue) {
+      field.value = field.defaultValue = now.defaultValue;
+    }
   }
 
   // A switch or choice shows what is saved: `saved` remembers the new state, otherwise (refused, or
@@ -99,6 +113,12 @@
         if (data.msg !== 'Nothing changed.') {
           flash(data.msg || 'Saved', 'success');
           if (form.closest('#gate')) gateOwn = sent;
+          if (form.closest('#tor')) {
+            var onion = document.getElementById('set-main-onion');
+            if (onion && sent.get('set:main.onion') === onion.value) onion.defaultValue = onion.value;
+            // (the port opens and closes a moment later)
+            setTimeout(function () { if (root.isConnected) refreshMarks(); }, 3000);
+          }
         }
         return refreshMarks();
       })
