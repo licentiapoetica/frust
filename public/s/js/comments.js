@@ -2334,7 +2334,7 @@ class CommentSystem {
         const authorHtml = isAnon
             ? (!isAnonGuest && comment.guest_name
                 ? `<span class="comment-author${shortCls}">${this.escapeHtml(comment.guest_name)}</span>`
-                : `<span class="comment-author name-short">anonymous</span>`)
+                : `<span class="comment-author">Anonymous</span>`)
             : (comment.username
                 ? `<a href="/user/${comment.username}" class="comment-author${shortCls}" tooltip="ID: ${authorUserId ?? ''}" ${authorUsernameColor ? `style="color: ${authorUsernameColor}"` : ''}>${this.escapeHtml(comment.display_name || comment.username)}</a>`
                 : '<span class="comment-author">System</span>');
@@ -3682,14 +3682,14 @@ class CommentSystem {
                     if (window.danmakuInstance) {
                         window.danmakuInstance.fire(
                             text,
-                            newComment.display_name || currentUsername || 'anonymous',
+                            newComment.display_name || currentUsername || 'Anonymous',
                             session.username_color || null
                         );
                         window.danmakuInstance.addItem({
                             id: newComment.id,
                             content: text,
                             video_time: newComment.video_time ?? null,
-                            display_name: newComment.display_name || currentUsername || 'anonymous',
+                            display_name: newComment.display_name || currentUsername || 'Anonymous',
                             username_color: session.username_color || null
                         });
                     }

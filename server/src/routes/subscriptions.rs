@@ -72,7 +72,7 @@ async fn load(st: &AppState, session: &Session, req: &Req) -> anyhow::Result<Lis
                     s.created_at as sub_date,
                     i.id, i.slug, i.dest, i.mime,
                     CASE WHEN EXISTS (SELECT 1 FROM board_threads bt WHERE bt.item_id = i.id) THEN 'Anonymous'
-                         WHEN strpos(i.username, ':') > 0 OR i.username = 'anonymous' THEN COALESCE(i.chat_name, i.username) ELSE i.username END as uploader_name
+                         WHEN i.username = 'anonymous' THEN COALESCE(i.chat_name, 'Anonymous') WHEN strpos(i.username, ':') > 0 THEN COALESCE(i.chat_name, i.username) ELSE i.username END as uploader_name
                 FROM comment_subscriptions s
                 JOIN items i ON s.item_id = i.id
                 WHERE s.user_id = "#,

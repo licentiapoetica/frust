@@ -249,7 +249,7 @@ fn item_envelope(
     };
     let anon = crate::config::truthy(&data["is_anonymized"]) || s::is_anonymize_session(&cfg, req.session());
     let first = |keys: &[&str], dflt: Value| keys.iter().map(|k| &item[*k]).find(|v| crate::config::truthy(v)).cloned().unwrap_or(dflt);
-    let user = if anon { json!("anonymous") } else { first(&["author_display_name", "display_name", "username"], json!("anonymous")) };
+    let user = if anon { json!("Anonymous") } else { first(&["author_display_name", "display_name", "username"], json!("anonymous")) };
     let username = if anon { json!("anonymous") } else { first(&["username"], json!("anonymous")) };
     json!({
         "html": item_html,

@@ -139,7 +139,7 @@
             <div class="blahlol">
                 <div class="blahlol-meta">
                     <span class="badge badge-dark">
-                        <a href="/{{ item_href }}" class="id-link" data-item-id="{{ item.id }}">{{ item_label }}</a> — [{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ item_username_lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{% else %}<span>anonymous</span>{% endif %}] <span id="oc-badge-container">{% if enable_oc and item.is_oc %} — <span class="oc-badge" tooltip="Original Content">OC</span>{% endif %}</span>
+                        <a href="/{{ item_href }}" class="id-link" data-item-id="{{ item.id }}">{{ item_label }}</a> — [{% if not is_anonymized %}<a id="a_username" data-username="{{ (item.username or "") }}" {% if (session and not session.is_anon) %} data-author-id="{{ (item.author_id or "") }}" {% endif %} href="/user/{{ item_username_lower }}" {% if ((session and not session.is_anon) and item.author_id) %} tooltip="ID: {{ item.author_id }}" {% endif %} {% if item.author_color %} style="color: {{ item.author_color }}" {% endif %}>{{ ((item.author_display_name or item.username) or "unknown") }}</a>{% else %}<span>Anonymous</span>{% endif %}] <span id="oc-badge-container">{% if enable_oc and item.is_oc %} — <span class="oc-badge" tooltip="Original Content">OC</span>{% endif %}</span>
                     </span>
                     <span id="hall-badge-container">{% if (halls_enabled and item.primaryHall) %}<span class="badge hall-badge-wrap">
                         <a href="/list/{{ item.primaryHall.slug }}" class="hall-badge-primary"><i class="fa-solid fa-list"></i> {{ item.primaryHall.name }}</a>{% if (item.otherHalls and item.otherHalls|length) %}<span class="hall-overflow-pill">+{{ item.otherHalls|length }}<span class="hall-overflow-tooltip">{% for key, oh in item.otherHalls|entries %}<a href="/list/{{ oh.slug }}">{{ oh.name }}</a>{% endfor %}</span></span>{% endif %}
@@ -211,7 +211,7 @@
                     {% if (fav.hide_fav_badge and (not session or session.user != fav.user)) %}
                     <a class="ghost-fav" tooltip="?" flow="up"><img src="/s/img/ghost_fav.svg" class="item-fav-avatar" loading="lazy" /></a>
                     {% elif (is_anonymized or fav.is_anon) %}
-                    <a class="ghost-fav" tooltip="anonymous" flow="up"><img src="/a/default.png" class="item-fav-avatar" loading="lazy" /></a>
+                    <a class="ghost-fav" tooltip="Anonymous" flow="up"><img src="/a/default.png" class="item-fav-avatar" loading="lazy" /></a>
                     {% else %}
                     <a href="/user/{{ fav.user|lower }}" tooltip="{{ (fav.display_name or fav.user) }}" flow="up"><img src="{% if fav.avatar_file %}/a/{{ fav.avatar_file }}{% elif fav.avatar %}{{ thumb_url(fav.avatar) }}{% else %}/a/default.png{% endif %}" class="item-fav-avatar"{% if fav.username_color %} style="border-color: {{ fav.username_color }}"{% endif %} loading="lazy" /></a>
                     {% endif %}

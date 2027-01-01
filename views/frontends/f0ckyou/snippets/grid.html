@@ -6,8 +6,8 @@
   {% for p in posts %}
   {%- set ref = (p.slug if (enable_item_slugs and p.slug) else p.id) -%}
   {%- set href = posts_link ~ ref -%}
-  {%- set who = ("anonymous" if is_anonymized else (p.username or "")) -%}
-  {%- set who_name = ("anonymous" if is_anonymized else (p.display_name or p.username or domain)) -%}
+  {%- set who = ("Anonymous" if is_anonymized else (p.username or "")) -%}
+  {%- set who_name = ("Anonymous" if is_anonymized else (p.display_name or p.username or domain)) -%}
   {%- set kind = ("" if not p.mime else ("YouTube" if p.mime == "video/youtube" else ("Flash" if "flash" in p.mime else (p.mime.split("/")[0]|capitalize if p.mime.split("/")[0] in ["video", "image", "audio"] else "File")))) -%}
   <article class="fy-card" data-id="{{ p.id }}">
     {#- a video plays muted while the pointer is on its thumbnail (f0ckyou.js, as f0ckm's grid) -#}

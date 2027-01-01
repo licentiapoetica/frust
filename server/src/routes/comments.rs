@@ -1665,7 +1665,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             "is_anon": anon,
             "own": own,
             "username": if anon { Value::Null } else { c.get("username").cloned().unwrap_or(Value::Null) },
-            "name": if anon { json!(c.str("guest_name").filter(|_| !anonymized).unwrap_or("anonymous")) } else { json!(c.str("display_name").filter(|d| !d.is_empty()).or(c.str("username")).unwrap_or("")) },
+            "name": if anon { json!(c.str("guest_name").filter(|_| !anonymized).unwrap_or("Anonymous")) } else { json!(c.str("display_name").filter(|d| !d.is_empty()).or(c.str("username")).unwrap_or("")) },
             "username_color": if anon { Value::Null } else { c.get("username_color").cloned().unwrap_or(Value::Null) },
             "avatar_src": avatar,
             "banner": banner.map(|b| json!({ "file": b, "position": pos, "size": size, "repeat": repeat })),

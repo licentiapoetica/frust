@@ -16,7 +16,7 @@
   {%- set key = (v.slug if v.slug else v.id) -%}
   {%- set rtags = (v.tags if (v.tags is defined and v.tags is sequence) else []) -%}
   {%- set rtitle = ((v.title|trim) if (v.title and (v.title|trim)) else (("#" ~ (rtags|join(" #"))) if rtags else key)) -%}
-  {%- set rwho = ("anonymous" if is_anonymized else (v.display_name or v.username or "")) -%}
+  {%- set rwho = ("Anonymous" if is_anonymized else (v.display_name or v.username or "")) -%}
   {%- set rmime = (v.mime or "") -%}
   {%- set rext = ((rmime.split("/")[1] if "/" in rmime else "")|replace("jpeg", "jpg")|replace("x-shockwave-flash", "flash")|replace("x-flac", "flac")|replace("mpeg", "mp3")|upper) -%}
   {%- set href = (("/tag/" ~ (in_tag|encode_uri_component) ~ "/" ~ key) if in_tag else ("/" ~ key)) -%}

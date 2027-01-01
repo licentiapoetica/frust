@@ -261,12 +261,12 @@
       }
       else if(anonymized || isAnon) {
         a.className = 'v2-favghost';
-        a.setAttribute('tooltip', 'anonymous');
+        a.setAttribute('tooltip', 'Anonymous');
         img.src = '/s/fe/f0ckv2/img/default.png';
       }
       else {
         a.href = `/user/${encodeURIComponent(lower(f.login || f.user || 'anonymous'))}/favs`;
-        a.setAttribute('tooltip', f.display_name || f.user || 'anonymous');
+        a.setAttribute('tooltip', f.display_name || f.user || 'Anonymous');
         img.src = (f.avatar_file && f.avatar_file !== 'default.png') ? `/a/${encodeURIComponent(f.avatar_file)}` : (f.avatar ? f.avatar_thumb : '/s/fe/f0ckv2/img/default.png');
       }
       a.appendChild(img);

@@ -3,7 +3,7 @@
 <div class="fg-grid">
   {% for p in posts %}
   {%- set ref = (p.slug if (enable_item_slugs and p.slug) else p.id) -%}
-  {%- set who = ("anonymous" if is_anonymized else (p.display_name or p.username or domain)) -%}
+  {%- set who = ("Anonymous" if is_anonymized else (p.display_name or p.username or domain)) -%}
   <a class="fg-card" href="{{ posts_link }}{{ ref }}" data-mode="{{ ("nsfl" if p.tag_id == nsfl_tag_id else ("nsfw" if p.tag_id == 2 else ("sfw" if p.tag_id == 1 else "null"))) }}">
     <span class="fg-card-img">
       {% if (p.is_audio and not p.has_coverart and not p.thumb) %}<span class="fg-card-audio">&#9835;</span>{% else %}<img src="{{ (p.thumb or thumb_url(p.id)) }}" alt="" loading="lazy">{% endif %}

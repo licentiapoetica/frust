@@ -1,7 +1,7 @@
 {#- Notification rows (also rendered for /ajax/notifications) as msglist.php list-group items -#}
 {#- Who wrote the comment (the latest one of an upload's bundled "new comments"); anonymous as in the comment list -#}
 {%- macro from_name(n) -%}
-{%- if is_anonymized or n.from_user == "anonymous" or (n.from_user or "").startswith("anon_") -%}<span class="w0bm-msg-from">anonymous</span>
+{%- if is_anonymized or n.from_user == "anonymous" or (n.from_user or "").startswith("anon_") -%}<span class="w0bm-msg-from">Anonymous</span>
 {%- else -%}<span class="w0bm-msg-from{% if n.username_color %} w0bm-usercolor{% endif %}"{% if n.username_color %} style="--user-color: {{ n.username_color }}"{% endif %}>{{ (n.from_display_name or n.from_user) }}</span>
 {%- endif -%}
 {%- endmacro -%}
