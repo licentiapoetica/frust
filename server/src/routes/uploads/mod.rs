@@ -48,6 +48,10 @@ pub(crate) async fn below_trust(st: &AppState, owner: &str) -> bool {
     if trusted <= 0 {
         return false;
     }
+    // (the guests' shared account is as many people as use it: none of them gets trusted)
+    if owner == crate::guest::LOGIN {
+        return true;
+    }
     let q = sql!("SELECT count(*) as count FROM items WHERE username = ", owner.to_string(), " AND active = true AND is_deleted = false");
     match q.fetch_scalar::<i64, _>(&st.db).await {
         Ok(c) => c.unwrap_or(0) < trusted,

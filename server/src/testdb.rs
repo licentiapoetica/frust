@@ -278,8 +278,8 @@ impl TestDb {
             body.extend(format!("--{B}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
         }
         if let Some((field, name, data)) = file {
-            let head =
-                format!("--{B}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+            let mime = if name.ends_with(".gif") { "image/gif" } else { "application/octet-stream" };
+            let head = format!("--{B}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n");
             body.extend(head.bytes());
             body.extend(data);
             body.extend(b"\r\n");

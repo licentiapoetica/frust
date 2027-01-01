@@ -16,7 +16,7 @@
         </div>
         </div>
 
-        {% if session %}
+        {% if session or guest_can.upload %}
         {% include "snippets/upload-form.html" %}
         {% else %}
         <div class="login-required">

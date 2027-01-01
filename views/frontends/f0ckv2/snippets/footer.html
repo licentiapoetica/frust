@@ -18,9 +18,12 @@
   {#- f0ckm's video player (the newer v0ck), styles in /s/css/v0ck.css -#}
   <script src="/s/js/v0ck.js?v={{ mtime("/public/s/js/v0ck.js") }}"></script>
   <script src="/s/fe/f0ckv2/js/f0ck.js?v={{ mtime("/public/s/fe/f0ckv2/js/f0ck.js") }}"></script>
-  {% if session %}
   {% include "snippets/cap-gate.html" %}
+  {% if session %}
   <script src="/s/fe/f0ckv2/js/notifs.js?v={{ mtime("/public/s/fe/f0ckv2/js/notifs.js") }}"></script>
+  {% endif %}
+  {#- without an account too, where the site lets them add tags -#}
+  {% if session or guest_can.tag %}
   <script src="/s/fe/f0ckv2/js/user.js?v={{ mtime("/public/s/fe/f0ckv2/js/user.js") }}"></script>
   {% endif %}
 {%- if not (v2_shell_foot is defined and v2_shell_foot) %}

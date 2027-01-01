@@ -65,6 +65,14 @@ Usually that goes in the frontend's base layout. It provides:
 - with `enable_global_chat`, for logged-in visitors: the site chat (`snippets/globalchat.html`,
   see "Site chat" below).
 
+**Visitors without an account.** Site settings -> Guests -> "Posting without an account" lets them
+comment, tag and upload (`server/src/guest.rs`). They have no session: every template gets
+`guest_can` (`comment`, `tag`, `upload`; all false for somebody logged in, scripts:
+`window.f0ckSession.guest_can`), so a control for one of the three asks for
+`session or guest_can.tag`. The comment part does it itself (`can_post`). The captcha popup
+(`snippets/cap-gate.html`) is included for everyone. Polls, files in comments, uploads by link and
+private uploads need an account.
+
 **Palette.** Set these on `html.f0ck-shell`; they style the shared pages through `/s/css/f0ck-shell.css`:
 - `--fe-accent`, `--fe-accent-rgb`;
 - `--fe-bg`, `--fe-surface`, `--fe-surface-2`, `--fe-border`;

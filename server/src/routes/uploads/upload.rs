@@ -125,14 +125,21 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
             }
         }
     }
-    let Some(session) = req.session.clone() else { return fail(401, "Unauthorized") };
+    let session = match req.session.clone() {
+        Some(s) => s,
+        // a visitor without an account (crate::guest)
+        None => match crate::guest::enter(&st, &req, P::Upload, req.header("x-csrf-token")).await? {
+            Ok(s) => s,
+            Err(refused) => return Ok(refused),
+        },
+    };
     if !perms::can(&st, Some(&session), P::Upload) {
         return Ok(perms::denied(P::Upload));
     }
-    if !session.api_key_auth && !csrf_header_ok(&req, &session) {
+    if !session.guest && !session.api_key_auth && !csrf_header_ok(&req, &session) {
         return fail(403, "Invalid CSRF token");
     }
-    if !crate::cap::take(&cfg, &session, crate::cap::Scope::Upload) {
+    if !crate::cap::take_any(&st, &req, &session, crate::cap::Scope::Upload).await {
         return send(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "upload" }), 403);
     }
 
@@ -274,6 +281,10 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     if burn {
         visibility = visibility.max(1);
     }
+    // (private is for its uploader alone: a guest couldn't open it again)
+    if session.guest {
+        visibility = visibility.min(1);
+    }
     let slug = crate::util::generate_slug(11);
 
     if let Some(max_len) = cfg.get("main.comment_max_length").as_f64() {
@@ -337,7 +348,8 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
 
     let owner = s::session_owner_name(Some(&session)).unwrap_or_else(|| session.user.clone());
     let manual = super::needs_approval(st, &session, &owner).await;
-    let quota = (!manual && !perms::can(st, Some(&session), P::UploadUnlimited)).then(|| super::upload_quota(cfg));
+    // (guests share an account: theirs counts per address, below)
+    let quota = (!manual && !session.guest && !perms::can(st, Some(&session), P::UploadUnlimited)).then(|| super::upload_quota(cfg));
     if let Some(limit) = quota {
         if super::count_recent_uploads(st, &owner).await? >= limit {
             return over_quota(limit);
@@ -382,7 +394,18 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         }
     }
 
-    file_upload(st, req, cfg, &ctx, form, file, raw_files, input_url, album_urls).await
+    if !ctx.session.guest {
+        return file_upload(st, req, cfg, &ctx, form, file, raw_files, input_url, album_urls).await;
+    }
+    let counted = match crate::guest::throttle(st, req, P::Upload).await? {
+        Ok(id) => id,
+        Err(refused) => return Ok(refused),
+    };
+    let r = file_upload(st, req, cfg, &ctx, form, file, raw_files, input_url, album_urls).await;
+    if !r.as_ref().is_ok_and(|r| r.extensions().get::<Uploaded>().is_some()) {
+        crate::security::settle_attempt(st, Some(counted), crate::security::Settle::Withdraw).await;
+    }
+    r
 }
 
 fn over_quota(limit: i64) -> Res {
@@ -446,15 +469,26 @@ async fn insert_comment(st: &AppState, ctx: &Ctx, item_id: i64) {
         return;
     }
     let content = crate::wordfilter::apply_word_filter(st, &ctx.comment).await;
-    if let Err(e) =
-        sql!("INSERT INTO comments (item_id, user_id, content) VALUES (", item_id as i32, ", ", ctx.user_id(), ", ", content, ")").execute(&st.db).await
+    if let Err(e) = sql!(
+        "INSERT INTO comments (item_id, user_id, content, ip) VALUES (",
+        item_id as i32,
+        ", ",
+        ctx.user_id(),
+        ", ",
+        content,
+        ", ",
+        ctx.audit_ip.clone(),
+        ")"
+    )
+    .execute(&st.db)
+    .await
     {
         tracing::error!("[UPLOAD HANDLER] Failed to insert comment: {e}");
     }
 }
 
 async fn subscribe_uploader(st: &AppState, cfg: &Config, ctx: &Ctx, item_id: i64) {
-    if !cfg.enabled("enable_comments") || ctx.board.is_some() {
+    if !cfg.enabled("enable_comments") || ctx.board.is_some() || ctx.session.guest {
         return;
     }
     if let Err(e) = sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", ctx.user_id(), ", ", item_id as i32, ") ON CONFLICT DO NOTHING")
@@ -1039,7 +1073,9 @@ async fn file_upload(
         .await?;
     }
 
-    if ctx.session.is_anon {
+    if ctx.session.guest {
+        crate::guest::log(st, req, &ctx.session, "upload", Some(item_id), json!({ "filename": filename, "mime": actual, "slug": ctx.slug })).await;
+    } else if ctx.session.is_anon {
         log_anon_activity(st, req, "upload", Some(item_id), json!({ "filename": filename, "mime": actual, "slug": ctx.slug })).await;
     }
     if ctx.visibility == 2 {

@@ -166,8 +166,10 @@ async fn bans_page(st: AppState, req: Req) -> Res {
            left join "user" u on u.id = ai.user_id
            left join banned_fingerprints bf on bf.fingerprint = ai.fingerprint
            left join banned_hardware_fingerprints bh on bh.hw_fingerprint = ai.hw_fingerprint
-           order by ai.last_seen desc
-           limit 100"#
+           where ai.fingerprint <> "#,
+        // everyone who posts without an account: banned by their address, not as one
+        crate::guest::FINGERPRINT,
+        " order by ai.last_seen desc limit 100"
     )
     .fetch_all(&st.db)
     .await?;

@@ -142,13 +142,35 @@ pub fn exif_fields(tags: &serde_json::Map<String, Value>, r: &mut Results) -> (b
     (has_text_location, gps)
 }
 
-pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
-    let Some(session) = req.session.clone() else { return fail(401, "Unauthorized") };
-    if !csrf_header_ok(&req, &session) {
+/// Guests reading or cleaning a file's metadata (per address, in ten minutes).
+const GUEST_FILES: i64 = 60;
+
+/// Why this visitor may not use the upload form's metadata tools, if they may not. Guests who may
+/// upload can: the form warns about a place in a photo, which matters most to somebody who posts
+/// anonymously.
+async fn refusal(st: &AppState, req: &Req) -> Result<Option<axum::response::Response>, crate::http::AppError> {
+    let Some(session) = &req.session else {
+        let open = crate::guest::on(&st.cfg(), crate::perms::P::Upload) && crate::app::origin_allowed(st, req);
+        if !open || crate::security::is_ip_banned(st, &req.real_ip()).await.is_some() {
+            return fail(401, "Unauthorized").map(Some);
+        }
+        return match crate::security::at_most(st, &req.real_ip(), "guest_meta", GUEST_FILES, 600).await? {
+            Some(_) => Ok(None),
+            None => fail(429, "Too many requests").map(Some),
+        };
+    };
+    if !csrf_header_ok(req, session) {
         // no account name: the error list records who sent the request (errlog.rs), and a name
         // in the message would make one kind of error per account
-        tracing::error!("[META-EXTRACT] CSRF mismatch");
-        return fail(403, "Invalid CSRF token");
+        tracing::error!("[META] CSRF mismatch");
+        return fail(403, "Invalid CSRF token").map(Some);
+    }
+    Ok(None)
+}
+
+pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
+    if let Some(no) = refusal(&st, &req).await? {
+        return Ok(no);
     }
     let cfg = st.cfg();
     let ct = req.content_type().to_string();
@@ -216,7 +238,7 @@ pub async fn handle_meta_extract(st: AppState, mut req: Req) -> Res {
         }
     }
     if cfg.truthy("websrv.debug") {
-        tracing::info!("[META-EXTRACT] Result for {}: {} unique fields found", session.user, results.items.len());
+        tracing::info!("[META-EXTRACT] {} unique fields found", results.items.len());
     }
     static COORD: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"^-?\d+\.\d+,-?\d+\.\d+$").unwrap());
     let has_gps = is_image && results.items.iter().any(|r| COORD.is_match(r));
@@ -236,9 +258,8 @@ pub fn attachment_header(name: &str) -> String {
 }
 
 pub async fn handle_meta_strip(st: AppState, mut req: Req) -> Res {
-    let Some(session) = req.session.clone() else { return fail(401, "Unauthorized") };
-    if !csrf_header_ok(&req, &session) {
-        return fail(403, "Invalid CSRF token");
+    if let Some(no) = refusal(&st, &req).await? {
+        return Ok(no);
     }
     let cfg = st.cfg();
     let ct = req.content_type().to_string();

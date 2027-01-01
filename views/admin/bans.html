@@ -427,7 +427,13 @@
                                 </td>
                                 <td data-label="Target ID">
                                     {% if act.target_id %}
-                                        {% if (act.action == "comment" or act.action == "upload") %}
+                                        {#- without an account (guest.rs): a comment's target is the comment -#}
+                                        {%- set act_item = (act.details.item_id if (act.details is mapping and act.details.item_id) else none) %}
+                                        {% if act_item and act_item != act.target_id %}
+                                            <a href="/{{ act_item }}#c{{ act.target_id }}" target="_blank" class="adm-bans-target-link">
+                                                #c{{ act.target_id }}
+                                            </a>
+                                        {% elif (act.action == "comment" or act.action == "upload" or act.action == "tag") %}
                                             <a href="/{{ act.target_id }}" target="_blank" class="adm-bans-target-link">
                                                 #{{ act.target_id }}
                                             </a>
@@ -447,6 +453,11 @@
                                 </td>
                                 <td data-label="IP" class="adm-bans-mono-cell">
                                     {{ act.ip }}
+                                    {% if act.ip %}
+                                        <button data-on="click:openBanModal" data-args='{{ ["ip", act.ip]|tojson }}' class="btn-icon adm-bans-hw-ban-btn" title="Ban IP address">
+                                            <i class="fa-solid fa-ban"></i>
+                                        </button>
+                                    {% endif %}
                                 </td>
                                 <td data-label="Hardware ID" class="adm-bans-mono-cell">
                                     {% if act.hw_fingerprint %}

@@ -1461,7 +1461,7 @@
         <div class="scroll-btn-icon"><i class="fa-regular fa-comment"></i></div>
         <span class="scroll-btn-count">${item.comment_count ?? 0}</span>
       </button>
-      ${window.scrollerLoggedIn ? `
+      ${window.scrollerCanTag ? `
       <button class="scroll-btn js-tag-btn" data-id="${item.id}" title="${_i.add_tag || 'Add tag'}">
         <div class="scroll-btn-icon"><i class="fa-solid fa-tag"></i></div>
         <span class="scroll-btn-count js-tag-count">${item.tags ? item.tags.split(', ').filter(t => t.trim()).length : 0}</span>
@@ -2356,7 +2356,7 @@
     }
     commentsEmpty.hidden = true;
     commentsList.querySelector('.ig-sheet-error')?.remove();
-    const canReply = !!window.scrollerLoggedIn;
+    const canReply = !!window.scrollerCanComment;
     let el;
     const rootId = c.parent_id ? threadRootId(c) : null;
     const thread = rootId && rootId !== String(c.id)
@@ -2416,7 +2416,7 @@
       visible.forEach(c => commentsById.set(String(c.id), c));
       setCommentCount(visible.length);
       if (!visible.length) { commentsEmpty.hidden = false; return; }
-      const canReply = !!window.scrollerLoggedIn;
+      const canReply = !!window.scrollerCanComment;
       // Group into threads: the API lists newest first, replies read oldest first
       const roots = [];
       const replies = new Map();
@@ -3170,7 +3170,8 @@
           ...sent,
           id: sent.id,
           parent_id: sent.parent_id ?? parentId,
-          username: window.scrollerUsername,
+          username: window.scrollerUsername || (window.scrollerLoggedIn ? '' : 'anonymous'),
+          is_anon: !window.scrollerLoggedIn || undefined,
           display_name: window.scrollerDisplayName || window.scrollerUsername || 'you',
           username_color: sent.username_color,
           _avatarUrl: window.scrollerUserAvatar || '/a/default.png',

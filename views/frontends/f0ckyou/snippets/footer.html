@@ -26,7 +26,7 @@
 {#- the comment part (snippets/comments/section.html), live: after f0ckyou.js, so it wraps the
     f0ckFrontend hooks f0ckyou.js sets (comments, reconnected). On every page, as pages change in place. -#}
 <script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
-{% if session %}{% include "snippets/cap-gate.html" %}{% endif %}
+{% include "snippets/cap-gate.html" %}
 {%- if not fy_is_shell_foot %}
 </body>
 </html>

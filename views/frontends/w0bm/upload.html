@@ -37,7 +37,8 @@
             <div class="w0bm-ul-seg" role="radiogroup" aria-label="Visibility">
                 <input type="radio" name="visibility" value="0" id="vis0"{% if vis == 0 %} checked{% endif %}><label for="vis0"><i class="fa fa-globe"></i> Public</label>
                 <input type="radio" name="visibility" value="1" id="vis1"{% if vis == 1 %} checked{% endif %}><label for="vis1"><i class="fa fa-link"></i> Unlisted</label>
-                <input type="radio" name="visibility" value="2" id="vis2"{% if vis == 2 %} checked{% endif %}><label for="vis2"><i class="fa fa-lock"></i> Private</label>
+                {#- private: only its uploader sees it, which an upload without an account doesn't have -#}
+                {% if session %}<input type="radio" name="visibility" value="2" id="vis2"{% if vis == 2 %} checked{% endif %}><label for="vis2"><i class="fa fa-lock"></i> Private</label>{% endif %}
             </div>
         </div>
         {% endif %}

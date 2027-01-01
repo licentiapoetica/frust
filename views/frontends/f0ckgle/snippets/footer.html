@@ -43,7 +43,7 @@
 <script src="/s/js/emoji-picker.js?v={{ mtime("/public/s/js/emoji-picker.js") }}"></script>
 <script src="/s/js/comments-shared.js?v={{ mtime("/public/s/js/comments-shared.js") }}"></script>
 {%- endif %}
-{% if session %}{% include "snippets/cap-gate.html" %}{% endif %}
+{% include "snippets/cap-gate.html" %}
 {%- if not fg_is_shell_foot %}
 </body>
 </html>

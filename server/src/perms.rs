@@ -13,7 +13,8 @@
 //!    ([`Perm::user`], ...). config.yaml's `anonymous_permissions` were the anonymous accounts'
 //!    defaults once ([`ANON_CONFIG_KEYS`], carried over by `site_config::retire_anon_actions`).
 //!
-//! Visitors without an account have none of these. Role defaults and group permissions are one
+//! Visitors without an account have none of these; the site may let them comment, add tags and
+//! upload all the same (crate::guest). Role defaults and group permissions are one
 //! site setting (`permissions`, [`PermConfig`]); routes check with [`can`] and answer [`denied`].
 
 use crate::config::Config;
@@ -388,6 +389,9 @@ pub fn resolve(cfg: &Config, pc: &PermConfig, s: &Session, p: P) -> bool {
 }
 
 fn resolve_perm(cfg: &Config, pc: &PermConfig, s: &Session, perm: &Perm) -> bool {
+    if s.guest {
+        return crate::guest::on(cfg, perm.p);
+    }
     if s.admin && !perm.admins_choose {
         return true;
     }

@@ -3,7 +3,7 @@
 <div class="tags hidden-xs">
     <div class="tagtest">
         <ul class="nav navbar-nav info-nav">
-            {% if (session and (not session.is_anon or not anon_permissions or anon_permissions.tag != false)) %}
+            {% if guest_can.tag or (session and (not session.is_anon or not anon_permissions or anon_permissions.tag != false)) %}
             <label for="tag-add-toggle">
                 <li id="tagadder" class="addtagsy">[+Add Tag]</li>
             </label>
@@ -16,7 +16,7 @@
             <li class="addtagsy"><a href="/privacy">Privacy </a></li>
             {% if session %}<li class="addtagsy"><a href="/ranking">Stats</a></li>{% endif %}
         </ul>
-        {% if session %}
+        {% if session or guest_can.tag %}
         <input type="checkbox" id="tag-add-toggle">
         <div id="tag-add">
             <form class="input-group tag-input-open w0bm-tagform" method="post" action="/api/v2/tags/{{ item.id }}">

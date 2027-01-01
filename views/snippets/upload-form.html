@@ -11,7 +11,7 @@
                 {{ (t("album.title") or "Album") }}
             </button>
             {% endif %}
-            {% if web_url_upload %}
+            {% if web_url_upload and session %}
             <button type="button" class="upload-mode-tab" data-mode="url">
                 <i class="fa-solid fa-link"></i>
                 {% if enable_youtube_upload %}{{ t("upload.url_tab_yt") }}{% else %} {{ t("upload.url_tab") }} {% endif %}
@@ -62,7 +62,7 @@
         </div>
         {% endif %}
 
-        {% if web_url_upload %}
+        {% if web_url_upload and session %}
         <!-- URL input area -->
         <div class="upload-mode-content upload-form-hidden" id="mode-url">
             <div class="url-input-container">
@@ -118,10 +118,13 @@
                 <input type="radio" name="visibility" value="1" {{ ("checked" if (session.default_upload_visibility if (session.default_upload_visibility != none and session.default_upload_visibility != none) else default_upload_visibility) == 1 else "") }}>
                 <span class="rating-label nsfw"><i class="fa-solid fa-link"></i> {{ t("visibility.unlisted") }}</span>
             </label>
+            {#- private: only its uploader sees it, which an upload without an account doesn't have -#}
+            {% if session %}
             <label class="rating-option">
                 <input type="radio" name="visibility" value="2" {{ ("checked" if (session.default_upload_visibility if (session.default_upload_visibility != none and session.default_upload_visibility != none) else default_upload_visibility) == 2 else "") }}>
                 <span class="rating-label nsfl"><i class="fa-solid fa-lock"></i> {{ t("visibility.private") }}</span>
             </label>
+            {% endif %}
         </div>
     </div>
     {% endif %}

@@ -10,6 +10,7 @@
     "enable_anonymous_access": {% if enable_anonymous_access %} true {% else %} false {% endif %},
     "anon_permissions": {{ (anon_permissions_json or "{}")|safe }},
     "strict_mode": {% if (session and session.strict_mode) %} true {% else %} false {% endif %},
+    "guest_can": {{ guest_can|tojson }},
     "logged_in": {% if session %} true {% else %} false {% endif %},
     "excluded_tags": {% if (session and session.excluded_tags) %} {{ session.excluded_tags|tojson|safe }} {% else %} [] {% endif %},
     "hide_comments_from_public": {% if hide_comments_from_public %} true {% else %} false {% endif %},

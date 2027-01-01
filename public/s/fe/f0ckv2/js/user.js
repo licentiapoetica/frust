@@ -94,7 +94,7 @@
       const span = document.createElement('span');
       span.classList.add('badge', 'mr-2', ...String(tag.badge || 'badge-light').split(' ').filter(Boolean));
       span.dataset.tag = tag.tag;
-      if(tag.user) span.setAttribute('tooltip', tag.user);
+      if(tag.user) span.setAttribute('tooltip', tag.display_name || tag.user);
       const a = document.createElement('a');
       a.href = `/tag/${encodeURIComponent(tag.normalized ?? tag.tag)}`;
       a.textContent = tag.tag;

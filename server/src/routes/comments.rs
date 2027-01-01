@@ -428,14 +428,31 @@ fn is_long(content: &str, files: usize) -> bool {
 
 async fn post_comment(st: AppState, mut req: Req) -> Res {
     let cfg = st.cfg();
-    let Some(session) = req.session().cloned() else { return j(json!({ "success": false, "message": "Unauthorized" }), 401) };
+    let session = match req.session().cloned() {
+        Some(s) => s,
+        // a visitor without an account (crate::guest)
+        None => {
+            let token = match req.header("x-csrf-token").map(str::to_string) {
+                Some(t) => Some(t),
+                None => req.post_str("csrf_token").await,
+            };
+            match crate::guest::enter(&st, &req, P::Comment, token.as_deref()).await? {
+                Ok(s) => s,
+                Err(refused) => return Ok(refused),
+            }
+        }
+    };
     if !perms::can(&st, Some(&session), P::Comment) {
         return Ok(perms::denied(P::Comment));
     }
-    if !crate::cap::take_form(&cfg, &mut req, &session, crate::cap::Scope::Comment).await {
+    if !crate::cap::take_form(&st, &mut req, &session, crate::cap::Scope::Comment).await {
         return j(json!({ "success": false, "message": "Please complete the captcha.", "captcha_required": "comment" }), 403);
     }
-    if !is_admin_or_mod(&session) && is_comment_rate_limited(session.id) {
+    if session.guest {
+        if let Err(refused) = crate::guest::throttle(&st, &req, P::Comment).await? {
+            return Ok(refused);
+        }
+    } else if !is_admin_or_mod(&session) && is_comment_rate_limited(session.id) {
         return j(json!({ "success": false, "message": "You're posting too fast. Please slow down." }), 429);
     }
 
@@ -446,7 +463,8 @@ async fn post_comment(st: AppState, mut req: Req) -> Res {
     let raw_content = if h::js_truthy(body.get("content")) { js_str(body.get("content")).unwrap_or_default() } else { String::new() };
     let content = crate::wordfilter::apply_word_filter(&st, &raw_content).await;
     let video_time = js_str(body.get("video_time")).filter(|v| !v.is_empty()).as_deref().and_then(js_parse_float);
-    let file_ids = parse_file_ids(&js_str(body.get("file_ids")).unwrap_or_default());
+    // (guests can't upload any, and the shared account has none waiting)
+    let file_ids = if session.guest { vec![] } else { parse_file_ids(&js_str(body.get("file_ids")).unwrap_or_default()) };
     // A poll comes with the comment (the scripts' `poll` JSON or the plain form's fields) and is
     // checked first: a broken poll is reported instead of posting the comment without it.
     let poll = if polls::enabled(&st) {
@@ -499,11 +517,17 @@ async fn post_comment_inner(
     };
     let me = session.id as i32;
 
-    if !crate::f0cklib::may_access_item(st, Some(session), item_id).await? {
+    let found = if session.guest {
+        // as the visitor they are: what the shared account uploaded isn't theirs
+        crate::f0cklib::may_read_item(st, req, item_id).await?
+    } else {
+        crate::f0cklib::may_access_item(st, Some(session), item_id).await?
+    };
+    if !found {
         return Ok(json_resp(&json!({ "success": false, "message": "Item not found" }), 404));
     }
     // Commenting subscribes, and the subscriptions lead back to the item
-    if !crate::f0cklib::has_item_link(st, session, item_id).await? {
+    if !session.guest && !crate::f0cklib::has_item_link(st, session, item_id).await? {
         return Ok(json_resp(&json!({ "success": false, "message": "Open this item through its link first, then try again" }), 403));
     }
 
@@ -539,7 +563,9 @@ async fn post_comment_inner(
     };
     tx.commit().await?;
 
-    if session.is_anon {
+    if session.guest {
+        crate::guest::log(st, req, session, "comment", Some(comment_id), json!({ "item_id": item_id, "parent_id": parent_id })).await;
+    } else if session.is_anon {
         log_anon_activity(st, req, "comment", Some(comment_id), Some(json!({ "item_id": item_id, "parent_id": parent_id }))).await;
     }
 
@@ -625,6 +651,11 @@ async fn post_comment_inner(
         }
     }
 
+    // (nobody reads the notifications of the guests' shared account)
+    if !notes.is_empty() {
+        let guests = crate::guest::account_id(st).await?;
+        notes.retain(|(u, _)| Some(*u) != guests);
+    }
     let non_bundle: Vec<&(i64, &str)> = notes.iter().filter(|(_, t)| *t != "upload_comment").collect();
     if !non_bundle.is_empty() {
         let mut q = Sql::new("INSERT INTO notifications (user_id, type, item_id, reference_id) VALUES ");
@@ -763,10 +794,13 @@ async fn post_comment_inner(
     });
     notify(st, "activity", &activity).await;
 
-    let sub =
+    let sub = if session.guest {
+        vec![]
+    } else {
         sql!("INSERT INTO comment_subscriptions (user_id, item_id) VALUES (", me, ", ", item_id, ") ON CONFLICT (user_id, item_id) DO NOTHING RETURNING 1")
             .fetch_all(&st.db)
-            .await?;
+            .await?
+    };
 
     let mut comment: Map<String, Value> = new_comment;
     comment.insert("user_id".into(), json!(session.id));
@@ -1535,7 +1569,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
 
     let session = r.session.filter(|s| !s.user.is_empty() || s.id > 0);
     let can_mod = session.is_some_and(|s| mod_comments(st, s));
-    let can_comment = session.is_some() && perms::can(st, session, P::Comment);
+    let can_comment = if r.session.is_none() { crate::guest::on(&cfg, P::Comment) } else { session.is_some() && perms::can(st, session, P::Comment) };
     let can_delete_own = session.is_some() && perms::can(st, session, P::CommentDelete);
     let can_report = session.is_some() && perms::can(st, session, P::Report);
     let locked = sql!("SELECT COALESCE(is_comments_locked, false) AS locked FROM items WHERE id = ", item_id)

@@ -54,7 +54,7 @@
 {%- set path = (url.pathname if (url is defined and url) else ("/" ~ s.item_id)) %}
 {%- set qs = (url.qs if (url is defined and url and url.qs) else {}) %}
 {%- set x = {
-  "path": path, "csrf": (csrf_token or ""), "item_id": s.item_id, "mod": s.can_mod, "signed_in": s.signed_in,
+  "path": path, "csrf": (csrf_token or ""), "item_id": s.item_id, "mod": s.can_mod, "signed_in": (s.signed_in or s.can_post),
   "banners": (comment_banner_enabled if comment_banner_enabled is defined else false),
   "max_length": (comment_max_length if comment_max_length is defined else none),
   "reply": (parse_int(qs.reply) if qs.reply else none), "quote": (parse_int(qs.quote) if qs.quote else none),

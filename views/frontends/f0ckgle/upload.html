@@ -16,7 +16,7 @@
       {% elif uploads_remaining == 0 %}{{ (t("upload_page.limit_reached")).replace("{limit}", upload_limit, 1) }}
       {% else %}{{ ((t("upload_page.limit_remaining")).replace("{remaining}", uploads_remaining, 1)).replace("{limit}", upload_limit, 1) }}{% endif %}
     </p>
-    {% if session %}
+    {% if session or guest_can.upload %}
     {% include "snippets/upload-form.html" %}
     <p class="nojs-only fg-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
     {% else %}

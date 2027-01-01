@@ -32,6 +32,7 @@
     "themes": {{ themes_json|safe }},
     "domain": {{ domain|string|tojson }},
     "mode": {% if (session is defined and session) %}{{ (session.mode or 0)|tojson }}{% else %}0{% endif %},
+    "guest_can": {{ guest_can|tojson }},
     "logged_in": {% if (session is defined and session) %}true{% else %}false{% endif %},
     "is_mod": {% if ((session is defined and session) and (session.admin or session.is_moderator)) %}true{% else %}false{% endif %},
     "csrf": {% if (session is defined and session) %}{{ (session.csrf_token or "")|string|tojson }}{% else %}""{% endif %},
@@ -431,7 +432,7 @@
         <span class="ig-empty-sub">{{ t("scroller.start_conversation") }}</span>
       </div>
     </div>
-    {% if (session is defined and session) %}
+    {% if (session is defined and session) or guest_can.comment %}
     <div id="comments-input-area">
       <div id="mention-dropdown"></div>
       <div id="reply-indicator">
@@ -439,7 +440,7 @@
         <button id="reply-cancel-btn" type="button" title="{{ t("scroller.close") }}"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="comment-input-row">
-        <img class="ig-self-avatar" src="{{ ("/a/" ~ session.avatar_file if session.avatar_file else (thumb_url(session.avatar) if session.avatar else "/a/default.png")) }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
+        <img class="ig-self-avatar" src="{{ ("/a/" ~ session.avatar_file if session.avatar_file else (thumb_url(session.avatar) if session.avatar else "/a/default.png")) if session else "/a/default.png" }}" alt="" data-on="error:img-fallback" data-fallback="/a/default.png">
         <div class="ig-input-shell">
           <textarea id="comment-input" rows="1" placeholder="{{ t("scroller.write_comment") }}"{% if comment_max_length %} maxlength="{{ comment_max_length }}"{% endif %}></textarea>
           <button id="comment-emoji-trigger" class="emoji-trigger" title="Emoji" type="button"><i class="fa-regular fa-face-smile"></i></button>
@@ -453,7 +454,7 @@
   </div>
 
   <!-- TAG SHEET — opened by the Tag action button: current tags, #search with suggestions -->
-  {% if (session is defined and session) %}
+  {% if (session is defined and session) or guest_can.tag %}
   <div id="tag-backdrop" class="scroller-backdrop ig-backdrop"></div>
   <div id="tag-bar" class="ig-sheet ig-tag-sheet" role="dialog" aria-label="{{ t("scroller.add_tag") }}">
     <div class="panel-handle"><div class="panel-handle-bar"></div></div>

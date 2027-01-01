@@ -1146,6 +1146,8 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
     ctx.insert("allow_comment_deletion".into(), json!(session.is_some_and(|s| crate::perms::can(st, Some(s), crate::perms::P::CommentDelete))));
     // The visitor may attach files to comments (the site's switch and their permissions)
     ctx.insert("allow_fileupload_comments".into(), json!(crate::perms::may_attach_to_comments(st, session)));
+    // What a visitor without an account may post (crate::guest)
+    ctx.insert("guest_can".into(), crate::guest::can_json(&cfg, session));
     // The visitor picks their uploads' visibility (upload form, their default in the settings):
     // admins always, members while the site lets them
     ctx.insert("allow_user_upload_visibility".into(), json!(crate::settings::may_choose_upload_visibility(&cfg, session)));
