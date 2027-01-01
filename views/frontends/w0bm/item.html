@@ -154,7 +154,7 @@
                     <a href="#login-modal" class="w0bm-favbtn" data-toggle="modal" data-target="#login-modal" aria-label="Login to favorite"><i class="fa fa-heart-o w0bm-pink"></i></a>
                 {% endif %}
                 </div>
-                <span id="uploader">{% if not is_anonymized %}contributed by <a class="w0bm-white{% if item.author_color %} w0bm-usercolor{% endif %}" href="/user/{{ (item.username or "")|lower }}"{% if item.author_color %} style="--user-color: {{ item.author_color }}"{% endif %}>{{ (item.author_display_name or item.username) }}</a>{% endif %}</span>
+                <span id="uploader">{% if not is_anonymized %}contributed by <a class="w0bm-white{% if item.author_color %} w0bm-usercolor{% endif %}" href="/user/{{ (item.username or "")|lower }}"{% if item.author_color %} style="--user-color: {{ item.author_color }}"{% endif %}>{{ (item.author_display_name or item.username) }}</a>{% if guest_upload %}{% from "snippets/guest-menu.html" import guest_menu %}{{ guest_menu("item", item.id) }}{% endif %}{% endif %}</span>
                 {% if enable_oc and item.is_oc %}<span class="w0bm-oc" title="Original Content">OC</span>{% endif %}
                 <time class="timeago" data-toggle="tooltip" data-placement="top" datetime="{{ item.timestamp.timefull }}" title="{{ item.timestamp.timefull }}">{{ item.timestamp.timeago }}</time>
                 {% if (can_manage_item or is_mod_or_admin) %}

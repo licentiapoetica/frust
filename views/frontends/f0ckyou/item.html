@@ -6,6 +6,7 @@
     changed (data-fy-live) from a fresh render of the page: no reload. It also adds the player keys,
     tag removal for mods; the comments are the shared part (snippets/comments.html, comments-shared.js).
     4chan proxy items have their own layout: f0ckm's. -#}
+{%- from "snippets/guest-menu.html" import guest_menu -%}
 {% if (item.is_chan or not item) %}
 {% include "item.html" %}
 {% else %}
@@ -100,7 +101,7 @@
         {% if (uploader and not is_anonymized) %}
         <a class="fy-owner-ava" href="/user/{{ uploader|lower|encode_uri_component }}">{{ fy.avatar(item.author_avatar_file, item.author_avatar, uploader_name, (item.author_color or "")) }}</a>
         <div class="fy-owner-text">
-          <a class="fy-owner-name{% if item.author_color %} fy-namecolor{% endif %}" href="/user/{{ uploader|lower|encode_uri_component }}"{% if item.author_color %} style="--user-color: {{ item.author_color }}"{% endif %}>{{ uploader_name }}</a>
+          {% if guest_upload %}<span class="f0ck-guest-row">{% endif %}<a class="fy-owner-name{% if item.author_color %} fy-namecolor{% endif %}" href="/user/{{ uploader|lower|encode_uri_component }}"{% if item.author_color %} style="--user-color: {{ item.author_color }}"{% endif %}>{{ uploader_name }}</a>{% if guest_upload %}{{ guest_menu("item", item.id) }}</span>{% endif %}
           <span class="fy-dim">@{{ uploader|lower }}</span>
         </div>
         {% else %}

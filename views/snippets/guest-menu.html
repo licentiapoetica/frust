@@ -1,0 +1,8 @@
+{#- The "?" next to a guest's name (server/src/routes/mod_guests.rs), for who may ban: what to do about
+    the address a post came from. gm_kind: comment or item, gm_id: its number. Opens by itself; with
+    JavaScript (guest-menu.js) the entries open dialogs in place and the menu says whether the address is
+    banned. comments.js builds the same markup (guestMenu in guest-menu.js). -#}
+{%- macro guest_menu(gm_kind, gm_id) -%}
+{%- set gm_page = "/mod/guest/" ~ gm_kind ~ "/" ~ gm_id -%}
+<details class="f0ck-guest" name="f0ck-guest" data-kind="{{ gm_kind }}" data-id="{{ gm_id }}"><summary title="Guest: ban, delete, other posts" aria-label="Menu of this guest">?</summary><span class="f0ck-guest-box"><a href="{{ gm_page }}#ban" rel="nofollow" data-guest-act="ban">Ban</a><a href="{{ gm_page }}#delete" rel="nofollow" data-guest-act="delete">Delete their posts</a><a href="{{ gm_page }}" rel="nofollow">Everything from this address</a></span></details>
+{%- endmacro -%}

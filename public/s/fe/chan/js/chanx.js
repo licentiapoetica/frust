@@ -1988,7 +1988,7 @@
   const onBoard = new Set(['settings', 'watcherToggle']); // the ones that work on every page
   document.addEventListener('keydown', e => {
     const c = combo(e);
-    if (!c || document.querySelector('dialog.f0ck-ask')) return;
+    if (!c || document.querySelector('dialog.f0ck-ask[open]')) return;
     if (gallery) {
       const g = { ArrowLeft: () => gallery.show(gallery.at - 1), ArrowRight: () => gallery.show(gallery.at + 1), Enter: () => gallery.show(gallery.at + 1), p: () => gallery.pause(), 'Ctrl+ArrowRight': () => gallery.slideshow(), 'Shift+ArrowRight': () => gallery.rotate(90), 'Shift+ArrowLeft': () => gallery.rotate(-90), 'Shift+j': () => gallery.jump(), Escape: closeGallery }[c];
       if (g) { e.preventDefault(); e.stopImmediatePropagation(); g(); return; }

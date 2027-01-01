@@ -352,6 +352,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     let owner = s::session_owner_name(Some(&session)).unwrap_or_else(|| session.user.clone());
     let manual = super::needs_approval(st, &session, &owner).await;
     // (guests share an account: theirs counts per address, below)
+    let audit_ip = if session.guest { crate::guest::stored_ip(cfg, req) } else { crate::security::storable_ip(cfg, &req.real_ip()) };
     let quota = (!manual && !session.guest && !perms::can(st, Some(&session), P::UploadUnlimited)).then(|| super::upload_quota(cfg));
     if let Some(limit) = quota {
         if super::count_recent_uploads(st, &owner).await? >= limit {
@@ -375,7 +376,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
         total_album_items,
         rating: effective_rating,
         tags,
-        audit_ip: crate::security::storable_ip(cfg, &req.real_ip()),
+        audit_ip,
         max_bytes: max,
         height: form.text("max_height").and_then(|h| h.trim().parse().ok()),
         quota,

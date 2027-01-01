@@ -6,6 +6,7 @@
     also adds keys and tag removal for mods. The comments are the shared part (snippets/comments.html,
     live through /s/js/comments-shared.js).
     4chan proxy items have their own layout: f0ckm's. -#}
+{%- from "snippets/guest-menu.html" import guest_menu -%}
 {% if (item.is_chan or not item) %}
 {% include "item.html" %}
 {% else %}
@@ -37,7 +38,7 @@
     {% if not fg_share %}
     <div class="fg-result-site">
       <span class="fg-fav fg-fav-letter">{{ ((uploader_name or domain)[:1])|upper }}</span>
-      <span class="fg-result-who">{% if (uploader and not is_anonymized) %}<a class="fg-result-name" href="/user/{{ uploader|lower|encode_uri_component }}">{{ uploader_name }}</a>{% else %}<span class="fg-result-name">{{ (uploader_name or domain) }}</span>{% endif %}<cite>https://{{ domain }}{% if fg_insearch %} &rsaquo; search &rsaquo; {{ search_ctx.q }}{% elif (tmp and tmp.tag) %} &rsaquo; tag &rsaquo; {{ tmp.tag|lower }}{% endif %} &rsaquo; {{ item_ref }}</cite></span>
+      <span class="fg-result-who">{% if (uploader and not is_anonymized) %}{% if guest_upload %}<span class="f0ck-guest-row">{% endif %}<a class="fg-result-name" href="/user/{{ uploader|lower|encode_uri_component }}">{{ uploader_name }}</a>{% if guest_upload %}{{ guest_menu("item", item.id) }}</span>{% endif %}{% else %}<span class="fg-result-name">{{ (uploader_name or domain) }}</span>{% endif %}<cite>https://{{ domain }}{% if fg_insearch %} &rsaquo; search &rsaquo; {{ search_ctx.q }}{% elif (tmp and tmp.tag) %} &rsaquo; tag &rsaquo; {{ tmp.tag|lower }}{% endif %} &rsaquo; {{ item_ref }}</cite></span>
     </div>
     <h1 class="fg-item-title" data-fg-live="title">{% if (enable_oc and item.is_oc) %}<span class="fg-label">OC</span> {% endif %}{{ fg_item_title }}</h1>
     {% endif %}

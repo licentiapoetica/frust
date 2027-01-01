@@ -41054,6 +41054,14 @@ body .item-layout-container.item-share-view .item-main-content {
   border-top: 1px solid var(--nav-border-color);
 }
 
+/* /mod/guest/<kind>/<id> (views/mod/guest.html) */
+.adm-guest-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+}
+
 .adm-board-leftovers {
   width: 100%;
   max-height: 480px;

@@ -141,6 +141,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("ban_user", "bans", "Banned user"),
     ("unban_user", "bans", "Unbanned user"),
     ("ban_ip", "bans", "Banned IP"),
+    ("guest_address", "bans", "Looked at a guest's address"),
     ("unban_ip", "bans", "Unbanned IP"),
     ("ban_fingerprint", "bans", "Banned fingerprint"),
     ("unban_fingerprint", "bans", "Unbanned fingerprint"),

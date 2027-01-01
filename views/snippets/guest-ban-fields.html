@@ -1,0 +1,17 @@
+{#- Macros for the bans of guests (server/src/routes/mod_guests.rs), on views/mod/guest.html and in the
+    dialogs of guest-menu-dialogs.html. `admin`: no limit on the length. -#}
+{%- macro duration(admin) %}
+<select name="duration" class="adm-text adm-select" aria-label="Ban duration">
+    {%- for d in [["10m", "10 minutes"], ["30m", "30 minutes"], ["1h", "1 hour"], ["6h", "6 hours"], ["12h", "12 hours"], ["24h", "1 day"], ["48h", "2 days"]] + ([["1w", "1 week"], ["1mo", "1 month"], ["1y", "1 year"], ["permanent", "Forever"]] if admin else []) %}
+    <option value="{{ d[0] }}"{% if d[0] == "24h" %} selected{% endif %}>{{ d[1] }}</option>
+    {%- endfor %}
+    <option value="custom">Custom</option>
+</select>
+<input type="text" name="duration_custom" class="adm-text ban-duration-custom" placeholder="e.g. 90m, 36h{% if admin %}, 2w, 3mo{% endif %}" aria-label="Custom ban duration" maxlength="32">
+{%- endmacro %}
+{%- macro spans() %}
+<option value="1">the last hour</option>
+<option value="24">the last day</option>
+<option value="168">the last week</option>
+<option value="all">ever</option>
+{%- endmacro %}

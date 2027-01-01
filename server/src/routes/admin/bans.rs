@@ -318,60 +318,73 @@ async fn hardware_unban(st: AppState, mut req: Req) -> Res {
 
 async fn ip_ban(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
-    let cfg = st.cfg();
     let duration = requested_duration(&body);
     if let Some(msg) = mod_duration_error(req.session().map(|s| s.admin).unwrap_or(false), duration.as_deref()) {
         return refuse(msg);
     }
     let r = async {
         let ip = body_str(&body, "ip").filter(|s| !s.is_empty()).ok_or_else(|| anyhow::anyhow!("Missing IP address"))?;
-        let expires = ban_expiry(duration.as_deref())?;
-        // A range (198.51.100.0/24). It isn't one person's address: stored as it is, even with
-        // hashing on (a hash couldn't be matched against a visitor's address)
-        // (a subnet from the failed logins comes hashed: matched by the hash of the visitor's own one)
-        let hashed_subnet = crate::security::is_subnet_hash(&ip);
-        let subnet = (if hashed_subnet { None } else { crate::security::Subnet::parse(&ip) }).transpose().map_err(|e| anyhow::anyhow!(e))?;
-        if let Some(msg) = subnet.filter(|_| !req.session().is_some_and(|s| s.admin)).and_then(|n| n.too_big_for_mods()) {
-            anyhow::bail!(msg);
-        }
-        let ip = match subnet {
-            Some(n) => n.single().map(|a| a.to_string()).unwrap_or_else(|| n.to_string()),
-            None => crate::security::plain_addr(&ip).map(|a| a.to_string()).unwrap_or(ip),
-        };
-        let subnet = subnet.filter(|n| n.single().is_none());
-        if subnet.is_some_and(|n| n.contains(&req.real_ip())) {
-            anyhow::bail!("Your own address is in this range.");
-        }
-        if subnet.is_none() && crate::security::is_own_ip(&cfg, &req, &ip) {
-            anyhow::bail!(if hashed_subnet { "Your own address is in this subnet." } else { "This is your own address." });
-        }
-        // Already a stored hash (banned from the IP list) or a raw address typed by the moderator
-        let is_hash = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
-        let ip_hash = match subnet {
-            Some(_) => None,
-            None if hashed_subnet => None,
-            None if is_hash => Some(ip.to_lowercase()),
-            None => Some(crate::security::hash_ip(&cfg, &ip)),
-        };
-        // With hashing on, the raw address is never persisted, not even in the ban list
-        let stored = ip_hash.clone().filter(|_| is_hash || crate::settings::hash_user_ips(&cfg)).unwrap_or_else(|| ip.clone());
-        let reason = body_str(&body, "reason").filter(|r| !r.is_empty()).unwrap_or_else(|| "Banned by moderator".into());
-        let exp_bind: crate::db::Bind = expires.into();
-        sql!(
-            "INSERT INTO banned_ips (ip, ip_hash, subnet, banned_by, reason, expires_at) VALUES (", stored, ", ", ip_hash.clone(), ", ", subnet.map(|n| n.to_string()), "::text::cidr, ", sid(&req) as i32, ", ",
-            reason.clone(), ", ", exp_bind,
-            ") ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by, ip_hash = EXCLUDED.ip_hash"
-        )
-        .execute(&st.db)
-        .await?;
-        crate::audit::log(&st, sid(&req), "ban_ip", "ip", None, json!({ "ip": ip, "reason": body.get("reason"), "duration": duration })).await;
-        // Broadcast the ban to live SSE clients
-        let payload = json!({ "ip": ip, "ipHash": ip_hash, "subnet": subnet.map(|n| n.to_string()), "reason": prefix(&reason, 300), "expires": iso(expires) });
-        let _ = sql!("SELECT pg_notify('bans', ", payload.to_string(), ")").execute(&st.db).await;
+        ban_address(&st, &req, &ip, body_str(&body, "reason"), duration.as_deref(), None).await?;
         Ok(json!({ "success": true }))
     }
     .await;
     answer(r)
+}
+
+/// Ban an address, the hash of one, a range or a hashed subnet from the site. `post`: the guest's post
+/// it was banned for (mod_guests.rs). The error: why not.
+pub(crate) async fn ban_address(st: &AppState, req: &Req, ip: &str, reason: Option<String>, duration: Option<&str>, post: Option<&str>) -> anyhow::Result<()> {
+    let cfg = st.cfg();
+    let ip = ip.to_string();
+    let expires = ban_expiry(duration)?;
+    // A range (198.51.100.0/24). It isn't one person's address: stored as it is, even with
+    // hashing on (a hash couldn't be matched against a visitor's address)
+    // (a subnet from the failed logins comes hashed: matched by the hash of the visitor's own one)
+    let hashed_subnet = crate::security::is_subnet_hash(&ip);
+    let subnet = (if hashed_subnet { None } else { crate::security::Subnet::parse(&ip) }).transpose().map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(msg) = subnet.filter(|_| !req.session().is_some_and(|s| s.admin)).and_then(|n| n.too_big_for_mods()) {
+        anyhow::bail!(msg);
+    }
+    let ip = match subnet {
+        Some(n) => n.single().map(|a| a.to_string()).unwrap_or_else(|| n.to_string()),
+        None => crate::security::plain_addr(&ip).map(|a| a.to_string()).unwrap_or(ip),
+    };
+    let subnet = subnet.filter(|n| n.single().is_none());
+    if subnet.is_some_and(|n| n.contains(&req.real_ip())) {
+        anyhow::bail!("Your own address is in this range.");
+    }
+    if subnet.is_none() && crate::security::is_own_ip(&cfg, req, &ip) {
+        anyhow::bail!(if hashed_subnet { "Your own address is in this subnet." } else { "This is your own address." });
+    }
+    // Already a stored hash (banned from the IP list) or a raw address typed by the moderator
+    let is_hash = ip.len() == 64 && ip.bytes().all(|b| b.is_ascii_hexdigit());
+    let ip_hash = match subnet {
+        Some(_) => None,
+        None if hashed_subnet => None,
+        None if is_hash => Some(ip.to_lowercase()),
+        None => Some(crate::security::hash_ip(&cfg, &ip)),
+    };
+    // With hashing on, the raw address is never persisted, not even in the ban list
+    let stored = ip_hash.clone().filter(|_| is_hash || crate::settings::hash_user_ips(&cfg)).unwrap_or_else(|| ip.clone());
+    let asked = json!(reason);
+    let reason = reason.filter(|r| !r.is_empty()).unwrap_or_else(|| "Banned by moderator".into());
+    let exp_bind: crate::db::Bind = expires.into();
+    sql!(
+        "INSERT INTO banned_ips (ip, ip_hash, subnet, banned_by, reason, expires_at) VALUES (", stored, ", ", ip_hash.clone(), ", ", subnet.map(|n| n.to_string()), "::text::cidr, ", sid(req) as i32, ", ",
+        reason.clone(), ", ", exp_bind,
+        ") ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by, ip_hash = EXCLUDED.ip_hash"
+    )
+    .execute(&st.db)
+    .await?;
+    let mut details = json!({ "ip": ip, "reason": asked, "duration": duration });
+    if let Some(p) = post {
+        details["post"] = json!(p);
+    }
+    crate::audit::log(st, sid(req), "ban_ip", "ip", None, details).await;
+    // Broadcast the ban to live SSE clients
+    let payload = json!({ "ip": ip, "ipHash": ip_hash, "subnet": subnet.map(|n| n.to_string()), "reason": prefix(&reason, 300), "expires": iso(expires) });
+    let _ = sql!("SELECT pg_notify('bans', ", payload.to_string(), ")").execute(&st.db).await;
+    Ok(())
 }
 
 async fn ip_unban(st: AppState, mut req: Req) -> Res {

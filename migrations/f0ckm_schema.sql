@@ -4327,12 +4327,14 @@ CREATE TABLE IF NOT EXISTS anon_activity_log (
     ip VARCHAR(128),
     user_agent TEXT,
     details JSONB,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    subnet VARCHAR(128)
 );
 
 CREATE INDEX IF NOT EXISTS idx_anon_act_user_id ON anon_activity_log (user_id);
 CREATE INDEX IF NOT EXISTS idx_anon_act_action ON anon_activity_log (action);
 CREATE INDEX IF NOT EXISTS idx_anon_act_ip ON anon_activity_log (ip);
+CREATE INDEX IF NOT EXISTS idx_anon_act_subnet ON anon_activity_log (subnet);
 CREATE INDEX IF NOT EXISTS idx_anon_act_created ON anon_activity_log (created_at);
 CREATE INDEX IF NOT EXISTS idx_anon_activity_hw ON anon_activity_log(hw_fingerprint);
 

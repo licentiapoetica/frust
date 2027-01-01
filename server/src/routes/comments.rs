@@ -543,7 +543,7 @@ async fn post_comment_inner(
         return Ok(r);
     }
 
-    let audit_ip = resolve_audit_ip(&cfg, req);
+    let audit_ip = if session.guest { crate::guest::stored_ip(&cfg, req) } else { resolve_audit_ip(&cfg, req) };
     let mut q = Sql::new("INSERT INTO comments (item_id, user_id, parent_id, content, ip, guest_name");
     if video_time.is_some() {
         q.push(", video_time");
@@ -1628,6 +1628,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
         list.sort_unstable();
     }
 
+    let can_ban = perms::can(st, session, P::ModBan);
     let view = |c: &Row| -> Value {
         let id = c.i64("id").unwrap_or(0);
         let content = c.str("content").unwrap_or("").to_string();
@@ -1681,6 +1682,8 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             "backlinks": backlinks.get(&id).cloned().unwrap_or_default(),
             "replied_by": replied_by.get(&id).cloned().unwrap_or_default(),
             "can_delete": can_mod || (own && can_delete_own),
+            // the "?" next to a guest's name (snippets/guest-menu.html)
+            "guest_menu": can_ban && c.str("username") == Some(crate::guest::LOGIN),
             "can_report": can_report && !own,
             "replies": [],
         })
