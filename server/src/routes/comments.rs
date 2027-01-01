@@ -1634,7 +1634,12 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             return Value::Null;
         }
         let anon = c.get("is_anon").map(crate::config::truthy).unwrap_or(false);
-        let author = crate::name_menu::Author { user: c.str("username").unwrap_or(""), id: c.i64("user_id"), anon };
+        let author = crate::name_menu::Author {
+            user: c.str("username").unwrap_or(""),
+            id: c.i64("user_id"),
+            anon,
+            guest: c.str("anon_short_fingerprint") == Some(crate::guest::SHORT_FINGERPRINT),
+        };
         crate::name_menu::entries(st, &tr, session, &author, "comment", id)
     };
     let view = |c: &Row| -> Value {

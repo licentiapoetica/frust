@@ -22,6 +22,8 @@ pub struct Author<'a> {
     pub id: Option<i64>,
     /// Shown without their name: a guest, or an anonymous passkey account
     pub anon: bool,
+    /// A guest of the shared account (crate::guest), known by their address only
+    pub guest: bool,
 }
 
 /// The entries for a post (`kind`: comment or item, `id`), `null` when the viewer has none.
@@ -46,10 +48,8 @@ pub fn entries(st: &AppState, tr: &Translator, viewer: Option<&Session>, a: &Aut
     if staff {
         let page = format!("/mod/history/{kind}/{id}");
         list.push(json!({ "label": tr.t("name_menu.history"), "href": page, "staff": true }));
-        list.push(json!({ "label": tr.t("name_menu.ban"), "href": format!("{page}#ban"), "act": "ban" }));
-        if a.anon {
-            list.push(json!({ "label": tr.t("name_menu.delete"), "href": format!("{page}#delete"), "act": "delete" }));
-        }
+        let ban = if a.guest { "name_menu.ban_ip" } else { "name_menu.ban" };
+        list.push(json!({ "label": tr.t(ban), "href": format!("{page}#ban"), "act": "ban" }));
     }
     if list.is_empty() { Value::Null } else { json!(list) }
 }
@@ -85,7 +85,7 @@ pub async fn for_item(st: &AppState, data: &mut Value, lang: &str, real: Option<
     if guest && !row.bool("address") {
         return;
     }
-    let author = Author { user: &user, id: row.i64("id"), anon: guest || row.bool("anon") };
+    let author = Author { user: &user, id: row.i64("id"), anon: guest || row.bool("anon"), guest };
     data["item_menu"] = entries(st, &st.i18n.translator(lang), real.filter(|s| !s.user.is_empty()), &author, "item", i64::from(id));
 }
 

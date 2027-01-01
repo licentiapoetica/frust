@@ -1169,6 +1169,6 @@
     "message": "Bericht sturen",
     "history": "Berichtgeschiedenis tonen",
     "ban": "Bannen",
-    "delete": "Berichten verwijderen"
+    "ban_ip": "IP bannen"
   }
 }

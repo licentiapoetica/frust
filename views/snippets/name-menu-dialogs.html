@@ -14,13 +14,3 @@
         <div class="f0ck-ask-buttons"><button type="button" class="f0ck-ask-no" data-who-close>Cancel</button><button type="submit" class="f0ck-ask-yes">Ban</button></div>
     </form>
 </dialog>
-{% if gd_delete %}
-<dialog class="f0ck-ask f0ck-who-dialog" data-who-dialog="delete" aria-label="Delete their posts">
-    <form class="f0ck-ask-form" method="post" action="/api/v2/posters/delete">
-        <p class="f0ck-ask-text">Delete what they posted</p>
-        <label class="f0ck-who-field">Comments, uploads and tags of<select name="hours">{{ spans() }}</select></label>
-        <p class="f0ck-ask-problem" role="alert" hidden></p>
-        <div class="f0ck-ask-buttons"><button type="button" class="f0ck-ask-no" data-who-close>Cancel</button><button type="submit" class="f0ck-ask-yes">Delete</button></div>
-    </form>
-</dialog>
-{% endif %}

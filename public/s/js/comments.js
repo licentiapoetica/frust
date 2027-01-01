@@ -2340,7 +2340,7 @@ class CommentSystem {
                 : '<span class="comment-author">System</span>');
 
         // the small arrow next to the name (name-menu.js)
-        const nameMenu = isAnonGuest ? '' : (window.f0ckNameMenu?.('comment', comment.id, { user: comment.username, uid: comment.user_id, anon: !!isAnon }) || '');
+        const nameMenu = isAnonGuest ? '' : (window.f0ckNameMenu?.('comment', comment.id, { user: comment.username, uid: comment.user_id, anon: !!isAnon, guest: comment.anon_short_fingerprint === 'guest' }) || '');
 
         const anonDataAttrs = isAnon ? '' : `data-username="${comment.username}" data-display="${this.escapeHtml(comment.display_name || '')}"`;
 
