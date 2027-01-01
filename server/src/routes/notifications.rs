@@ -65,7 +65,7 @@ fn select_head(nsfl: i32) -> crate::db::Sql {
     sql!(
         r#"SELECT n.id, n.type, n.item_id, i.slug as item_slug, n.reference_id, n.created_at, n.is_read, n.data,
                COALESCE(u.user, 'System') as from_user,
-               COALESCE(uo.display_name, '') as from_display_name,
+               COALESCE(c.guest_name, uo.display_name, '') as from_display_name,
                COALESCE(u.id, 0) as from_user_id,
                uo.username_color,
                CASE WHEN c.is_deleted THEN NULL ELSE c.content END as comment_content,
@@ -1323,7 +1323,9 @@ impl CommentEvent {
             for (k, v) in m.iter_mut() {
                 match k.as_str() {
                     "username" => *v = json!("anonymous"),
-                    "display_name" | "username_color" | "avatar" | "avatar_file" | "banner_file" | "item_username" | "user_id" => *v = Value::Null,
+                    "display_name" | "guest_name" | "username_color" | "avatar" | "avatar_file" | "banner_file" | "item_username" | "user_id" => {
+                        *v = Value::Null
+                    }
                     _ => {}
                 }
             }
@@ -1358,9 +1360,12 @@ impl CommentEvent {
 async fn enrich_activity(st: &AppState, data: &mut Value) {
     let uid = crate::config::as_int(&data["user_id"]).and_then(|u| i32::try_from(u).ok());
     let iid = crate::config::as_int(&data["item_id"]).and_then(|u| i32::try_from(u).ok());
+    let cid = crate::config::as_int(&data["id"]).and_then(|u| i32::try_from(u).ok());
     let details = match uid {
         Some(uid) => sql!(
-            r#"SELECT u.id as user_id, u.user as username, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name, uo.banner_file, uo.banner_position, uo.banner_size, uo.banner_repeat, i.mime, i.slug as item_slug, COALESCE(i.visibility, 0) as visibility, LOWER(i.username) as item_username,
+            r#"SELECT u.id as user_id, u.user as username, uo.avatar, uo.avatar_file, uo.username_color, COALESCE((SELECT c.guest_name FROM comments c WHERE c.user_id = u.id AND c.id = "#,
+            cid,
+            r#"), uo.display_name) as display_name, uo.banner_file, uo.banner_position, uo.banner_size, uo.banner_repeat, i.mime, i.slug as item_slug, COALESCE(i.visibility, 0) as visibility, LOWER(i.username) as item_username,
             (SELECT tag_id FROM tags_assign WHERE item_id = i.id AND tag_id IN (1, 2) LIMIT 1) as tag_id
             FROM "user" u
             LEFT JOIN user_options uo ON u.id = uo.user_id

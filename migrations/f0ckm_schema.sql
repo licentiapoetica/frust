@@ -935,7 +935,8 @@ CREATE TABLE public.comments (
     updated_at timestamp with time zone,
     vote_score integer DEFAULT 0,
     is_pinned boolean DEFAULT false,
-    video_time numeric(10,3)
+    video_time numeric(10,3),
+    guest_name character varying(40)
 );
 
 

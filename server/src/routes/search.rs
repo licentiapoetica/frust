@@ -489,7 +489,7 @@ fn search_sql(q: &query::Query, viewer: &query::Viewer, vis: &Sql, related_id: O
     sel.push(&format!(
         "(SELECT t.tag FROM tags_assign ta JOIN tags t ON t.id = ta.tag_id WHERE ta.item_id = items.id AND t.normalized NOT IN {rating} ORDER BY t.tag LIMIT 1)) AS tag, \
          {} AS display_name, au.avatar, au.avatar_file, \
-         CASE WHEN strpos(items.username, ':') > 0 THEN COALESCE(items.chat_name, items.username) ELSE items.username END AS uploader_name ",
+         CASE WHEN strpos(items.username, ':') > 0 OR items.username = 'anonymous' THEN COALESCE(items.chat_name, items.username) ELSE items.username END AS uploader_name ",
         crate::f0cklib::shown_name_sql("au.display_name", "items")
     ));
     // the uploader's display name and avatar (one user, by name or login)

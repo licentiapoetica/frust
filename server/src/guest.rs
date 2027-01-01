@@ -158,7 +158,10 @@ pub async fn enter(st: &AppState, req: &Req, p: P, token: Option<&str>) -> anyho
     if token.is_some_and(|t| !matches!(t.trim(), "" | "undefined" | "null")) {
         return refuse(401, "You are no longer logged in. Reload the page.");
     }
-    Ok(Ok(Session { id: account(st).await?, ..blank() }))
+    let cfg = st.cfg();
+    let name = cfg.truthy("guest_posting.names").then(|| crate::guest_names::of(&cfg, &req.real_ip()));
+    let shown = name.clone().or(blank().display_name);
+    Ok(Ok(Session { id: account(st).await?, guest_name: name, display_name: shown, ..blank() }))
 }
 
 /// Counts a guest's post against their address; the attempt to take back when it comes to
@@ -367,6 +370,53 @@ mod tests {
         let s = crate::session::Session { user: "anonymous".into(), is_anon: true, ..Default::default() };
         assert!(!s.is_called("anonymous"));
         assert!(crate::session::Session { user: "Bob".into(), ..Default::default() }.is_called("bob"));
+        t.finish().await;
+    }
+
+    /// "Names for guests": one name per address, on comments and uploads; off, nobody has one. Who
+    /// doesn't see names doesn't see these.
+    #[tokio::test]
+    async fn guests_have_names() {
+        let Some(t) = with_guests(|c| c["guest_posting"]["names"] = true.into()).await else { return };
+        let dir = t.scratch_storage();
+        for text in ["one", "two"] {
+            assert_eq!(comment(&t, text).await.status, 200);
+        }
+        assert_eq!(one::<i64>(&t, "SELECT count(DISTINCT guest_name) FROM comments WHERE guest_name IS NOT NULL").await, 1);
+        let name = one::<String>(&t, "SELECT guest_name FROM comments WHERE guest_name IS NOT NULL LIMIT 1").await;
+        let p = upload(&t, GIF, &[]).await;
+        assert_eq!(p.status, 200, "{}", p.body);
+        let (id, kept): (i32, String) =
+            sqlx::query_as("SELECT id, chat_name FROM items WHERE username = 'anonymous' ORDER BY id DESC LIMIT 1").fetch_one(t.db()).await.unwrap();
+        assert_eq!(kept, name);
+        sqlx::query("UPDATE items SET active = true WHERE id = $1").bind(id).execute(t.db()).await.unwrap();
+        for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            let p = t.get("/2", Some(&format!("frontend={f}"))).await;
+            assert!(p.body.contains(&name), "{f}: the comment");
+            let p = t.get(&format!("/{id}"), Some(&format!("frontend={f}"))).await;
+            assert!(p.body.contains(&name), "{f}: the upload");
+        }
+        for page in ["/api/comments/2", "/activity?json=true"] {
+            let p = t.get(page, None).await;
+            assert!(p.body.contains(&name), "{page}: {} {}", p.status, p.body);
+        }
+        std::fs::remove_dir_all(dir).ok();
+        t.finish().await;
+
+        let hidden = with_guests(|c| {
+            c["guest_posting"]["names"] = true.into();
+            c["main"]["guest_anonymize"] = true.into();
+        });
+        let Some(t) = hidden.await else { return };
+        assert_eq!(comment(&t, "one").await.status, 200);
+        for page in ["/2", "/api/comments/2", "/activity?json=true"] {
+            assert!(!t.get(page, None).await.body.contains(&name), "{page}");
+        }
+        t.finish().await;
+
+        let Some(t) = with_guests(|_| {}).await else { return };
+        assert_eq!(comment(&t, "one").await.status, 200);
+        assert_eq!(one::<i64>(&t, "SELECT count(*) FROM comments WHERE guest_name IS NOT NULL").await, 0);
         t.finish().await;
     }
 

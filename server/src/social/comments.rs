@@ -50,7 +50,7 @@ async fn fetch_comments(st: &AppState, item_id: i64, sort: Sort) -> anyhow::Resu
         r#"SELECT
                 c.id, c.parent_id, c.content, c.created_at, c.vote_score, c.is_deleted,
                 COALESCE(c.is_pinned, false) as is_pinned,
-                c.video_time,
+                c.video_time, c.guest_name,
                 u.user as username, u.id as user_id, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name, uo.banner_file, uo.banner_position, uo.banner_size, uo.banner_repeat,
                 (SELECT count(*) FROM comments r WHERE r.parent_id = c.id) as reply_count,
                 ai.fingerprint as anon_fingerprint
@@ -69,7 +69,8 @@ async fn fetch_comments(st: &AppState, item_id: i64, sort: Sort) -> anyhow::Resu
         if let Some(fp) = c.str("anon_fingerprint").filter(|f| !f.is_empty()).map(str::to_string) {
             c.insert("is_anon".into(), json!(true));
             c.insert("username".into(), json!("anonymous"));
-            c.insert("display_name".into(), json!("Anonymous"));
+            let name = c.str("guest_name").unwrap_or("Anonymous").to_string();
+            c.insert("display_name".into(), json!(name));
             c.insert("anon_short_fingerprint".into(), json!(js_slice(&fp, 7, 15)));
         }
         // The full fingerprint is the ban key of the identity: only the short form leaves the server
@@ -125,8 +126,8 @@ pub async fn get_comment(st: &AppState, id: i64, process: bool) -> Option<Row> {
         r#"SELECT
                 c.id, c.parent_id, c.item_id, c.content, c.created_at, c.vote_score, c.is_deleted,
                 COALESCE(c.is_pinned, false) as is_pinned,
-                c.video_time,
-                u.user as username, u.id as user_id, uo.avatar, uo.avatar_file, uo.username_color, uo.display_name, uo.banner_file, uo.banner_position, uo.banner_size, uo.banner_repeat
+                c.video_time, c.guest_name,
+                u.user as username, u.id as user_id, uo.avatar, uo.avatar_file, uo.username_color, COALESCE(c.guest_name, uo.display_name) as display_name, uo.banner_file, uo.banner_position, uo.banner_size, uo.banner_repeat
             FROM comments c
             JOIN "user" u ON c.user_id = u.id
             LEFT JOIN user_options uo ON uo.user_id = u.id
@@ -384,7 +385,7 @@ pub async fn hide_names_in(st: &AppState, rows: &mut [Row], key: &str) {
 /// and, with the avatar's number, names them. The names in its text: [`hide_names`].
 pub fn anonymize(mut c: Row, viewer: Option<i64>) -> Row {
     let own = viewer.is_some_and(|v| v != 0 && c.i64("user_id") == Some(v));
-    for k in ["banner_file", "banner_position", "banner_size", "banner_repeat", "anon_short_fingerprint"] {
+    for k in ["banner_file", "banner_position", "banner_size", "banner_repeat", "anon_short_fingerprint", "guest_name"] {
         c.shift_remove(k);
     }
     if !own {

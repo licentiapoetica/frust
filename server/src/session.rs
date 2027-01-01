@@ -119,6 +119,9 @@ pub struct Session {
     /// A visitor without an account who is posting (crate::guest); never a logged-in session
     #[serde(skip)]
     pub guest: bool,
+    /// The name their address gives them (crate::guest_names), when the site has that on
+    #[serde(skip)]
+    pub guest_name: Option<String>,
     pub fingerprint: Option<String>,
     pub anon_login: Option<String>,
     pub can_chan: bool,

@@ -544,11 +544,22 @@ async fn post_comment_inner(
     }
 
     let audit_ip = resolve_audit_ip(&cfg, req);
-    let mut q = Sql::new("INSERT INTO comments (item_id, user_id, parent_id, content, ip");
+    let mut q = Sql::new("INSERT INTO comments (item_id, user_id, parent_id, content, ip, guest_name");
     if video_time.is_some() {
         q.push(", video_time");
     }
-    q.push(") VALUES (").bind(item_id).push(", ").bind(me).push(", ").bind(parent_id).push(", ").bind(content.as_str()).push(", ").bind(audit_ip);
+    q.push(") VALUES (")
+        .bind(item_id)
+        .push(", ")
+        .bind(me)
+        .push(", ")
+        .bind(parent_id)
+        .push(", ")
+        .bind(content.as_str())
+        .push(", ")
+        .bind(audit_ip)
+        .push(", ")
+        .bind(session.guest_name.clone());
     if let Some(vt) = video_time {
         q.push(", ").bind(vt).push("::numeric");
     }
@@ -730,8 +741,11 @@ async fn post_comment_inner(
     let banner_repeat = pick("banner_repeat", &session.banner_repeat);
     let slugs = enable_item_slugs(&cfg);
     let item_slug = if slugs && crate::config::truthy(&iv("slug")) { iv("slug") } else { Value::Null };
-    let display_name =
-        if session.is_anon { json!("Anonymous") } else { session.display_name.clone().filter(|d| !d.is_empty()).map(Value::String).unwrap_or(Value::Null) };
+    let display_name = if session.is_anon {
+        json!(session.guest_name.as_deref().unwrap_or("Anonymous"))
+    } else {
+        session.display_name.clone().filter(|d| !d.is_empty()).map(Value::String).unwrap_or(Value::Null)
+    };
     let fp = session.fingerprint.clone().filter(|f| !f.is_empty());
     let short_fp = fp.as_deref().map(|f| f.chars().skip(7).take(8).collect::<String>());
 
@@ -759,6 +773,7 @@ async fn post_comment_inner(
         "files": activity_files,
         "is_anon": session.is_anon,
         "anon_short_fingerprint": short_fp,
+        "guest_name": session.guest_name,
         // the poll is per viewer: the pages fetch it (GET /api/polls/:id)
         "poll_id": poll_id,
     });
@@ -791,6 +806,7 @@ async fn post_comment_inner(
         "is_long": is_long(&content, activity_files.len()),
         "is_anon": session.is_anon,
         "anon_short_fingerprint": short_fp,
+        "guest_name": session.guest_name,
     });
     notify(st, "activity", &activity).await;
 
@@ -805,6 +821,7 @@ async fn post_comment_inner(
     let mut comment: Map<String, Value> = new_comment;
     comment.insert("user_id".into(), json!(session.id));
     comment.insert("username_color".into(), session.username_color.clone().filter(|c| !c.is_empty()).map(Value::String).unwrap_or(Value::Null));
+    comment.insert("guest_name".into(), json!(session.guest_name));
     comment.insert("content".into(), json!(content));
     comment.insert("files".into(), Value::Array(activity_files));
     comment.insert("banner_file".into(), banner_file);
@@ -1254,7 +1271,7 @@ async fn activity_inner(st: &AppState, req: &Req) -> anyhow::Result<axum::respon
                     uo.banner_size,
                     uo.banner_repeat,
                     uo.username_color,
-                    uo.display_name
+                    COALESCE(c.guest_name, uo.display_name) as display_name
                 FROM comments c
                 LEFT JOIN items i ON c.item_id = i.id
                 LEFT JOIN "user" u ON c.user_id = u.id
@@ -1648,7 +1665,7 @@ pub(crate) async fn comment_section(st: &AppState, r: &SectionReq<'_>, item_id: 
             "is_anon": anon,
             "own": own,
             "username": if anon { Value::Null } else { c.get("username").cloned().unwrap_or(Value::Null) },
-            "name": if anon { json!("anonymous") } else { json!(c.str("display_name").filter(|d| !d.is_empty()).or(c.str("username")).unwrap_or("")) },
+            "name": if anon { json!(c.str("guest_name").filter(|_| !anonymized).unwrap_or("anonymous")) } else { json!(c.str("display_name").filter(|d| !d.is_empty()).or(c.str("username")).unwrap_or("")) },
             "username_color": if anon { Value::Null } else { c.get("username_color").cloned().unwrap_or(Value::Null) },
             "avatar_src": avatar,
             "banner": banner.map(|b| json!({ "file": b, "position": pos, "size": size, "repeat": repeat })),

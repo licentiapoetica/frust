@@ -26,6 +26,7 @@ mod fonts;
 mod gate;
 mod geocode;
 mod guest;
+mod guest_names;
 mod hidden_items;
 mod http;
 mod i18n;
