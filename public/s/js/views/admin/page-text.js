@@ -16,7 +16,7 @@
   var count = part('count');
   var status = part('status');
   var draftBar = part('draft');
-  var colorBar = part('colors');
+  var sizeField = part('size-own');
   var saveBtn = form.querySelector('button[type="submit"]');
   var DRAFT = 'f0ck_page_text_draft_' + page;
   var MODE = 'f0ck_page_text_mode';
@@ -149,24 +149,43 @@
     replace(s, e, out, s, s + out.length);
   }
 
-  // [color=…]text[/color] around the selection; in the place of the colour it has. '': none
-  function color(value) {
+  // [color=…]text[/color] or [size=…]text[/size] around the selection; in the place of the one it
+  // has, also with other marks between ([size=150]**text**[/size]). value '': none
+  function tag(name, value) {
     var s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
     while (s < e && /\s/.test(v[s])) s++;
     while (e > s && /\s/.test(v[e - 1])) e--;
-    var open = value ? '[color=' + value + ']' : '', close = value ? '[/color]' : '';
-    var before = /\[color=[^\]\n]*\]$/i.exec(v.slice(0, s)), after = /^\[\/color\]/i.exec(v.slice(e));
+    var open = value ? '[' + name + '=' + value + ']' : '', close = value ? '[/' + name + ']' : '';
+    var own = new RegExp('\\[' + name + '=[^\\]\\n]*\\]|\\[/' + name + '\\]', 'gi');
+    function bare(t) { return t.replace(own, ''); }
     var text = v.slice(s, e);
-    function bare(t) { return t.replace(/\[color=[^\]\n]*\]|\[\/color\]/gi, ''); }
     if (text.indexOf('\n') >= 0) {
       putParts(s, e, eachLine(text), function (t) { return open + bare(t) + close; });
       return;
     }
-    if (!value && !text && !before) return;
+    var before = /(?:\[(?:color|size)=[^\]\n]*\]|[*~])*$/i.exec(v.slice(0, s))[0];
+    var after = /^(?:\[\/(?:color|size)\]|[*~])*/i.exec(v.slice(e))[0];
+    if (bare(before) === before || bare(after) === after) before = after = '';
+    if (!value && !before && bare(text) === text) return;
     text = bare(text);
-    var from = before && after ? s - before[0].length : s;
-    var to = before && after ? e + after[0].length : e;
-    replace(from, to, open + text + close, from + open.length, from + open.length + text.length);
+    var lead = bare(before) + open;
+    var from = s - before.length;
+    replace(from, e + after.length, lead + text + close + bare(after), from + lead.length, from + lead.length + text.length);
+  }
+  function ownSize() {
+    var n = Math.round(Number(sizeField.value));
+    if (!n) return;
+    n = Math.min(400, Math.max(50, n));
+    sizeField.value = n;
+    tag('size', n === 100 ? '' : String(n));
+  }
+  // The rows of colours and sizes under the buttons: one at a time
+  function toggleRow(name) {
+    ['colors', 'sizes'].forEach(function (n) {
+      var row = part(n);
+      row.hidden = n !== name || !row.hidden;
+      root.querySelector('[data-pt-cmd="' + n + '"]').setAttribute('aria-expanded', String(!row.hidden));
+    });
   }
 
   // The whole lines the selection touches
@@ -237,10 +256,9 @@
     ol: function () { prefix(/^(\s*)\d+[.)]\s+/, ANY_LIST, function (n) { return n + '. '; }); },
     quote: function () { prefix(/^(\s*)>\s?/, /^(\s*)/, function () { return '>'; }); },
     link: link,
-    colors: function () {
-      colorBar.hidden = !colorBar.hidden;
-      root.querySelector('[data-pt-cmd="colors"]').setAttribute('aria-expanded', String(!colorBar.hidden));
-    },
+    colors: function () { toggleRow('colors'); },
+    sizes: function () { toggleRow('sizes'); },
+    ownsize: ownSize,
     image: openPick,
     closepick: function () { pick.close(); },
     table: function () { block(TABLE, 2, 8); },
@@ -441,10 +459,14 @@
   // The field keeps the cursor when a button is clicked
   form.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
   root.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color]');
+    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size]');
     if (!b) return;
     if (b.dataset.ptColor !== undefined) {
-      color(b.dataset.ptColor);
+      tag('color', b.dataset.ptColor);
+      return;
+    }
+    if (b.dataset.ptSize !== undefined) {
+      tag('size', b.dataset.ptSize);
       return;
     }
     if (b.dataset.ptMode) {
@@ -456,7 +478,13 @@
   });
   ta.addEventListener('input', changed);
   // (once it is chosen, not for every shade on the way there)
-  part('color-own').addEventListener('change', function (e) { color(e.target.value); });
+  part('color-own').addEventListener('change', function (e) { tag('color', e.target.value); });
+  // (Enter in a field would save the page)
+  sizeField.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    ownSize();
+  });
   root.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       var key = e.key.toLowerCase();

@@ -27162,7 +27162,7 @@ html.no-js .adm-file-copy {
   display: none;
 }
 
-/* The row of text colours, under the buttons */
+/* The rows of text colours and sizes, under the buttons */
 #main .adm-pt-colors {
   display: flex;
   flex: 1 0 100%;
@@ -27208,6 +27208,11 @@ html.no-js .adm-file-copy {
   border: 1px solid var(--as-border);
   background: none;
   cursor: pointer;
+}
+
+#main .adm-pt-own input[type="number"] {
+  width: 80px;
+  cursor: text;
 }
 
 #main .adm-pt .adm-page-intro {

@@ -21,16 +21,19 @@ window.f0ckPageMarkdown = function (text, opts) {
     return '<code>' + escapeHtml(typeof code === 'object' ? (code.text || '') : code) + '</code>';
   };
 
-  // [color=red]text[/color], [color=#ff8800]...: within a line, not in `code`. A tag without its
-  // partner stays as written.
-  function colors(line) {
+  // [color=red]text[/color], [color=#ff8800]..., [size=150]text[/size] (percent, 50 to 400): within a
+  // line, not in `code`. A tag without its partner stays as written.
+  function tags(line) {
     var codes = [];
     line = line.replace(/(`+)(?!`).*?[^`]\1(?!`)/g, function (c) { codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
-    var pair = /\[color=(#[0-9a-f]{3,8}|[a-z]{3,30})\]((?:(?!\[\/?color\b).)*)\[\/color\]/gi;
+    var color = /\[color=(#[0-9a-f]{3,8}|[a-z]{3,30})\]((?:(?!\[\/?color\b).)*)\[\/color\]/gi;
+    var size = /\[size=(\d{1,4})%?\]((?:(?!\[\/?size\b).)*)\[\/size\]/gi;
     // (inner ones first)
     for (var before = null; before !== line;) {
       before = line;
-      line = line.replace(pair, '<span style="color: $1">$2</span>');
+      line = line.replace(color, '<span style="color: $1">$2</span>').replace(size, function (m, n, text) {
+        return '<span style="font-size: ' + Math.min(400, Math.max(50, +n)) + '%; line-height: 1.3">' + text + '</span>';
+      });
     }
     return line.replace(/\u0001(\d+)\u0001/g, function (m, n) { return codes[n]; });
   }
@@ -51,11 +54,11 @@ window.f0ckPageMarkdown = function (text, opts) {
         if (m) {
           if (!green && /^\s*([-*+]|\d+[.)])\s|^\s+\S|^\s*\|/.test(last)) out.push('');
           green = true;
-          out.push('<span class="greentext">&gt;' + colors(m[1]) + '</span>');
+          out.push('<span class="greentext">&gt;' + tags(m[1]) + '</span>');
           return;
         }
         if (green && /^\s*(=+|-+)\s*$/.test(line)) out.push('');
-        line = colors(line);
+        line = tags(line);
       }
       green = false;
       out.push(line);
