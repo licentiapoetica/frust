@@ -464,8 +464,12 @@ window.initUploadForm = (selector) => {
         document.body.classList.remove('modal-open');
     });
 
-    // The resolution picked for a link (snippets/link-quality.html), '' for the site's highest
-    const linkHeight = () => form.querySelector('select[name="max_height"]')?.value || '';
+    // As in server/src/media/youtube_cookies.rs (is_youtube)
+    const isYoutubeLink = (url) => /^\s*https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)(?:[/:?#]|$)/i.test(url || '');
+    // The resolution picked for a YouTube link (snippets/link-quality.html), '' for the site's highest
+    const linkQuality = form.querySelector('.link-quality');
+    const linkHeight = (url) => (isYoutubeLink(url) && linkQuality?.querySelector('select').value) || '';
+    const showLinkQuality = () => linkQuality?.classList.toggle('is-youtube', isYoutubeLink(urlInput?.value));
     const ytRegex = /(?:youtube\.com\/\S*(?:(?:\/e(?:mbed))?\/|watch\/?\?(?:\S*?&?v\=))|youtu\.be\/)([a-zA-Z0-9_-]{6,11})/i;
 
     // Dynamically get min tags requirement from DOM
@@ -959,10 +963,6 @@ window.initUploadForm = (selector) => {
                 return;
             }
 
-            // An embedded video has no resolution to pick
-            const quality = form.querySelector('.link-quality');
-            if (quality) quality.classList.toggle('is-embed', ytRegex.test(val) && window.f0ckEnableYoutubeUpload !== false);
-
             // Update badge for URL type (non-shitpost only)
             if (urlBadge && !isShitpost) {
                 if (ytRegex.test(val) && window.f0ckEnableYoutubeUpload !== false) {
@@ -1004,7 +1004,7 @@ window.initUploadForm = (selector) => {
             }
             lines.forEach(url => {
                 if (!selectedFiles.some(item => item.type === 'url' && item.url === url)) {
-                    selectedFiles.push({ type: 'url', url, max_height: linkHeight(), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
+                    selectedFiles.push({ type: 'url', url, max_height: linkHeight(url), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
                 }
             });
             urlInput.value = '';
@@ -1027,7 +1027,7 @@ window.initUploadForm = (selector) => {
             const val = urlInput.value.trim();
             if (!val || !/^https?:\/\//i.test(val)) return;
             if (!selectedFiles.some(item => item.type === 'url' && item.url === val)) {
-                selectedFiles.push({ type: 'url', url: val, max_height: linkHeight(), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
+                selectedFiles.push({ type: 'url', url: val, max_height: linkHeight(val), rating: '', visibility: '', tags: [], comment: '', title: '', is_oc: false });
             }
             urlInput.value = '';
             if (urlBadge) urlBadge.style.display = 'none';
@@ -1059,6 +1059,7 @@ window.initUploadForm = (selector) => {
     };
 
     const updateSubmitButton = () => {
+        showLinkQuality();
         if (isUploading) {
             if (submitBtn) submitBtn.disabled = true;
             return;
@@ -1836,6 +1837,16 @@ window.initUploadForm = (selector) => {
             if (mediaCol) {
                 mediaCol.appendChild(mediaElem);
                 if (itemBadge) mediaCol.appendChild(itemBadge);
+                // A YouTube link in the list has its own resolution
+                if (linkQuality && isYoutubeLink(item.url)) {
+                    const quality = linkQuality.cloneNode(true);
+                    quality.classList.add('is-youtube');
+                    const select = quality.querySelector('select');
+                    select.removeAttribute('name');
+                    select.value = item.max_height;
+                    select.addEventListener('change', () => { item.max_height = select.value; });
+                    mediaCol.appendChild(quality);
+                }
             }
 
             const infoRow = document.createElement('div');
@@ -2943,7 +2954,7 @@ window.initUploadForm = (selector) => {
                         },
                         body: JSON.stringify({ 
                             url, 
-                            max_height: linkHeight() || undefined,
+                            max_height: linkHeight(url) || undefined,
                             rating: globalRatingEl ? globalRatingEl.value : 'sfw', 
                             visibility: visibilityVal,
                             expiry: expiryVal,

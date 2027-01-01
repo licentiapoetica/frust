@@ -1,4 +1,6 @@
-{#- The resolution of a link's video: up to the site's highest (Site settings, Link downloads) -#}
+{#- The resolution of a YouTube video: up to the site's highest (Site settings, Link downloads). Shown once the
+    link is a YouTube one (`is-youtube`, set by upload.js / w0bm.js; always without JavaScript); an embedded video has none. -#}
+{% if not enable_youtube_upload %}
 <label class="link-quality">
     <span>{{ t("upload.link_quality") }}</span>
     <select name="max_height">
@@ -6,3 +8,4 @@
         {% for h in link_heights %}<option value="{{ h.value }}">{{ h.label }}</option>{% endfor %}
     </select>
 </label>
+{% endif %}

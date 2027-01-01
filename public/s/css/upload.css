@@ -1359,7 +1359,7 @@
     color: rgba(255, 255, 255, 0.35);
 }
 
-/* the resolution of a link's video (snippets/link-quality.html) */
+/* the resolution of a YouTube link's video (snippets/link-quality.html) */
 .link-quality {
     display: flex;
     align-items: center;
@@ -1369,7 +1369,7 @@
     font-size: calc(0.85 * var(--u-rem, 1rem));
 }
 
-.link-quality.is-embed {
+html:not(.no-js) .link-quality:not(.is-youtube) {
     display: none;
 }
 
@@ -1655,7 +1655,8 @@
 }
 
 /* Badge inside the col sits flush below the embed, no extra sizing */
-.item-media-col .url-type-badge {
+.item-media-col .url-type-badge,
+.item-media-col .link-quality {
     flex-shrink: 0;
 }
 

@@ -2445,6 +2445,12 @@
     const defaultPreview = dndText.innerHTML;
     const progress = $('#w0bm-progress');
     const stats = $('#upload-stats');
+    // The resolution picker is for YouTube links only (the same check as in upload.js)
+    const urlInput = $('#ulurl');
+    const isYoutubeLink = (url) => /^\s*https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)(?:[/:?#]|$)/i.test(url || '');
+    const showLinkQuality = () => $('.link-quality', ulForm)?.classList.toggle('is-youtube', isYoutubeLink(urlInput?.value));
+    urlInput?.addEventListener('input', showLinkQuality);
+    showLinkQuality();
     let currentFile = null;
     let xhr = null;
     const humanFileSize = (size) => {
@@ -2540,6 +2546,7 @@
       const fd = new FormData(ulForm);
       fd.delete('file');
       const url = String(fd.get('url') || '').trim();
+      if (!isYoutubeLink(url)) fd.delete('max_height');
       if (!currentFile && !url) { flash('error', 'Select a file first'); return; }
       if (!fd.get('rating')) { flash('error', 'Choose a rating (SFW/NSFW)'); return; }
       const minTags = +ulForm.dataset.minTags || 0;
