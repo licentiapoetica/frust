@@ -223,10 +223,18 @@ async fn upload(st: AppState, mut req: Req, plain: bool) -> Res {
         return fail(403, "Confirm that you have read the rules and terms first.");
     }
 
-    match process(&st, &req, &cfg, session, &form, max).await {
-        Ok(r) => Ok(r),
-        Err(e) => send(json!({ "success": false, "msg": crate::util::log_error(&format!("{:#}", e.0), "Upload failed") }), 500),
+    // Everything has arrived: from here on the upload is finished even if the connection is lost
+    let work = tokio::spawn(async move {
+        match process(&st, &req, &cfg, session, &form, max).await {
+            Ok(r) => Ok(r),
+            Err(e) => send(json!({ "success": false, "msg": crate::util::log_error(&format!("{:#}", e.0), "Upload failed") }), 500),
+        }
+    });
+    if plain {
+        // (becomes a redirect, which has to wait for the result)
+        return work.await?;
     }
+    crate::http::slow_json(work, crate::http::SLOW_REPLY).await
 }
 
 fn too_large(session: &Session, limit: f64) -> Res {
@@ -969,18 +977,6 @@ async fn file_upload(
     if media::sound_required(cfg, &actual) && media::video_has_no_sound(&tmp.path).await {
         return fail(400, media::NO_SOUND_MSG);
     }
-    // Album files after the first: one silent or beyond repair rejects the whole upload, before anything is stored
-    if ctx.is_album {
-        for (i, sub) in raw_files.iter().enumerate().skip(1) {
-            let detected = mime::detect(&sub.path).await.unwrap_or_default();
-            if media::sound_required(cfg, &detected) && media::video_has_no_sound(&sub.path).await {
-                return fail(400, &format!("Album item #{}: {}", i + 1, media::NO_SOUND_MSG));
-            }
-            if !media::repair_timestamps(&sub.path, &detected).await {
-                return fail(400, &format!("Album item #{}: {}", i + 1, media::BROKEN_TIMESTAMPS_MSG));
-            }
-        }
-    }
     let ext = mime::stored_ext(cfg, &tmp.path, &actual).await.unwrap_or_else(|| mime::usual_ext(&actual).into());
     let filename = format!("{uuid}.{ext}");
     let dest_path = cfg.paths.pending.join("b").join(&filename);
@@ -994,6 +990,22 @@ async fn file_upload(
         }
         if let Some(id) = by_phash? {
             return already(st, &ctx.session, "This file is a visual duplicate", id).await;
+        }
+    }
+
+    // The album's other files, before anything is stored: one silent or broken video rejects the
+    // whole upload, and nobody sees an album that is still missing files
+    let mut subs = vec![];
+    if ctx.is_album {
+        use futures::StreamExt;
+        let allowed = mime::allowed_mimes(cfg);
+        let work: Vec<_> = raw_files.iter().enumerate().skip(1).map(|(i, sub)| prepare_sub(st, cfg, ctx.manual, &allowed, i, sub)).collect();
+        let mut work = futures::stream::iter(work).buffered(ALBUM_FILES_AT_ONCE);
+        while let Some(sub) = work.next().await {
+            match sub? {
+                Ok(sub) => subs.extend(sub),
+                Err(msg) => return fail(400, &msg),
+            }
         }
     }
 
@@ -1111,7 +1123,6 @@ async fn file_upload(
     if ctx.is_album {
         album_items(
             st,
-            cfg,
             ctx,
             form,
             item_id,
@@ -1121,7 +1132,8 @@ async fn file_upload(
             &insert_checksum,
             phash.clone(),
             dims,
-            &raw_files,
+            subs,
+            raw_files.len(),
             &album_urls,
             file.is_none(),
             input_url.as_deref(),
@@ -1311,10 +1323,113 @@ fn sub_mime(allowed: &[String], detected: &str, declared: &str) -> Option<String
     (av && !playlist && allowed.iter().any(|a| a == declared) && top(detected) == top(declared)).then(|| declared.to_string())
 }
 
+/// Files of one album that are looked at at the same time.
+const ALBUM_FILES_AT_ONCE: usize = 4;
+
+/// A file of an album after the first, checked and in its place. Its files go away again when it
+/// is dropped before [`album_items`] has made its row.
+struct PreparedSub {
+    /// Its place in the album
+    index: usize,
+    filename: String,
+    mime: String,
+    size: i64,
+    checksum: String,
+    phash: Option<String>,
+    dims: Option<(i32, i32)>,
+    files: [TempPath; 3],
+}
+
+/// Check file `i` of an album, store it and make its thumbnail. `Ok(Err(..))`: the message that
+/// rejects the whole album; `Ok(Ok(None))`: the album goes without this file.
+async fn prepare_sub(
+    st: &AppState,
+    cfg: &Config,
+    manual: bool,
+    allowed: &[String],
+    i: usize,
+    sub: &FilePart,
+) -> anyhow::Result<Result<Option<PreparedSub>, String>> {
+    let detected = mime::detect(&sub.path).await.unwrap_or_default();
+    if media::sound_required(cfg, &detected) && media::video_has_no_sound(&sub.path).await {
+        return Ok(Err(format!("Album item #{}: {}", i + 1, media::NO_SOUND_MSG)));
+    }
+    if !media::repair_timestamps(&sub.path, &detected).await {
+        return Ok(Err(format!("Album item #{}: {}", i + 1, media::BROKEN_TIMESTAMPS_MSG)));
+    }
+    let Some(sub_mime) = sub_mime(allowed, &detected, &sub.content_type) else {
+        tracing::warn!("[UPLOAD] Skipping album item #{} ({detected})", i + 1);
+        return Ok(Ok(None));
+    };
+    // The same switches as for the album's first file
+    let disabled =
+        (sub_mime == "application/pdf" && !st.settings.enable_pdf()) || (mime::is_archive_mime(cfg, &sub_mime) && cfg.is_false("websrv.enable_archive"));
+    if disabled {
+        tracing::warn!("[UPLOAD] Skipping album item #{} ({sub_mime} uploads are disabled)", i + 1);
+        return Ok(Ok(None));
+    }
+    if mime::too_many_pixels(&sub.path, &sub_mime).await {
+        tracing::warn!("[UPLOAD] Skipping album item #{} (too many pixels)", i + 1);
+        return Ok(Ok(None));
+    }
+    let (sum, phash, dims) = analyse_sub(&sub.path, &sub_mime).await;
+    let checksum = sum?;
+    let p = &cfg.paths;
+    let (b_dir, t_dir, c_dir) =
+        if manual { (p.pending.join("b"), p.pending.join("t"), p.pending.join("ca")) } else { (p.b.clone(), p.t.clone(), p.ca.clone()) };
+    let sub_uuid = queue::genuuid();
+    let sub_ext = mime::stored_ext(cfg, &sub.path, &sub_mime).await.unwrap_or_else(|| "webp".into());
+    let sub_filename = format!("{sub_uuid}.{sub_ext}");
+    let sub_dest = b_dir.join(&sub_filename);
+    let thumb = t_dir.join(format!("{sub_uuid}.webp"));
+    let cover = c_dir.join(format!("{sub_uuid}.webp"));
+    let files = [&sub_dest, &thumb, &cover].map(|p| TempPath::new(p.clone()));
+    let size = tokio::fs::metadata(&sub.path).await.map(|m| m.len() as i64).unwrap_or(sub.size as i64);
+    media::move_file(&sub.path, &sub_dest).await?;
+    media::make_public(&sub_dest).await;
+
+    // Filmstrip thumbnail t/<subUuid>.webp
+    let (sd, th) = (sub_dest.to_string_lossy().into_owned(), thumb.to_string_lossy().into_owned());
+    let r: anyhow::Result<()> = async {
+        if sub_mime.starts_with("image/") {
+            crate::proc::spawn("magick", &[&format!("{sd}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th]).await?;
+        } else if sub_mime.starts_with("video/") {
+            if crate::proc::spawn("ffmpegthumbnailer", &["-i", &sd, "-s", "256", "-o", &th]).await.is_err() {
+                crate::proc::spawn(
+                    "ffmpeg",
+                    &["-y", "-ss", "00:00:01", "-i", &sd, "-vframes", "1", "-vf", "scale=256:256:force_original_aspect_ratio=increase,crop=256:256", &th],
+                )
+                .await?;
+            }
+        } else if sub_mime.starts_with("audio/") {
+            let ca = cover.to_string_lossy().into_owned();
+            let quiet = crate::proc::Opts { quiet: true, ..Default::default() };
+            if crate::proc::spawn_with(
+                "ffmpeg",
+                &["-y", "-max_pixels", mime::MAX_PIXELS_ARG, "-i", &sd, "-an", "-vcodec", "webp", "-frames:v", "1", &ca],
+                quiet,
+            )
+            .await
+            .is_ok()
+                && tokio::fs::metadata(&ca).await.map(|m| m.len() > 0).unwrap_or(false)
+            {
+                let _ =
+                    crate::proc::spawn("magick", &[&format!("{ca}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th])
+                        .await;
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = r {
+        tracing::warn!("[UPLOAD] Failed to generate thumbnail for album item {sub_filename}: {e}");
+    }
+    Ok(Ok(Some(PreparedSub { index: i, filename: sub_filename, mime: sub_mime, size, checksum, phash, dims, files })))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn album_items(
     st: &AppState,
-    cfg: &Config,
     ctx: &Ctx,
     form: &Form,
     item_id: i64,
@@ -1324,51 +1439,20 @@ async fn album_items(
     checksum: &str,
     phash: Option<String>,
     dims: Option<(i32, i32)>,
-    raw_files: &[FilePart],
+    subs: Vec<PreparedSub>,
+    files: usize,
     album_urls: &[(usize, String)],
     url_only: bool,
     input_url: Option<&str>,
 ) -> anyhow::Result<()> {
     insert_album_item(st, item_id, filename, actual, size, checksum, phash, dims, 0, &crate::util::generate_slug(11)).await?;
-    let allowed = mime::allowed_mimes(cfg);
-    let (b_dir, t_dir, c_dir) = if ctx.manual {
-        (cfg.paths.pending.join("b"), cfg.paths.pending.join("t"), cfg.paths.pending.join("ca"))
-    } else {
-        (cfg.paths.b.clone(), cfg.paths.t.clone(), cfg.paths.ca.clone())
-    };
     let uid = ctx.session.id;
 
-    for (i, sub) in raw_files.iter().enumerate().skip(1) {
-        let sub_uuid = queue::genuuid();
-        let sub_tmp = TempPath::new(cfg.paths.tmp.join(format!("{sub_uuid}.tmp")));
-        media::move_file(&sub.path, &sub_tmp.path).await?;
-        let detected = mime::detect(&sub_tmp.path).await.unwrap_or_default();
-        let Some(sub_mime) = sub_mime(&allowed, &detected, &sub.content_type) else {
-            tracing::warn!("[UPLOAD] Skipping album item #{} ({detected})", i + 1);
-            continue;
-        };
-        // The same switches as for the album's first file
-        let disabled =
-            (sub_mime == "application/pdf" && !st.settings.enable_pdf()) || (mime::is_archive_mime(cfg, &sub_mime) && cfg.is_false("websrv.enable_archive"));
-        if disabled {
-            tracing::warn!("[UPLOAD] Skipping album item #{} ({sub_mime} uploads are disabled)", i + 1);
-            continue;
-        }
-        if mime::too_many_pixels(&sub_tmp.path, &sub_mime).await {
-            tracing::warn!("[UPLOAD] Skipping album item #{} (too many pixels)", i + 1);
-            continue;
-        }
-        let (sum, sub_phash, sub_dims) = analyse_sub(&sub_tmp.path, &sub_mime).await;
-        let sum = sum?;
-        let sub_ext = mime::stored_ext(cfg, &sub_tmp.path, &sub_mime).await.unwrap_or_else(|| "webp".into());
-        let sub_filename = format!("{sub_uuid}.{sub_ext}");
-        let sub_dest = b_dir.join(&sub_filename);
-        let sub_size = tokio::fs::metadata(&sub_tmp.path).await.map(|m| m.len() as i64).unwrap_or(sub.size as i64);
-        media::move_file(&sub_tmp.path, &sub_dest).await?;
-        media::make_public(&sub_dest).await;
-        drop(sub_tmp);
-        let sub_id =
-            insert_album_item(st, item_id, &sub_filename, &sub_mime, sub_size, &sum, sub_phash, sub_dims, i as i64, &crate::util::generate_slug(11)).await?;
+    for sub in subs {
+        let i = sub.index;
+        let slug = crate::util::generate_slug(11);
+        let sub_id = insert_album_item(st, item_id, &sub.filename, &sub.mime, sub.size, &sub.checksum, sub.phash, sub.dims, i as i64, &slug).await?;
+        let _ = sub.files.map(TempPath::keep);
 
         let raw_sub_tags =
             form.joined(&format!("subf0ck_tags_{i}")).filter(|t| !t.is_empty()).or_else(|| form.joined(&format!("subtags_{i}")).filter(|t| !t.is_empty()));
@@ -1420,47 +1504,6 @@ async fn album_items(
                 }
             }
         }
-
-        // Filmstrip thumbnail t/<subUuid>.webp
-        let thumb = t_dir.join(format!("{sub_uuid}.webp"));
-        let (sd, th) = (sub_dest.to_string_lossy().into_owned(), thumb.to_string_lossy().into_owned());
-        let r: anyhow::Result<()> = async {
-            if sub_mime.starts_with("image/") {
-                crate::proc::spawn("magick", &[&format!("{sd}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th])
-                    .await?;
-            } else if sub_mime.starts_with("video/") {
-                if crate::proc::spawn("ffmpegthumbnailer", &["-i", &sd, "-s", "256", "-o", &th]).await.is_err() {
-                    crate::proc::spawn(
-                        "ffmpeg",
-                        &["-y", "-ss", "00:00:01", "-i", &sd, "-vframes", "1", "-vf", "scale=256:256:force_original_aspect_ratio=increase,crop=256:256", &th],
-                    )
-                    .await?;
-                }
-            } else if sub_mime.starts_with("audio/") {
-                let ca = c_dir.join(format!("{sub_uuid}.webp")).to_string_lossy().into_owned();
-                let quiet = crate::proc::Opts { quiet: true, ..Default::default() };
-                if crate::proc::spawn_with(
-                    "ffmpeg",
-                    &["-y", "-max_pixels", mime::MAX_PIXELS_ARG, "-i", &sd, "-an", "-vcodec", "webp", "-frames:v", "1", &ca],
-                    quiet,
-                )
-                .await
-                .is_ok()
-                    && tokio::fs::metadata(&ca).await.map(|m| m.len() > 0).unwrap_or(false)
-                {
-                    let _ = crate::proc::spawn(
-                        "magick",
-                        &[&format!("{ca}[0]"), "-resize", "256x256^", "-gravity", "center", "-crop", "256x256+0+0", "+repage", &th],
-                    )
-                    .await;
-                }
-            }
-            Ok(())
-        }
-        .await;
-        if let Err(e) = r {
-            tracing::warn!("[UPLOAD] Failed to generate thumbnail for album item {sub_filename}: {e}");
-        }
     }
 
     // YouTube links added to the album
@@ -1471,19 +1514,8 @@ async fn album_items(
         let Some(c) = YT_RE.captures(u) else { continue };
         let vid = &c[1];
         let sum = format!("yt_{vid}_{}_{index}", crate::util::now_ms());
-        insert_album_item(
-            st,
-            item_id,
-            &format!("yt:{vid}"),
-            "video/youtube",
-            0,
-            &sum,
-            None,
-            None,
-            (raw_files.len() + pos) as i64,
-            &crate::util::generate_slug(11),
-        )
-        .await?;
+        insert_album_item(st, item_id, &format!("yt:{vid}"), "video/youtube", 0, &sum, None, None, (files + pos) as i64, &crate::util::generate_slug(11))
+            .await?;
     }
     Ok(())
 }
@@ -1491,6 +1523,79 @@ async fn album_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An album is stored whole and in order, or not at all.
+    /// F0CKM_TEST_ALBUM=<number> sets its size (to measure a large one).
+    #[tokio::test]
+    async fn albums_are_stored_whole() {
+        let Some(t) = crate::testdb::open(|c| {
+            c["cap"] = json!({ "enabled": false });
+            c["websrv"]["albums_enabled"] = true.into();
+            c["websrv"]["require_video_sound"] = true.into();
+            c["websrv"]["max_album_items"] = 1000.into();
+        })
+        .await
+        else {
+            return;
+        };
+        let dir = t.scratch_storage();
+        let n = std::env::var("F0CKM_TEST_ALBUM").ok().and_then(|n| n.parse().ok()).unwrap_or(9usize);
+        let silent = dir.join("silent.mp4").to_string_lossy().into_owned();
+        let pictures = dir.join("p%03d.png").to_string_lossy().into_owned();
+        let made = async {
+            crate::proc::spawn("magick", &["-version"]).await?;
+            crate::proc::spawn("file", &["--version"]).await?;
+            crate::proc::spawn("ffmpeg", &["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=800x600:r=1", "-frames:v", &n.to_string(), &pictures]).await?;
+            crate::proc::spawn("ffmpeg", &["-v", "error", "-f", "lavfi", "-i", "testsrc2=d=1", "-pix_fmt", "yuv420p", &silent]).await
+        };
+        if made.await.is_err() {
+            eprintln!("ffmpeg, ImageMagick or file missing: uploads skipped");
+            std::fs::remove_dir_all(dir).unwrap();
+            return t.finish().await;
+        }
+        let data: Vec<Vec<u8>> = (1..=n).map(|i| std::fs::read(dir.join(format!("p{i:03}.png"))).unwrap()).collect();
+        let names: Vec<String> = (1..=n).map(|i| format!("{i}.png")).collect();
+        let good: Vec<(&str, &str, &[u8])> = names.iter().zip(&data).map(|(name, d)| ("files", name.as_str(), d.as_slice())).collect();
+        let video = std::fs::read(&silent).unwrap();
+        let bad = [&good[..], &[("files", "silent.mp4", video.as_slice())]].concat();
+        let ck = format!("session={}", t.login(12).await);
+        let fields = [("rating", "sfw"), ("tags", "one,two,three,four,five"), ("is_album", "true")];
+        let stored = || {
+            let p = &t.st.cfg().paths;
+            [&p.b, &p.t, &p.tmp, &p.pending.join("b"), &p.pending.join("t")].iter().map(|d| std::fs::read_dir(d).unwrap().count()).sum::<usize>()
+        };
+        let before = stored();
+
+        // the last file is refused: nothing of the others is left
+        let p = t.multipart_files("/api/v2/upload", &fields, &bad, &ck).await;
+        assert!(p.status == 400 && p.body.contains(&format!("Album item #{}: {}", n + 1, media::NO_SOUND_MSG)), "{} {}", p.status, p.body);
+        assert_eq!(stored(), before);
+
+        let start = std::time::Instant::now();
+        let p = t.multipart_files("/api/v2/upload", &fields, &good, &ck).await;
+        eprintln!("{n} files: {:?}", start.elapsed());
+        let reply: Value = serde_json::from_str(&p.body).unwrap();
+        assert_eq!(reply["success"], true, "{}", p.body);
+        let rows: Vec<(i32, String, Option<String>)> = sqlx::query_as(
+            "SELECT order_index, dest, checksum FROM album_items WHERE item_id = (SELECT max(id) FROM items WHERE is_album) ORDER BY order_index",
+        )
+        .fetch_all(&t.st.db)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), n);
+        for (i, (order, dest, _)) in rows.iter().enumerate() {
+            assert_eq!(*order as usize, i);
+            let p = &t.st.cfg().paths;
+            let file = [p.b.join(dest), p.pending.join("b").join(dest)].into_iter().find(|f| f.is_file()).expect("stored");
+            assert_eq!(std::fs::read(file).unwrap(), data[i], "file {i}");
+            if i > 0 {
+                let thumb = format!("{}.webp", dest.split('.').next().unwrap());
+                assert!(p.t.join(&thumb).is_file() || p.pending.join("t").join(&thumb).is_file(), "thumbnail {i}");
+            }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+        t.finish().await;
+    }
 
     #[test]
     fn youtube_ids() {

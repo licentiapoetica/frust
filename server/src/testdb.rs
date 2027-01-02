@@ -256,33 +256,35 @@ impl TestDb {
     /// POST a form with a file (`multipart/form-data`) through the whole pipeline: `file` is its field,
     /// name and contents. `json` as for [`TestDb::post`].
     pub async fn multipart(&self, path: &str, fields: &[(&str, &str)], file: Option<(&str, &str, &[u8])>, cookies: &str, json: bool) -> Page {
-        self.multipart_with(path, fields, file, cookies, json, None).await
+        self.multipart_with(path, fields, file.as_slice(), cookies, json, None).await
     }
 
     /// [`TestDb::multipart`] as a page script sends it, with the CSRF token in the header.
     pub async fn multipart_as(&self, path: &str, file: Option<(&str, &str, &[u8])>, cookies: &str) -> Page {
-        self.multipart_with(path, &[], file, cookies, true, Some("testcsrf")).await
+        self.multipart_with(path, &[], file.as_slice(), cookies, true, Some("testcsrf")).await
     }
 
-    async fn multipart_with(
-        &self,
-        path: &str,
-        fields: &[(&str, &str)],
-        file: Option<(&str, &str, &[u8])>,
-        cookies: &str,
-        json: bool,
-        token: Option<&str>,
-    ) -> Page {
+    /// Several files at once, as the upload page sends an album.
+    pub async fn multipart_files(&self, path: &str, fields: &[(&str, &str)], files: &[(&str, &str, &[u8])], cookies: &str) -> Page {
+        self.multipart_with(path, fields, files, cookies, true, Some("testcsrf")).await
+    }
+
+    async fn multipart_with(&self, path: &str, fields: &[(&str, &str)], files: &[(&str, &str, &[u8])], cookies: &str, json: bool, token: Option<&str>) -> Page {
         const B: &str = "----testdb";
         let mut body: Vec<u8> = Vec::new();
         for (k, v) in fields {
             body.extend(format!("--{B}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
         }
-        if let Some((field, name, data)) = file {
-            let mime = if name.ends_with(".gif") { "image/gif" } else { "application/octet-stream" };
+        for (field, name, data) in files {
+            let mime = match name.rsplit('.').next() {
+                Some("gif") => "image/gif",
+                Some("png") if files.len() > 1 => "image/png",
+                Some("mp4") if files.len() > 1 => "video/mp4",
+                _ => "application/octet-stream",
+            };
             let head = format!("--{B}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n");
             body.extend(head.bytes());
-            body.extend(data);
+            body.extend(*data);
             body.extend(b"\r\n");
         }
         body.extend(format!("--{B}--\r\n").bytes());
