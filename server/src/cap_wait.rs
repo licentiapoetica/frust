@@ -19,7 +19,7 @@ const DAY: i64 = 24 * 60 * 60;
 
 /// Whose wrong answers count together. `None`: .onion visitors Tor doesn't tell apart
 /// (crate::tor_listener); they all have one address, and one of them would make all the others wait.
-fn address(req: &Req) -> Option<String> {
+pub fn address(req: &Req) -> Option<String> {
     let ip = req.real_ip();
     let shared = req.is_onion() && crate::security::plain_addr(&ip).is_none_or(|a| a.is_loopback());
     (!shared).then_some(ip)

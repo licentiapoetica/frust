@@ -1290,6 +1290,29 @@ mod tests {
         t.finish().await;
     }
 
+    /// Loading the same captcha picture over and over: it is drawn anew every time, so that has a limit too,
+    /// for each address.
+    #[tokio::test]
+    async fn captcha_pictures_have_a_limit() {
+        let Some(t) = open(|c| c["cap"] = serde_json::json!({ "enabled": true, "kind": "letters" })).await else { return };
+        let load = async |ip: &str| {
+            let req = axum::http::Request::builder().uri("/api/cap/image/0123456789abcdef0123456789abcd0f1e?letters=1").header("x-real-ip", ip);
+            let req = req.header("user-agent", BROWSER_UA).body(axum::body::Body::empty()).unwrap();
+            let res = Box::pin(crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req)).await;
+            let status = res.status().as_u16();
+            (status, http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes())
+        };
+        let first = load("198.51.100.78").await;
+        assert!(first.0 == 200 && first.1.starts_with(b"GIF89a"));
+        assert!(load("198.51.100.78").await.1 == first.1, "the same picture");
+        for _ in 2..60 {
+            assert_eq!(load("198.51.100.78").await.0, 200);
+        }
+        assert_eq!(load("198.51.100.78").await.0, 429);
+        assert_eq!(load("203.0.113.10").await.0, 200, "somebody else's");
+        t.finish().await;
+    }
+
     /// Remote: config.yaml's redact_src (true / admins / false) is taken over as the matching choice,
     /// and the choice reaches the source policy.
     #[tokio::test]

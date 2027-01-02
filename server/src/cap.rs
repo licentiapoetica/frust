@@ -35,13 +35,14 @@ const CHALLENGE_TTL_MS: i64 = 10 * 60 * 1000;
 const TOKEN_TTL_MS: i64 = 20 * 60 * 1000;
 /// Hex chars of salt per puzzle. The widget's wasm solver needs salt + nonce digits < 56 bytes.
 const SALT_LEN: usize = 32;
-/// Upper bound on open challenges/tokens, so a flood can't grow memory without limit.
+/// Upper bound on open challenges (cap_open.rs: who holds the most makes room) and on tokens, so a flood
+/// can't grow memory without limit.
 const MAX_PENDING: usize = 50_000;
 /// Challenges one IP may request per minute (the widget also solves speculatively in the background).
 const CHALLENGES_PER_IP_MINUTE: u32 = 20;
 
+#[derive(Clone)]
 struct Pending {
-    expires: i64,
     count: usize,
     difficulty: usize,
     hard: bool,
@@ -53,7 +54,7 @@ struct Redeemed {
     hard: bool,
 }
 
-static CHALLENGES: Lazy<DashMap<String, Pending>> = Lazy::new(DashMap::new);
+static CHALLENGES: Lazy<crate::cap_open::Open<Pending>> = Lazy::new(|| crate::cap_open::Open::new(MAX_PENDING));
 /// `"<id>:<sha256(vertoken)>"` -> expiry (the plain token is only ever sent to the client).
 static TOKENS: Lazy<DashMap<String, Redeemed>> = Lazy::new(DashMap::new);
 /// First character of a token for moving letters (the others' start with a hex digit).
@@ -478,7 +479,7 @@ fn sweep(now: i64) {
     if now - last < 60_000 || LAST_SWEEP.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    CHALLENGES.retain(|_, p| p.expires > now);
+    CHALLENGES.sweep();
     TOKENS.retain(|_, t| t.expires > now);
     PASSES.retain(|_, exp| *exp > now);
     IP_HITS.retain(|_, (start, _)| now - *start < 60_000);
@@ -503,15 +504,11 @@ async fn challenge(st: AppState, req: Req) -> Res {
     if rate_limited(&req.real_ip(), now) {
         return reply(json!({ "error": "Too many requests, try again in a minute" }));
     }
-    if CHALLENGES.len() >= MAX_PENDING {
-        tracing::warn!("[CAP] Too many open challenges, refusing new ones");
-        return reply(json!({ "error": "Server busy, try again later" }));
-    }
     let hard = crate::security::needs_hard_captcha(&st, &req.real_ip()).await;
     let (count, difficulty) = settings(&cfg, hard);
     let token = crate::util::random_hex(25);
     let expires = now + CHALLENGE_TTL_MS;
-    CHALLENGES.insert(token.clone(), Pending { expires, count, difficulty, hard });
+    CHALLENGES.put(crate::cap_open::Holder::of(&req), token.clone(), Pending { count, difficulty, hard }, CHALLENGE_TTL_MS);
     reply(json!({ "challenge": { "c": count, "s": SALT_LEN, "d": difficulty }, "token": token, "expires": expires }))
 }
 
@@ -527,10 +524,7 @@ async fn redeem(st: AppState, mut req: Req) -> Res {
 
     let now = crate::util::now_ms();
     // Single use: removed before checking, so a wrong answer burns the challenge too
-    let Some((_, pending)) = CHALLENGES.remove(token) else { return fail("Challenge invalid or expired") };
-    if pending.expires < now {
-        return fail("Challenge invalid or expired");
-    }
+    let Some(pending) = CHALLENGES.take(token) else { return fail("Challenge invalid or expired") };
     if !check_solutions(token, pending.count, SALT_LEN, pending.difficulty, &solutions) {
         return fail("Invalid solution");
     }
