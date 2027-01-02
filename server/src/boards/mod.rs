@@ -124,7 +124,7 @@ impl Board {
 
     /// The captcha in its posting form: its own, else the site's for boards.
     pub fn captcha_kind(&self, cfg: &Config) -> crate::cap::Kind {
-        if self.wants_letters() { crate::cap::Kind::Letters } else { crate::cap::kind(cfg, crate::cap::Place::Board) }
+        if self.wants_letters() { crate::cap::Kind::Letters } else { crate::cap::kind(cfg, crate::cap::Place::Board, None) }
     }
 
     /// This visitor has to solve them to post.

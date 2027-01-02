@@ -14,8 +14,9 @@
 //! (anonymous accounts).
 //!
 //! Which captcha ([`Kind`]): Cap's puzzles, or moving letters to type in (cap_image.rs,
-//! cap_motion.rs). `cap.kind` is the site's, `cap.kind_<place>` the one of a [`Place`] ("default":
-//! the site's; "off": none there). A form takes only the kind of its place ([`verify_form`]).
+//! cap_motion.rs). `cap.kind` is the site's, `cap.kind_guest` the one for visitors who aren't logged in
+//! ("default": the site's), `cap.kind_<place>` the one of a [`Place`] for everybody ("default": the
+//! guests' or the site's; "off": none there). A form takes only the kind of its place ([`verify_form`]).
 //!
 //! Login and register: an IP with `security::CAPTCHA_AFTER_FAILURES` failed logins or registrations
 //! gets a harder challenge (`hard_challenge_count`, 0: 4x `challenge_count`; `hard_difficulty`,
@@ -116,6 +117,11 @@ impl Place {
         }
     }
 
+    /// Nobody who is asked here is logged in.
+    fn guests_only(self) -> bool {
+        matches!(self, Place::Register | Place::Login | Place::Board)
+    }
+
     /// The template variable with its kind.
     pub fn template_var(self) -> &'static str {
         match self {
@@ -130,25 +136,35 @@ impl Place {
     }
 }
 
-/// The captcha of a place; `Off` everywhere while captchas are switched off.
-pub fn kind(cfg: &Config, place: Place) -> Kind {
-    if enabled(cfg) { chosen(cfg, place) } else { Kind::Off }
+/// The captcha a visitor gets in a place; `Off` everywhere while captchas are switched off.
+pub fn kind(cfg: &Config, place: Place, session: Option<&crate::session::Session>) -> Kind {
+    if enabled(cfg) { chosen(cfg, place, session) } else { Kind::Off }
 }
 
-/// What is chosen for a place, whether captchas are on or not.
-pub fn chosen(cfg: &Config, place: Place) -> Kind {
-    match cfg.str(place.config_key()) {
-        Some("off") => Kind::Off,
-        Some("puzzles") => Kind::Puzzles,
-        Some("letters") => Kind::Letters,
-        _ if cfg.str("cap.kind") == Some("letters") => Kind::Letters,
-        _ => Kind::Puzzles,
+/// What is chosen for a place, whether captchas are on or not. `session`: `None` or a guest's
+/// (crate::guest) for visitors who aren't logged in; anonymous accounts are.
+pub fn chosen(cfg: &Config, place: Place, session: Option<&crate::session::Session>) -> Kind {
+    chosen_for(cfg, place, session.is_none_or(|s| s.guest))
+}
+
+fn chosen_for(cfg: &Config, place: Place, guest: bool) -> Kind {
+    let named = |key| match cfg.str(key) {
+        Some("puzzles") => Some(Kind::Puzzles),
+        Some("letters") => Some(Kind::Letters),
+        _ => None,
+    };
+    if cfg.str(place.config_key()) == Some("off") {
+        return Kind::Off;
     }
+    named(place.config_key())
+        .or_else(|| if guest || place.guests_only() { named("cap.kind_guest") } else { None })
+        .or_else(|| named("cap.kind"))
+        .unwrap_or(Kind::Puzzles)
 }
 
-/// Some place of the site asks for this kind.
+/// Some place of the site asks for this kind, guests or accounts.
 pub fn in_use(cfg: &Config, wanted: Kind) -> bool {
-    Place::ALL.into_iter().any(|p| kind(cfg, p) == wanted)
+    enabled(cfg) && Place::ALL.into_iter().any(|p| [true, false].into_iter().any(|guest| chosen_for(cfg, p, guest) == wanted))
 }
 
 pub enum Captcha {
@@ -241,7 +257,7 @@ impl Scope {
         }
     }
 
-    pub fn kind(self, cfg: &Config) -> Kind {
+    pub fn kind(self, cfg: &Config, session: &crate::session::Session) -> Kind {
         kind(
             cfg,
             match self {
@@ -249,6 +265,7 @@ impl Scope {
                 Scope::Comment => Place::Comment,
                 Scope::Tag => Place::Tag,
             },
+            Some(session),
         )
     }
 }
@@ -352,7 +369,7 @@ pub async fn take_form(st: &AppState, req: &mut Req, session: &crate::session::S
     let cfg = st.cfg();
     if let Some(id) = req.post_str("cap-image-id").await {
         let answer = req.post_str("cap-image-answer").await;
-        if matches!(verify_form(scope.kind(&cfg), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
+        if matches!(verify_form(scope.kind(&cfg, session), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
             grant_any(st, req, session, scope).await;
         }
     }
@@ -416,7 +433,7 @@ async fn pass_grant(st: AppState, mut req: Req) -> Res {
         None if crate::guest::captcha_scope(&cfg, scope) => crate::guest::blank(),
         None => return reply(json!({ "success": false, "error": "Not logged in" })),
     };
-    match verify_form(scope.kind(&cfg), body.get("cap-token").and_then(Value::as_str), None, None, false) {
+    match verify_form(scope.kind(&cfg, &session), body.get("cap-token").and_then(Value::as_str), None, None, false) {
         Captcha::Ok => {}
         Captcha::Missing => return reply(json!({ "success": false, "error": "Please complete the captcha." })),
         Captcha::Failed => return reply(json!({ "success": false, "error": "Captcha expired or invalid. Please try again." })),
@@ -610,12 +627,30 @@ mod tests {
             Config { raw: json!({ "cap": cap }), paths: crate::config::resolve_paths(&base), base }
         };
         let c = cfg(json!({ "enabled": true, "kind": "letters", "kind_report": "puzzles", "kind_login": "off", "kind_comment": "default" }));
-        let kinds: Vec<_> = Place::ALL.into_iter().map(|p| kind(&c, p).name()).collect();
+        let kinds: Vec<_> = Place::ALL.into_iter().map(|p| kind(&c, p, None).name()).collect();
         assert_eq!(kinds, ["letters", "", "puzzles", "letters", "letters", "letters", "letters"]);
         assert!(in_use(&c, Kind::Puzzles) && in_use(&c, Kind::Letters));
         // nothing chosen: puzzles; switched off: none anywhere
-        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": true })), p) == Kind::Puzzles));
-        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": false, "kind_report": "letters" })), p) == Kind::Off));
+        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": true })), p, None) == Kind::Puzzles));
+        assert!(Place::ALL.into_iter().all(|p| kind(&cfg(json!({ "enabled": false, "kind_report": "letters" })), p, None) == Kind::Off));
+    }
+
+    #[test]
+    fn guests_have_their_own_default() {
+        let base = std::path::PathBuf::from("/");
+        let raw = json!({ "cap": { "enabled": true, "kind": "puzzles", "kind_guest": "letters", "kind_report": "puzzles", "kind_login": "off" } });
+        let c = Config { raw, paths: crate::config::resolve_paths(&base), base };
+        let member = crate::session::Session { id: 5, ..Default::default() };
+        let anon_account = crate::session::Session { id: 6, is_anon: true, ..Default::default() };
+        let guest = crate::guest::blank();
+        let kinds = |s: Option<&crate::session::Session>| Place::ALL.map(|p| kind(&c, p, s).name());
+        // a place's own choice goes before it
+        assert_eq!(kinds(None), ["letters", "", "puzzles", "letters", "letters", "letters", "letters"]);
+        assert_eq!(kinds(Some(&guest)), kinds(None));
+        // accounts keep the site's; only guests are asked at registration and on boards
+        assert_eq!(kinds(Some(&member)), ["letters", "", "puzzles", "puzzles", "puzzles", "puzzles", "letters"]);
+        assert_eq!(kinds(Some(&anon_account)), kinds(Some(&member)));
+        assert!(in_use(&c, Kind::Puzzles) && in_use(&c, Kind::Letters));
     }
 
     #[test]
