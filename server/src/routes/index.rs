@@ -1102,7 +1102,7 @@ fn f0cklib_parse_int(v: &Value) -> Option<i64> {
 async fn encoding(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let text = |k: &str| req.query(k).unwrap_or_default().trim().chars().take(12).collect::<String>();
-    let limit = req.session().map(|s| s.max_file_size_bytes).filter(|m| *m > 0).map_or_else(|| st.settings.max_file_size(&cfg), |m| m as f64);
+    let limit = req.session().map(|s| s.max_file_size_bytes).filter(|m| *m > 0).map_or_else(|| crate::routes::uploads::max_size(&st, &cfg, None), |m| m as f64);
     let ask = crate::media::fit::Ask {
         size: text("size"),
         len: text("len"),

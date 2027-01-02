@@ -901,6 +901,16 @@ pub const SETTINGS: &[Setting] = &[
         "The same for uploading files (no links). They can rate them NSFW only with \"NSFW for guests\" on, and never NSFL. The upload limit counts per address. With manual approval, or a number of uploads before an uploader is trusted, all of them wait for approval.",
         false,
     ),
+    Setting {
+        key: "guest_posting.max_file_mb",
+        section: "guests",
+        group: "Posting without an account",
+        label: "Largest upload of a guest",
+        description: "In MB; also for guests' files on boards, where a board's own smaller limit still counts. 0: the same limit as for members (Dashboard, \"Max upload size\"). Accounts, anonymous ones too, keep the members' limit.",
+        kind: Kind::Int { min: 0, max: 1048576 },
+        default: r#"0"#,
+        restart: false,
+    },
     toggle(
         "guest_posting.names",
         "guests",
