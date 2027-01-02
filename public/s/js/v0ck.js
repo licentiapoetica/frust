@@ -1046,14 +1046,18 @@ class v0ck {
       player.addEventListener(evt, showControlsAndReset, { capture: true, passive: true });
     });
 
-    // While hovering the controls bar: freeze the auto-hide timer completely.
+    // While hovering the controls bar: freeze the auto-hide timer completely. Not for a finger: after
+    // a tap on a button (fullscreen, volume, ...) the browser reports the pointer as resting there until
+    // the next tap somewhere else, and the controls would never hide.
     const controlsBar = player.querySelector('.v0ck_player_controls');
     if (controlsBar) {
-      controlsBar.addEventListener('mouseenter', () => {
+      controlsBar.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch') return;
         mouseIsOverControls = true;
         clearTimeout(controlsTimer); // cancel any countdown already in progress
       }, { passive: true });
-      controlsBar.addEventListener('mouseleave', (e) => {
+      controlsBar.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'touch') return;
         mouseIsOverControls = false;
         // Only restart the timer if the cursor re-entered the player area
         // (not when it left the player entirely — the player mouseleave handles that)
