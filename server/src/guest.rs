@@ -888,14 +888,15 @@ mod tests {
         let Some(t) = with_guests(|_| {}).await else { return };
         for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
             let p = t.get("/upload", Some(&format!("frontend={fe}"))).await.body;
-            assert!(p.contains("method=\"post\" action=\"/api/v2/upload\" enctype=\"multipart/form-data\""), "{fe}");
+            let back = if fe == "f0ckm" { "?back=/upload" } else { "" };
+            assert!(p.contains(&format!("method=\"post\" action=\"/api/v2/upload{back}\" enctype=\"multipart/form-data\"")), "{fe}");
         }
         let alice = format!("session={}", t.login(10).await);
         let file = Some(("file", "a.gif", GIF));
         let f = [("tos", "1"), ("rating", "sfw"), ("tags", "one, two, three")];
         let back = |p: &Page, msg: &str| {
             assert_eq!((p.status, p.location.as_deref()), (303, Some("/upload")), "{}", p.body);
-            assert!(p.cookies.iter().any(|c| c.starts_with("f0ck_flash=e") && c.contains(&crate::util::encode_uri_component(msg))), "{msg}: {:?}", p.cookies);
+            assert!(p.cookies.iter().any(|c| c.starts_with("f0ck_flash=u") && c.contains(&crate::util::encode_uri_component(msg))), "{msg}: {:?}", p.cookies);
         };
         back(&t.multipart("/api/v2/upload", &f[1..], file, "", false).await, "Confirm that you have read");
         back(&t.multipart("/api/v2/upload", &f, file, &alice, false).await, "Invalid CSRF token");
@@ -913,6 +914,17 @@ mod tests {
         crate::site_config::save(&t.st, &[("cap.enabled", json!(true)), ("cap.uploads", json!("all"))]).await.unwrap();
         assert!(t.get("/upload", None).await.body.contains("name=\"cap-image-answer\""));
         back(&t.multipart("/api/v2/upload", &f, file, "", false).await, "Please complete the captcha");
+        // from the dropdown: back to the page it was on, where it is open again
+        let p = t.multipart("/api/v2/upload?back=%2F%3Fq%3D1", &f, file, "", false).await;
+        assert_eq!((p.status, p.location.as_deref()), (303, Some("/?q=1")));
+        let flash = p.cookies.iter().find(|c| c.starts_with("f0ck_flash=u")).unwrap().split(';').next().unwrap().to_string();
+        let page = t.get("/", Some(&flash)).await.body;
+        assert!(
+            page.contains("id=\"nav-upload-open\" autocomplete=\"off\" checked")
+                && page.contains("<div class=\"nojs-flash nojs-flash-error\" role=\"alert\">Please complete the captcha.")
+        );
+        assert!(!t.get("/", None).await.body.contains("autocomplete=\"off\" checked aria-label"));
+        assert_eq!(t.multipart("/api/v2/upload?back=%2F%2Fevil.example", &f, file, "", false).await.location.as_deref(), Some("/upload"));
         t.finish().await;
     }
 }

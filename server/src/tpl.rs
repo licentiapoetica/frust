@@ -4636,7 +4636,7 @@ mod tests {
         for field in ["csrf_token", "title", "file", "rating", "visibility", "expiry", "burn_after_read", "tags", "comment", "cap-image-answer", "tos"] {
             assert!(part.contains(&format!("name=\"{field}\"")), "{field}");
         }
-        assert!(part.contains("method=\"post\" action=\"/api/v2/upload\" enctype=\"multipart/form-data\""));
+        assert!(part.contains("method=\"post\" action=\"/api/v2/upload?back=/\" enctype=\"multipart/form-data\""));
         assert!(part.contains("name=\"visibility\" value=\"0\" checked>"));
         // on /upload, which has the form itself, only a link
         ctx["url"]["pathname"] = "/upload".into();

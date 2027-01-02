@@ -77,6 +77,16 @@ pub fn own_reply(mut resp: Response) -> Response {
 /// failed (`success: false` or an error status) leaves its message in the flash cookie
 /// (`cookie_attrs`: [`flash_cookie_attrs`]).
 pub async fn finish(cookie_attrs: &str, back: &str, resp: Response) -> Response {
+    finish_as('e', cookie_attrs, back, resp).await
+}
+
+/// [`finish`] for the upload form: a failure's flash says that it is the upload's (`nojs_flash.form`),
+/// so the page opens the upload dropdown again.
+pub async fn finish_upload(cookie_attrs: &str, back: &str, resp: Response) -> Response {
+    finish_as('u', cookie_attrs, back, resp).await
+}
+
+async fn finish_as(error_kind: char, cookie_attrs: &str, back: &str, resp: Response) -> Response {
     if resp.status().is_redirection() || resp.extensions().get::<OwnReply>().is_some() {
         return resp;
     }
@@ -101,7 +111,7 @@ pub async fn finish(cookie_attrs: &str, back: &str, resp: Response) -> Response 
     let msg = ["msg", "message", "error"].iter().find_map(|k| reply.get(*k).and_then(Value::as_str)).filter(|m| !m.trim().is_empty());
     // Failures always say something; a success only when its reply has a message ("Report submitted")
     let flash = match (failed, msg) {
-        (true, m) => Some(format!("e:{}", m.unwrap_or("Something went wrong. Please try again."))),
+        (true, m) => Some(format!("{error_kind}:{}", m.unwrap_or("Something went wrong. Please try again."))),
         (false, Some(m)) => Some(format!("s:{m}")),
         (false, None) => None,
     };
@@ -126,13 +136,14 @@ pub fn take_flash(cfg: &crate::config::Config, req: &Req) -> Option<Value> {
     let raw = req.cookie(FLASH_COOKIE).filter(|c| !c.is_empty())?;
     req.set_cookie(format!("{FLASH_COOKIE}=; {}", cookie_options(cfg, CookieExpiry::Expires(crate::http::EXPIRED), true)));
     let text = crate::util::decode_uri_component(raw).unwrap_or_else(|| raw.to_string());
+    let form = if text.starts_with("u:") { "upload" } else { "" };
     let (kind, text) = match text.split_once(':') {
         Some(("s", t)) => ("success", t),
-        Some(("e", t)) => ("error", t),
+        Some(("e" | "u", t)) => ("error", t),
         _ => ("error", text.as_str()),
     };
     let text: String = text.chars().take(FLASH_MAX).collect();
-    Some(json!({ "kind": kind, "text": text }))
+    Some(json!({ "kind": kind, "text": text, "form": form }))
 }
 
 /// The no-JavaScript preferences of this browser ([`PREFS_COOKIE`]), only known keys.
