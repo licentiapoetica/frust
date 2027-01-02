@@ -342,8 +342,9 @@ pub fn log_user_ips(cfg: &Config) -> bool {
     cfg.truthy("websrv.log_user_ips")
 }
 
+/// Stored addresses are hashed unless config.yaml says `hash_user_ips: false`.
 pub fn hash_user_ips(cfg: &Config) -> bool {
-    cfg.truthy("websrv.hash_user_ips")
+    !cfg.is_false("websrv.hash_user_ips")
 }
 
 pub fn hw_fingerprint_enabled(cfg: &Config) -> bool {

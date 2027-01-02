@@ -936,7 +936,7 @@ pub const SETTINGS: &[Setting] = &[
         "privacy",
         "",
         "Store IP addresses",
-        "The IP addresses of members and guests are stored (for bans and abuse checks), hashed when config.yaml's hash_user_ips is on. Off: none are stored, and who posts without an account can't be banned.",
+        "The IP addresses of members and guests are stored (for bans and abuse checks), hashed unless config.yaml turns hash_user_ips off. Off: none are kept with accounts, sessions and posts, and who posts without an account can't be banned. A hash is still kept for a while with login attempts and for the limits per address, and with IP bans, invite requests and account applications.",
         false,
     ),
     Setting {

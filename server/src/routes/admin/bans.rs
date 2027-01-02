@@ -370,13 +370,13 @@ pub(crate) async fn ban_address(st: &AppState, req: &Req, ip: &str, reason: Opti
     let reason = reason.filter(|r| !r.is_empty()).unwrap_or_else(|| "Banned by moderator".into());
     let exp_bind: crate::db::Bind = expires.into();
     sql!(
-        "INSERT INTO banned_ips (ip, ip_hash, subnet, banned_by, reason, expires_at) VALUES (", stored, ", ", ip_hash.clone(), ", ", subnet.map(|n| n.to_string()), "::text::cidr, ", sid(req) as i32, ", ",
+        "INSERT INTO banned_ips (ip, ip_hash, subnet, banned_by, reason, expires_at) VALUES (", stored.clone(), ", ", ip_hash.clone(), ", ", subnet.map(|n| n.to_string()), "::text::cidr, ", sid(req) as i32, ", ",
         reason.clone(), ", ", exp_bind,
         ") ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by, ip_hash = EXCLUDED.ip_hash"
     )
     .execute(&st.db)
     .await?;
-    let mut details = json!({ "ip": ip, "reason": asked, "duration": duration });
+    let mut details = json!({ "ip": stored, "reason": asked, "duration": duration });
     if let Some(p) = post {
         details["post"] = json!(p);
     }
@@ -391,8 +391,9 @@ async fn ip_unban(st: AppState, mut req: Req) -> Res {
     let body = req.post().await?.clone();
     let r = async {
         let ip = body_str(&body, "ip").filter(|s| !s.is_empty()).ok_or_else(|| anyhow::anyhow!("Missing IP"))?;
-        sql!("DELETE FROM banned_ips WHERE ip = ", ip.clone(), " OR ip_hash = ", ip.clone()).execute(&st.db).await?;
-        crate::audit::log(&st, sid(&req), "unban_ip", "ip", None, json!({ "ip": ip })).await;
+        let kept = crate::security::kept_ip(&st.cfg(), &ip);
+        sql!("DELETE FROM banned_ips WHERE ip = ", ip.clone(), " OR ip_hash = ", ip, " OR ip_hash = ", kept.clone()).execute(&st.db).await?;
+        crate::audit::log(&st, sid(&req), "unban_ip", "ip", None, json!({ "ip": kept })).await;
         Ok(json!({ "success": true }))
     }
     .await;

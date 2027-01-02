@@ -599,7 +599,7 @@ pub fn broadcast_ban(st: &AppState, data: &Value) {
                     || by_hash(&c.ip)
                     || (!c.ip_hash.is_empty() && (ip_hashes.contains(&c.ip_hash) || ips.contains(&c.ip_hash)))));
         if hit {
-            tracing::info!("[WS] Delivering instant ban to client (userId: {:?}, ip: {}, tab: {})", c.user_id, c.ip, c.tab_id);
+            tracing::info!("[WS] Delivering instant ban to client (userId: {:?}, ip_hash: {}, tab: {})", c.user_id, c.ip_hash, c.tab_id);
             c.send(&ev);
             c.close_later();
         }

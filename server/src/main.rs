@@ -338,7 +338,12 @@ fn watch_config(st: &state::AppState) -> Option<notify::RecommendedWatcher> {
             while rx.try_recv().is_ok() {}
             // the admin panel's settings still win over the file
             match site_config::reload_file(&s).await {
-                Ok(()) => tracing::info!("[CONFIG] config.yaml reloaded"),
+                Ok(()) => {
+                    tracing::info!("[CONFIG] config.yaml reloaded");
+                    if let Some(why) = security::weak_secret(&s.cfg()) {
+                        tracing::error!("[CONFIG] {why}");
+                    }
+                }
                 Err(e) => tracing::error!("[CONFIG] config.yaml reload failed, keeping the running config: {e:#}"),
             }
         }
@@ -461,9 +466,14 @@ async fn main() -> Result<()> {
     let _ = std::fs::create_dir_all(&cfg.paths.tmp);
     proc::install_magick_policy(&cfg.paths.tmp);
     media::check_socks(&cfg);
-    if security::ip_hash_secrets(&cfg).current == "YOUR_SECRET_HERE" || cfg.str("main.invite_secret") == Some("YOUR_SECRET_HERE") {
-        // The example value is public: hashed IPs could be reversed by trying all addresses
-        tracing::warn!("[BOOT] main.invite_secret is still YOUR_SECRET_HERE from config_example.yaml. Set a random secret (and IP_HASH_SECRET).");
+    if let Some(why) = security::weak_secret(&cfg) {
+        if !cfg.development() {
+            anyhow::bail!(why);
+        }
+        tracing::warn!("[BOOT] {why} Outside development mode the server doesn't start like this.");
+    }
+    if cfg.str("main.invite_secret") == Some("YOUR_SECRET_HERE") {
+        tracing::warn!("[BOOT] main.invite_secret is still YOUR_SECRET_HERE from config_example.yaml. Set a random secret.");
     }
 
     for dir in [
@@ -519,7 +529,7 @@ async fn main() -> Result<()> {
         tracing::info!("[BOOT] Halls: {}", if c.enabled("websrv.halls_enabled") { "ENABLED" } else { "DISABLED" });
         tracing::info!("[BOOT] UserHalls: {}", if c.enabled("websrv.userhalls_enabled") { "ENABLED" } else { "DISABLED" });
         tracing::info!("[BOOT] Abyss: {}", if c.enabled("websrv.abyss_enabled") { "ENABLED" } else { "DISABLED" });
-        if c.truthy("websrv.hash_user_ips") {
+        if settings::hash_user_ips(&c) {
             tracing::info!("[BOOT] IP hash secret: {}", security::ip_hash_secrets(&c).source);
         }
     }

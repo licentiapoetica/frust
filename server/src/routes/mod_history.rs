@@ -347,7 +347,7 @@ async fn unban(st: AppState, mut req: Req) -> Res {
     }
     for b in mine {
         sql!("DELETE FROM banned_ips WHERE id = ", b.i64("id").unwrap_or(0) as i32).execute(&st.db).await?;
-        crate::audit::log(&st, by, "unban_ip", "ip", None, json!({ "ip": b.string("ip"), "post": g.post() })).await;
+        crate::audit::log(&st, by, "unban_ip", "ip", None, json!({ "ip": security::kept_ip(&st.cfg(), &b.string("ip")), "post": g.post() })).await;
     }
     Ok(json_resp(&json!({ "success": true, "msg": "Unbanned." }), 200))
 }

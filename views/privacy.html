@@ -39,7 +39,7 @@
       <p class="pv-small">
         {% if pv.ip_mode == "hashed" %}IP addresses are logged, but only ever written to the database as <code>HMAC-SHA256(ip, server_secret)</code>. The raw address is not persisted.{% endif %}
         {% if pv.ip_mode == "raw" %}IP addresses are logged and written to the database in plain text.{% endif %}
-        {% if pv.ip_mode == "off" %}IP addresses are not stored. The only exception is brute-force protection: login attempts keep a keyed hash of the IP for {{ pv.ret.login }}, and a moderator ban stores the hash of the banned address. A guest's view of an item is counted once in 10 minutes by a keyed hash of the day, the IP and the browser, kept for at most an hour.{% endif %}
+        {% if pv.ip_mode == "off" %}IP addresses are not stored with accounts, sessions or posts. A keyed hash of the IP is kept where something has to be limited per address: with login attempts{% if pv.guest.comment or pv.guest.tag or pv.guest.upload %} and posts without an account (without saying which post){% endif %} for {{ pv.ret.login }}, with requests for an invite or an account, and with a moderator's ban of an address. A guest's view of an item is counted once in 10 minutes by a keyed hash of the day, the IP and the browser, kept for at most an hour.{% endif %}
       </p>
     </section>
 
@@ -49,7 +49,7 @@
       <p>A cleanup job runs hourly and deletes or blanks data older than these periods.</p>
       <div class="pv-table">
         <div class="pv-row pv-row-head"><span>Data</span><span>Kept for</span><span>What happens after</span></div>
-        {% if pv.log_ips %}<div class="pv-row"><span>Stored IP addresses</span><span class="{% if pv.ret_on.ip %}pv-ok{% else %} pv-warn{% endif %}">{{ pv.ret.ip }}</span><span><code>user_ips</code> rows deleted; IP columns on sessions, anonymous identities, uploads, comments, reports and ToS acceptances set to <code>NULL</code>.</span></div>{% endif %}
+        {% if pv.log_ips %}<div class="pv-row"><span>Stored IP addresses</span><span class="{% if pv.ret_on.ip %}pv-ok{% else %} pv-warn{% endif %}">{{ pv.ret.ip }}</span><span><code>user_ips</code> rows deleted; IP columns on sessions, anonymous identities, uploads, comments, reports, invite requests and ToS acceptances set to <code>NULL</code>.</span></div>{% endif %}
         <div class="pv-row"><span>Anonymous activity log</span><span class="{% if pv.ret_on.activity %}pv-ok{% else %} pv-warn{% endif %}">{{ pv.ret.activity }}</span><span>Rows deleted (action, identity fingerprint{% if pv.hw %}, device fingerprint{% endif %}{% if pv.log_ips %}, IP{% endif %}).</span></div>
         <div class="pv-row"><span>Login attempts</span><span class="{% if pv.ret_on.login %}pv-ok{% else %} pv-warn{% endif %}">{{ pv.ret.login }}</span><span>Rows deleted (hashed IP, attempted username, result).</span></div>
         <div class="pv-row"><span>Unused sessions</span><span class="{% if pv.ret_on.sessions %}pv-ok{% else %} pv-warn{% endif %}">{{ pv.ret.sessions }}</span><span>Session deleted after this long without use; that device is logged out.</span></div>
