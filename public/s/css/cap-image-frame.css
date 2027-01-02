@@ -35,3 +35,23 @@ body {
 .cap-image-new:focus-visible .cap-image-new-mark {
   opacity: 1;
 }
+
+/* Too many wrong answers: how long until there are new characters */
+.cap-image-wait {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  color: #ddd;
+  font: 13px/1.3 sans-serif;
+  text-align: center;
+}
+
+.cap-image-wait b {
+  color: #fff;
+  font-size: 18px;
+}

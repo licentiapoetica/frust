@@ -15,6 +15,9 @@
 //! The frame only loads without JavaScript: it sits in `.lm-imgcap`, hidden (f0ckm.css) when
 //! JavaScript runs, and is `loading="lazy"`, which browsers don't fetch while hidden.
 //!
+//! After several wrong answers in a row there is no new picture for a while (cap_wait.rs): the frame says
+//! how long and comes back by itself (a refresh, no script), the widget counts down.
+//!
 //! Where moving letters are chosen (`cap::Kind::Letters`), the picture is the moving one
 //! ([`crate::cap_motion`]) and everybody gets it: with JavaScript the widget is `<cap-letters>`
 //! (public/s/cap/human.js), which asks GET /api/cap/human for a picture and trades the characters for
@@ -83,6 +86,10 @@ async fn human_new(st: AppState, req: Req) -> Res {
     if !letters_used(&st) {
         return Ok(raw(404, ""));
     }
+    let wait = crate::cap_wait::left(&st, &req).await;
+    if wait > 0 {
+        return no_store(json!({ "success": false, "error": "wait", "wait": wait }));
+    }
     let id = new_id();
     match open(&st, &req, &id, true).await {
         Some((answer, ..)) => no_store(json!({ "success": true, "id": id, "length": answer.len(), "rows": letter_rows(answer.len()) })),
@@ -98,7 +105,7 @@ async fn human_answer(st: AppState, mut req: Req) -> Res {
     let body = req.post_value().await;
     let field = |k: &str| body.get(k).and_then(Value::as_str);
     let hard = field("id").and_then(|id| PENDING.get(id).map(|p| p.hard)).unwrap_or(false);
-    if !matches!(check(field("id"), field("answer"), false), Captcha::Ok) {
+    if !matches!(check(&st, &req, field("id"), field("answer"), false, false).await, Captcha::Ok) {
         return no_store(json!({ "success": false, "error": "wrong" }));
     }
     match crate::cap::issue(hard, true) {
@@ -114,12 +121,19 @@ async fn frame(st: AppState, req: Req) -> Res {
         return Ok(raw(404, ""));
     }
     let id = req.param("id").unwrap_or("").to_string();
-    if req.query("new").is_some() {
+    let wait = crate::cap_wait::left(&st, &req).await;
+    if wait == 0 && req.query("new").is_some() {
         PENDING.remove(&id);
     }
     // In both URLs, so neither the frame nor the picture comes from the browser's cache
     let v = crate::util::random_hex(4);
-    let mut r = crate::http::html(crate::tpl::render(&st, Some(&req), "cap-image-frame", serde_json::json!({ "id": id, "v": v, "letters": letters })));
+    let mut data = json!({ "id": id, "v": v, "letters": letters });
+    if wait > 0 {
+        data["wait"] = json!(crate::cap_wait::clock(wait));
+        // Often enough that the time shown is about right
+        data["refresh"] = json!(wait.min(if wait > 60 { 15 } else { 5 }));
+    }
+    let mut r = crate::http::html(crate::tpl::render(&st, Some(&req), "cap-image-frame", data));
     r.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(r)
 }
@@ -129,26 +143,57 @@ pub fn new_id() -> String {
     crate::util::random_hex(16)
 }
 
-/// Check the image captcha of a form once (the entry is used up either way). `need_hard`: only an
-/// image drawn for a hard captcha passes.
-pub fn check(id: Option<&str>, answer: Option<&str>, need_hard: bool) -> Captcha {
-    let answer: String = answer.unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
-    let Some(id) = id.map(str::trim).filter(|i| !i.is_empty()) else { return Captcha::Missing };
-    if answer.is_empty() {
-        return Captcha::Missing;
-    }
+enum Answer {
+    Missing,
+    /// No such picture (any more)
+    Gone,
+    Wrong,
+    Right {
+        hard: bool,
+        moving: bool,
+    },
+}
+
+/// Compare an answer with its picture, which is used up either way.
+fn take(id: Option<&str>, answer: Option<&str>) -> Answer {
+    let Some((id, answer)) = given(id, answer) else { return Answer::Missing };
     match PENDING.remove(id) {
-        Some((_, p)) if p.expires > crate::util::now_ms() && (p.hard || !need_hard) && crate::util::ct_eq(&p.answer, &answer) => Captcha::Ok,
-        _ => Captcha::Failed,
+        Some((_, p)) if p.expires > crate::util::now_ms() => {
+            if crate::util::ct_eq(&p.answer, &answer) {
+                Answer::Right { hard: p.hard, moving: p.moving }
+            } else {
+                Answer::Wrong
+            }
+        }
+        _ => Answer::Gone,
     }
 }
 
-/// Like [`check`], but only for moving letters.
-pub fn check_letters(id: Option<&str>, answer: Option<&str>, need_hard: bool) -> Captcha {
-    let still = id.map(str::trim).is_some_and(|id| PENDING.get(id).is_some_and(|p| !p.moving));
-    match check(id, answer, need_hard) {
-        Captcha::Ok if still => Captcha::Failed,
-        r => r,
+/// The id and the characters as they are compared; `None`: one of them is empty.
+fn given<'a>(id: Option<&'a str>, answer: Option<&str>) -> Option<(&'a str, String)> {
+    let id = id.map(str::trim).filter(|i| !i.is_empty())?;
+    let answer = answer?.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
+    (!answer.is_empty()).then_some((id, answer))
+}
+
+/// Check the image captcha of a form once. `letters`: only moving ones pass. `need_hard`: only an image
+/// drawn for a hard captcha passes. Wrong answers are counted, and none is taken from a visitor who has
+/// to wait for them (cap_wait.rs).
+pub async fn check(st: &AppState, req: &Req, id: Option<&str>, answer: Option<&str>, letters: bool, need_hard: bool) -> Captcha {
+    if given(id, answer).is_some() && crate::cap_wait::left(st, req).await > 0 {
+        return Captcha::Failed;
+    }
+    match take(id, answer) {
+        Answer::Missing => Captcha::Missing,
+        Answer::Right { hard, moving } if (hard || !need_hard) && (moving || !letters) => {
+            crate::cap_wait::right(st, req).await;
+            Captcha::Ok
+        }
+        Answer::Wrong => {
+            crate::cap_wait::wrong(st, req).await;
+            Captcha::Failed
+        }
+        _ => Captcha::Failed,
     }
 }
 
@@ -203,7 +248,7 @@ async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(Strin
     match existing {
         Some(a) => Some(a),
         None => {
-            if rate_limited(&req.real_ip(), now) || PENDING.len() >= MAX_PENDING {
+            if crate::cap_wait::left(st, req).await > 0 || rate_limited(&req.real_ip(), now) || PENDING.len() >= MAX_PENDING {
                 return None;
             }
             let hard = crate::security::needs_hard_captcha(st, &req.real_ip()).await;
@@ -482,12 +527,13 @@ mod tests {
     fn answer_works_once() {
         let exp = crate::util::now_ms() + 60_000;
         PENDING.insert("aa".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
-        assert!(matches!(check(Some("aa"), Some(" ac3 k7 "), false), Captcha::Ok));
-        assert!(matches!(check(Some("aa"), Some("AC3K7"), false), Captcha::Failed));
+        assert!(matches!(take(Some("aa"), Some(" ac3 k7 ")), Answer::Right { hard: false, moving: false }));
+        assert!(matches!(take(Some("aa"), Some("AC3K7")), Answer::Gone));
         PENDING.insert("bb".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
-        assert!(matches!(check(Some("bb"), Some("AC3K7"), true), Captcha::Failed));
-        assert!(matches!(check(Some("cc"), Some(""), false), Captcha::Missing));
-        assert!(matches!(check(None, Some("X"), false), Captcha::Missing));
+        assert!(matches!(take(Some("bb"), Some("AC3K8")), Answer::Wrong));
+        assert!(matches!(take(Some("bb"), Some("AC3K7")), Answer::Gone), "one try");
+        assert!(matches!(take(Some("cc"), Some("")), Answer::Missing));
+        assert!(matches!(take(None, Some("X")), Answer::Missing));
     }
 
     #[test]

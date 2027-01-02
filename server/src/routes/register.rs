@@ -146,7 +146,9 @@ async fn login(st: AppState, mut req: Req) -> Res {
     // Checked before the password, so guesses without a solved captcha learn nothing. A missing or
     // wrong captcha isn't counted as a failed login (it would only push the lockout closer).
     if captcha_needed {
-        match crate::cap::verify_form(captcha_kind, captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha) {
+        match crate::cap::verify_form(&st, &req, captcha_kind, captcha_token.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha)
+            .await
+        {
             Captcha::Ok => {}
             Captcha::Missing => {
                 crate::security::settle_attempt(&st, attempt, Settle::Withdraw).await;
@@ -856,7 +858,8 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     }
 
     if captcha_on {
-        let checked = crate::cap::verify_form(captcha_kind, captcha.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha);
+        let checked =
+            crate::cap::verify_form(&st, &req, captcha_kind, captcha.as_deref(), cap_image_id.as_deref(), cap_image_answer.as_deref(), hard_captcha).await;
         match checked {
             Captcha::Ok => {}
             Captcha::Missing => render_error!("Please complete the captcha."),

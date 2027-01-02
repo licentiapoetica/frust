@@ -135,7 +135,7 @@
         <li><code>anon_activity_log</code> keeps the action, its target and the time, without the IP address.</li>
         {% endif %}
         {% if pv.guest_names %}<li>Comments and uploads show a name of two words (like "GuardedSpirit") made from the IP address with a secret key. Everybody sees which posts come from the same address, but not the address. The name stays with the post after the address is deleted.</li>{% endif %}
-        <li>To limit how much one address posts and to remember a solved captcha, <code>login_attempts</code> keeps an HMAC of the IP with the time and the kind of action (see the retention table, "Login attempts").</li>
+        <li>To limit how much one address posts and to remember a solved captcha and wrong answers to one, <code>login_attempts</code> keeps an HMAC of the IP with the time and the kind of action (see the retention table, "Login attempts").</li>
         <li>No device fingerprint and no browser details are collected. Nobody can edit or delete their posts afterwards: there is no way to tell whose they are.</li>
         {% if pv.guest.upload %}<li>Uploaded files are published as they are. A photo can hold the place it was taken; the upload form warns about it and can remove it.</li>{% endif %}
       </ul>

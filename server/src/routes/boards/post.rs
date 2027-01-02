@@ -166,14 +166,14 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
     // The captcha comes last of the checks: a refused post doesn't use one up
     let scope = if thread.is_some() { Scope::Comment } else { Scope::Upload };
     let image = (form.text("cap-image-id"), form.text("cap-image-answer"));
-    let verify = |kind| matches!(cap::verify_form(kind, form.text("cap-token"), image.0, image.1, false), Captcha::Ok);
+    let verify = async |kind| matches!(cap::verify_form(st, req, kind, form.text("cap-token"), image.0, image.1, false).await, Captcha::Ok);
     let kind = board.captcha_kind(cfg);
     let letters = kind == Kind::Letters;
     let solved = match session {
         // the board's own: only moving letters count
         _ if board.wants_letters() => {
             !board.letters_needed(cfg, session) || boards::has_pass(st, req, &who, true) || {
-                let ok = verify(kind);
+                let ok = verify(kind).await;
                 if ok {
                     boards::give_pass(st, cfg, req, &who, true);
                 }
@@ -181,14 +181,14 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
             }
         }
         Some(s) => {
-            if !cap::allowed(cfg, s, scope) && verify(scope.kind(cfg, s)) {
+            if !cap::allowed(cfg, s, scope) && verify(scope.kind(cfg, s)).await {
                 cap::grant(cfg, s, scope);
             }
             cap::take(cfg, s, scope)
         }
         None => {
             kind == Kind::Off || boards::has_pass(st, req, &who, letters) || {
-                let ok = verify(kind);
+                let ok = verify(kind).await;
                 if ok {
                     boards::give_pass(st, cfg, req, &who, letters);
                 }

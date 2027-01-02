@@ -468,6 +468,24 @@ pub async fn count_recent(st: &AppState, ip: &str, kind: &str, seconds: i64) -> 
     Ok(q.fetch_scalar::<i64, _>(&st.db).await?.unwrap_or(0))
 }
 
+/// How many seconds ago this address's `kind`s of the last `seconds` were, latest first.
+pub async fn recent_ages(st: &AppState, ip: &str, kind: &str, seconds: i64) -> anyhow::Result<Vec<i64>> {
+    let mut q = sql!(
+        "select floor(extract(epoch from now() - attempted_at))::bigint as age from login_attempts where type = ",
+        kind,
+        " and ip_hash = ",
+        attempt_hash(&st.cfg(), ip)
+    );
+    q.push(" and attempted_at > now() - ").bind(seconds as f64).push(" * interval '1 second' order by attempted_at desc, id desc");
+    Ok(q.fetch_all(&st.db).await?.iter().filter_map(|r| r.i64("age")).collect())
+}
+
+/// Takes back every [`remember`]ed `kind` of this address.
+pub async fn forget(st: &AppState, ip: &str, kind: &str) -> anyhow::Result<()> {
+    sql!("delete from login_attempts where type = ", kind, " and ip_hash = ", attempt_hash(&st.cfg(), ip)).execute(&st.db).await?;
+    Ok(())
+}
+
 /// Takes back one [`remember`]ed `kind` of the last `seconds`; false when there is none left.
 pub async fn take_one(st: &AppState, ip: &str, kind: &str, seconds: i64) -> anyhow::Result<bool> {
     let mut q =

@@ -1,14 +1,19 @@
 <!doctype html>
 {#- GET /api/cap/image/<id>/frame: the image captcha inside the login / register modals for visitors
     without JavaScript (snippets/cap-image.html). Clicking the picture reloads this frame with new
-    characters (server/src/cap_image.rs). #}
+    characters (server/src/cap_image.rs). `wait`: too many wrong answers,
+    no characters until then; the frame loads itself again (server/src/cap_wait.rs). #}
 <html lang="{{ (lang or "en") }}">
 <head>
   <meta charset="utf-8">
   <title>captcha</title>
+{%- if wait %}
+  <meta http-equiv="refresh" content="{{ refresh }};url=/api/cap/image/{{ id }}/frame?v={{ v }}{% if letters %}&amp;letters=1{% endif %}">
+{%- endif %}
   <link rel="stylesheet" href="/s/css/cap-image-frame.css?v={{ mtime("/public/s/css/cap-image-frame.css") }}">
 </head>
 <body>
-  <a href="/api/cap/image/{{ id }}/frame?new={{ v }}{% if letters %}&amp;letters=1{% endif %}" class="cap-image-new" title="{{ t("auth.captcha_new") }}"><img src="/api/cap/image/{{ id }}?v={{ v }}{% if letters %}&amp;letters=1{% endif %}" width="340" height="100" alt="{{ t("auth.captcha_image_alt") }}"><span class="cap-image-new-mark" aria-hidden="true">&#x21bb;</span></a>
-</body>
+{% if wait %}  <p class="cap-image-wait">{{ t("captcha.letters_wait") }} <b>{{ wait }}</b></p>
+{% else %}  <a href="/api/cap/image/{{ id }}/frame?new={{ v }}{% if letters %}&amp;letters=1{% endif %}" class="cap-image-new" title="{{ t("auth.captcha_new") }}"><img src="/api/cap/image/{{ id }}?v={{ v }}{% if letters %}&amp;letters=1{% endif %}" width="340" height="100" alt="{{ t("auth.captcha_image_alt") }}"><span class="cap-image-new-mark" aria-hidden="true">&#x21bb;</span></a>
+{% endif %}</body>
 </html>
