@@ -1245,18 +1245,6 @@ html[theme='paper'] .infobox-modal-header {
   border-bottom: 1px solid #e2e8f0 !important;
 }
 
-html[theme='light'] .infobox-card,
-html[theme='paper'] .infobox-card {
-  background: #f8fafc !important;
-  border: 1px solid #e2e8f0 !important;
-}
-
-html[theme='light'] .infobox-card:hover,
-html[theme='paper'] .infobox-card:hover {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-}
-
 html[theme='light'] .infobox-card-value,
 html[theme='paper'] .infobox-card-value {
   color: #0f172a !important;
@@ -20095,74 +20083,6 @@ html[theme='95'].gchat-skin-f0ckm #gchat-send-btn {
   opacity: 0.9;
 }
 
-/* Cards Grid */
-.infobox-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-.infobox-card {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  transition: border-color 0.18s ease, background 0.18s ease;
-}
-
-.infobox-card:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.infobox-card.full-width {
-  grid-column: 1 / -1;
-}
-
-.infobox-card-label {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: #888;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.infobox-card-label i {
-  font-size: 0.85em;
-  color: var(--accent, #9f0);
-  opacity: 0.8;
-}
-
-.infobox-card-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.infobox-card-value {
-  font-size: 0.92rem;
-  color: #eee;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-
-#info-card-codec:has(#info-file-codec:empty) {
-  display: none;
-}
-
-.infobox-card-value-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .font-mono {
   font-family: var(--font-mono, monospace);
 }
@@ -20313,17 +20233,7 @@ html[theme='95'].gchat-skin-f0ckm #gchat-send-btn {
   border-color: var(--accent, #9f0);
 }
 
-/* MIME Pill & Link Pill */
-.mime-pill {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 3px 8px;
-  border-radius: 5px;
-  font-family: var(--font-mono, monospace);
-  font-size: 0.82rem;
-  color: #e0e0e0;
-}
-
+/* Link Pill */
 .infobox-link-pill {
   display: inline-flex;
   align-items: center;
@@ -20445,13 +20355,6 @@ html[theme='95'].gchat-skin-f0ckm #gchat-send-btn {
 .btn-infobox-close:hover {
   opacity: 0.9;
   transform: translateY(-1px);
-}
-
-/* Mobile Responsive */
-@media (max-width: 540px) {
-  .infobox-cards-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* =============================================
@@ -31936,6 +31839,7 @@ body.onara-modal-open #page-modal {
   --im-muted: var(--text-muted, #8a8f98);
   --im-surface: rgba(255, 255, 255, 0.04);
   --im-border: rgba(255, 255, 255, 0.1);
+  --im-line: color-mix(in srgb, var(--im-text) 9%, transparent);
   padding: 0;
   /* Same box as .login-modal-content (f0ckm.css); !important beats the older infobox rules */
   border-radius: 0 !important;
@@ -31944,6 +31848,13 @@ body.onara-modal-open #page-modal {
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.5) !important;
   color: var(--im-text);
   overflow: hidden;
+}
+
+html:is([theme='light'], [theme='paper']) #info-modal .infobox-modal-content {
+  --im-text: #0f172a;
+  --im-muted: #64748b;
+  --im-surface: #f1f5f9;
+  --im-border: #cbd5e1;
 }
 
 #info-modal .infobox-modal-content * {
@@ -32018,6 +31929,7 @@ body.onara-modal-open #page-modal {
 
 #info-modal .infobox-modal-content .infobox-section {
   margin: 0;
+  gap: 6px;
   padding: 0;
   background: none;
   border: 0;
@@ -32027,7 +31939,7 @@ body.onara-modal-open #page-modal {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0;
   padding: 0;
   font-size: 0.72em;
   font-weight: 700;
@@ -32038,10 +31950,6 @@ body.onara-modal-open #page-modal {
   border: 0;
 }
 
-#info-modal .infobox-modal-content .infobox-section-header i {
-  color: var(--im-accent);
-}
-
 #info-modal .infobox-modal-content .infobox-section-header::after {
   content: '';
   flex: 1;
@@ -32049,81 +31957,73 @@ body.onara-modal-open #page-modal {
   background: var(--im-border);
 }
 
-/* Cards */
-#info-modal .infobox-modal-content .infobox-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 8px;
-}
-
+/* One line per fact: what it is on the left, the value on the right */
 #info-modal .infobox-modal-content .infobox-card {
-  margin: 0;
-  padding: 12px 14px;
-  background: var(--im-surface);
-  border: 1px solid var(--im-border);
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  transition: border-color 0.15s;
-}
-
-#info-modal .infobox-modal-content .infobox-card:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-}
-
-#info-modal .infobox-modal-content .infobox-card.full-width {
-  grid-column: 1 / -1;
-}
-
-#info-modal .infobox-modal-content .infobox-card-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 0.7em;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--im-muted);
-}
-
-#info-modal .infobox-modal-content .infobox-card-label i {
-  color: var(--im-accent);
-  opacity: 0.85;
-  width: 1em;
-  text-align: center;
-}
-
-#info-modal .infobox-modal-content .infobox-card-label-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 20px;
+  min-height: 40px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--im-line);
 }
 
-#info-modal .infobox-modal-content .infobox-card-value {
-  font-size: 0.95em;
+#info-modal .infobox-modal-content .infobox-card:last-child {
+  border-bottom: 0;
+}
+
+#info-modal .infobox-modal-content .infobox-card-label {
+  flex-shrink: 0;
+  font-size: 0.88em;
+  color: var(--im-muted);
+}
+
+#info-modal .infobox-modal-content :is(.infobox-card-value, .infobox-card-value-row, .infobox-expiry-content) {
+  min-width: 0;
+  font-size: 0.92em;
+  text-align: right;
   color: var(--im-text);
   overflow-wrap: anywhere;
 }
 
-#info-modal .infobox-modal-content .infobox-card-value-row,
-#info-modal .infobox-modal-content .infobox-expiry-content {
+#info-modal .infobox-modal-content .infobox-card-value code {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+}
+
+#info-modal .infobox-modal-content :is(.infobox-card-value-row, .infobox-expiry-content) {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: row;
   flex-wrap: wrap;
-  font-size: 0.92em;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+}
+
+#info-modal .infobox-modal-content :is(.visibility-badge, .expiry-status-label) {
+  font-size: 1em;
+  font-weight: inherit;
+  color: inherit;
+}
+
+/* the select beside it says "Permanent" already */
+#info-modal .infobox-modal-content .expiry-status-label:has(.fa-clock-slash):has(+ form) {
+  display: none;
+}
+
+/* an album's file without one, pictures */
+#info-modal .infobox-modal-content #info-card-codec:has(#info-file-codec:empty) {
+  display: none;
 }
 
 #info-modal .infobox-modal-content .info-expiry-edit-controls {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  width: 100%;
 }
 
 /* Custom expiration: amount + unit on their own row under the select, only while "Custom…" is
@@ -32148,7 +32048,7 @@ body.onara-modal-open #page-modal {
   width: 0;
 }
 
-/* Small controls inside cards */
+/* Small controls in the rows */
 #info-modal .infobox-modal-content .infobox-action-btn {
   height: 28px;
   margin: 0;
@@ -32190,15 +32090,6 @@ body.onara-modal-open #page-modal {
   border-color: var(--im-accent);
 }
 
-#info-modal .infobox-modal-content .mime-pill {
-  display: inline-block;
-  padding: 2px 8px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--im-border);
-  color: var(--im-text);
-  font-size: 0.85em;
-}
-
 #info-modal .infobox-modal-content .infobox-link-pill,
 #info-modal .infobox-modal-content .infobox-source-link {
   display: inline-flex;
@@ -32228,6 +32119,7 @@ body.onara-modal-open #page-modal {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: 6px;
 }
 
 #info-modal .infobox-modal-content .repost-pill {
@@ -32257,6 +32149,7 @@ body.onara-modal-open #page-modal {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 6px;
 }
 
 /* "Replace file" (snippets/replace-file.html): beside the other tools, in a row of its own once it says something */
@@ -32339,6 +32232,10 @@ body.onara-modal-open #page-modal {
   outline-offset: 2px;
 }
 
+html:is([theme='light'], [theme='paper']) #info-modal .infobox-modal-content :is(.infobox-modal-footer, .infobox-select) {
+  background: var(--im-surface);
+}
+
 /* Fixed header + footer, only the body scrolls; full screen on phones */
 #info-modal .infobox-modal-content {
   display: flex !important;
@@ -32403,7 +32300,7 @@ body.onara-modal-open #page-modal {
 }
 
 
-/* Dimensions card without data (beats the .infobox-card display above; f0ckm.js shows it with display:flex) */
+/* Dimensions row without data (beats the .infobox-card display above; f0ckm.js shows it with display:flex) */
 #info-modal .infobox-modal-content .infobox-card.info-modal-hidden {
   display: none;
 }
