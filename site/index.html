@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>f0ckm: the imageboard platform for modern shitposting teams</title>
-<meta name="description" content="f0ckm is a self-hosted imageboard with tags, real search, ten themes and five frontends. Free, MIT licensed, installs with one script.">
+<meta name="description" content="f0ckm is a self-hosted imageboard with tags, real search, ten themes, six frontends and an anonymous imageboard inside the imageboard. Free, MIT licensed, installs with one script.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://licentiapoetica.github.io/frust/">
@@ -43,6 +43,7 @@
   <a class="brand" href="#top"><img src="favicon.gif" alt="" width="28" height="28">f0ckm</a>
   <nav aria-label="Main">
     <a href="#features">Features</a>
+    <a href="#new">New</a>
     <a href="#everything">Full list</a>
     <a href="#pricing">Pricing</a>
     <a href="#faq">FAQ</a>
@@ -53,7 +54,7 @@
 
 <main id="top">
 <section class="hero">
-  <a class="pill" href="#features"><b>New</b> Rewritten in Rust, obviously</a>
+  <a class="pill" href="#new"><b>New</b> Your imageboard now contains an imageboard</a>
   <h1>The imageboard platform for <em>modern shitposting teams</em></h1>
   <p class="lead">Upload, tag, search and argue in the comments, all on a server you own. f0ckm is the open-source alternative to big tech platforms.</p>
   <p class="cta"><a class="btn" href="#install">Start for free</a><a class="btn ghost" href="https://github.com/licentiapoetica/frust">View on GitHub</a></p>
@@ -161,7 +162,7 @@
     <article class="w2">
       <div class="art dm"><span>did you see it</span><span class="me">8fK2pQ7xZr0v…</span></div>
       <h3>Encrypted messages</h3>
-      <p>Direct messages are end-to-end encrypted in the browser with ECDH and AES-GCM.</p>
+      <p>End-to-end encrypted in the browser with ECDH and AES-GCM. A passkey opens them on your next device. We can’t read them, and having seen the rest of the site, we are fine with that.</p>
     </article>
     <article class="w2">
       <div class="art phone"><div>
@@ -178,10 +179,11 @@
         <img class="s-f0ckv2" src="shot-f0ckv2.webp" width="960" height="600" alt="Front page in the f0ckv2 frontend">
         <img class="s-f0ckgle" src="shot-f0ckgle.webp" width="960" height="600" alt="Front page in the f0ckgle frontend">
         <img class="s-f0ckyou" src="shot-f0ckyou.webp" width="960" height="600" alt="Front page in the f0ckyou frontend">
+        <img class="s-chan" src="shot-chan.webp" width="960" height="600" alt="A board’s catalog in the chan frontend">
       </div>
-      <fieldset class="tabs"><legend class="sr">Pick a frontend</legend><label><input type="radio" name="fe" id="fe-f0ckm" checked>f0ckm</label><label><input type="radio" name="fe" id="fe-w0bm">w0bm</label><label><input type="radio" name="fe" id="fe-f0ckv2">f0ckv2</label><label><input type="radio" name="fe" id="fe-f0ckgle">f0ckgle</label><label><input type="radio" name="fe" id="fe-f0ckyou">f0ckyou</label></fieldset>
-      <h3>Five frontends, one of which looks like a search engine</h3>
-      <p>The modern layout, two faithful classics, and two parodies: a search homepage and a video site. Every visitor picks their own. These are real screenshots with our sample posts in them.</p>
+      <fieldset class="tabs"><legend class="sr">Pick a frontend</legend><label><input type="radio" name="fe" id="fe-f0ckm" checked>f0ckm</label><label><input type="radio" name="fe" id="fe-w0bm">w0bm</label><label><input type="radio" name="fe" id="fe-f0ckv2">f0ckv2</label><label><input type="radio" name="fe" id="fe-f0ckgle">f0ckgle</label><label><input type="radio" name="fe" id="fe-f0ckyou">f0ckyou</label><label><input type="radio" name="fe" id="fe-chan">chan</label></fieldset>
+      <h3>Six frontends, because five was a cry for help</h3>
+      <p>The modern layout, two faithful classics, two parodies (a search homepage and a video site), and an anonymous imageboard that is not a parody, which is worse. Every visitor picks their own. These are real screenshots with our sample posts in them.</p>
     </article>
     <article class="w3">
       <div class="art chat"><p><b>mira</b> !w -sfw -t cat,space,helmet</p><p class="dim">uploads the file you replied to, tagged and rated</p></div>
@@ -195,15 +197,65 @@
     </article>
     <article class="w2">
       <h3>.onion included</h3>
-      <p>Tor ships in the stack and generates a hidden service address for your site.</p>
+      <p>Tor ships in the stack and generates a hidden service address for your site. Tor visitors at the normal front door can be let in, told to look but not touch, or turned away.</p>
     </article>
     <article class="w2">
       <h3>Works without JavaScript</h3>
-      <p>Browsing, posting, voting and settings all have a plain HTML path. With scripts on, everything is live.</p>
+      <p>Browsing, posting, voting, settings and now uploading all have a plain HTML path. With scripts on, everything is live. With scripts off, everything is 2004, in a good way.</p>
     </article>
     <article class="w2">
       <h3>Burn after read</h3>
       <p>Uploads can expire on a timer, or delete themselves once they have been seen.</p>
+    </article>
+  </div>
+</section>
+
+<section id="new" class="wrap">
+  <h2 class="big">Ten days of updates, and <em>nobody stopped us</em></h2>
+  <p class="lead">December 23 to January 2. We hear other people had holidays.</p>
+  <div class="bento">
+    <article class="w4">
+      <div class="art shot"><img src="shot-chan-board.webp" width="830" height="484" loading="lazy" alt="A thread on a board in the chan frontend, with a reply and a red ban note under the first post"></div>
+      <h3>An imageboard for your imageboard</h3>
+      <p>Anonymous boards with threads, a catalog, an archive, tripcodes and sage. Run them as a forum next to your site, or let them eat it whole. Bans can leave a red note under the post, as tradition demands.</p>
+    </article>
+    <article class="w2">
+      <div class="art letters" role="img" aria-label="Captcha letters made of moving dots, reading F0CK"><span>F0CK</span></div>
+      <h3>A captcha you can’t screenshot</h3>
+      <p>The letters only exist while their dots move. Pause them and they are gone, like our roadmap. Five wrong answers in a row earn you a minute alone with your thoughts, then five, then fifteen, then an hour.</p>
+    </article>
+    <article class="w2">
+      <div class="art talk names"><p><b>GuardedSpirit</b> first</p><p><b>CrispySquirrel</b> second</p><p><b>GuardedSpirit</b> nobody asked, CrispySquirrel</p></div>
+      <h3>Guests, now with names</h3>
+      <p>Let visitors comment, tag and upload without an account. Each address can get its own two-word name, which is better than the one they would have picked.</p>
+    </article>
+    <article class="w2">
+      <div class="art talk"><p class="gt">&gt;be {{user}}</p><p class="gt">&gt;open the terms of service</p><p class="gt">&gt;actually read them</p><p class="dim">Last edited: {{lastedited}}</p></div>
+      <h3>Greentext your terms of service</h3>
+      <p>About, rules and terms get a proper Markdown editor with live preview, colours, pictures and placeholders. Your lawyer gets a headache.</p>
+    </article>
+    <article class="w2">
+      <div class="art next" aria-hidden="true"><svg><use href="#a-cat"/></svg><svg><use href="#a-ufo"/></svg><svg><use href="#a-pizza"/></svg><svg><use href="#a-rocket"/></svg><svg><use href="#a-ghost"/></svg></div>
+      <h3>Next. Next. Next. Next.</h3>
+      <p>Skip as fast as you can press. Posts show up as previews at once, and only the one you stop on gets loaded. Engineered for the attention span we helped create.</p>
+    </article>
+    <article class="w3">
+      <div class="art talk"><p>holiday_FINAL(3).mp4</p><p class="dim">timestamps: broken</p><p class="dim">uploader: also broken</p><p><b>video repaired</b></p></div>
+      <h3>We can fix him</h3>
+      <p>Videos with mangled timestamps are repaired on upload, without quality loss where possible. This works for the video only.</p>
+    </article>
+    <article class="w3">
+      <div class="art talk"><p><b>Firefox, Linux</b> this device</p><p><b>Chrome, Android</b> 2 hours ago</p><p><b>Firefox, Linux</b> also you</p><p class="dim">[sign out everywhere, move to a cabin]</p></div>
+      <h3>“Was that you?”</h3>
+      <p>A list of every device you are signed in on, a button to throw each one out, and a notification when a new browser turns up. It was you. It is always you.</p>
+    </article>
+    <article class="w3">
+      <h3>Reverb between videos</h3>
+      <p>Skip a video and its sound dies away as if in a cathedral. Off by default, adjustable by ear, requested by no one.</p>
+    </article>
+    <article class="w3">
+      <h3>No longer vibrates</h3>
+      <p>Phones used to buzz. Now they don’t. Our first feature to be improved by leaving.</p>
     </article>
   </div>
 </section>
@@ -257,17 +309,17 @@
   <p class="lead">Paste it into your comparison spreadsheet. Some of these are off until an admin turns them on.</p>
   <div class="spec">
     <div><h3>Posting</h3><ul>
-      <li>Upload files, or let the server fetch a link</li><li>Albums, or a batch of separate posts</li><li>Images, video, audio, PDF, Flash and archives</li><li>YouTube links as embedded posts</li><li>Public, unlisted and private uploads</li><li>Duplicate check that also spots lookalike images</li><li>GPS stripping for photos</li><li>Tag suggestions from the file’s own details</li><li>Shitpost mode: no rating or tags required</li><li>API keys and a ready-made ShareX file</li></ul></div>
+      <li>Upload files, or let the server fetch a link</li><li>Albums, or a batch of separate posts</li><li>Images, video, audio, PDF, Flash and archives</li><li>YouTube links as embedded posts</li><li>Public, unlisted and private uploads</li><li>Duplicate check that also spots lookalike images</li><li>GPS stripping for photos</li><li>Tag suggestions from the file’s own details</li><li>Shitpost mode: no rating or tags required</li><li>API keys and a ready-made ShareX file</li><li>Broken videos repaired on arrival</li><li>A resolution picker for YouTube downloads</li></ul></div>
     <div><h3>Browsing</h3><ul>
-      <li>SFW, NSFW, NSFL and unrated modes</li><li>Tags you never want to see, excluded</li><li>Blur by rating, click to reveal</li><li>Curated lists, plus lists of your own</li><li>Favourites, public or private</li><li>Random and shuffle</li><li>Bigger thumbnails for popular posts</li><li>Swipe on phones, scroll or arrow keys on desktop</li><li>Frame-by-frame stepping in videos</li><li>Optional 3D cube between posts</li></ul></div>
+      <li>SFW, NSFW, NSFL and unrated modes</li><li>Tags you never want to see, excluded</li><li>Blur by rating, click to reveal</li><li>Curated lists, plus lists of your own</li><li>Favourites, public or private</li><li>Random and shuffle</li><li>Bigger thumbnails for popular posts</li><li>Swipe on phones, scroll or arrow keys on desktop</li><li>Frame-by-frame stepping in videos</li><li>Optional 3D cube between posts</li><li>Next, as fast as you can press it</li><li>Optional reverb, for closure</li></ul></div>
     <div><h3>Community</h3><ul>
-      <li>Live comments and notifications, no reloads</li><li>Threaded or linear comments</li><li>Mentions, replies and thread subscriptions</li><li>Timestamps that jump the player</li><li>Site-wide chat</li><li>Encrypted messages with file attachments</li><li>Profiles with avatar, banner and name colour</li><li>Rankings for contributors and favourites</li><li>Message of the day</li><li>4chan thread viewer for a trusted group</li></ul></div>
+      <li>Live comments and notifications, no reloads</li><li>Threaded or linear comments</li><li>Mentions, replies and thread subscriptions</li><li>Timestamps that jump the player</li><li>Site-wide chat</li><li>Encrypted messages with file attachments</li><li>Profiles with avatar, banner and name colour</li><li>Rankings for contributors and favourites</li><li>Message of the day</li><li>4chan thread viewer for a trusted group</li><li>Anonymous boards with catalog and archive</li><li>Watched threads that notify your account</li></ul></div>
     <div><h3>Accounts and privacy</h3><ul>
-      <li>Passkeys, with the password optional</li><li>Anonymous accounts that need only a passkey</li><li>Open, invite-only or by application</li><li>Hashed IP addresses</li><li>Self-hosted proof-of-work captcha</li><li>Image captcha for visitors without JavaScript</li><li>Copied-cookie detection that ends the session</li><li>Export your data as a ZIP</li><li>Delete your own account</li><li>Do not disturb</li></ul></div>
+      <li>Passkeys, with the password optional</li><li>Passkeys that also unlock your messages</li><li>Anonymous accounts that need only a passkey</li><li>Open, invite-only or by application</li><li>Hashed IP addresses</li><li>Self-hosted proof-of-work captcha, or moving letters</li><li>Image captcha for visitors without JavaScript</li><li>Copied-cookie detection that ends the session</li><li>Export your data as a ZIP</li><li>Delete your own account</li><li>Do not disturb</li><li>Device list and new sign-in alerts</li></ul></div>
     <div><h3>Moderation</h3><ul>
-      <li>Approval queue for new uploads</li><li>Reports for posts and comments</li><li>Warnings that users have to acknowledge</li><li>Bans by account, IP or fingerprint</li><li>Trash with restore</li><li>Word filter that keeps the original capitals</li><li>Permissions per role and group</li><li>Audit log with export</li><li>Pinned posts</li><li>Scraper statistics per client</li></ul></div>
+      <li>Approval queue for new uploads</li><li>Reports for posts and comments</li><li>Warnings that users have to acknowledge</li><li>Bans by account, IP, subnet or fingerprint</li><li>Trash with restore</li><li>Word filter that keeps the original capitals</li><li>Permissions per role and group</li><li>Audit log with export</li><li>Pinned posts</li><li>Scraper statistics per client</li><li>Failed logins, with a list of the worst offenders</li><li>Moderators can’t ban themselves any more</li></ul></div>
     <div><h3>Running it</h3><ul>
-      <li>Site settings in the admin panel, not a config file</li><li>Your own logo, favicon, fonts, rules and terms</li><li>Installable as an app on phones and desktops</li><li>English, German, Dutch and Zange</li><li>Bulk import from a folder</li><li>Thumbnail, checksum and cleanup tools</li><li>Database upgrades on start</li><li>Maintenance mode</li><li>Mirroring of another f0ck site</li><li>A documented HTTP API</li></ul></div>
+      <li>Site settings in the admin panel, not a config file</li><li>Your own logo, favicon, fonts, rules and terms</li><li>Installable as an app on phones and desktops</li><li>English, German, Dutch and Zange</li><li>Bulk import from a folder</li><li>Thumbnail, checksum and cleanup tools</li><li>Database upgrades on start</li><li>Maintenance mode</li><li>Mirroring of another f0ck site, now in both directions</li><li>A documented HTTP API</li><li>Moving in from f0ck-rs, with a dry run first</li><li>Thumbnail runs that survive a restart</li></ul></div>
   </div>
 </section>
 
@@ -276,7 +328,7 @@
   <dl class="wrap">
     <div><dt>Rust binary runs the site, the bots and the jobs</dt><dd>1</dd></div>
     <div><dt>themes built in</dt><dd>10</dd></div>
-    <div><dt>frontends to switch between</dt><dd>5</dd></div>
+    <div><dt>frontends to switch between</dt><dd>6</dd></div>
     <div><dt>the year this all started</dt><dd>2016</dd></div>
   </dl>
 </section>
@@ -288,7 +340,7 @@
     <ul class="ticks">
       <li>Generates the config and its secrets</li>
       <li>Sets up nginx with Let’s Encrypt, or uses your own proxy</li>
-      <li>Imports an existing database dump if you have one</li>
+      <li>Imports an existing database dump, or a whole f0ck-rs site</li>
       <li>Updates later with <code>./install.sh update</code></li>
     </ul>
   </div>
@@ -322,6 +374,9 @@ cd f0ckm
     <blockquote><span class="stars" role="img" aria-label="3 out of 5 stars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><p>The search works. Now I can find the thing I regret posting.</p><footer>Uploader, name withheld by uploader</footer></blockquote>
     <blockquote><span class="stars" role="img" aria-label="3 out of 5 stars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><p>I reported a bug. It is a feature now.</p><footer>Unpaid QA department</footer></blockquote>
     <blockquote><span class="stars" role="img" aria-label="5 out of 5 stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><p>My therapist asked for the link. We don’t talk anymore.</p><footer>Patient</footer></blockquote>
+    <blockquote><span class="stars" role="img" aria-label="5 out of 5 stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><p>I was GuardedSpirit for three weeks. Then my router restarted.</p><footer>Guest, now CrispySquirrel</footer></blockquote>
+    <blockquote><span class="stars" role="img" aria-label="2 out of 5 stars"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><p>Failed the captcha five times. Used the waiting time to reflect.</p><footer>Possibly a robot</footer></blockquote>
+    <blockquote><span class="stars" role="img" aria-label="4 out of 5 stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><p>I pressed next 400 times and found the video. It was a repost.</p><footer>Power user</footer></blockquote>
     <blockquote><span class="stars" role="img" aria-label="1 out of 5 stars"><i class="on"></i><i></i><i></i><i></i><i></i></span><p>repost</p><footer>Every comment section, ever</footer></blockquote>
   </div>
 </section>
@@ -356,8 +411,9 @@ cd f0ckm
   <div class="faq">
     <details open><summary>Is it really free?</summary><p>Yes. f0ckm is MIT licensed: run it, change it, rename it. You pay for your own server.</p></details>
     <details><summary>What do I need to run it?</summary><p>A machine with Docker. The cheapest VPS you can get will do; the first install compiles f0ckm, so add some swap if it is short on memory. For a public site you also need a domain pointing at it and ports 80 and 443 open. Leave the domain empty to try it on localhost first.</p></details>
-    <details><summary>Can I move an existing site over?</summary><p>Yes. <code>./install.sh --import-db dump.sql</code> loads a Postgres dump and f0ckm upgrades it on first start. Copy the uploaded files over separately.</p></details>
+    <details><summary>Can I move an existing site over?</summary><p>Yes. <code>./install.sh --import-db dump.sql</code> loads a Postgres dump and f0ckm upgrades it on first start; copy the uploaded files over separately. Coming from f0ck-rs, add <code>--import-files</code> with its folder and the uploads move in too. Add <code>--dry-run</code> to see what would happen first, a courtesy we don’t extend to your users.</p></details>
     <details><summary>Can I keep strangers out?</summary><p>Yes. Close registration, use invites or applications, or turn on the private society, which shows visitors a convincing error page instead of your site.</p></details>
+    <details><summary>Does it vibrate?</summary><p>Not any more.</p></details>
     <details><summary>Where does the name come from?</summary><p>From a viral meme clip of Van Darkholme saying “fuck you”, which sounds a lot like “f0ck you”. The site built on that joke was f0ck, an open-source alternative to pr0gramm. Then came f0ckv2, and then f0ckm. Our brand agency was a video clip.</p></details>
   </div>
 </section>
