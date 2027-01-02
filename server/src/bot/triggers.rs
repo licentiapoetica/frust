@@ -156,10 +156,13 @@ async fn recover(rt: Arc<Runtime>, e: Message) -> Result<()> {
 // ── f0ckgag.mjs ─────────────────────────────────────────────────────────────
 
 /// Links to an item on this site. Group 3 is the id, the 11-character slug, or `b/<file>` (a direct
-/// link to the media file, any name and extension); it must be followed by the end of the path, so
+/// link to the media file, any name and extension), on the normal or the .onion address; it must be followed by the end of the path, so
 /// `/notifications` isn't read as a slug.
 fn f0ckgag_pattern(cfg: &Config) -> String {
-    let host = cfg.str("main.url.regex").filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| regex::escape(cfg.domain()));
+    let mut host = cfg.str("main.url.regex").filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| regex::escape(cfg.domain()));
+    if let Some(onion) = crate::tor_service::host(cfg) {
+        host = format!("(?:{host}|{})", regex::escape(onion));
+    }
     format!(
         r"(?i)(https?://{host})(/(?:video|image|audio|tag/[^/\s]+|user/[^/\s]+(?:/favs|/list/[^/\s]+)?|list/[^/\s]+|h/[^/\s]+))?/([0-9]+|[A-Za-z0-9_-]{{11}}|b/[A-Za-z0-9_-]+\.[A-Za-z0-9]{{1,5}})(?:[^A-Za-z0-9_-]|$)"
     )
@@ -168,6 +171,16 @@ fn f0ckgag_pattern(cfg: &Config) -> String {
 /// The item part (id, slug or `b/<file>`) of the first link to this site in a message.
 fn f0ckgag_target(re: &regex::Regex, msg: &str) -> Option<String> {
     re.captures(msg).and_then(|c| c.get(3)).map(|m| m.as_str().rsplit('/').next().unwrap_or("").to_string())
+}
+
+/// The link to an item (`url`, on the normal address) for the answer to `msg`: on the .onion address
+/// when that is what the message linked to.
+fn same_address(cfg: &Config, msg: &str, url: &str) -> String {
+    let asked_onion = crate::tor_service::host(cfg).is_some_and(|h| msg.to_lowercase().contains(&h.to_lowercase()));
+    match (asked_onion, cfg.str(crate::tor_service::ADDRESS), url.strip_prefix(cfg.url_full())) {
+        (true, Some(onion), Some(path)) => format!("{}{path}", onion.trim_end_matches('/')),
+        _ => url.replace("http://", "https://"),
+    }
 }
 
 /// `new Date(stamp * 1e3).toString().slice(0, 24)`
@@ -242,7 +255,7 @@ async fn f0ckgag(rt: Arc<Runtime>, e: Message) -> Result<()> {
                 };
                 (format!("[{id}]"), format!("[color={color}]{rating}[/color]"))
             } else {
-                (super::item_url(&rt.st, id).await.replace("http://", "https://"), rating)
+                (same_address(&cfg, &e.message, &super::item_url(&rt.st, id).await), rating)
             };
             e.reply(&info_line(title.as_deref(), &r, &head, &user, &size, &mime, &date)).await;
         }
@@ -693,6 +706,27 @@ mod tests {
         assert!(g.is_match("https://f0ck.me/user/x/list/mine/77"));
         assert!(g.is_match("https://f0ck.me/h/best/77"));
         assert!(!g.is_match("https://example.com/1234"));
+    }
+
+    /// Links to the site's .onion address get the same answer, with a link to the same address.
+    #[test]
+    fn onion_links_are_the_site_too() {
+        let onion = "gzt2k3zl2ia3wbodieqsz6dwardmmzl5lmq2nvdfftjqpxajw7yf6wyd.onion";
+        let full = format!("http://{onion}");
+        let cfg = |onion: &str| test_cfg(json!({ "main": { "url": { "full": "https://f0ck.me", "domain": "f0ck.me" }, "onion": onion } }));
+        let target = |c: &Config, m: &str| f0ckgag_target(&regex::Regex::new(&f0ckgag_pattern(c)).unwrap(), m);
+        let c = cfg(&full);
+        assert_eq!(target(&c, &format!("look {full}/1234 lol")).as_deref(), Some("1234"));
+        assert_eq!(target(&c, &format!("{full}/tag/cats/AbC_dEf-123")).as_deref(), Some("AbC_dEf-123"));
+        assert_eq!(target(&c, &format!("{full}/b/abcdefgh.mp4")).as_deref(), Some("abcdefgh.mp4"));
+        assert_eq!(target(&c, "https://f0ck.me/1234").as_deref(), Some("1234"));
+        assert_eq!(target(&c, &format!("http://a{onion}/1234")), None, "another site's");
+        assert_eq!(target(&cfg(""), &format!("{full}/1234")), None);
+        assert_eq!(target(&cfg(""), "https:///1234"), None, "no address isn't an empty one");
+
+        assert_eq!(same_address(&c, &format!("{full}/1234"), "https://f0ck.me/1234"), format!("{full}/1234"));
+        assert_eq!(same_address(&c, "https://f0ck.me/1234", "https://f0ck.me/1234"), "https://f0ck.me/1234");
+        assert_eq!(same_address(&cfg(""), "https://f0ck.me/1234", "https://f0ck.me/1234"), "https://f0ck.me/1234");
     }
 
     #[test]

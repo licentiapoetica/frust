@@ -72,6 +72,12 @@ pub fn address(cfg: &crate::config::Config) -> Option<&str> {
     cfg.str(ADDRESS).filter(|o| !o.is_empty() && cfg.enabled(ENABLED))
 }
 
+/// The name (and port, if it has one) of the .onion address in links to this site, whether the service
+/// is on or not: `<56 characters>.onion`.
+pub fn host(cfg: &crate::config::Config) -> Option<&str> {
+    cfg.str(ADDRESS).and_then(|a| a.split_once("://")).map(|(_, h)| h.trim_end_matches('/')).filter(|h| !h.is_empty())
+}
+
 /// The address Tor wrote down, if this server can read it.
 pub async fn from_tor(cfg: &crate::config::Config) -> Option<String> {
     let file = cfg.str("websrv.tor_hostname_file").filter(|f| !f.is_empty()).map_or_else(|| PathBuf::from(BUNDLED), PathBuf::from);
