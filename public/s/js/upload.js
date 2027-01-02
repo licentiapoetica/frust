@@ -1379,6 +1379,8 @@ window.initUploadForm = (selector) => {
             albumButton('btn-album-remove', 'fa-trash', albumText('album_remove', 'Remove subf0ck'), () => removeAlbumItem(item)),
         );
         card.appendChild(actions);
+        const rating = albumRating(item);
+        if (rating) card.appendChild(rating);
 
         const tagField = document.createElement('input');
         tagField.type = 'text';
@@ -1395,6 +1397,34 @@ window.initUploadForm = (selector) => {
         });
         card.appendChild(tagField);
         return card;
+    };
+
+    // Rating of one album item: the album's, unless another one is picked here
+    let ratingGroups = 0;
+    const albumRating = (item) => {
+        const choices = [...form.querySelectorAll('input[name="rating"]')].map(r => r.value);
+        if (choices.length < 2) return null;
+        const row = document.createElement('div');
+        row.className = 'album-stage-rating';
+        row.setAttribute('role', 'radiogroup');
+        row.setAttribute('aria-label', albumText('album_item_rating', 'Rating of this subf0ck'));
+        const group = `album_item_rating_${++ratingGroups}`;
+        ['', ...choices].forEach(value => {
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'radio';
+            input.name = group;
+            input.value = value;
+            input.checked = (item.subRating || '') === value;
+            input.addEventListener('change', () => { item.subRating = value; });
+            const text = document.createElement('span');
+            text.className = value || 'same';
+            text.textContent = value ? value.toUpperCase() : albumText('album_title', 'Album');
+            if (!value) label.title = albumText('album_rating_same', 'Same rating as the album');
+            label.append(input, text);
+            row.append(label);
+        });
+        return row;
     };
 
     // Drag a card onto another one to take its place; the others make room while dragging
@@ -3126,6 +3156,7 @@ window.initUploadForm = (selector) => {
                         const f = item.file || item;
                         formData.append('files', f);
                     }
+                    if (item.subRating) formData.append(`subf0ck_rating_${i}`, item.subRating);
                     const subTags = item.subTags || '';
                     if (subTags) {
                         formData.append(`subf0ck_tags_${i}`, subTags);

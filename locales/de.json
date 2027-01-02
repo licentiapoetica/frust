@@ -1173,6 +1173,8 @@
     "make_cover": "Als Titelbild nehmen",
     "order_hint": "Der erste ist das Titelbild. Reihenfolge ändern: ziehen oder die Pfeile benutzen.",
     "tags_short": "Eigene Tags (optional)",
+    "item_rating": "Bewertung dieses Elements",
+    "rating_same": "Gleiche Bewertung wie das Album",
     "tag_all": "Album: alle Elemente mit diesen Tags versehen"
   },
   "visibility": {
