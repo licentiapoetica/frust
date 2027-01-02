@@ -2384,7 +2384,8 @@ html:not(.no-js) .link-quality:not(.is-youtube) {
 
 /* (w0bm's own form, which shows everything at once, has it always) */
 .upload-form .upload-tos.upload-await-file,
-.upload-form .upload-tos[hidden] {
+.upload-form .upload-tos[hidden],
+.upload-plain .upload-tos[hidden] {
   display: none;
 }
 
@@ -2405,4 +2406,80 @@ html:not(.no-js) .link-quality:not(.is-youtube) {
 /* its dialog above the upload dropdown */
 div#tos-consent-modal {
   z-index: 100000;
+}
+
+/* ── Without JavaScript (snippets/upload-plain.html): a plain form instead of the one above ── */
+html:not(.no-js) .upload-plain,
+html.no-js .upload-container .upload-form {
+  display: none;
+}
+
+.upload-plain {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+}
+
+.upload-plain-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.upload-plain-note {
+  margin: -8px 0 0;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.upload-plain :is(input[type="text"], select, textarea),
+.upload-plain-captcha input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  background: var(--bg, #111);
+  color: inherit;
+  font: inherit;
+}
+
+.upload-plain-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upload-plain-choice legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.upload-plain-captcha {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 340px;
+}
+
+/* (the size of the picture in cap-image-frame.css) */
+.upload-plain-captcha iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 340 / 100;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+}
+
+.upload-plain-send {
+  padding: 10px 16px;
+  border: 1px solid var(--accent, currentColor);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

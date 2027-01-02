@@ -19,6 +19,7 @@
       <div class="nav-links">
         {% if (session.can.upload if session.can else (not session.is_anon or (enable_anonymous_access and anon_permissions.upload))) %}
         <a id="nav-upload-link" class="navbar-upload-link" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
+        <a class="nav-upload-nojs" href="/upload" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
         {% endif %}
         {% if meme_creator %}
         <a id="nav-meme-link" href="/meme" title="{{ t("nav.meme") }}"><i class="fa-regular fa-image"></i> <span class="nav-link-text">{{ t("nav.meme") }}</span></a>
@@ -243,6 +244,7 @@
       {#- without an account, where the site lets them upload (f0ck_upload_init.js opens the dropdown) -#}
       {% if guest_can.upload %}
       <a id="nav-upload-link" class="navbar-upload-link" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
+      <a class="nav-upload-nojs" href="/upload" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
       {% endif %}
       {% if boards_apart %}<a href="/boards" title="{{ t("nav.boards") }}"><i class="fa-solid fa-rectangle-list"></i></a>{% endif %}
       <a href="/tags" title="{{ t("nav.tags") }}"><i class="fa-solid fa-tags"></i></a>

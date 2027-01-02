@@ -1,0 +1,6 @@
+{#- The image captcha of an upload without JavaScript (server/src/cap_image.rs). Looks: upload.css, w0bm-fe.css. -#}
+<div class="upload-plain-captcha">
+    <iframe src="/api/cap/image/{% include "snippets/cap-image-id.html" %}/frame{% if captcha_upload == "letters" %}?letters=1{% endif %}" title="{{ t("auth.captcha_image_alt") }}" loading="lazy"></iframe>
+    <input type="hidden" name="cap-image-id" value="{% include "snippets/cap-image-id.html" %}">
+    <input type="text" name="cap-image-answer" placeholder="{{ t("auth.captcha_image_placeholder") }}" aria-label="{{ t("auth.captcha_image_placeholder") }}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+</div>

@@ -1,0 +1,50 @@
+{#- Uploading without JavaScript: a plain form to /api/v2/upload (uploads/upload.rs: back to the new item, or
+    here with what was wrong). Stands in for snippets/upload-form.html, whose page includes it; upload.css
+    shows one of the two. Files only: links are downloaded in the background, which needs the script. -#}
+<form class="upload-plain" method="post" action="/api/v2/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="upload-plain-field"><span>{{ t("upload.file_tab") }} (max {{ max_file_size }})</span>
+        <input type="file" name="file" accept="{{ allowed_mimes }}"{% if albums_enabled %} multiple{% endif %} required></label>
+    {% if albums_enabled %}<p class="upload-plain-note">{{ t("album.drop_hint") }}</p>{% endif %}
+    {% if require_video_sound %}<p class="upload-plain-note">{{ t("upload.video_needs_sound") }}</p>{% endif %}
+    {% if enable_item_title %}
+    <label class="upload-plain-field"><span>Title {{ t("upload.comment_optional") }}</span>
+        <input type="text" name="title" maxlength="500" autocomplete="off"></label>
+    {% endif %}
+    <fieldset class="upload-plain-choice">
+        <legend>{{ t("upload.rating") }}</legend>
+        <label><input type="radio" name="rating" value="sfw" required{% if not (session or public_nsfw) %} checked{% endif %}> SFW</label>
+        {% if session or public_nsfw %}<label><input type="radio" name="rating" value="nsfw"> NSFW</label>{% endif %}
+        {% if enable_nsfl and session %}<label><input type="radio" name="rating" value="nsfl"> NSFL</label>{% endif %}
+    </fieldset>
+    {% if allow_user_upload_visibility %}
+    {%- set vis = session.default_upload_visibility if (session and session.default_upload_visibility is defined and session.default_upload_visibility is not none) else (default_upload_visibility or 0) %}
+    <fieldset class="upload-plain-choice">
+        <legend>{{ t("visibility.label") }}</legend>
+        <label><input type="radio" name="visibility" value="0"{% if vis == 0 %} checked{% endif %}> {{ t("visibility.public") }}</label>
+        <label><input type="radio" name="visibility" value="1"{% if vis == 1 %} checked{% endif %}> {{ t("visibility.unlisted") }}</label>
+        {% if session %}<label><input type="radio" name="visibility" value="2"{% if vis == 2 %} checked{% endif %}> {{ t("visibility.private") }}</label>{% endif %}
+    </fieldset>
+    {% endif %}
+    {% if enable_expiring_uploads != false %}
+    <label class="upload-plain-field"><span>Expiration</span>
+        <select name="expiry">
+            <option value="permanent" selected>Permanent (Never expires)</option>
+            <option value="30minutes">30 Minutes</option>
+            <option value="1hour">1 Hour</option>
+            <option value="24hours">24 Hours</option>
+            <option value="1week">1 Week</option>
+            <option value="1month">1 Month</option>
+        </select></label>
+    <label class="upload-plain-check"><input type="checkbox" name="burn_after_read" value="1"> Burn after read: only the first person to open the link sees it</label>
+    {% endif %}
+    <label class="upload-plain-field"><span>{{ t("upload.tags") }} {% if min_tags > 0 %}({{ min_tags }} {{ t("upload.tags_minimum") }}){% else %}{{ t("upload.comment_optional") }}{% endif %}</span>
+        <input type="text" name="tags" placeholder="{{ t("upload.tags_commas") }}" autocomplete="off"{% if min_tags > 0 %} required{% endif %}></label>
+    {% if enable_comments %}
+    <label class="upload-plain-field"><span>{{ t("upload.comment") }} {{ t("upload.comment_optional") }}</span>
+        <textarea name="comment" rows="3"{% if comment_max_length %} maxlength="{{ comment_max_length }}"{% endif %}></textarea></label>
+    {% endif %}
+    {% if "upload" in (captcha_scopes or []) %}{% include "snippets/upload-plain-captcha.html" %}{% endif %}
+    {% include "snippets/upload-tos.html" %}
+    <button type="submit" class="upload-plain-send">{{ t("nav.upload") }}</button>
+</form>

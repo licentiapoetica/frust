@@ -39112,6 +39112,7 @@ html.no-js .nav-user-dropdown:focus-within>.nav-user-menu {
 /* Controls that only work through JavaScript */
 html.no-js .navbar a[href="#"],
 html.no-js #nav-upload-link,
+html:not(.no-js) .nav-upload-nojs,
 html.no-js #a_addtag,
 html.no-js .tag-exclude-btn,
 html.no-js .removetag,

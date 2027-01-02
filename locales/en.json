@@ -59,6 +59,7 @@
     "tags": "Tags",
     "tags_minimum": "minimum",
     "extracting_title": "Extracting title...",
+    "tags_commas": "Separated by commas: one, two, three",
     "tag_placeholder": "Type a tag and press Enter",
     "suggestions_header": "Suggested from metadata",
     "comment": "Comment",
