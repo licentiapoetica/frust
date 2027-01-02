@@ -786,6 +786,7 @@ async fn item_page(st: &AppState, req: &Req, r: &Row, fe: String) -> anyhow::Res
 const CONTEXT_KEEP: &[&str] = &[
     "site",
     "domain",
+    "site_origin",
     "theme_color",
     "themes",
     "themes_json",
@@ -1130,7 +1131,10 @@ async fn create(st: AppState, mut req: Req) -> Res {
     .await;
     tracing::info!("[SHARE] Link {}… to item #{item_id} made", &token[..4]);
     let links = item_links(&st, item_id as i64, only_of(req.session())).await;
-    let link = links.iter().find(|l| l["token"] == token.as_str()).cloned().unwrap_or(Value::Null);
+    let mut link = links.iter().find(|l| l["token"] == token.as_str()).cloned().unwrap_or(Value::Null);
+    if let Some(n) = crate::tor_service::Neutral::of(&st.cfg(), &req) {
+        n.urls(&mut link);
+    }
     let row_html =
         crate::tpl::render(&st, Some(&req), "snippets/share-row", json!({ "l": link, "csrf_token": req.session().and_then(|s| s.csrf_token.clone()) }));
     Ok(json_resp(&json!({ "success": true, "msg": "Link made", "link": link, "row_html": row_html }), 200))

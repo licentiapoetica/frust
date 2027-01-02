@@ -203,7 +203,15 @@ impl TestDb {
     /// GET `path` through the whole request pipeline (sessions, mode, cookies, routes), as a
     /// browser would: `cookies` is a Cookie header, e.g. "frontend=w0bm; session=…".
     pub async fn get(&self, path: &str, cookies: Option<&str>) -> Page {
+        self.get_at(None, path, cookies).await
+    }
+
+    /// [`TestDb::get`] with the site opened by this name (the Host header), e.g. its .onion address.
+    pub async fn get_at(&self, host: Option<&str>, path: &str, cookies: Option<&str>) -> Page {
         let mut b = axum::http::Request::builder().uri(path).header("accept", "text/html").header("user-agent", BROWSER_UA);
+        if let Some(h) = host {
+            b = b.header("host", h);
+        }
         if let Some(c) = cookies {
             b = b.header("cookie", c);
         }

@@ -39,16 +39,16 @@
   <link rel="manifest" href="/manifest.json">
   {% if not (no_preview is defined and no_preview) %}
   {% if ch_item_ref %}
-  <link rel="canonical" href="https://{{ domain }}/{{ ch_item_ref }}">
+  <link rel="canonical" href="{{ site_origin }}/{{ ch_item_ref }}">
   <meta property="og:site_name" content="{{ domain }}">
   <meta property="og:title" content="{{ ch_item_ref }}">
-  <meta property="og:url" content="https://{{ domain }}/{{ ch_item_ref }}">
-  <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
+  <meta property="og:url" content="{{ site_origin }}/{{ ch_item_ref }}">
+  <meta property="og:image" content="{{ site_origin }}{{ item.og_thumbnail }}">
   <meta property="og:type" content="website">
   {% elif (board is defined and board) %}
   <meta property="og:site_name" content="{{ domain }}">
   <meta property="og:title" content="{{ ch_doc_title }}">
-  {% if (og_image is defined and og_image) %}<meta property="og:image" content="https://{{ domain }}{{ og_image }}">{% endif %}
+  {% if (og_image is defined and og_image) %}<meta property="og:image" content="{{ site_origin }}{{ og_image }}">{% endif %}
   {% else %}
   <meta property="og:site_name" content="{{ domain }}">
   <meta property="og:title" content="{{ ch_doc_title }}">

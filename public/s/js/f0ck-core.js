@@ -2166,12 +2166,20 @@ window.f0ckTagSuggest = (() => {
 // f0ckSiteLink(href, text) gives { href, text, internal } for a renderer's link, shortening the
 // text only when it is the URL itself (not for [custom text](url)). Server copy for visitors
 // without JavaScript: site_path in server/src/routes/comments.rs.
+// On the .onion address under a title of its own (websrv.onion_title), f0ckDomain is that title and the
+// domain is only there as a number, f0ckDomainKey (host_key in server/src/tor_service.rs).
+const f0ckHostKey = (h) => {
+  let k = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(h)) k = Math.imul(k ^ b, 0x01000193) >>> 0;
+  return k;
+};
 window.f0ckSitePath = (href) => {
   const m = /^(?:https?:)?\/\/([^/?#\s]+)([^\s]*)$/i.exec(String(href || ''));
   if (!m) return null;
   const host = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
   const h = host(m[1]);
-  if (!h || ![location.host, location.hostname, window.f0ckDomain].some(o => o && host(o) === h)) return null;
+  if (!h) return null;
+  if (![location.host, location.hostname, window.f0ckDomain].some(o => o && host(o) === h) && f0ckHostKey(h) !== window.f0ckDomainKey) return null;
   const path = m[2] || '/';
   return path.startsWith('/') ? path : '/' + path;
 };

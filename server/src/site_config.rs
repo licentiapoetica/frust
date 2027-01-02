@@ -1247,6 +1247,16 @@ pub const SETTINGS: &[Setting] = &[
         true,
     ),
     Setting {
+        key: crate::tor_service::TITLE,
+        section: "tor",
+        group: ".onion service",
+        label: "Website title there",
+        description: "What the site is called on its .onion address, in place of its domain: in the browser's title, in the navbar and wherever pages name the site. Links it gives for copying are .onion links then. Empty: the domain, as everywhere. Your own texts (about, rules, message of the day, pictures) and what people write stay as they are; {{domain}} in a text page becomes this title.",
+        kind: Kind::Text { max: 60 },
+        default: r#""""#,
+        restart: false,
+    },
+    Setting {
         key: crate::tor_exits::SETTING,
         section: "tor",
         group: "Visitors through Tor",

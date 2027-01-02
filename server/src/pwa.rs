@@ -69,6 +69,17 @@ pub fn manifest(cfg: &Config, favicon: &str, icons: Option<&IconSet>) -> Value {
     m
 }
 
+/// The manifest for a visitor of the .onion address under a name of its own (crate::tor_service::Neutral).
+pub fn neutral(mut m: Value, n: &crate::tor_service::Neutral) -> Value {
+    m["name"] = json!(n.title);
+    m["short_name"] = json!(n.title);
+    if let Some(d) = m["description"].as_str().map(|d| n.text(d)) {
+        m["description"] = json!(d);
+    }
+    n.urls(&mut m);
+    m
+}
+
 /// `<meta name="theme-color">`: follows `manifest.theme_color`.
 pub fn theme_color(cfg: &Config) -> &str {
     cfg.str_or("manifest.theme_color", DEFAULT_THEME_COLOR)

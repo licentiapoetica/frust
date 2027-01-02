@@ -5,6 +5,7 @@
   var D = JSON.parse(document.getElementById('scroller-data').textContent);
   window.f0ckThemes = D.themes;
   window.f0ckDomain = D.domain;
+  window.f0ckDomainKey = D.domain_key;
   window.scrollerMode = D.mode;
   window.scrollerLoggedIn = D.logged_in;
   // with an account, or without one where the site allows it

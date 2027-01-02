@@ -11,10 +11,10 @@
     <meta property="og:site_name" content="{{ domain }}" />
     {% if item is defined and item and item.id %}
     <meta property="og:title" content="{{ (item.title or (item.slug if (enable_item_slugs and item.slug) else item.id)) }}">
-    <meta property="og:url" content="https://{{ domain }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">
-    <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
+    <meta property="og:url" content="{{ site_origin }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}">
+    <meta property="og:image" content="{{ site_origin }}{{ item.og_thumbnail }}">
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
+    <meta name="twitter:image" content="{{ site_origin }}{{ item.og_thumbnail }}">
     {% else %}
     <meta property="og:title" content="{% if (page_meta is defined and page_meta.title) %}{{ page_meta.title }} - {% endif %}{{ domain }}">
     {% endif %}

@@ -872,6 +872,10 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("api", w("api"));
     put("site", cfg.get("main.url.full").clone());
     put("domain", cfg.get("main.url.domain").clone());
+    // ... and where absolute links to the site begin. Not "https://" ~ domain: .onion visitors may see
+    // another name there (crate::tor_service::Neutral)
+    put("site_origin", json!(format!("https://{}", cfg.domain())));
+    put("domain_key", Value::Null);
     put("theme_color", json!(crate::pwa::theme_color(cfg)));
     put("hide_comments_from_public", cfg.get("main.hide_comments_from_public").clone());
     put("guest_anonymize", json!(cfg.truthy("main.guest_anonymize")));
@@ -1373,6 +1377,11 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
 
     // ... and in the others the link to them, while they are open everywhere
     ctx.insert("boards_apart".into(), json!(crate::boards::apart(&cfg) && !crate::boards::list(st).is_empty()));
+
+    // a name of its own on the .onion address. The admin pages edit the site's texts: there as they are
+    if let Some((r, n)) = req.and_then(|r| Some((r, crate::tor_service::Neutral::of(&cfg, r)?))) {
+        n.page(&mut ctx, r.path != "/admin" && !r.path.starts_with("/admin/"));
+    }
 
     if let Some(page) = &share_page {
         crate::share::bare_context(&mut ctx, page);

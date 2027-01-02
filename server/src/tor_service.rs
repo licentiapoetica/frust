@@ -7,6 +7,8 @@
 //!   tor container copies that file (the address alone, never the keys) to where f0ckm can read it
 //!   ([`BUNDLED`]); a Tor of one's own: `websrv.tor_hostname_file`. While the setting is empty it is
 //!   taken from there. A server that can't read the file gets it from one that can, or from the admin.
+//! - **A name of its own** ([`TITLE`]): visitors of the .onion address see that instead of the domain,
+//!   and .onion links where the page gives the site's address ([`Neutral`]).
 
 use crate::state::AppState;
 use serde_json::{Value, json};
@@ -19,6 +21,9 @@ pub const ENABLED: &str = "websrv.enable_tor_hs";
 pub const ADDRESS: &str = "main.onion";
 /// Tor Browser is told about the address on the normal one (`Onion-Location`).
 pub const ADVERTISE: &str = "websrv.onion_location";
+
+/// The site's name for .onion visitors, so the page doesn't say which site it is. Empty: the domain.
+pub const TITLE: &str = "websrv.onion_title";
 
 /// Written by the tor container (docker-compose.yml).
 const BUNDLED: &str = "f0ckm-data/onion/hostname";
@@ -76,6 +81,111 @@ pub fn address(cfg: &crate::config::Config) -> Option<&str> {
 /// is on or not: `<56 characters>.onion`.
 pub fn host(cfg: &crate::config::Config) -> Option<&str> {
     cfg.str(ADDRESS).and_then(|a| a.split_once("://")).map(|(_, h)| h.trim_end_matches('/')).filter(|h| !h.is_empty())
+}
+
+/// How a page names the site for a visitor of the .onion address when [`TITLE`] is set: nothing the
+/// site says about itself has the domain in it. What people write themselves stays as it is.
+pub struct Neutral {
+    pub title: String,
+    /// The .onion address, without a slash at the end
+    pub origin: String,
+    full: String,
+    domain: String,
+}
+
+impl Neutral {
+    /// `None`: this visitor sees the site under its own name.
+    pub fn of(cfg: &crate::config::Config, req: &crate::http::Req) -> Option<Neutral> {
+        let title = cfg.str(TITLE).map(str::trim).filter(|t| !t.is_empty() && req.is_onion())?.to_string();
+        // (the port may be reached by another name, which isn't for links: the address of the settings first)
+        let origin = address(cfg).map_or_else(|| format!("http://{}", req.host_without_port()), |a| a.trim_end_matches('/').to_string());
+        Some(Neutral { title, origin, full: cfg.url_full().trim_end_matches('/').to_string(), domain: cfg.domain().to_string() })
+    }
+
+    /// An address of this site as its .onion one; others stay.
+    pub fn url(&self, url: &str) -> String {
+        let bases = [self.full.clone(), format!("https://{}", self.domain), format!("http://{}", self.domain)];
+        bases
+            .iter()
+            .filter(|b| !b.ends_with("://") && !b.is_empty())
+            .find_map(|b| url.strip_prefix(b.as_str()).filter(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#'])))
+            .map_or_else(|| url.to_string(), |rest| format!("{}{rest}", self.origin))
+    }
+
+    /// A short text of the site (its brand, its description) with the title where it has the domain.
+    pub fn text(&self, text: &str) -> String {
+        if self.domain.is_empty() {
+            return text.to_string();
+        }
+        let re = regex::Regex::new(&format!("(?i)(?:https?://)?(?:www\\.)?{}", regex::escape(&self.domain))).expect("an escaped name");
+        re.replace_all(text, regex::NoExpand(&self.title)).into_owned()
+    }
+
+    /// [`Neutral::url`] for the strings in `v` that are addresses.
+    pub fn urls(&self, v: &mut Value) {
+        match v {
+            Value::String(s) => *s = self.url(s),
+            Value::Array(a) => a.iter_mut().for_each(|v| self.urls(v)),
+            Value::Object(o) => o.values_mut().for_each(|v| self.urls(v)),
+            _ => {}
+        }
+    }
+
+    /// The values of a page (crate::tpl::render). `texts`: also the brand and the description, which
+    /// the admin pages need as they were typed.
+    pub fn page(&self, ctx: &mut serde_json::Map<String, Value>, texts: bool) {
+        for key in ["domain", "site_domain"] {
+            ctx.insert(key.into(), json!(self.title));
+        }
+        for key in ["site", "site_origin"] {
+            ctx.insert(key.into(), json!(self.origin));
+        }
+        // the scripts know links to the site by it, without the page spelling the domain out
+        ctx.insert("domain_key".into(), json!(host_key(&self.domain)));
+        if let Some(pv) = ctx.get_mut("pv").and_then(Value::as_object_mut) {
+            pv.insert("domain".into(), json!(self.title));
+        }
+        // (where the page has the site's address; "l": one link, snippets/share-row.html)
+        for key in ["page_meta", "share_menu", "share", "l"] {
+            if let Some(v) = ctx.get_mut(key) {
+                self.urls(v);
+            }
+        }
+        if let Some(meta) = ctx.get_mut("page_meta") {
+            for key in ["title", "description"] {
+                if let Some(s) = meta[key].as_str().map(|s| self.text(s)) {
+                    meta[key] = json!(s);
+                }
+            }
+        }
+        // a source on this site: the pages show none when it is the site itself
+        if let Some(src) = ctx.get_mut("item").and_then(|i| i.get_mut("src")).filter(|s| s.is_object()) {
+            if src["short"].as_str().is_some_and(|s| !self.domain.is_empty() && s.trim_start_matches("www.").eq_ignore_ascii_case(&self.domain)) {
+                src["short"] = json!(self.title);
+                self.urls(&mut src["long"]);
+            }
+        }
+        if texts {
+            for key in ["custom_navbar_brand_text", "chan_name", "site_description"] {
+                if let Some(s) = ctx.get(key).and_then(Value::as_str).map(|s| self.text(s)) {
+                    ctx.insert(key.into(), json!(s));
+                }
+            }
+        }
+    }
+}
+
+/// Where links to the site that an answer carries begin: the site's address, for a visitor [`Neutral`]
+/// is for the .onion one.
+pub fn site_url(cfg: &crate::config::Config, req: &crate::http::Req) -> String {
+    Neutral::of(cfg, req).map_or_else(|| cfg.url_full().to_string(), |n| n.origin)
+}
+
+/// A host name as a number (FNV-1a, 32 bits), as `f0ckHostKey` in f0ck-core.js makes it. No secret, it
+/// only keeps the name out of sight.
+fn host_key(host: &str) -> u32 {
+    let h = host.to_ascii_lowercase();
+    h.strip_prefix("www.").unwrap_or(&h).bytes().fold(0x811c_9dc5, |k, b| (k ^ u32::from(b)).wrapping_mul(0x0100_0193))
 }
 
 /// The address Tor wrote down, if this server can read it.
@@ -230,6 +340,101 @@ mod tests {
         assert_eq!(address(&st.cfg()), None);
         let _ = std::fs::remove_dir_all(dir);
         t.finish().await;
+    }
+
+    /// With a title of its own, no page of the .onion address has the domain in it, in any frontend; the
+    /// normal address stays as it was.
+    #[tokio::test]
+    async fn a_title_of_its_own_hides_the_domain() {
+        const DOMAIN: &str = "clearname.example";
+        let full = format!("http://{ONION}");
+        let Some(t) = crate::testdb::open(|c| {
+            c["main"]["url"] = json!({ "full": format!("https://{DOMAIN}"), "domain": DOMAIN });
+            c["websrv"]["description"] = format!("The best of {DOMAIN}").into();
+        })
+        .await
+        else {
+            return;
+        };
+        let st = &t.st;
+        crate::site_config::save(st, &[(ENABLED, json!(true)), (ADDRESS, json!(full))]).await.unwrap();
+        let id: i32 = crate::sql!("SELECT max(id) FROM items WHERE active AND NOT is_deleted AND visibility = 0 AND src = ''")
+            .fetch_scalar::<i32, _>(&st.db)
+            .await
+            .unwrap()
+            .unwrap();
+        // a source on the site itself
+        crate::sql!("UPDATE items SET src = ", format!("https://{DOMAIN}/media/x.mp4"), " WHERE id = ", id).execute(&st.db).await.unwrap();
+        let user = format!("session={}", t.login(12).await);
+        let (item, ajax, api) = (format!("/{id}"), format!("/ajax/item/{id}"), format!("/api/v2/item/{id}"));
+        assert!(t.get_at(Some(ONION), "/", None).await.body.contains(DOMAIN), "without a title: the domain");
+
+        let title = "Quiet & Place";
+        crate::site_config::save(st, &[(TITLE, json!(title))]).await.unwrap();
+        let shown = "Quiet &amp; Place";
+        let guest_pages = [
+            "/",
+            &item,
+            "/about",
+            "/rules",
+            "/terms",
+            "/privacy",
+            "/login",
+            "/register",
+            "/tags",
+            "/lists",
+            "/ranking",
+            "/search",
+            "/random",
+            "/abyss",
+            "/nope",
+            "/manifest.json",
+            "/help/how-search-works",
+            "/boards",
+        ];
+        let member_pages = ["/", &item, &ajax, &api, "/upload", "/settings", "/messages", "/notifications", "/subscriptions"];
+        let mut bad = vec![];
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            for (pages, session) in [(&guest_pages[..], ""), (&member_pages[..], user.as_str())] {
+                let cookies = format!("frontend={fe}; {session}");
+                for path in pages {
+                    let p = t.get_at(Some(ONION), path, Some(&cookies)).await;
+                    assert!(p.status == 200 || !(path.contains(&id.to_string()) || *path == "/"), "{fe} {path}: {}", p.status);
+                    if let Some(at) = p.body.to_lowercase().find(DOMAIN) {
+                        let from = (0..=at.saturating_sub(90)).rev().find(|i| p.body.is_char_boundary(*i)).unwrap_or(0);
+                        bad.push(format!("{fe} {path} {}: …{}", p.status, p.body[from..].chars().take(140).collect::<String>().replace('\n', " ")));
+                    }
+                }
+            }
+            let front = t.get_at(Some(ONION), "/rules", Some(&format!("frontend={fe}"))).await.body;
+            let head = front.split("</title>").next().unwrap_or("").rsplit("<title>").next().unwrap_or("").to_string();
+            assert!(head.contains(shown), "{fe}: {head}");
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+
+        let page = t.get_at(Some(ONION), &item, Some(&user)).await.body;
+        assert!(page.contains(ONION), "its links are .onion links");
+        let clear = t.get_at(Some(DOMAIN), &item, Some(&user)).await.body;
+        assert!(clear.contains(DOMAIN) && !clear.contains(shown), "nothing of it on the normal address");
+        assert!(t.get_at(Some(DOMAIN), "/manifest.json", None).await.body.contains(DOMAIN));
+        t.finish().await;
+    }
+
+    #[test]
+    fn neutral_texts_and_links() {
+        let full = format!("http://{ONION}");
+        let n = Neutral { title: "T$1".into(), origin: full.clone(), full: "https://f0ck.me".into(), domain: "f0ck.me".into() };
+        assert_eq!(n.url("https://f0ck.me/123?x=1"), format!("{full}/123?x=1"));
+        assert_eq!(n.url("https://f0ck.me"), full);
+        for other in ["https://f0ck.me.uk/1", "https://example.org/https://f0ck.me/1", "/123", ""] {
+            assert_eq!(n.url(other), other);
+        }
+        assert_eq!(n.text("Welcome to F0ck.me, https://www.f0ck.me"), "Welcome to T$1, T$1");
+        assert_eq!(Neutral { domain: String::new(), ..n }.text("as it is"), "as it is");
+        // the same numbers as f0ckHostKey in f0ck-core.js
+        assert_eq!(host_key(""), 0x811c_9dc5);
+        assert_eq!(host_key("a"), 0xe40c_292c);
+        assert_eq!(host_key("www.F0ck.me"), host_key("f0ck.me"));
     }
 
     /// The switch opens and closes the port of a running server.

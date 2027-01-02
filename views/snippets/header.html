@@ -77,23 +77,23 @@
   {#- NSFP items get no link preview: no og:, twitter: or description tags -#}
   {% if (no_preview is defined and no_preview) %}
   {% elif item is defined %}
-  <link rel="canonical" href="https://{{ domain }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
+  <link rel="canonical" href="{{ site_origin }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
   <meta property="og:site_name" content="{{ domain }}" />
   <meta property="og:title" content="{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
-  <meta property="og:url" content="https://{{ domain }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
-  <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}" />
+  <meta property="og:url" content="{{ site_origin }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
+  <meta property="og:image" content="{{ site_origin }}{{ item.og_thumbnail }}" />
   <meta name="description" content="{{ site_description }}" />
   <meta property="og:description" content="{{ site_description }}" />
   <meta property="og:type" content="website" />
   <meta property="twitter:card" content="summary" />
   <meta property="twitter:title" content="{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
-  <meta property="twitter:image" content="https://{{ domain }}{{ item.og_thumbnail }}" />
-  <meta property="twitter:url" content="https://{{ domain }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
+  <meta property="twitter:image" content="{{ site_origin }}{{ item.og_thumbnail }}" />
+  <meta property="twitter:url" content="{{ site_origin }}/{{ (item.slug if (enable_item_slugs and item.slug) else item.id) }}" />
   {% else %}
   <meta property="og:site_name" content="{{ domain }}" />
   <meta property="og:title" content="{% if (page_meta is defined and page_meta.title) %}{{ page_meta.title }} - {{ domain }}{% else %}{{ domain }}{% endif %}" />
-  <meta property="og:url" content="{% if (page_meta is defined and page_meta.url) %}{{ page_meta.url }}{% else %}https://{{ domain }}{% endif %}" />
-  <meta property="og:image" content="{% if (page_meta is defined and page_meta.image) %}{{ page_meta.image }}{% else %}{% if (custom_favicon and (custom_favicon|length > 0)) %}{{ custom_favicon }}{% else %}https://{{ domain }}/s/img/favicon.gif{% endif %}{% endif %}" />
+  <meta property="og:url" content="{% if (page_meta is defined and page_meta.url) %}{{ page_meta.url }}{% else %}{{ site_origin }}{% endif %}" />
+  <meta property="og:image" content="{% if (page_meta is defined and page_meta.image) %}{{ page_meta.image }}{% else %}{% if (custom_favicon and (custom_favicon|length > 0)) %}{{ custom_favicon }}{% else %}{{ site_origin }}/s/img/favicon.gif{% endif %}{% endif %}" />
   <meta name="description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}" />
   <meta property="og:description" content="{% if (page_meta is defined and page_meta.description) %}{{ page_meta.description }}{% else %}{{ site_description }}{% endif %}" />
   <meta property="og:type" content="website" />

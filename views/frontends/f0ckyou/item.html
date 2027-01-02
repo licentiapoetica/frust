@@ -231,7 +231,7 @@
   <div class="fy-modal-box">
     <div class="fy-modal-head"><h2>Share</h2><a href="#_" aria-label="close">{{ fy.ico("close") }}</a></div>
     <div class="fy-share">
-      <input type="text" readonly value="https://{{ domain }}/{{ item_ref }}" aria-label="link" id="fy-share-url">
+      <input type="text" readonly value="{{ site_origin }}/{{ item_ref }}" aria-label="link" id="fy-share-url">
       <button type="button" class="fy-btn-blue js-only" data-fy-copy="#fy-share-url">Copy</button>
     </div>
     <p class="fy-dim"><a href="{{ item.dest }}" target="_blank">Direct link to the file</a></p>

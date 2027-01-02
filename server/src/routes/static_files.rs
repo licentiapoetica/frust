@@ -50,10 +50,14 @@ pub fn register(r: &mut Router) {
         Ok(serve_dir(&req, &st.cfg().paths.a, "/a/").await)
     });
     r.get(r"^\/robots\.txt$", |st: AppState, _req: Req| async move { public_file(&st, "robots.txt", "text/plain").await });
-    r.get(r"^\/manifest\.json$", |st: AppState, _req: Req| async move {
+    r.get(r"^\/manifest\.json$", |st: AppState, req: Req| async move {
         let (cfg, favicon) = (st.cfg(), st.settings.favicon_url());
         let icons = crate::pwa::ensure_icons(&cfg, &favicon).await;
-        Ok(reply(200, "application/manifest+json", crate::pwa::manifest(&cfg, &favicon, icons.as_ref()).to_string()))
+        let mut m = crate::pwa::manifest(&cfg, &favicon, icons.as_ref());
+        if let Some(n) = crate::tor_service::Neutral::of(&cfg, &req) {
+            m = crate::pwa::neutral(m, &n);
+        }
+        Ok(reply(200, "application/manifest+json", m.to_string()))
     });
     // The navbar brand font (admin panel → branding), see crate::fonts::brand_css
     r.get(r"^\/brand-font\.css$", |st: AppState, _req: Req| async move {
