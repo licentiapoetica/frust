@@ -405,6 +405,17 @@ async fn upload_url_inner(st: &AppState, cfg: &Config, req: &mut Req) -> anyhow:
     ))
 }
 
+/// The file's name in a link that goes straight to one (`…/cat%20video.webm?x=1`); `None` for a page.
+fn link_filename(url: &str) -> Option<String> {
+    let url = url::Url::parse(url).ok()?;
+    let name = media::multipart::sanitize_filename(&crate::util::decode_uri_component(url.path_segments()?.next_back()?)?);
+    let (stem, ext) = name.rsplit_once('.')?;
+    let ext = ext.to_lowercase();
+    let file = (2..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric());
+    let page = matches!(ext.as_str(), "html" | "htm" | "xhtml" | "shtml" | "php" | "asp" | "aspx" | "jsp" | "cgi");
+    (!stem.is_empty() && file && !page).then_some(name)
+}
+
 /// `None`: the account's upload quota is used up.
 #[allow(clippy::too_many_arguments)]
 async fn insert_item(
@@ -422,7 +433,7 @@ async fn insert_item(
     let now = crate::util::now_secs();
     let expires_at = media::calculate_expires_at(cfg, job.expiry.as_deref(), now);
     let insert = sql!(
-        "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, title, visibility, slug, expires_at, burn_after_read) VALUES (",
+        "INSERT INTO items (src, dest, mime, size, checksum, phash, username, userchannel, usernetwork, stamp, active, is_oc, original_filename, title, visibility, slug, expires_at, burn_after_read) VALUES (",
         src,
         ", ",
         dest,
@@ -442,6 +453,8 @@ async fn insert_item(
         !manual,
         ", ",
         job.is_oc,
+        ", ",
+        link_filename(src),
         ", ",
         job.title.clone(),
         ", ",
@@ -1006,6 +1019,19 @@ async fn process(st: &AppState, cfg: &Config, job: &UrlJob, job_id: &str, uuid: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_to_files_give_the_filename() {
+        let name = |u: &str| link_filename(u);
+        assert_eq!(name("https://i.4cdn.org/wsg/1792408808132355.mp4").as_deref(), Some("1792408808132355.mp4"));
+        assert_eq!(name("https://example.com/a/cat%20video.WEBM?x=1#t").as_deref(), Some("cat video.WEBM"));
+        assert_eq!(name("https://example.com/..%2F..%2Fx.jpg").as_deref(), Some("x.jpg"));
+        for page in
+            ["https://example.com", "https://example.com/", "https://example.com/reel/abc", "https://example.com/view.php?id=1", "https://example.com/.mp4"]
+        {
+            assert_eq!(name(page), None, "{page}");
+        }
+    }
 
     #[test]
     fn sanitizes_errors() {
