@@ -317,6 +317,12 @@ window.F0ckLive = (() => {
   let retryTimer = null;
   let started = false;
 
+  // The server answers every connection of somebody banned with "go to /banned". On that page itself
+  // this would load it over and over, so there the connection ends with it. (It can connect again
+  // after an in-place change to another page.)
+  const onBannedPage = () => /^\/banned\/?$/.test(location.pathname);
+  let bannedHere = false;
+
   let tabId = null;
   try {
     tabId = sessionStorage.getItem('f0ck_tab_id');
@@ -341,6 +347,8 @@ window.F0ckLive = (() => {
   };
 
   const connect = () => {
+    if (bannedHere && onBannedPage()) return;
+    bannedHere = false;
     if (ws) {
       // Detach first: close() fires onclose, which would schedule a retry
       ws.onclose = null;
@@ -361,6 +369,14 @@ window.F0ckLive = (() => {
       let data;
       try { data = JSON.parse(e.data); } catch (err) { console.error('[F0ckLive] bad message', err); return; }
       window.f0ckDebug('[F0ckLive] Received message:', data.type);
+      if (data.type === 'banned' && onBannedPage()) {
+        bannedHere = true;
+        clearTimeout(retryTimer);
+        sock.onclose = null;
+        sock.close();
+        if (ws === sock) ws = null;
+        return;
+      }
       messageHandlers.forEach((fn) => { try { fn(data); } catch (err) { console.error('[F0ckLive] handler', err); } });
     };
     // onerror is always followed by onclose, so reconnecting is handled there only
