@@ -789,7 +789,7 @@
       editTagEvent(e);
     } else if (target.closest('.admin-deltag') || target.closest('.removetag')) {
       deleteEvent(e);
-    } else if (target.closest("#a_pin, #info-pin-btn")) {
+    } else if (target.closest("#info-pin-btn")) {
       pinButtonEvent(e);
     } else if (target.closest("#a_favo")) {
       toggleFavEvent(e);
@@ -802,11 +802,10 @@
     if (!ctx) return;
     const { postid } = ctx;
 
-    const pinBtn = document.querySelector('#a_pin');
+    // the info box's tool: its form goes to /mod/pin or /mod/unpin
+    const pinBtn = document.querySelector('#info-pin-btn');
     if (!pinBtn) return;
-
-    const isPinned = pinBtn.getAttribute('data-pinned') === 'true';
-    const url = isPinned ? `/mod/unpin?id=${postid}` : `/mod/pin?id=${postid}`;
+    const url = pinBtn.form.getAttribute('action');
 
     try {
       const res = await (await fetch(url, {
@@ -816,17 +815,9 @@
 
       if (res.success) {
         const newState = res.pinned;
-        const title = newState ? 'Unpin from main' : 'Pin to main';
-        const currentBtn = document.querySelector('#a_pin');
-        if (currentBtn) {
-          currentBtn.setAttribute('data-pinned', newState);
-          currentBtn.setAttribute('title', title);
-          currentBtn.classList.toggle('active', newState);
-        }
-        // the same in the info box's tools
         const tool = document.querySelector('#info-pin-btn');
         if (tool) {
-          tool.querySelector('span').textContent = title;
+          tool.querySelector('span').textContent = newState ? 'Unpin from main' : 'Pin to main';
           tool.form.setAttribute('action', `/mod/${newState ? 'unpin' : 'pin'}?id=${postid}`);
         }
         window.flashMessage(newState ? (window.f0ckI18n?.item_pinned || 'ITEM PINNED') : (window.f0ckI18n?.item_unpinned || 'ITEM UNPINNED'));

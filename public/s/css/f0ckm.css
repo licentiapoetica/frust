@@ -12248,22 +12248,6 @@ table img {
   animation: fav-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
 }
 
-/* pin icon */
-.iconset#a_pin {
-  color: inherit;
-  fill: inherit;
-}
-
-.iconset#a_pin::before {
-  display: inline-block;
-  transition: transform 0.25s ease;
-}
-
-/* pinned: rotate just the glyph so tip points down – "pushed into the board" */
-.iconset#a_pin.active::before {
-  transform: rotate(-45deg);
-}
-
 .imageDoor:hover:after {
   content: "";
   background-image: var(--hover-image);
