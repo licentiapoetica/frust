@@ -63,7 +63,7 @@ pub async fn for_item(st: &AppState, data: &mut Value, lang: &str, real: Option<
     }
     // (from the database: the page's data may hold a stand-in for the name)
     let found = sql!(
-        r#"SELECT COALESCE(u."user", i.username) AS name, u.id, i.uploader_ip IS NOT NULL AS address,
+        r#"SELECT COALESCE(u."user", i.username) AS name, u.id,
                   EXISTS (SELECT 1 FROM anon_identities ai WHERE ai.user_id = u.id) AS anon
              FROM items i LEFT JOIN "user" u ON u.login = lower(i.username) OR u."user" = i.username WHERE i.id = "#,
         id,
@@ -81,10 +81,7 @@ pub async fn for_item(st: &AppState, data: &mut Value, lang: &str, real: Option<
     };
     let user = row.string("name");
     let guest = user == crate::guest::LOGIN;
-    // (uploads from before guests could post, or whose address was forgotten: nothing to go by)
-    if guest && !row.bool("address") {
-        return;
-    }
+    // (also without a stored address, like the comments: the menu says why nothing can be done then)
     let author = Author { user: &user, id: row.i64("id"), anon: guest || row.bool("anon"), guest };
     data["item_menu"] = entries(st, &st.i18n.translator(lang), real.filter(|s| !s.user.is_empty()), &author, "item", i64::from(id));
 }
