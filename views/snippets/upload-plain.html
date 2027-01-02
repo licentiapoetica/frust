@@ -40,6 +40,9 @@
     {% endif %}
     <label class="upload-plain-field"><span>{{ t("upload.tags") }} {% if min_tags > 0 %}({{ min_tags }} {{ t("upload.tags_minimum") }}){% else %}{{ t("upload.comment_optional") }}{% endif %}</span>
         <input type="text" name="tags" placeholder="{{ t("upload.tags_commas") }}" autocomplete="off"{% if min_tags > 0 %} required{% endif %}></label>
+    {% if albums_enabled %}
+    <label class="upload-plain-check"><input type="checkbox" name="tag_all" value="1"> {{ t("album.tag_all") }}</label>
+    {% endif %}
     {% if enable_comments %}
     <label class="upload-plain-field"><span>{{ t("upload.comment") }} {{ t("upload.comment_optional") }}</span>
         <textarea name="comment" rows="3"{% if comment_max_length %} maxlength="{{ comment_max_length }}"{% endif %}></textarea></label>

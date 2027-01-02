@@ -113,6 +113,9 @@
     <div class="form-section global-tag-section">
         <label>{{ t("upload.tags") }} {% if min_tags > 0 %}<span class="required">*</span> <span class="tag-count">({{ min_tags }} {{ t("upload.tags_minimum") }})</span>{% else %}<span class="upload-form-optional">{{ t("upload.comment_optional") }}</span>{% endif %}</label>
         <input type="text" name="tags" class="upload-title-input" placeholder="{{ t("upload.tags_commas") }}" aria-label="{{ t("upload.tags") }}"{% if min_tags > 0 %} required{% endif %}>
+        {% if albums_enabled %}
+        <label class="upload-checkbox-label upload-tag-all"><input type="checkbox" name="tag_all" value="1"><span>{{ t("album.tag_all") }}</span></label>
+        {% endif %}
     </div>
 
     {% if enable_comments %}

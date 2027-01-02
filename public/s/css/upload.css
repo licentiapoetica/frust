@@ -1198,6 +1198,16 @@
     margin: 4px 0 2px 0;
 }
 
+/* Only for albums: the script marks the form (the form without JavaScript always has it) */
+.upload-form:not(.upload-nojs, .album-mode-active) .upload-tag-all {
+    display: none;
+}
+
+.upload-tag-all {
+    margin-top: 8px;
+}
+
+.upload-form .upload-tag-all,
 .global-redirect-section .upload-checkbox-label {
     display: inline-flex;
     align-items: center;
@@ -1209,10 +1219,12 @@
     transition: color 0.15s ease;
 }
 
+.upload-form .upload-tag-all:hover,
 .global-redirect-section .upload-checkbox-label:hover {
     color: #fff;
 }
 
+.upload-tag-all input[type="checkbox"],
 .global-redirect-section input[type="checkbox"] {
     accent-color: var(--accent);
     cursor: pointer;

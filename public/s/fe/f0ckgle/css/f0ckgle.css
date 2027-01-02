@@ -3772,11 +3772,11 @@ div.fg-card > form {
   color: var(--fg-warn-text);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label {
+:is(.fg-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label {
   color: var(--fgu-text);
 }
 
-:is(.fg-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label:hover {
+:is(.fg-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label:hover {
   color: var(--fg-blue);
 }
 

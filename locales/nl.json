@@ -1142,7 +1142,8 @@
     "uploading_album": "Album wordt geüpload (%s afbeeldingen)...",
     "make_cover": "Als omslag gebruiken",
     "order_hint": "De eerste is de omslag. Volgorde wijzigen: sleep ze of gebruik de pijlen.",
-    "tags_short": "Eigen tags (optioneel)"
+    "tags_short": "Eigen tags (optioneel)",
+    "tag_all": "Album: geef elk item deze tags"
   },
   "visibility": {
     "label": "Zichtbaarheid",
