@@ -32718,6 +32718,79 @@ div.embed-responsive.embed-responsive-16by9.item-media-pdf {
   color: var(--ma-text);
 }
 
+/* Choices as rows (deleting from an album: this slide or all of it) */
+#mod-action-modal .ma-choices-ask {
+  margin: 0 0 12px;
+  color: inherit;
+}
+
+#mod-action-modal .ma-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#mod-action-modal .ma-choice {
+  --ma-choice: var(--ma-accent);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--ma-surface);
+  border: 1px solid color-mix(in srgb, var(--ma-muted) 35%, transparent);
+  color: var(--ma-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+
+#mod-action-modal .ma-choice-danger {
+  --ma-choice: var(--ma-danger);
+}
+
+html:is([theme='light'], [theme='paper'], [theme='f0ck95']) #mod-action-modal .ma-choice-danger {
+  --ma-choice: #b91c1c;
+}
+
+#mod-action-modal .ma-choice > i {
+  flex: 0 0 24px;
+  font-size: 1.25em;
+  text-align: center;
+  color: var(--ma-choice);
+}
+
+#mod-action-modal .ma-choice-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#mod-action-modal .ma-choice-title {
+  font-weight: 700;
+}
+
+#mod-action-modal .ma-choice-danger .ma-choice-title {
+  color: var(--ma-choice);
+}
+
+#mod-action-modal .ma-choice-hint {
+  font-size: 0.9em;
+  color: var(--ma-muted);
+}
+
+#mod-action-modal .ma-choice:hover {
+  border-color: var(--ma-choice);
+  background: color-mix(in srgb, var(--ma-choice) 10%, transparent);
+}
+
+#mod-action-modal .ma-choice:focus-visible {
+  outline: 2px solid var(--ma-choice);
+  outline-offset: 2px;
+}
+
 #mod-action-modal textarea.mod-reason {
   width: 100%;
   min-height: 0;
