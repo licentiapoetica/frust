@@ -833,6 +833,31 @@ mod tests {
         }
     }
 
+    /// Without stored addresses a moderator still has the arrow on a guest's posts, and it says why nothing
+    /// can be done from there.
+    #[tokio::test]
+    async fn the_arrow_stays_without_addresses() {
+        let Some(t) = with_guests(|c| c["websrv"]["log_user_ips"] = false.into()).await else { return };
+        let dir = t.scratch_storage();
+        assert_eq!(comment(&t, "untraceable").await.status, 200);
+        have_upload(&t).await;
+        sqlx::query("UPDATE items SET active = true WHERE username = 'anonymous'").execute(t.db()).await.unwrap();
+        let c = one::<i32>(&t, "SELECT id FROM comments WHERE content = 'untraceable'").await;
+        let item = one::<i32>(&t, "SELECT max(id) FROM items WHERE username = 'anonymous' AND uploader_ip IS NULL").await;
+        let (root, alice) = (format!("session={}", t.login(12).await), format!("session={}", t.login(10).await));
+        for (path, kind, id) in [("/2".to_string(), "comment", c), (format!("/{item}"), "item", item)] {
+            let arrow = format!("data-kind=\"{kind}\" data-id=\"{id}\"");
+            for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+                assert!(t.get(&path, Some(&format!("{root}; frontend={f}"))).await.body.contains(&arrow), "{f} {path}");
+                assert!(!t.get(&path, Some(&format!("{alice}; frontend={f}"))).await.body.contains(&arrow), "{f} {path}: a member");
+            }
+            let info = t.get(&format!("/api/v2/posters/ban?kind={kind}&id={id}"), Some(&root)).await.body;
+            assert!(info.contains("\"stored\":false") && info.contains("Store IP addresses"), "{info}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+        t.finish().await;
+    }
+
     /// Of an IPv6 address the /64 is kept, so that a ban of it holds when the visitor picks another one.
     #[tokio::test]
     async fn ipv6_guests_stay_banned() {

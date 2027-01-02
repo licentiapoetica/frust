@@ -32,7 +32,15 @@ const DELETE_MAX: i64 = 200;
 const SHOWN: i64 = 200;
 
 const GONE: &str = "This post doesn't exist any more.";
-const NO_ADDRESS: &str = "No address is stored with this post.";
+
+/// Why there is nothing to do about a guest's post.
+fn no_address(st: &AppState) -> &'static str {
+    if crate::settings::log_user_ips(&st.cfg()) {
+        "No address is stored with this post."
+    } else {
+        "No address is stored with this post: \"Store IP addresses\" is off (Site settings, Privacy and retention), so guests can't be banned or told apart."
+    }
+}
 
 fn fail(code: u16, msg: &str) -> Res {
     Ok(json_resp(&json!({ "success": false, "msg": msg }), code))
@@ -130,7 +138,7 @@ async fn poster_of(st: &AppState, body: &Value) -> anyhow::Result<Result<Poster,
     let id = text(body, "id").parse().unwrap_or(0);
     Ok(match find(st, &text(body, "kind"), id).await? {
         Found::Poster(g) => Ok(g),
-        Found::NoAddress => Err(fail(400, NO_ADDRESS)),
+        Found::NoAddress => Err(fail(400, no_address(st))),
         Found::Gone => Err(fail(404, GONE)),
     })
 }
@@ -265,7 +273,7 @@ async fn ban_info(st: AppState, req: Req) -> Res {
             }),
             200,
         )),
-        Found::NoAddress => Ok(json_resp(&json!({ "success": true, "stored": false, "msg": NO_ADDRESS }), 200)),
+        Found::NoAddress => Ok(json_resp(&json!({ "success": true, "stored": false, "msg": no_address(&st) }), 200)),
         Found::Gone => fail(404, GONE),
     }
 }
@@ -520,7 +528,7 @@ async fn page(st: AppState, req: Req) -> Res {
     let (kind, id) = (req.param("kind").unwrap_or("").to_string(), req.param("id").and_then(|i| i.parse().ok()).unwrap_or(0));
     let g = match find(&st, &kind, id).await? {
         Found::Poster(g) => g,
-        Found::NoAddress => return Ok(error_page(&st, &req, NO_ADDRESS, 404)),
+        Found::NoAddress => return Ok(error_page(&st, &req, no_address(&st), 404)),
         Found::Gone => return Ok(error_page(&st, &req, "Not found", 404)),
     };
     let mut q = crate::db::Sql::new(

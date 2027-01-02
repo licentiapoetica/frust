@@ -850,7 +850,7 @@ pub const SETTINGS: &[Setting] = &[
         "guests",
         "Posting without an account",
         "Guests comment",
-        "Visitors comment and reply without logging in, registering or a passkey, under no name. Only their IP address is kept (Privacy and retention: with \"Log user IPs\" off not even that, and then only a captcha and the limits per address stand against spam). Not while comments are hidden from guests, and not in a private society.",
+        "Visitors comment and reply without logging in, registering or a passkey, under no name. Only their IP address is kept (Privacy and retention: with \"Store IP addresses\" off not even that, and then only a captcha and the limits per address stand against spam). Not while comments are hidden from guests, and not in a private society.",
         false,
     ),
     toggle(
@@ -936,7 +936,7 @@ pub const SETTINGS: &[Setting] = &[
         "privacy",
         "",
         "Store IP addresses",
-        "Members' IP addresses are stored (for bans and abuse checks), hashed when config.yaml's hash_user_ips is on. Off: none are stored.",
+        "The IP addresses of members and guests are stored (for bans and abuse checks), hashed when config.yaml's hash_user_ips is on. Off: none are stored, and who posts without an account can't be banned.",
         false,
     ),
     Setting {
