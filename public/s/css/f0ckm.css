@@ -15979,6 +15979,12 @@ html.motd-on body > nav.navbar > * {
     padding: 0;
   }
 
+  /* Hovered, touched or open: a border around the avatar */
+  .nav-user-dropdown:hover > #nav-user-toggle,
+  #nav-user-toggle:is(:active, :focus-visible, .is-active) {
+    border-color: var(--accent);
+  }
+
   /* The button is 5px shorter at the bottom: the menu still opens where it does with a name */
   #nav-user-menu {
     top: calc(100% + 5px);
