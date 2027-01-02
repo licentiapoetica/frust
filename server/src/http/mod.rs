@@ -501,6 +501,43 @@ pub fn json_ok(v: Value) -> Res {
     Ok(json_resp(&v, 200))
 }
 
+/// How long [`slow_json`] waits before it starts to answer, and between two signs of life. Proxies
+/// give up on a silent server: nginx after 60 s by default, Cloudflare after 100 s.
+pub const SLOW_REPLY: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The JSON answer of work that can take minutes. What is ready within `every` is answered as
+/// usual. After that the reply starts with status 200 and a space every `every` until the JSON
+/// follows (spaces before it mean nothing in JSON), so its `success` counts, not the status. The
+/// work goes on when the client is gone.
+pub async fn slow_json(mut work: tokio::task::JoinHandle<Res>, every: std::time::Duration) -> Res {
+    if let Ok(done) = tokio::time::timeout(every, &mut work).await {
+        return done?;
+    }
+    async fn last(done: Result<Res, tokio::task::JoinError>) -> Bytes {
+        let resp = match done {
+            Ok(r) => r.unwrap_or_else(|e| e.into_response()),
+            Err(e) => AppError(e.into()).into_response(),
+        };
+        http_body_util::BodyExt::collect(resp.into_body()).await.map(|b| b.to_bytes()).unwrap_or_default()
+    }
+    let beats = futures::stream::unfold((Some(work), true), move |(work, first)| async move {
+        let mut work = work?;
+        let space = Bytes::from_static(b" ");
+        if first {
+            return Some((Ok::<_, std::io::Error>(space), (Some(work), false)));
+        }
+        Some(match tokio::time::timeout(every, &mut work).await {
+            Ok(done) => (Ok(last(done).await), (None, false)),
+            Err(_) => (Ok(space), (Some(work), false)),
+        })
+    });
+    let mut resp = reply(200, "application/json", Body::from_stream(beats));
+    // nginx: pass every space on at once
+    resp.headers_mut().insert("x-accel-buffering", axum::http::HeaderValue::from_static("no"));
+    resp.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    Ok(resp)
+}
+
 /// `res.writeHead(code, {'Content-Type': 'application/json'}).end(JSON.stringify(v))` (no charset).
 pub fn json_raw(v: &Value, code: u16) -> Response {
     let mut r = Response::new(Body::from(crate::util::json_for_page(v)));
@@ -719,6 +756,36 @@ async fn api_key_auth(st: &AppState, req: &mut Req) -> Option<Response> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Slow work is answered bit by bit, quick work as usual; neither stops when the client leaves.
+    #[tokio::test]
+    async fn slow_answers_stay_alive() {
+        use futures::StreamExt;
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        static DONE: AtomicUsize = AtomicUsize::new(0);
+        let every = std::time::Duration::from_millis(50);
+        let work = |ms: u64| {
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                DONE.fetch_add(1, SeqCst);
+                Ok(json_resp(&serde_json::json!({ "success": false }), 409))
+            })
+        };
+        assert_eq!(slow_json(work(0), every).await.unwrap().status(), 409);
+
+        let resp = slow_json(work(400), every).await.unwrap();
+        assert_eq!((resp.status().as_u16(), resp.headers()["x-accel-buffering"].to_str().unwrap()), (200, "no"));
+        let parts: Vec<Bytes> = resp.into_body().into_data_stream().map(|b| b.unwrap()).collect().await;
+        assert!(parts.len() > 3 && parts[..parts.len() - 1].iter().all(|p| &p[..] == b" "), "{parts:?}");
+        assert_eq!(serde_json::from_slice::<Value>(&parts.concat()).unwrap(), serde_json::json!({ "success": false }));
+
+        drop(slow_json(work(200), every).await.unwrap());
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert_eq!(DONE.load(SeqCst), 3);
+
+        let broken = tokio::spawn(async { if DONE.load(SeqCst) > 0 { panic!("as planned") } else { Ok(json_resp(&Value::Null, 200)) } });
+        assert!(slow_json(broken, every).await.is_err());
+    }
 
     fn req(peer: &str, headers: &[(&str, &str)]) -> Req {
         let mut h = HeaderMap::new();
