@@ -37566,15 +37566,15 @@ body:has(#main > .settings) #bg {
   transition: right 0.3s ease-in-out;
 }
 
-/* Without JavaScript --navbar-h is only an estimate: pin the bars to the navbar's real bottom edge,
+/* Without JavaScript --navbar-h is only an estimate: put the bars below the navbar's real height,
    like the sidebars (no-JS block) */
-@supports (anchor-name: --site-navbar) {
+@supports (top: anchor-size(--site-navbar height)) {
   html.no-js #settings-page-header {
-    top: anchor(--site-navbar bottom);
+    top: anchor-size(--site-navbar height);
   }
 
   html.no-js #settings-quicknav {
-    top: calc(anchor(--site-navbar bottom) + var(--settings-hdr-h, 57px));
+    top: calc(anchor-size(--site-navbar height) + var(--settings-hdr-h, 57px));
   }
 }
 
@@ -39069,8 +39069,9 @@ html.no-js div.posts>a.lazy-thumb:not(.loaded) {
   background-repeat: no-repeat;
 }
 
-/* Fixed sidebars sit at top: var(--navbar-h), which f0ckm.js measures. Without it, pin their top
-   to the navbar's real bottom edge (anchor positioning); older browsers get an estimate. */
+/* Fixed sidebars sit at top: var(--navbar-h), which f0ckm.js measures. Without it, their top
+   is the navbar's real height (anchor positioning; not anchor(… bottom), which moves down with the
+   page: the navbar is sticky); older browsers get an estimate. */
 html.no-js {
   --navbar-h: 43px;
 }
@@ -39089,12 +39090,32 @@ html.no-js body {
   --motd-room: 0px;
 }
 
-@supports (anchor-name: --site-navbar) {
+@supports (top: anchor-size(--site-navbar height)) {
   html.no-js .global-sidebar-right,
   html.no-js .item-sidebar-right,
   html.no-js .index-sidebar-right,
   html.no-js .messages-convo-page {
-    top: anchor(--site-navbar bottom) !important;
+    top: anchor-size(--site-navbar height) !important;
+  }
+}
+
+/* Phones: the sidebar would lie over the page and can't be closed, so it goes below it (with its links
+   to the rules, about, ...) */
+@media (max-width: 599px) {
+  html.no-js .global-sidebar-right,
+  html.no-js .item-sidebar-right,
+  html.no-js .index-sidebar-right {
+    position: static !important;
+    width: 100% !important;
+    max-width: none;
+    border-left: 0;
+    border-top: 1px solid var(--nav-border-color);
+  }
+
+  html.no-js .sidebar-activity-frame {
+    position: static;
+    display: block;
+    height: 60vh;
   }
 }
 
