@@ -9,6 +9,7 @@ use crate::state::AppState;
 use axum::http::{HeaderValue, header};
 use axum::response::Response;
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 pub fn register(r: &mut Router) {
     r.get(r"^\/scroller(?:\/(?<id>[a-zA-Z0-9_\/-]+))?\/?$", scroller_redirect);
@@ -111,7 +112,9 @@ async fn abyss(st: AppState, req: Req) -> Res {
     });
     let mut no_preview = false;
     if let Some(id) = id.as_deref() {
+        // `11-57`: entry 57 of album 11 (scroller.js)
         let tid = id.trim();
+        let tid = tid.split_once('-').filter(|(_, sub)| !sub.is_empty() && sub.bytes().all(|b| b.is_ascii_digit())).map_or(tid, |(item, _)| item);
         if !tid.is_empty() && tid.bytes().all(|b| b.is_ascii_digit()) {
             if let Ok(n) = tid.parse::<i32>() {
                 // Only public items get a preview (the old query also matched private uploads).
@@ -277,7 +280,7 @@ async fn tag_suggest(st: AppState, req: Req) -> Res {
 fn select_cols(nsfl: i64, sid: Option<i32>, src: &str) -> Sql {
     let shown = crate::f0cklib::shown_name_sql("uo.display_name", "items");
     let mut q = Sql::new(&format!(
-        "items.id, items.mime, items.dest, items.username, items.stamp, {src} AS src, items.is_oc,
+        "items.id, items.mime, items.dest, items.username, items.stamp, items.is_album, {src} AS src, items.is_oc,
       {shown} AS display_name, uo.avatar, uo.avatar_file, uo.username_color,
       (SELECT string_agg(t.tag, ', ' ORDER BY ta2.tag_id) FROM tags_assign ta2 JOIN tags t ON t.id = ta2.tag_id
         WHERE ta2.item_id = items.id AND ta2.tag_id > 2 LIMIT 5) AS tag_list,
@@ -298,6 +301,129 @@ fn yt_id(src: &str) -> Option<String> {
         regex::Regex::new(r"(?i)(?:youtube\.com/\S*(?:(?:/e(?:mbed))?/|watch/?/?\?(?:\S*?&?v=))|youtu\.be/)([a-zA-Z0-9_-]{6,11})").expect("yt regex")
     });
     RE.captures(src).and_then(|c| c.get(1)).map(|m| m.as_str().to_string())
+}
+
+/// What a feed request asks of the entries of its albums.
+struct AlbumFilter<'a> {
+    session: Option<&'a Session>,
+    mode: i64,
+    nsfl: i64,
+    /// Tags that hide an entry: the viewer's excluded ones, for guests also the NSFP list
+    hidden_tags: &'a [i64],
+    /// `video`, `audio`, `image`; empty: all
+    mimes: &'a [&'a str],
+    tag: Option<&'a str>,
+    /// Types the scroller can't show
+    skip_mimes: &'a [String],
+    /// The deep-linked item: shown whatever type and tag filter are set
+    anchor: Option<i32>,
+}
+
+/// The entries of the albums among `rows` this viewer may see, by item id. The same rules as on the
+/// item page (`build_album`): an entry without a rating of its own has the album's, a tag filter
+/// leaves the matching entries (all when only the album itself has the tag). An album whose entries
+/// are all hidden is in the map with an empty list.
+async fn album_entries(st: &AppState, rows: &[Row], f: &AlbumFilter<'_>) -> anyhow::Result<HashMap<i64, Vec<Value>>> {
+    use crate::f0cklib::{Rating, SubVisibility, is_rating_tag, sub_matches_tag, tag_terms};
+    let cfg = st.cfg();
+    let albums: HashMap<i64, &Row> = rows.iter().filter(|r| r.bool("is_album")).filter_map(|r| Some((r.i64("id")?, r))).collect();
+    let mut out: HashMap<i64, Vec<Value>> = HashMap::new();
+    if albums.is_empty() {
+        return Ok(out);
+    }
+    let ids: Vec<i32> = albums.keys().map(|&i| i as i32).collect();
+    let subs =
+        sql!("SELECT id, item_id, dest, mime, slug FROM album_items WHERE item_id = ANY(", ids.clone(), "::int[]) ORDER BY item_id, order_index ASC, id ASC")
+            .fetch_all(&st.db)
+            .await?;
+    let tag_rows = sql!(
+        "SELECT aita.album_item_id, t.id, t.normalized FROM album_items_tags_assign aita JOIN tags t ON t.id = aita.tag_id
+         JOIN album_items ai ON ai.id = aita.album_item_id WHERE ai.item_id = ANY(",
+        ids,
+        "::int[])"
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let mut tags_by_sub: HashMap<i64, Vec<Value>> = HashMap::new();
+    for t in tag_rows {
+        tags_by_sub.entry(t.i64("album_item_id").unwrap_or(0)).or_default().push(Value::Object(t));
+    }
+    // Guests: `permitted` decides alone, their listing has every rating the site opens to them
+    let eff_mode = if s::is_guest_session(f.session) { 3 } else { f.mode };
+    let vis = SubVisibility { cfg: &cfg, session: f.session, eff_mode, safe_ratings: None, excluded_tags: f.hidden_tags };
+    let terms = f.tag.map(tag_terms).unwrap_or_default();
+    let images = cfg.str_or("websrv.paths.images", "");
+    let thumbs = cfg.str_or("websrv.paths.thumbnails", "");
+
+    let mut by_item: HashMap<i64, Vec<Row>> = HashMap::new();
+    for sub in subs {
+        by_item.entry(sub.i64("item_id").unwrap_or(0)).or_default().push(sub);
+    }
+    for (item_id, mut list) in by_item {
+        let parent = albums.get(&item_id).and_then(|r| r.i64("rating_tag_id")).map(|id| json!({ "id": id }));
+        let filtered = f.anchor.map(i64::from) != Some(item_id);
+        let own = |r: &Row| tags_by_sub.get(&r.i64("id").unwrap_or(0)).cloned().unwrap_or_default();
+        if filtered && !terms.is_empty() && list.iter().any(|r| sub_matches_tag(&own(r), &terms, &[])) {
+            list.retain(|r| sub_matches_tag(&own(r), &terms, &[]));
+        }
+        let entries = out.entry(item_id).or_default();
+        for r in &list {
+            let (mime, dest) = (r.str("mime").unwrap_or(""), r.str("dest").unwrap_or(""));
+            if f.skip_mimes.iter().any(|m| m == mime) || (filtered && !f.mimes.is_empty() && !f.mimes.iter().any(|m| mime.split('/').next() == Some(*m))) {
+                continue;
+            }
+            let mut tags = own(r);
+            let rated = tags.iter().any(|t| is_rating_tag(&cfg, t));
+            if !rated {
+                tags.extend(parent.clone());
+            }
+            if !vis.permitted(&tags) || !vis.visible(&tags) {
+                continue;
+            }
+            let is_youtube = mime == "video/youtube";
+            let thumb = format!("{}.webp", dest.rsplit_once('.').map_or(dest, |(base, _)| base));
+            // (audio without a cover has none: the item's thumbnail, set by the script)
+            let has_thumb = !is_youtube && crate::http::files::safe_join(&cfg.paths.t, &thumb).is_some_and(|p| p.exists());
+            let mut entry = json!({
+                "sub_id": r.val("id"),
+                "sub": if r.bool("slug") { r.val("slug").clone() } else { json!(r.string("id")) },
+                "mime": mime,
+                "dest": if is_youtube { json!(dest) } else { json!(format!("{images}/{dest}")) },
+                "is_swf": SWF_MIMES.contains(&mime),
+                "is_video": mime.starts_with("video") && !is_youtube,
+                "is_youtube": is_youtube,
+                "is_audio": mime.starts_with("audio"),
+                "is_image": mime.starts_with("image"),
+            });
+            if has_thumb {
+                entry["thumbnail"] = json!(format!("{thumbs}/{thumb}"));
+            }
+            if rated {
+                let (label, class) = rating_badge(
+                    Some(match Rating::of(&cfg, &tags).name() {
+                        "sfw" => 1,
+                        "nsfw" => 2,
+                        _ => f.nsfl,
+                    }),
+                    f.nsfl,
+                );
+                entry["rating_label"] = json!(label);
+                entry["rating_class"] = json!(class);
+            }
+            entries.push(entry);
+        }
+    }
+    Ok(out)
+}
+
+/// Label and CSS class of a rating tag.
+fn rating_badge(tag_id: Option<i64>, nsfl: i64) -> (&'static str, &'static str) {
+    match tag_id {
+        Some(1) => ("SFW", "sfw"),
+        Some(2) => ("NSFW", "nsfw"),
+        Some(n) if n == nsfl => ("NSFL", "nsfl"),
+        _ => ("?", "untagged"),
+    }
 }
 
 async fn feed(st: AppState, req: Req) -> Res {
@@ -349,8 +475,10 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         common.push(" AND items.mime != ALL(").bind(SWF_MIMES.iter().map(|s| s.to_string()).collect::<Vec<_>>()).push(") ");
     }
     common.push(" AND items.mime != 'application/pdf' AND items.mime != ALL(").bind(archive_mimes.clone()).push(") ");
+    let mut hidden_tags: Vec<i64> = session.map(|s| s.excluded_tags.clone()).unwrap_or_default();
     let mut nsfp_sql = Sql::empty();
     if (session.is_none() || s::is_anon_session(session)) && !nsfp.is_empty() {
+        hidden_tags.extend(nsfp.iter().map(|&t| i64::from(t)));
         nsfp_sql.push(" AND NOT EXISTS (SELECT 1 FROM tags_assign WHERE item_id = items.id AND tag_id = ANY(").bind(nsfp).push(")) ");
     }
 
@@ -362,7 +490,12 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
             if i > 0 {
                 mime_sql.push(" OR ");
             }
+            // an album counts with every entry, not only its first
             mime_sql.push("items.mime ilike ").bind(format!("{m}/%"));
+            mime_sql
+                .push(" OR (items.is_album AND EXISTS (SELECT 1 FROM album_items ai WHERE ai.item_id = items.id AND ai.mime ilike ")
+                .bind(format!("{m}/%"))
+                .push("))");
         }
         mime_sql.push(") ");
     }
@@ -440,6 +573,14 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         q.fetch_all(&st.db).await?
     };
 
+    let mut skip_mimes = archive_mimes.clone();
+    skip_mimes.push("application/pdf".into());
+    if !cfg.truthy("websrv.enable_swf") {
+        skip_mimes.extend(SWF_MIMES.iter().map(|m| m.to_string()));
+    }
+    let filter = AlbumFilter { session, mode, nsfl, hidden_tags: &hidden_tags, mimes: &parts, tag: tag_filter.as_deref(), skip_mimes: &skip_mimes, anchor };
+    let mut albums = album_entries(st, &rows, &filter).await?;
+
     let images = cfg.str_or("websrv.paths.images", "").to_string();
     let thumbs = cfg.str_or("websrv.paths.thumbnails", "").to_string();
     let tr = st.i18n.translator(&super::index::req_lang(st, req));
@@ -448,6 +589,10 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
     let oc_enabled = cfg.enabled("websrv.enable_oc");
     let mut items: Vec<Value> = Vec::with_capacity(rows.len());
     for row in &rows {
+        let entries = albums.remove(&row.i64("id").unwrap_or(0));
+        if entries.as_ref().is_some_and(Vec::is_empty) {
+            continue;
+        }
         let mime = row.str("mime").unwrap_or("");
         let is_youtube = mime == "video/youtube";
         let is_video = mime.starts_with("video") && !is_youtube;
@@ -464,12 +609,7 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         }
         let id = row.val("id").clone();
         let rating = row.i64("rating_tag_id");
-        let (label, class) = match rating {
-            Some(1) => ("SFW", "sfw"),
-            Some(2) => ("NSFW", "nsfw"),
-            Some(n) if n == nsfl => ("NSFL", "nsfl"),
-            _ => ("?", "untagged"),
-        };
+        let (label, class) = rating_badge(rating, nsfl);
         let avatar = if let Some(f) = row.str("avatar_file").filter(|f| !f.is_empty()) {
             format!("/a/{f}")
         } else if row.bool("avatar") {
@@ -512,6 +652,9 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
             "rating_class": class,
             "src_host": src_host,
         });
+        if let Some(entries) = entries {
+            item["album"] = json!(entries);
+        }
         if anonymized {
             item["username"] = json!("anonymous");
             item["display_name"] = json!("Anonymous");
@@ -521,6 +664,7 @@ async fn feed_inner(st: &AppState, req: &Req) -> anyhow::Result<Response> {
         }
         items.push(item);
     }
-    let next_cursor = items.last().map(|i| i["id"].clone()).unwrap_or(Value::Null);
+    // (the last row, not the last item: albums can drop out above)
+    let next_cursor = rows.last().map(|r| r.val("id").clone()).unwrap_or(Value::Null);
     Ok(json_no_store(&json!({ "success": true, "items": items, "nextCursor": next_cursor }), 200))
 }

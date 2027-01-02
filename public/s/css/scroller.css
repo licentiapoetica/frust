@@ -913,6 +913,18 @@ canvas.scroll-bg-blur {
   color: #000;
 }
 
+/* Place in the album: 2 / 5 */
+.scroll-album {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: .67rem;
+  font-weight: 700;
+  background: rgba(0,0,0,.55);
+  color: #fff;
+}
+
 /* ── SIDE ACTIONS z:10 ────────────────────────── */
 .scroll-actions {
   position: absolute;

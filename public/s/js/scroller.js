@@ -188,7 +188,7 @@
       const merged = [...existingItems, ...items.filter(i => !ids.has(i.id))].slice(-CACHE_MAX);
       sessionStorage.setItem(CACHE_KEY, JSON.stringify({
         ts: Date.now(), filters: { ...applied }, items: merged,
-        activeId: currentSlide ? currentSlide.dataset.id : (merged[0]?.id ?? null)
+        activeId: currentSlide ? currentSlide.dataset.key : (merged[0]?.id ?? null)
       }));
     } catch { clearCache(); }
   }
@@ -221,7 +221,7 @@
       // let the init block below handle it.
       return false;
     }
-    if (hid && !cache.items.some(item => String(item.id) === hid)) return false;
+    if (hid && !cache.items.some(item => String(item.id) === itemOfKey(hid))) return false;
 
     if (cache.filters) {
       applied = { mode: defaultMode, mime: scrollerSingleMime || '', order: 'random', tags: [], ...cache.filters };
@@ -229,9 +229,9 @@
       applied.tags = Array.isArray(cache.filters.tags) ? [...cache.filters.tags] : [];
       pending = { ...applied, tags: [...applied.tags] };
     }
-    cache.items.forEach(item => feed.insertBefore(createSlide(item), sentinel));
+    cache.items.forEach(item => createSlides(item).forEach(s => feed.insertBefore(s, sentinel)));
     const targetId = hid || cache.activeId;
-    const target = targetId ? feed.querySelector(`.scroll-slide[data-id="${targetId}"]`) : null;
+    const target = slideForKey(targetId);
     const toActivate = target || feed.querySelector('.scroll-slide');
     if (toActivate) setTimeout(() => { toActivate.scrollIntoView({ behavior: 'instant', block: 'start' }); activateSlide(toActivate); hideLoader(); updateFilterSummary(); syncPanelUI(); }, 50);
     return true;
@@ -279,6 +279,13 @@
     if (/^[a-z0-9]+\/\d+$/.test(raw)) return raw;
     return '';
   }
+  // A slide's key is its address in /abyss/<key>: the item's id, or `<item>-<entry>` for the
+  // entries of an album after the first. Every entry is a slide of its own with the item's data-id.
+  function itemOfKey(key) { return String(key).replace(/^(\d+)-\d+$/, '$1'); }
+  function slideForKey(key) {
+    if (!key) return null;
+    return feed.querySelector(`.scroll-slide[data-key="${CSS.escape(String(key))}"]`) || slideForItem(itemOfKey(key));
+  }
   let lastPushedUrl = location.pathname + location.hash;
   function pushHash(id) {
     if (!id) return;
@@ -295,7 +302,7 @@
     const id = e.state?.scrollerId || hashId();
     if (!id) return;
     lastPushedUrl = '/abyss/' + id;
-    const slide = feed.querySelector(`.scroll-slide[data-id="${id}"], .scroll-slide[data-local-id="${id}"]`);
+    const slide = slideForKey(id);
     if (slide) {
       slide.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -780,7 +787,7 @@
     currentSlide = slide;
     slide._deactivated = false;
     slide.classList.add('active');
-    pushHash(slide.dataset.id);
+    pushHash(slide.dataset.key);
     updateGalleryActive(slide.dataset.id);
 
     const video = slide.querySelector('video');
@@ -946,10 +953,10 @@
       if (!resp.ok) return;
       const meta = await resp.json();
       for (const [id, data] of Object.entries(meta)) {
-        const slide = feed.querySelector(`.scroll-slide[data-id="${id}"]`);
-        if (!slide) continue;
-        slide._metaRefreshed = true;
-        applySlideMetaUpdate(slide, data);
+        slidesForItem(id).forEach(slide => {
+          slide._metaRefreshed = true;
+          applySlideMetaUpdate(slide, data);
+        });
       }
     } catch {}
   }
@@ -980,6 +987,14 @@
   function syncTagCount(slide) {
     const countEl = slide.querySelector('.js-tag-count');
     if (countEl) countEl.textContent = slide.querySelectorAll('.scroll-tag-pill').length;
+  }
+
+  // A removed tag leaves every slide of the item
+  function dropTag(itemId, tag) {
+    slidesForItem(itemId).forEach(slide => {
+      slide.querySelectorAll('.scroll-tag-pill').forEach(p => { if (p.dataset.tag === tag) p.remove(); });
+      syncTagCount(slide);
+    });
   }
 
   function applyFreshTags(slide, tagString) {
@@ -1020,7 +1035,7 @@
                 headers: { ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }
               });
               const data = await resp.json();
-              if (data.success) { pill.remove(); syncTagCount(slide); }
+              if (data.success) dropTag(itemId, tag);
               else console.warn('[scroller] tag delete failed', data.msg);
             } catch (err) { console.error('[scroller] tag delete error', err); }
           });
@@ -1236,6 +1251,14 @@
         const countEl = favBtn.querySelector('.scroll-btn-count');
         if (countEl) countEl.textContent = Math.max(0, (parseInt(countEl.textContent || '0', 10)) + (wasFaved ? 1 : -1));
       }
+    } finally {
+      // The fav is the whole album's: the same button on its other slides
+      if (favBtn) slidesForItem(id).forEach(other => {
+        const btn = other === slide ? null : other.querySelector('.js-fav-btn');
+        if (!btn) return;
+        btn.className = favBtn.className;
+        btn.innerHTML = favBtn.innerHTML;
+      });
     }
   }
 
@@ -1317,10 +1340,24 @@
   }
 
   // ── Create slide ──────────────────────────────────────────────────────────
+  // The slides of an item: one, or one per entry of an album
+  function createSlides(item) {
+    const album = item.album || [];
+    if (!album.length) return [createSlide(item)];
+    return album.map((entry, i) => createSlide({
+      ...item, ...entry,
+      key: i ? `${item.id}-${entry.sub_id}` : item.id,
+      sub: i ? entry.sub : null, // the first stands for the whole album, as on the item page
+      album_pos: i + 1, album_count: album.length
+    }));
+  }
+
   function createSlide(item) {
     const slide = document.createElement('div');
     slide.className = 'scroll-slide';
     slide.dataset.id = item.id;
+    slide.dataset.key = item.key || item.id;
+    if (item.sub) slide.dataset.sub = item.sub;
     if (item.local_id) slide.dataset.localId = item.local_id;
     if (item.username && !item.is_external) slide.dataset.uploader = item.username;
     slide._thumbnail = item.thumbnail; // stored for canvas redraw + applyCanvasBg fallback
@@ -1333,7 +1370,9 @@
     const bgCtx = bgCanvas.getContext('2d');
     const bgThumb = new Image();
     bgThumb.onload = () => { try { bgCtx.drawImage(bgThumb, 0, 0, 64, 36); } catch {} };
-    bgThumb.src = item.thumbnail;
+    // Later album entries load theirs when they come near: an album can have 100 of them
+    if (item.sub) { slide._loadThumb = () => { bgThumb.src = item.thumbnail; }; thumbObserver.observe(slide); }
+    else bgThumb.src = item.thumbnail;
     slide.appendChild(bgCanvas);
 
     const mediaEl = document.createElement('div');
@@ -1406,7 +1445,9 @@
     const colorStyle = (!isAnonGuest && item.username_color) ? `color:${esc(item.username_color)}` : '';
     const ratingHtml = `<span class="scroll-rating ${esc(item.rating_class)}" data-item-id="${item.id}" data-rating="${esc(item.rating_class)}">${esc(item.rating_label)}</span>`;
     const ocHtml = item.is_oc ? `<span class="scroll-oc"><i class="fa-solid fa-star" style="font-size:.6rem"></i> OC</span>` : '';
-    const badgesHtml = `<div class="scroll-badges">${ratingHtml}${ocHtml}</div>`;
+    const albumHtml = item.album_count > 1
+      ? `<span class="scroll-album"><i class="fa-solid fa-images"></i> ${item.album_pos} / ${item.album_count}</span>` : '';
+    const badgesHtml = `<div class="scroll-badges">${ratingHtml}${ocHtml}${albumHtml}</div>`;
     // Build clickable tag pills
     const tagsHtml = item.tags
       ? `<div class="scroll-tags"><i class="fa-solid fa-tag" style="font-size:.6rem;margin-right:4px;opacity:.5"></i>${
@@ -1441,7 +1482,7 @@
           ? `<a class="scroll-id-link" href="https://boards.4chan.org/${item.external_board}/thread/${item.external_tid}#p${item.external_id}" target="_blank">/${item.external_board}/thread/${item.external_tid}</a>`
           : (item.local_id
             ? `<a class="scroll-id-link" href="/${item.local_path || item.local_id}" target="_blank">/${item.local_path || item.local_id}</a>`
-            : `<a class="scroll-id-link" href="/abyss/${item.id}">#${item.id}</a>`)}
+            : `<a class="scroll-id-link" href="/abyss/${item.key || item.id}">#${item.key || item.id}</a>`)}
       </div>`;
     slide.appendChild(meta);
 
@@ -1481,7 +1522,7 @@
                <span class="scroll-btn-label">${_i.add_label || 'Add'}</span>
              </button>`
       ) : `
-      <a class="scroll-btn" href="/${item.id}" target="_blank" title="${_i.open_post || 'Open post'}">
+      <a class="scroll-btn" href="/${item.id}${item.sub ? '#' + encodeURIComponent(item.sub) : ''}" target="_blank" title="${_i.open_post || 'Open post'}">
         <div class="scroll-btn-icon"><i class="fa-solid fa-up-right-from-square"></i></div>
         <span class="scroll-btn-label">${_i.open_label || 'Open'}</span>
       </a>`}
@@ -1620,7 +1661,7 @@
     if (shareBtn) shareBtn.addEventListener('click', () => {
       const slide = shareBtn.closest('.scroll-slide');
       const localId = slide?.dataset.localId;
-      const id = localId || shareBtn.dataset.id;
+      const id = localId || slide?.dataset.key || shareBtn.dataset.id;
       const abyssUrl = localId
         ? `${location.origin}/abyss/${localId}`
         : (id ? `${location.origin}/abyss/${id}` : `${location.origin}/abyss`);
@@ -1639,7 +1680,7 @@
         const slideEl = rBadge.closest('.scroll-slide');
         const id = slideEl?.dataset.localId || rBadge.dataset.itemId;
         if (!id || isNaN(id)) { showShareToast('Rehost first to change rating'); return; }
-        cycleRatingOptimistic(rBadge, id, false);
+        cycleRatingOptimistic(rBadge, id, false, slideEl?.dataset.sub);
       });
     }
 
@@ -1664,7 +1705,7 @@
               headers: { ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }
             });
             const data = await resp.json();
-            if (data.success) { pill.remove(); syncTagCount(slide); }
+            if (data.success) dropTag(itemId, t);
             else console.warn('[scroller] tag delete failed', data.msg);
           } catch (err) { console.error('[scroller] tag delete error', err); }
         });
@@ -1837,6 +1878,13 @@
         } catch(_) {}
       }
 
+      // Nothing of these items may be shown (albums): on to the next ones
+      if (data.success && items.length === 0 && data.nextCursor && applied.order !== 'random') {
+        lastCursor = data.nextCursor;
+        setTimeout(fetchItems, 0);
+        return;
+      }
+
       if (!data.success || items.length === 0) {
         consecutiveEmpty++;
         const noSlides = feed.querySelectorAll('.scroll-slide').length === 0;
@@ -1889,7 +1937,7 @@
         if (seenIds.has(item.id)) return;
         seenIds.add(item.id);
 
-        feed.insertBefore(createSlide(item), sentinel);
+        createSlides(item).forEach(s => feed.insertBefore(s, sentinel));
         newCount++;
       });
 
@@ -1902,7 +1950,7 @@
 
       if (!currentSlide) {
         const hid = hashId();
-        const target = hid ? feed.querySelector(`.scroll-slide[data-id="${hid}"]`) : null;
+        const target = slideForKey(hid);
         const first = feed.querySelector('.scroll-slide:not([data-lock])');
         const toActivate = target || first;
         if (toActivate) setTimeout(() => { toActivate.scrollIntoView({ behavior: 'instant', block: 'start' }); activateSlide(toActivate); hideLoader(); }, 200);
@@ -2000,7 +2048,8 @@
     }
   }
 
-  function cycleRatingOptimistic(badge, id, showToast = false) {
+  // `sub`: one album entry; without it an album's rating goes to all its entries
+  function cycleRatingOptimistic(badge, id, showToast = false, sub = '') {
     if (!badge || !id || isNaN(id)) return;
 
     let currentRating = badge.dataset.rating || '';
@@ -2040,7 +2089,7 @@
     }
 
     const csrfToken = window.f0ckSession?.csrf_token || window.scrollerCsrf || '';
-    fetch(`/api/v2/tags/${id}/cycle-rating`, {
+    fetch(`/api/v2/tags/${id}/cycle-rating${sub ? `?subf0ck_id=${encodeURIComponent(sub)}` : ''}`, {
       method: 'PUT',
       headers: { ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }
     })
@@ -2052,9 +2101,12 @@
           return;
         }
         // Verify we match actual server result
-        badge.className = `scroll-rating ${data.rating_class}${window.scrollerIsMod ? ' can-cycle' : ''}`;
-        badge.textContent = data.rating_label;
-        badge.dataset.rating = data.rating_class;
+        const badges = sub ? [badge] : [badge, ...slidesForItem(id).map(s => s.querySelector('.scroll-rating[data-item-id]')).filter(Boolean)];
+        badges.forEach(b => {
+          b.className = `scroll-rating ${data.rating_class}${window.scrollerIsMod ? ' can-cycle' : ''}`;
+          b.textContent = data.rating_label;
+          b.dataset.rating = data.rating_class;
+        });
       })
       .catch(() => {
         if (badge._lastCycleReqId !== reqId) return; // ignore stale responses
@@ -2091,7 +2143,7 @@
     // Close gallery sidebar if open and hide button
     if (galleryOpen) toggleGallery();
     if (chanGalleryBtn) chanGalleryBtn.style.display = 'none';
-    feed.querySelectorAll('.scroll-slide').forEach(s => { slideObserver.unobserve(s); s.remove(); });
+    feed.querySelectorAll('.scroll-slide').forEach(s => { slideObserver.unobserve(s); thumbObserver.unobserve(s); s.remove(); });
     emptyEl.classList.remove('show');
     emptyEl.innerHTML = `<i class="fa-solid fa-binoculars"></i><p>${(window.f0ckI18n && window.f0ckI18n.nothing_found) || 'Nothing found with current filters'}</p><button data-on="click:scroller-open-filters" style="margin-top:8px;padding:8px 20px;border-radius:50px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#fff;cursor:pointer;font-size:.8rem;">${(window.f0ckI18n && window.f0ckI18n.adjust_filters) || 'Adjust filters'}</button>`;
 
@@ -2114,6 +2166,13 @@
   }
 
   // ── Observers ─────────────────────────────────────────────────────────────
+  const thumbObserver = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      thumbObserver.unobserve(e.target);
+      e.target._loadThumb?.();
+    });
+  }, { root: feed, rootMargin: '200% 0px' });
   let scrollingToRandom = null; // slide element we're scrolling to, suppresses intermediate activations
   const slideObserver = new IntersectionObserver((entries) => {
     entries.forEach(e => {
@@ -2179,14 +2238,18 @@
   function safeColor(v) {
     return (typeof v === 'string' && /^[#a-zA-Z0-9(),.%\s-]{1,40}$/.test(v)) ? v.trim() : '';
   }
-  function slideForItem(id) {
-    if (id == null) return null;
+  // All slides of an item (an album has one per entry)
+  function slidesForItem(id) {
+    if (id == null) return [];
     const s = CSS.escape(String(id));
-    return feed.querySelector(`.scroll-slide[data-local-id="${s}"], .scroll-slide[data-id="${s}"]`);
+    return [...feed.querySelectorAll(`.scroll-slide[data-local-id="${s}"], .scroll-slide[data-id="${s}"]`)];
   }
+  function slideForItem(id) { return slidesForItem(id)[0] || null; }
   function setSlideCommentCount(itemId, n) {
-    const btn = slideForItem(itemId)?.querySelector('.js-comments-btn .scroll-btn-count');
-    if (btn) btn.textContent = n;
+    slidesForItem(itemId).forEach(slide => {
+      const btn = slide.querySelector('.js-comments-btn .scroll-btn-count');
+      if (btn) btn.textContent = n;
+    });
   }
   function setCommentCount(n) {
     commentsCount.textContent = n ? String(n) : '';
@@ -2448,7 +2511,7 @@
     if (!sheetOpen) {
       if (postedCommentIds.has(id)) return;
       const btn = slideForItem(d.item_id)?.querySelector('.js-comments-btn .scroll-btn-count');
-      if (btn) btn.textContent = (parseInt(btn.textContent, 10) || 0) + 1;
+      if (btn) setSlideCommentCount(d.item_id, (parseInt(btn.textContent, 10) || 0) + 1);
       return;
     }
     if (commentsById.has(id)) return;
@@ -2516,9 +2579,7 @@
       if (!data.success) throw new Error(data.msg || '');
       tagBarTags = tagBarTags.filter(t => t !== tag);
       renderTagChips();
-      const tagSlide = slideForItem(itemId);
-      tagSlide?.querySelectorAll('.scroll-tag-pill').forEach(p => { if (p.dataset.tag === tag) p.remove(); });
-      if (tagSlide) syncTagCount(tagSlide);
+      dropTag(itemId, tag);
     } catch (err) {
       chip.classList.remove('is-busy');
       showShareToast(err.message || tr('tag_failed', 'Couldn’t change the tags.'), true);
@@ -2544,7 +2605,7 @@
       if (d.success && Array.isArray(d.tags)) {
         tagBarTags = cleanTagList(d.tags);
         renderTagChips();
-        if (slide) applyFreshTags(slide, tagBarTags.join(', ')); // the slide may show an older list
+        slidesForItem(itemId).forEach(s => applyFreshTags(s, tagBarTags.join(', '))); // the slide may show an older list
       }
     } catch {}
   }
@@ -3286,8 +3347,7 @@
       }
       addTagInput.value = '';
       const fresh = cleanTagList(data.tags);
-      const targetSlide = slideForItem(targetId);
-      if (targetSlide) applyFreshTags(targetSlide, fresh.join(', '));
+      slidesForItem(targetId).forEach(s => applyFreshTags(s, fresh.join(', ')));
       if (String(targetId) === tagBarItemId) { tagBarTags = fresh; renderTagChips(tag); }
       addTagInput.focus(); // stay ready for the next tag
     } catch {
@@ -3660,16 +3720,16 @@
           if (data.items && data.items.length > 0) {
             const item = data.items[0];
             seenIds.add(item.id);
-            const slide = createSlide(item);
-            // Insert right after current slide — smooth scroll only travels 1 slide
-            if (currentSlide && currentSlide.nextSibling) {
-              feed.insertBefore(slide, currentSlide.nextSibling);
-            } else {
-              feed.appendChild(slide);
-            }
+            const added = createSlides(item);
+            const slide = added[0];
+            // Insert right after the current item (an album stays in one piece)
+            const last = currentSlide && slidesForItem(currentSlide.dataset.id).pop();
+            const far = !!last && last !== currentSlide;
+            const before = last ? last.nextSibling : null;
+            added.forEach(s => feed.insertBefore(s, before));
             if (currentSlide) deactivateSlide(currentSlide);
             scrollingToRandom = slide;
-            slide.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            slide.scrollIntoView({ behavior: far ? 'instant' : 'smooth', block: 'start' });
             // Safety: activate after 1.5s if observer didn't fire
             setTimeout(() => {
               if (scrollingToRandom === slide) {
@@ -3688,7 +3748,7 @@
       if (!itemId) return;
       const badge = currentSlide.querySelector('.scroll-rating[data-item-id]');
       if (badge) {
-        cycleRatingOptimistic(badge, itemId, true);
+        cycleRatingOptimistic(badge, itemId, true, currentSlide.dataset.sub);
       }
     }
     else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); if (currentSlide) toggleFav(currentSlide); }
@@ -3973,8 +4033,7 @@
           // Tag changes (anyone's): the slide's pills and the open tag sheet
           if (data.type === 'tags' && data.data && data.data.item_id != null && Array.isArray(data.data.tags) && !data.data.subf0ck_id) {
             const fresh = cleanTagList(data.data.tags);
-            const slide = slideForItem(data.data.item_id);
-            if (slide) applyFreshTags(slide, fresh.join(', '));
+            slidesForItem(data.data.item_id).forEach(s => applyFreshTags(s, fresh.join(', ')));
             if (tagBarItemId === String(data.data.item_id)) { tagBarTags = fresh; renderTagChips(); }
             return;
           }

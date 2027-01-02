@@ -1798,6 +1798,56 @@ mod tests {
         t.finish().await;
     }
 
+    /// The scroller's feed has every entry of an album, only those the viewer may see, and with a
+    /// type or tag filter the matching ones. It once showed an album's first entry only.
+    #[tokio::test]
+    async fn the_scroller_has_every_album_entry() {
+        let Some(t) = open(|_| {}).await else { return };
+        // the file names of album 11 in the feed (None: the album isn't in it)
+        async fn album(t: &TestDb, query: &str, ck: Option<&str>) -> Option<Vec<String>> {
+            let p = t.get(&format!("/api/v2/scroller/feed?limit=30&{query}"), ck).await;
+            let v: Value = serde_json::from_str(&p.body).unwrap_or_else(|e| panic!("{e}: {}", p.body));
+            assert_eq!(v["success"], true, "{}", p.body);
+            let item = v["items"].as_array().unwrap().iter().find(|i| i["id"] == 11)?.clone();
+            let names = item["album"].as_array().unwrap().iter().map(|e| e["dest"].as_str().unwrap().rsplit('/').next().unwrap().to_string());
+            Some(names.collect())
+        }
+        let names = |l: &str| Some(l.chars().map(|c| format!("edge11{c}.jpg")).collect::<Vec<_>>());
+        let run = |q: &'static str| sqlx::query(q).execute(t.db());
+        let alice = format!("session={}", t.login(10).await);
+        let alice = Some(alice.as_str());
+        for q in ["orderby=newest", "orderby=oldest", "orderby=random", "anchor=11", "anchor=11-2"] {
+            assert_eq!(album(&t, q, None).await, names("abc"), "{q}");
+        }
+        assert_eq!(t.get("/abyss/11-2", None).await.status, 200);
+
+        // b is NSFW, c a video with the tag cats
+        run("INSERT INTO album_items_tags_assign (album_item_id, tag_id) SELECT id, 2 FROM album_items WHERE dest = 'edge11b.jpg'").await.unwrap();
+        run("INSERT INTO album_items_tags_assign (album_item_id, tag_id) SELECT a.id, t.id FROM album_items a, tags t WHERE a.dest = 'edge11c.jpg' AND t.tag = 'cats'")
+            .await
+            .unwrap();
+        run("INSERT INTO tags_assign (item_id, tag_id) SELECT 11, id FROM tags WHERE tag = 'cats'").await.unwrap();
+        run("UPDATE album_items SET mime = 'video/mp4' WHERE dest = 'edge11c.jpg'").await.unwrap();
+        assert_eq!(album(&t, "", None).await, names("ac"));
+        assert_eq!(album(&t, "mode=3", None).await, names("ac"), "guests can't ask for more");
+        assert_eq!(album(&t, "mode=3", alice).await, names("abc"));
+        assert_eq!(album(&t, "mode=0", alice).await, names("ac"));
+        assert_eq!(album(&t, "mode=3&mime=video", alice).await, names("c"));
+        assert_eq!(album(&t, "mode=3&mime=image", alice).await, names("ab"));
+        assert_eq!(album(&t, "mode=3&mime=audio", alice).await, None);
+        assert_eq!(album(&t, "mode=3&tag=cats", alice).await, names("c"));
+        assert_eq!(album(&t, "mode=3&tag=cats&anchor=11", alice).await, names("abc"), "a link shows the whole album");
+
+        // every entry hidden: no album, and the next page goes on after it
+        run("INSERT INTO album_items_tags_assign (album_item_id, tag_id) SELECT id, 2 FROM album_items WHERE item_id = 11 ON CONFLICT DO NOTHING")
+            .await
+            .unwrap();
+        assert_eq!(album(&t, "", None).await, None);
+        let p = t.get("/api/v2/scroller/feed?orderby=newest&limit=1&after=12", None).await;
+        assert!(p.body.contains("\"items\":[]") && p.body.contains("\"nextCursor\":11"), "{}", p.body);
+        t.finish().await;
+    }
+
     /// Someone else's private item: the "not visible" page (it once was an nginx 502 for guests), the
     /// gate for guests of a private society; its owner sees it.
     #[tokio::test]
