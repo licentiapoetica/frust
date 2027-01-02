@@ -1789,7 +1789,7 @@ window.F0ckLive.onMessage((d) => {
 // ── Replaced files ──────────────────────────────────────────────────────────────────────────
 // An item got another file (POST /api/v2/items/:id/file, live event item_file). On every page that
 // has the old one: players and links go over to the new address, and the texts about the file marked
-//   <… data-f0ck-file="size|dims|mime|name" data-item="<item id>">
+//   <… data-f0ck-file="size|dims|mime|codec|name" data-item="<item id>">
 // get the new values. `cover`: a song's picture, an <img> or an element with it in --cover (then
 // data-no-cover: the picture without one; else .has-cover and its icon tell). Then the document gets `f0ck:item_file` (detail: the event's data).
 const f0ckItemFile = (f) => {
@@ -1838,6 +1838,7 @@ const f0ckItemFile = (f) => {
     const dims = [f.width, f.height];
     if (kind === 'cover') cover(el);
     else if (kind === 'dims') el.textContent = el.textContent.replace(/\d+/g, n => dims.shift() ?? n);
+    else if (kind === 'codec') el.textContent = f.codec || '';
     else if (f[kind]) el.textContent = f[kind];
   });
   document.dispatchEvent(new CustomEvent('f0ck:item_file', { detail: f }));

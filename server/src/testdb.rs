@@ -3632,7 +3632,7 @@ mod tests {
             (p.status, serde_json::from_str::<Value>(&p.body).unwrap_or_else(|_| panic!("{}", p.body)))
         };
         let row = async |id: i32| {
-            crate::sql!("SELECT dest, mime, size, width, height, duration, checksum, original_filename FROM items WHERE id = ", id)
+            crate::sql!("SELECT dest, mime, codec, size, width, height, duration, checksum, original_filename FROM items WHERE id = ", id)
                 .fetch_optional(t.db())
                 .await
                 .unwrap()
@@ -3663,7 +3663,20 @@ mod tests {
         assert_eq!(std::fs::read(paths.b.join(&dest)).unwrap(), again);
         assert_eq!((i.i64("width"), i.i64("height"), i.i64("size")), (Some(320), Some(240), Some(again.len() as i64)));
         assert_eq!(i.string("original_filename"), "fixed.mp4");
+        assert_eq!((i.string("codec"), r["file"]["codec"].as_str()), ("h264".to_string(), Some("h264")));
         assert!(paths.t.join(crate::thumbs::file(1)).exists() && paths.t.join(crate::thumbs::blur_file(1)).exists());
+        // the background task reads a codec that isn't known yet; '' without a file to read
+        crate::sql!("UPDATE items SET codec = NULL WHERE id = 1").execute(t.db()).await.unwrap();
+        while crate::media::codec::fill(&t.st).await {}
+        assert_eq!(row(1).await.string("codec"), "h264");
+        crate::sql!("UPDATE items SET codec = NULL, dest = 'gone.mp4' WHERE id = 1").execute(t.db()).await.unwrap();
+        while crate::media::codec::fill(&t.st).await {}
+        assert_eq!(row(1).await.str("codec"), Some(""));
+        crate::sql!("UPDATE items SET codec = 'h264', views = 41, dest = ", dest.clone(), " WHERE id = 1").execute(t.db()).await.unwrap();
+        // both are in f0ckm's info box
+        let page = t.get("/edgeItem001", Some(&format!("{root}; frontend=f0ckm"))).await.body;
+        assert!(page.contains("data-f0ck-file=\"codec\" data-item=\"1\">h264<"), "the codec");
+        assert!(page.contains("id=\"info-item-views\" data-item=\"1\">41<"), "the views");
         // the repost has the old file for itself now
         assert!(!paths.b.join("edge1.mp4").exists());
         assert_eq!(std::fs::read(paths.b.join("edge0.mp4")).unwrap(), first);

@@ -147,6 +147,7 @@ DROP INDEX IF EXISTS public.idx_items_is_deleted;
 DROP INDEX IF EXISTS public.idx_items_expires_at;
 DROP INDEX IF EXISTS public.idx_items_duration_missing;
 DROP INDEX IF EXISTS public.idx_items_dest;
+DROP INDEX IF EXISTS public.idx_items_codec_missing;
 DROP INDEX IF EXISTS public.idx_items_active_id;
 DROP INDEX IF EXISTS public.idx_invite_tokens_used_at;
 DROP INDEX IF EXISTS public.idx_invite_tokens_created_by;
@@ -1249,7 +1250,8 @@ CREATE TABLE public.items (
     duration real,
     burn_after_read boolean DEFAULT false NOT NULL,
     burn_claim text,
-    chat_name character varying(40)
+    chat_name character varying(40),
+    codec character varying(40)
 );
 
 
@@ -3327,6 +3329,13 @@ CREATE INDEX idx_items_active_id ON public.items USING btree (id) WHERE (active 
 
 
 --
+-- Name: idx_items_codec_missing; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_items_codec_missing ON public.items USING btree (id) WHERE (codec IS NULL);
+
+
+--
 -- Name: idx_items_dest; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4428,12 +4437,14 @@ CREATE TABLE IF NOT EXISTS public.album_items (
     height INTEGER,
     order_index INTEGER NOT NULL DEFAULT 0,
     slug CHARACTER VARYING(60) DEFAULT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    codec CHARACTER VARYING(40)
 );
 
 CREATE INDEX IF NOT EXISTS idx_album_items_item_id ON public.album_items(item_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_album_items_slug ON public.album_items(slug);
 CREATE INDEX IF NOT EXISTS idx_album_items_dest ON public.album_items(dest);
+CREATE INDEX IF NOT EXISTS idx_album_items_codec_missing ON public.album_items(id) WHERE (codec IS NULL);
 
 CREATE TABLE IF NOT EXISTS public.album_items_tags_assign (
     album_item_id INTEGER NOT NULL REFERENCES public.album_items(id) ON DELETE CASCADE,

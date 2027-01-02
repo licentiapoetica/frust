@@ -2,6 +2,7 @@
 //! `lib_delete.mjs`, `autotagger.mjs`).
 
 pub mod autotagger;
+pub mod codec;
 pub mod delete;
 pub mod duration;
 pub mod fit;

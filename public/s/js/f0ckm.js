@@ -4097,6 +4097,9 @@ window.cancelAnimFrame = (function () {
         mimeEl.textContent = sub.mime || '';
       }
 
+      const codecEl = modal.querySelector('#info-file-codec');
+      if (codecEl) codecEl.textContent = sub.codec || '';
+
       const directLink = modal.querySelector('#info-file-direct-link');
       if (directLink) {
         directLink.href = sub.dest || sub.src || '#';
@@ -25289,6 +25292,11 @@ document.addEventListener('keydown', (e) => {
     const id = typeof window.getCurrentItemId === 'function' ? window.getCurrentItemId() : null;
     // no item on screen: stops watching the one before
     if (window.f0ckCountView) window.f0ckCountView(id, document.querySelector('#my-video, #f0ck-album-video'));
+  });
+  // a counted view: the number in the info box goes up with it
+  document.addEventListener('f0ck:view-counted', (e) => {
+    const el = document.querySelector(`#info-item-views[data-item="${Number(e.detail.itemId)}"]`);
+    if (el) el.textContent = Number(el.textContent) + 1;
   });
   const engine = window.f0ckInterestEngine;
   if (!engine) return;

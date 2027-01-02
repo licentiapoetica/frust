@@ -20169,6 +20169,10 @@ html[theme='95'].gchat-skin-f0ckm #gchat-send-btn {
   overflow-wrap: anywhere;
 }
 
+#info-card-codec:has(#info-file-codec:empty) {
+  display: none;
+}
+
 .infobox-card-value-row {
   display: flex;
   align-items: center;

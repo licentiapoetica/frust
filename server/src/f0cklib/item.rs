@@ -873,6 +873,7 @@ pub async fn getf0ck(st: &AppState, o: &FeedOpts<'_>) -> anyhow::Result<Value> {
             "is_audio": mime_now.starts_with("audio/"),
             "dest": dest_url,
             "mime": actitem.val("mime"),
+            "codec": or_null(actitem.val("codec")),
             "size": crate::util::format_size(actitem.val("size")),
             "checksum": actitem.val("checksum"),
             "views": actitem.val("views"),
@@ -975,7 +976,7 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
     let (st, cfg) = (c.st, c.cfg);
     let itemid = c.itemid;
     let mut album_rows = sql!(
-        "SELECT id, dest, mime, size, width, height, order_index, slug, checksum FROM album_items WHERE item_id = ",
+        "SELECT id, dest, mime, codec, size, width, height, order_index, slug, checksum FROM album_items WHERE item_id = ",
         itemid as i32,
         " ORDER BY order_index ASC"
     )
@@ -1089,6 +1090,7 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
             "src": if is_youtube { format!("https://www.youtube.com/embed/{yt_id}?enablejsapi=1") } else { format!("{images}/{dest}") },
             "filename": dest,
             "mime": r.val("mime"),
+            "codec": r.val("codec"),
             "size": crate::util::format_size(&size),
             "width": r.val("width"),
             "height": r.val("height"),
@@ -1139,6 +1141,7 @@ async fn build_album(c: &AlbumCtx<'_>, actitem: &mut Row, requested_sub: &mut Op
             .unwrap_or_else(|| target["dest"].as_str().unwrap_or("").trim_start_matches("/media/").to_string());
         actitem.insert("dest".into(), json!(filename));
         actitem.insert("mime".into(), target["mime"].clone());
+        actitem.insert("codec".into(), target["codec"].clone());
         actitem.insert("width".into(), target["width"].clone());
         actitem.insert("height".into(), target["height"].clone());
         if crate::config::truthy(&target["size"]) {

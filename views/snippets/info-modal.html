@@ -96,6 +96,13 @@
                         </div>
                     </div>
                     {% endif %}
+
+                    {% if not item.is_chan %}
+                    <div class="infobox-card" id="info-card-views">
+                        <label class="infobox-card-label"><i class="fa-solid fa-chart-simple"></i> Views</label>
+                        <div class="infobox-card-value font-mono" id="info-item-views" data-item="{{ item.id }}">{{ ((item.views or 0)|int) }}</div>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
 
@@ -120,6 +127,12 @@
                     <div class="infobox-card" id="info-card-mime">
                         <label class="infobox-card-label"><i class="fa-solid fa-file-lines"></i> MIME Type</label>
                         <div class="infobox-card-value"><code class="mime-pill" id="info-file-mime" data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</code></div>
+                    </div>
+
+                    {#- videos and songs; hidden while empty (f0ckm.css), an album's files each have their own #}
+                    <div class="infobox-card" id="info-card-codec">
+                        <label class="infobox-card-label"><i class="fa-solid fa-film"></i> Codec</label>
+                        <div class="infobox-card-value"><code class="mime-pill" id="info-file-codec" data-f0ck-file="codec" data-item="{{ item.id }}">{{ (item.codec or "") }}</code></div>
                     </div>
 
                     <div class="infobox-card" id="info-card-directlink">
