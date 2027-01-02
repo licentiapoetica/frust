@@ -509,6 +509,25 @@
   }
   applyLeftHand(leftHandEnabled);
 
+  // Parts of a post that can be hidden one by one: body gets .hide-<part>, scroller.css does the rest.
+  // Only the hidden ones are stored, so a part added later starts out visible.
+  const hiddenParts = new Set(Array.isArray(prefs.hiddenParts) ? prefs.hiddenParts : []);
+  document.querySelectorAll('#st-parts [data-part]').forEach(sw => {
+    const part = sw.dataset.part;
+    const apply = () => {
+      const shown = !hiddenParts.has(part);
+      document.body.classList.toggle(`hide-${part}`, !shown);
+      sw.classList.toggle('on', shown);
+      sw.setAttribute('aria-checked', String(shown));
+    };
+    sw.addEventListener('click', () => {
+      if (!hiddenParts.delete(part)) hiddenParts.add(part);
+      prefs.hiddenParts = [...hiddenParts]; savePrefs(prefs);
+      apply();
+    });
+    apply();
+  });
+
   // Toggle clicks
   if (stHideUi) stHideUi.addEventListener('click', () => {
     const next = !hideUIEnabled;
