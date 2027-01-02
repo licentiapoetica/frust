@@ -1,6 +1,6 @@
 //! Placeholders in the admin's text pages (/about, /rules, /terms): `{{user}}`, `{{display_name}}`,
 //! `{{commit}}`, `{{domain}}`, `{{lastedited}}` (when the page's text was last changed), with a text for when there is none (not logged in): `{{user:guest}}`.
-//! Names it doesn't know stay as written. public/s/js/page-markdown.js fills them in the rendered
+//! Names it doesn't know stay as written. Parts of a text for members or guests only: [`visible`]. public/s/js/page-markdown.js fills them in the rendered
 //! text (values: [`values`], in its script tag's data-vars), [`fill`] in the plain text that shows
 //! without JavaScript.
 use regex::{Captures, Regex};
@@ -11,13 +11,73 @@ use std::sync::LazyLock;
 static VAR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\{\{[ \t]*(user|display_name|commit|domain|last_?edited)[ \t]*(?::([^{}\n]*))?\}\}").expect("valid pattern"));
 
+static SECTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\\?\[(/?)(members|guests)\]").expect("valid pattern"));
+
+/// The user name of a logged-in visitor; "" for guests (anonymous sessions have made-up names).
+fn member_name(session: &Value) -> &str {
+    let user = session["user"].as_str().unwrap_or("").trim();
+    if crate::config::truthy(&session["is_anon"]) || user == "anonymous" || user.starts_with("anon_") { "" } else { user }
+}
+
+pub fn is_member(session: &Value) -> bool {
+    !member_name(session).is_empty()
+}
+
+/// A page's text as this visitor may see it: `[members]...[/members]` only for logged-in visitors,
+/// `[guests]...[/guests]` only for the others, around words or whole sections. Without its closing
+/// tag a section goes on to the end of the text; `\[members]` isn't one. The browser never gets the
+/// other part: it is taken out before a text leaves the server (tpl::render, /api/v2/tos). The
+/// editor's preview does the same in page-markdown.js (`sections`): change both.
+pub fn visible(text: &str, member: bool) -> String {
+    if !SECTION.is_match(text) {
+        return text.to_string();
+    }
+    let text = text.replace("\r\n", "\n");
+    let (mut out, mut pos) = (String::with_capacity(text.len()), 0);
+    // open sections: for members, for guests
+    let mut open = [0u32; 2];
+    // after a part that was left out: its empty lines go with it
+    let mut trim = false;
+    let mut push = |open: &[u32; 2], mut part: &str| {
+        if open[usize::from(member)] > 0 {
+            trim = true;
+            return;
+        }
+        while trim && part.starts_with('\n') && (out.is_empty() || out.ends_with("\n\n")) {
+            part = &part[1..];
+        }
+        trim = trim && part.is_empty();
+        out.push_str(part);
+    };
+    for c in SECTION.captures_iter(&text) {
+        let (tag, kind) = (c.get(0).expect("whole match"), usize::from(c[2].eq_ignore_ascii_case("guests")));
+        let close = &c[1] == "/";
+        if tag.as_str().starts_with('\\') || (close && open[kind] == 0) {
+            continue;
+        }
+        // alone on its line: the line goes too
+        let (mut start, mut end) = (tag.start(), tag.end());
+        let line = text[..start].rfind('\n').map_or(0, |i| i + 1);
+        let next = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
+        if line >= pos && text[line..start].trim().is_empty() && text[end..next].trim().is_empty() {
+            (start, end) = (line, next);
+        }
+        push(&open, &text[pos..start]);
+        if close {
+            open[kind] -= 1
+        } else {
+            open[kind] += 1
+        }
+        pos = end;
+    }
+    push(&open, &text[pos..]);
+    out
+}
+
 /// The values for this visitor (`edited`: see [`edited_times`]); "" for what there is none of.
 pub fn values(session: &Value, commit: &str, domain: &str, edited: Value) -> Value {
     let text = |k: &str| session[k].as_str().unwrap_or("").trim();
-    let user = text("user");
-    // (anonymous sessions have made-up names)
-    let member = !crate::config::truthy(&session["is_anon"]) && user != "anonymous" && !user.starts_with("anon_");
-    let user = if member { user } else { "" };
+    let user = member_name(session);
     let shown = if user.is_empty() || text("display_name").is_empty() { user } else { text("display_name") };
     json!({ "user": user, "display_name": shown, "commit": commit, "domain": domain, "edited": edited })
 }
@@ -79,6 +139,56 @@ mod tests {
                 "Hi guest, you there ?"
             );
         }
+    }
+
+    #[test]
+    fn sections_for_members_and_guests() {
+        // (text, members see, guests see)
+        for (text, member, guest) in [
+            ("no tags \r\n", "no tags \r\n", "no tags \r\n"),
+            ("Hi [members]you[/members][guests]stranger[/guests]!", "Hi you!", "Hi stranger!"),
+            ("a\n\n[members]\n## For us\n\n- x\n[/members]\n\nb", "a\n\n## For us\n\n- x\n\nb", "a\n\nb"),
+            ("a\n\n[members]\nm\n[/members]\n[guests]\ng\n[/guests]\n\nb", "a\n\nm\n\nb", "a\n\ng\n\nb"),
+            ("a\r\n\r\n[Members]\r\nm\r\n[/MEMBERS]\r\n\r\nb", "a\n\nm\n\nb", "a\n\nb"),
+            ("[members]a[members]b[/members]c[/members]d", "abcd", "d"),
+            ("[members]a[guests]b[/guests][/members]", "a", ""),
+            ("a [members]to the end\nb", "a to the end\nb", "a "),
+            ("a[/members] \\[members]b", "a[/members] \\[members]b", "a[/members] \\[members]b"),
+            ("ä [guests]ö[/guests] ü", "ä  ü", "ä ö ü"),
+        ] {
+            assert_eq!((visible(text, true).as_str(), visible(text, false).as_str()), (member, guest), "{text:?}");
+        }
+        assert!(is_member(&json!({ "user": "bob" })) && !is_member(&json!(false)) && !is_member(&json!({ "user": "x", "is_anon": true })));
+    }
+
+    /// What is for members only isn't in anything a guest gets: no frontend's page, nor the rules dialog.
+    #[tokio::test]
+    async fn guests_never_get_the_members_part() {
+        use base64::Engine;
+        let Some(t) = crate::testdb::open(|_| ()).await else { return };
+        let text = "Hello\n\n[members]\nSECRETM\n[/members]\n[guests]\nSECRETG\n[/guests]\n";
+        t.st.settings.update(|s| (s.about_text, s.rules_text, s.terms_text) = (text.into(), text.into(), text.into()));
+        let member = format!("session={}", t.login(10).await);
+        // the page's source, with the encoded text in it
+        let source = |body: String| {
+            let raw = body.split("-raw-data\" type=\"application/json\">").nth(1).and_then(|r| r.split('<').next()).unwrap_or("").to_string();
+            let raw = base64::engine::general_purpose::STANDARD.decode(raw.trim()).unwrap();
+            assert!(raw.starts_with(b"Hello"), "{body}");
+            body + &String::from_utf8(raw).unwrap()
+        };
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            for page in ["about", "rules", "terms"] {
+                let path = format!("/{page}?frontend={fe}");
+                let guest = source(t.get(&path, None).await.body);
+                assert!(guest.contains("SECRETG") && !guest.contains("SECRETM"), "{path}");
+                let bob = source(t.get(&path, Some(&member)).await.body);
+                assert!(bob.contains("SECRETM") && !bob.contains("SECRETG"), "{path}");
+            }
+        }
+        let tos = t.get("/api/v2/tos", None).await.body;
+        assert!(tos.contains("SECRETG") && !tos.contains("SECRETM"), "{tos}");
+        assert!(t.get("/api/v2/tos", Some(&member)).await.body.contains("SECRETM"));
+        t.finish().await;
     }
 
     /// Saving a changed text dates it, saving it unchanged doesn't; older texts are dated by the audit log.

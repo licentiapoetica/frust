@@ -824,10 +824,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
         }
     }
     let allowed_mimes = mimes.keys().cloned().chain(exts.iter().map(|e| format!(".{e}"))).collect::<Vec<_>>().join(",");
-    let b64 = |t: &str| {
-        use base64::Engine;
-        base64::engine::general_purpose::STANDARD.encode(t)
-    };
     let onara_cfg_val = if cfg.get("onara").is_null() { cfg.get("websrv.onara").clone() } else { cfg.get("onara").clone() };
     let privacy_ip_mode = if !cfg.truthy("websrv.log_user_ips") {
         "off"
@@ -902,9 +898,6 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     put("rules_text", json!(s.rules_text));
     put("terms_text", json!(s.terms_text));
     put("text_edited", crate::page_vars::edited_times(&s.text_edited));
-    put("about_text_b64", json!(b64(&s.about_text)));
-    put("rules_text_b64", json!(b64(&s.rules_text)));
-    put("terms_text_b64", json!(b64(&s.terms_text)));
     put("halls", st.halls());
     put("halls_enabled", json!(cfg.enabled("websrv.halls_enabled")));
     put("userhalls_enabled", json!(cfg.enabled("websrv.userhalls_enabled")));
@@ -1191,6 +1184,15 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
                 ctx.insert("session".into(), sv);
             }
         }
+    }
+
+    // The text pages without what isn't for this visitor ([members], [guests]; crate::page_vars)
+    let member = ctx.get("session").is_some_and(crate::page_vars::is_member);
+    for page in ["about", "rules", "terms"] {
+        let key = format!("{page}_text");
+        let text = crate::page_vars::visible(ctx.get(&key).and_then(Value::as_str).unwrap_or(""), member);
+        ctx.insert(format!("{key}_b64"), json!(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &text)));
+        ctx.insert(key, json!(text));
     }
 
     ctx.insert("lang".into(), json!(lang));

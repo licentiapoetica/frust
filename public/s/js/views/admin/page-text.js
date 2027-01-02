@@ -190,6 +190,26 @@
     var at = s + (other ? name.length + 3 : out.length);
     replace(s, ta.selectionEnd, out, at, at + other.length);
   }
+  // [members]...[/members] around the selection, or gone if it has them. Several lines: a section of
+  // their own, the tags on lines above and below.
+  function section(name) {
+    var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+    var open = '[' + name + ']', close = '[/' + name + ']';
+    var before = [open + '\n', open].find(function (t) { return v.slice(0, s).endsWith(t); });
+    var after = ['\n' + close, close].find(function (t) { return v.startsWith(t, e); });
+    if (before && after) {
+      replace(s - before.length, e + after.length, v.slice(s, e), s - before.length, e - before.length);
+      return;
+    }
+    if (v.slice(s, e).indexOf('\n') >= 0) {
+      var l = lines();
+      s = l.start;
+      e = l.end;
+      open += '\n';
+      close = '\n' + close;
+    }
+    replace(s, e, open + v.slice(s, e) + close, s + open.length, e + open.length);
+  }
   // The rows of colours, sizes and placeholders under the buttons: one at a time
   function toggleRow(name) {
     ['colors', 'sizes', 'vars'].forEach(function (n) {
@@ -527,7 +547,7 @@
   // The field keeps the cursor when a button is clicked
   form.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
   root.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size], [data-pt-var], [data-pt-place], [data-pt-width]');
+    var b = e.target.closest('[data-pt-cmd], [data-pt-mode], [data-pt-color], [data-pt-size], [data-pt-var], [data-pt-section], [data-pt-place], [data-pt-width]');
     if (!b) return;
     if (b.dataset.ptColor !== undefined) {
       tag('color', b.dataset.ptColor);
@@ -543,6 +563,10 @@
     }
     if (b.dataset.ptWidth !== undefined) {
       setPic('size', b.dataset.ptWidth);
+      return;
+    }
+    if (b.dataset.ptSection) {
+      section(b.dataset.ptSection);
       return;
     }
     if (b.dataset.ptVar) {
