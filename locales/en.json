@@ -1209,6 +1209,7 @@
     "gate_cancel": "Cancel",
     "letters": "Type the moving letters",
     "letters_wrong": "Not quite. Try these.",
+    "letters_wait": "Too many wrong answers. New characters in",
     "letters_alt": "Moving letters and digits to type in"
   },
   "name_menu": {

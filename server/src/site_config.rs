@@ -1528,6 +1528,26 @@ pub const SETTINGS: &[Setting] = &[
         default: "0",
         restart: false,
     },
+    Setting {
+        key: "cap.wait_after",
+        section: "captcha",
+        group: "Waiting after wrong answers",
+        label: "Wrong answers in a row",
+        description: "After this many, a visitor (by address) gets no new characters to type in for a while, with or without JavaScript. A right answer starts over. Not for the puzzles: the browser doesn't get those wrong. 0: no waiting.",
+        kind: Kind::Int { min: 0, max: 100 },
+        default: "5",
+        restart: false,
+    },
+    Setting {
+        key: "cap.wait_seconds",
+        section: "captcha",
+        group: "Waiting after wrong answers",
+        label: "First wait",
+        description: "Seconds. As many wrong answers again and the next wait is 5 times as long, then 15 times, then 60 times (60: one minute, 5 minutes, 15 minutes, one hour), never more than a day.",
+        kind: Kind::Int { min: 1, max: 3600 },
+        default: "60",
+        restart: false,
+    },
     // Remote site
     toggle(
         "remote.enabled",

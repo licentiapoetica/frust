@@ -86,8 +86,13 @@ p {
 
 .note:empty,
 .done,
-.solved > :not(.done) {
+.solved > :not(.done),
+.waiting > :not(.note) {
   display: none;
+}
+
+.waiting > .note {
+  padding-top: 6px;
 }
 
 .solved > .done {

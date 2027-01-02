@@ -45,6 +45,7 @@
     #busy = false;
     #colors = '';
     #styled = null;
+    #timer = 0;
 
     connectedCallback() {
       if (this.#built) return;
@@ -62,6 +63,7 @@
       this.input = make('input', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: this.hint });
       this.input.setAttribute('aria-label', this.hint);
       this.input.setAttribute('autocapitalize', 'characters');
+      this.waiting = text('letters-wait', 'Too many wrong answers. New characters in');
       this.note = make('p', { className: 'note' });
       this.note.setAttribute('role', 'status');
       const picture = make('div', { className: 'picture' });
@@ -70,7 +72,7 @@
       // The field itself stays in the page (shown through the slot): the pages' keyboard shortcuts look
       // at what is typed in, and would take the letters if all they saw was this element
       this.box.append(picture, make('slot'), this.note, this.done);
-      const css = make('link', { rel: 'stylesheet', href: '/s/cap/human.css?v=3' });
+      const css = make('link', { rel: 'stylesheet', href: '/s/cap/human.css?v=4' });
       this.#styled = new Promise((done) => { css.onload = css.onerror = done; });
       root.append(css, this.box);
       this.append(this.field, this.input);
@@ -102,13 +104,15 @@
     #typed() { return this.input.value.replace(/\s/g, ''); }
 
     async load(note = '') {
+      clearInterval(this.#timer);
       this.#id = '';
       this.token = null;
       this.field.value = '';
       this.input.value = '';
-      this.box.classList.remove('solved');
+      this.box.classList.remove('solved', 'waiting');
       this.note.textContent = note;
       const data = await fetch('/api/cap/human', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+      if (data?.wait) { this.#wait(data.wait); return; }
       if (!data?.success) { this.#fail(data?.error || 'Network error, please try again.'); return; }
       this.#id = data.id;
       this.#length = data.length;
@@ -116,6 +120,25 @@
       this.img.classList.toggle('two-rows', data.rows === 2);
       await this.#styled;
       this.#draw();
+    }
+
+    // too many wrong answers in a row (server/src/cap_wait.rs): counts down, then asks again
+    #wait(seconds) {
+      const end = Date.now() + seconds * 1000;
+      // (not read out every second)
+      const clock = make('span');
+      clock.setAttribute('aria-hidden', 'true');
+      const tick = () => {
+        const left = Math.ceil((end - Date.now()) / 1000);
+        if (left <= 0 || !this.isConnected) clearInterval(this.#timer);
+        if (left <= 0 && this.isConnected) { this.load(); return; }
+        clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      };
+      clearInterval(this.#timer);
+      tick();
+      this.note.replaceChildren(`${this.waiting} `, clock);
+      this.box.classList.add('waiting');
+      this.#timer = setInterval(tick, 1000);
     }
 
     #fail(message) {

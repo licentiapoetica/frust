@@ -1182,7 +1182,7 @@ mod tests {
         let answer: &'static str = crate::cap_image::answer_of(id).to_lowercase().leak();
         let right = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
         let token = right["token"].as_str().expect("a token");
-        let ok = || matches!(crate::cap::verify_form(crate::cap::Kind::Letters, Some(token), None, None, false), crate::cap::Captcha::Ok);
+        let ok = || matches!(crate::cap::verify_token(crate::cap::Kind::Letters, Some(token), false), crate::cap::Captcha::Ok);
         assert!(ok());
         assert!(!ok(), "once");
         let again = json(&t.post("/api/cap/human", &[("id", id), ("answer", answer)], "", true).await);
@@ -1208,6 +1208,85 @@ mod tests {
             assert!((5..=7).contains(&length), "{new}");
             assert_eq!(new["rows"], if length > 5 { 2 } else { 1 });
         }
+        t.finish().await;
+    }
+
+    /// Wrong captchas in a row (`cap.wait_after`): no new picture for a while, with a longer wait the next
+    /// time. In the widget, and in the frame without JavaScript, which comes back by itself.
+    #[tokio::test]
+    async fn wrong_captchas_make_you_wait() {
+        let Some(t) = open(|c| c["cap"] = serde_json::json!({ "enabled": true, "kind": "letters" })).await else { return };
+        let json = |body: &str| serde_json::from_str::<serde_json::Value>(body).unwrap();
+        // (an address of its own: the other tests' pictures count towards 127.0.0.1's per minute)
+        let send = async |ip: &str, method: &str, path: &str, fields: &[(&str, &str)]| {
+            let form = fields.iter().map(|(k, v)| format!("{k}={}", crate::util::encode_uri_component(v))).collect::<Vec<_>>().join("&");
+            let req = axum::http::Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-real-ip", ip)
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("accept", "application/json")
+                .header("user-agent", BROWSER_UA)
+                .body(axum::body::Body::from(form))
+                .unwrap();
+            let res = Box::pin(crate::app::handle(State(t.st.clone()), ConnectInfo("127.0.0.1:5555".parse().unwrap()), req)).await;
+            let status = res.status().as_u16();
+            let body = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        };
+        const IP: &str = "198.51.100.77";
+        let get = async |path: &str| send(IP, "GET", path, &[]).await;
+        let picture = async || json(&get("/api/cap/human").await.1)["id"].as_str().map(|id| &*id.to_string().leak());
+        let answer = async |id: &'static str, a: &str| json(&send(IP, "POST", "/api/cap/human", &[("id", id), ("answer", a)]).await.1);
+        let later = async |seconds: i32| {
+            sqlx::query("UPDATE login_attempts SET attempted_at = attempted_at - $1 * interval '1 second'").bind(seconds).execute(t.db()).await.unwrap();
+        };
+        let wait = async || json(&get("/api/cap/human").await.1)["wait"].as_i64().unwrap_or(0);
+
+        // four wrong ones and a right one: nothing to wait for
+        for _ in 0..4 {
+            answer(picture().await.unwrap(), "????").await;
+        }
+        let id = picture().await.unwrap();
+        assert_eq!(answer(id, &crate::cap_image::answer_of(id)).await["success"], true);
+
+        // five in a row, by the widget and by a plain form
+        let early = picture().await.unwrap();
+        for _ in 0..4 {
+            answer(picture().await.unwrap(), "????").await;
+        }
+        assert_eq!(wait().await, 0);
+        let frame = async |id: &str, more: &str| get(&format!("/api/cap/image/{id}/frame?letters=1{more}")).await.1;
+        let (plain, other) = ("0123456789abcdef0123456789abcd011e", "0123456789abcdef0123456789abcd021e");
+        assert!(frame(plain, "").await.contains("<img") && !frame(plain, "").await.contains("http-equiv"));
+        get(&format!("/api/cap/image/{plain}?letters=1")).await;
+        let form = [("item_id", "2"), ("reason", "x"), ("cap-image-id", plain), ("cap-image-answer", "????")];
+        assert!(!send(IP, "POST", "/api/v2/report", &form).await.1.contains("\"success\":true"));
+        assert!((55..=60).contains(&wait().await), "{}", wait().await);
+        for more in ["", "&new=1"] {
+            let page = frame(other, more).await;
+            assert!(page.contains(r#"<meta http-equiv="refresh" content="5;"#) && !page.contains("<img"), "{page}");
+            assert!(page.contains("1:00") || page.contains("0:5"), "{page}");
+        }
+        assert_eq!(get(&format!("/api/cap/image/{other}?letters=1")).await.0, 429);
+        // a picture from before doesn't help, and isn't used up
+        let right = crate::cap_image::answer_of(early);
+        assert_eq!(answer(early, &right).await["success"], false);
+        // another address isn't held up
+        let next_door = send("203.0.113.9", "GET", "/api/cap/human", &[]).await.1;
+        assert!(next_door.contains("\"success\":true"), "{next_door}");
+
+        // over; the next five cost five minutes
+        later(61).await;
+        assert!(frame(other, "").await.contains("<img"));
+        for _ in 0..5 {
+            answer(picture().await.unwrap(), "????").await;
+        }
+        assert!((295..=300).contains(&wait().await), "{}", wait().await);
+        later(301).await;
+        assert_eq!(answer(early, &right).await["success"], true);
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM login_attempts WHERE type = 'captcha_wrong'").fetch_one(t.db()).await.unwrap();
+        assert_eq!(left, 0, "a right answer starts over");
         t.finish().await;
     }
 

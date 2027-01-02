@@ -177,14 +177,19 @@ pub enum Captcha {
 /// picture (`cap-image-id` + `cap-image-answer`, cap_image.rs). `kind`: what the place asks for; with
 /// moving letters nothing else passes. `hard`: only one from a hard challenge passes (login / register
 /// after repeated failures); an easy one is used up and counts as failed.
-pub fn verify_form(kind: Kind, token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>, hard: bool) -> Captcha {
-    let letters = kind == Kind::Letters;
-    match token.map(str::trim).filter(|t| !t.is_empty()) {
+pub async fn verify_form(st: &AppState, req: &Req, kind: Kind, token: Option<&str>, image_id: Option<&str>, image_answer: Option<&str>, hard: bool) -> Captcha {
+    match verify_token(kind, token, hard) {
+        Captcha::Missing => crate::cap_image::check(st, req, image_id, image_answer, kind == Kind::Letters, hard).await,
+        r => r,
+    }
+}
+
+/// [`verify_form`] for the token alone.
+pub(crate) fn verify_token(kind: Kind, token: Option<&str>, hard: bool) -> Captcha {
+    match token.map(str::trim) {
         _ if kind == Kind::Off => Captcha::Ok,
-        Some(t) if letters && !t.starts_with(LETTERS) => Captcha::Failed,
-        Some(t) => check(Some(t), hard),
-        None if letters => crate::cap_image::check_letters(image_id, image_answer, hard),
-        None => crate::cap_image::check(image_id, image_answer, hard),
+        Some(t) if kind == Kind::Letters && !t.is_empty() && !t.starts_with(LETTERS) => Captcha::Failed,
+        t => check(t, hard),
     }
 }
 
@@ -372,7 +377,7 @@ pub async fn take_form(st: &AppState, req: &mut Req, session: &crate::session::S
 
 /// [`take_form`] with the form's `cap-image-id` and `cap-image-answer` (an upload's form isn't read by [`Req`]).
 pub async fn take_answer(st: &AppState, req: &Req, session: &crate::session::Session, scope: Scope, id: Option<&str>, answer: Option<&str>) -> bool {
-    if id.is_some() && matches!(verify_form(scope.kind(&st.cfg(), session), None, id, answer, false), Captcha::Ok) {
+    if id.is_some() && matches!(verify_form(st, req, scope.kind(&st.cfg(), session), None, id, answer, false).await, Captcha::Ok) {
         grant_any(st, req, session, scope).await;
     }
     take_any(st, req, session, scope).await
@@ -435,7 +440,7 @@ async fn pass_grant(st: AppState, mut req: Req) -> Res {
         None if crate::guest::captcha_scope(&cfg, scope) => crate::guest::blank(),
         None => return reply(json!({ "success": false, "error": "Not logged in" })),
     };
-    match verify_form(scope.kind(&cfg, &session), body.get("cap-token").and_then(Value::as_str), None, None, false) {
+    match verify_token(scope.kind(&cfg, &session), body.get("cap-token").and_then(Value::as_str), false) {
         Captcha::Ok => {}
         Captcha::Missing => return reply(json!({ "success": false, "error": "Please complete the captcha." })),
         Captcha::Failed => return reply(json!({ "success": false, "error": "Captcha expired or invalid. Please try again." })),
@@ -657,7 +662,7 @@ mod tests {
 
     #[test]
     fn letters_take_only_letters() {
-        let ok = |kind, token: &str, hard| matches!(verify_form(kind, Some(token), None, None, hard), Captcha::Ok);
+        let ok = |kind, token: &str, hard| matches!(verify_token(kind, Some(token), hard), Captcha::Ok);
         assert!(!ok(Kind::Letters, &test_token(false), false));
         assert!(ok(Kind::Puzzles, &test_token(false), false));
         assert!(ok(Kind::Letters, &issue(false, true).unwrap(), false));

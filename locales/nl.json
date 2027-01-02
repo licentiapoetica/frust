@@ -1180,6 +1180,7 @@
     "gate_cancel": "Annuleren",
     "letters": "Typ de bewegende tekens",
     "letters_wrong": "Dat klopt niet. Probeer deze.",
+    "letters_wait": "Te veel foute antwoorden. Nieuwe tekens over",
     "letters_alt": "Bewegende letters en cijfers om over te typen"
   },
   "name_menu": {

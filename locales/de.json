@@ -1210,6 +1210,7 @@
     "gate_cancel": "Abbrechen",
     "letters": "Die bewegten Zeichen eintippen",
     "letters_wrong": "Das war es nicht. Neuer Versuch:",
+    "letters_wait": "Zu viele falsche Antworten. Neue Zeichen in",
     "letters_alt": "Bewegte Buchstaben und Ziffern zum Eintippen"
   },
   "name_menu": {
