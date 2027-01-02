@@ -35187,6 +35187,23 @@ body.preview-as-mod .btn-infobox-action {
   box-sizing: border-box;
 }
 
+/* somebody banned doesn't get the sidebar, nor the room it takes */
+body:has(#banned-view:not(.banned-page-hidden)) :is(.global-sidebar-right, #sidebar-drag-zone) {
+  display: none !important;
+}
+
+body:has(.global-sidebar-right):has(#banned-view:not(.banned-page-hidden)) {
+  --sidebar-w: 0px !important;
+}
+
+body:has(.global-sidebar-right):has(#banned-view:not(.banned-page-hidden)) > .pagewrapper {
+  padding-right: 5px !important;
+}
+
+body:has(.global-sidebar-right):has(#banned-view:not(.banned-page-hidden)) .admin-bar {
+  right: 0 !important;
+}
+
 #banned-view,
 #unbanned-view {
   display: block;
