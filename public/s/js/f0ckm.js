@@ -3316,6 +3316,29 @@ window.cancelAnimFrame = (function () {
     }
   };
 
+  // The uploader's banner behind the info box is a CSS background: the browser only asks for it once the
+  // new post is in the page, and the box is empty until it came. So it is loaded ahead with the post and
+  // the last ones stay in memory (held here), ready to be drawn with the box.
+  const _heldBanners = new Map(); // address -> Image, the one used last at the end
+  const holdBanner = (root) => {
+    const box = root.querySelector('.user-infobox-block');
+    const m = box && /--author-banner:\s*url\(\s*['"]?([^'")]+)/.exec(box.getAttribute('style') || '');
+    if (!m) return;
+    let img = _heldBanners.get(m[1]);
+    if (img) {
+      _heldBanners.delete(m[1]);
+    } else {
+      img = new Image();
+      img.onerror = () => _heldBanners.delete(m[1]); // tried again with the next post
+      img.src = m[1];
+      if (img.decode) img.decode().catch(() => {});
+    }
+    _heldBanners.set(m[1], img);
+    if (_heldBanners.size > 12) _heldBanners.delete(_heldBanners.keys().next().value);
+  };
+  holdBanner(document);
+  document.addEventListener('f0ck:contentLoaded', () => holdBanner(document));
+
   const preloadMediaFromHtml = (html) => {
     if (!html) return;
     try {
@@ -3335,6 +3358,8 @@ window.cancelAnimFrame = (function () {
           window.f0ckDebug('[prefetch] Preloaded image asset:', src);
         }
       }
+
+      holdBanner(doc);
 
       // 2. Preload Audio Cover Art
       const cover = doc.querySelector('#f0ck-audio-cover');
