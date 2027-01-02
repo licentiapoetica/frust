@@ -221,6 +221,11 @@ uncomment in .env # COMPOSE_PROFILES=f0ckm-nginx to enable nginx proxy with auto
 Leave it out to run your own reverse proxy in front of `127.0.0.1:1337`; see
 [config/nginx/own-proxy.example.conf](config/nginx/own-proxy.example.conf).
 
+Both limit how many captchas one address may ask for, so a flood of them ends in nginx. The bundled one has
+that in `config/nginx/f0ck.conf`. For an nginx of your own on the same server, `install.sh` (also
+`./install.sh update`) offers to add it: it shows the change, asks, checks it with `nginx -t` and puts the old
+file back if that fails. `NGINX_EDIT=1` adds it unattended, `NGINX_LIMIT=0` in `.env` never asks.
+
 ## Bot protection (Anubis)
 
 [Anubis](https://anubis.techaro.lol) can sit between the proxy and f0ckm. Every client that calls itself a

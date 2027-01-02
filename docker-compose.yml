@@ -185,6 +185,8 @@ services:
       - vhost:/etc/nginx/vhost.d:rw
       - html:/usr/share/nginx/html:rw
       - ./config/nginx/f0ck.conf:/etc/nginx/conf.d/f0ckm.conf:ro
+      # Behind Cloudflare: the visitor's IP instead of Cloudflare's changing ones (f0ckm's rate limits and bans and the limit in f0ck.conf go by it)
+      - ./config/nginx/cloudflare-realip.conf:/etc/nginx/conf.d/cloudflare-realip.conf:ro
     restart: unless-stopped
 
   acme-companion:

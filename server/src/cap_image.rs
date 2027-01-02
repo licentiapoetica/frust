@@ -585,6 +585,19 @@ mod tests {
         assert_eq!(counts(json!({ "letters_min": 7, "letters_max": 8 }), true), [8]);
     }
 
+    /// install.sh takes the limit for an own nginx from the example; the bundled one has the same.
+    #[test]
+    fn both_nginx_files_limit_captchas() {
+        let (own, bundled) = (include_str!("../../config/nginx/own-proxy.example.conf"), include_str!("../../config/nginx/f0ck.conf"));
+        let from = own.find("map $remote_addr").unwrap();
+        let to = own.find("limit_req_zone $captcha_client").unwrap();
+        let end = to + own[to..].find('\n').unwrap();
+        assert!(bundled.contains(&own[from..end]));
+        for line in ["limit_req zone=captcha burst=40 nodelay;", "limit_req_status 429;"] {
+            assert!(own.contains(line) && bundled.contains(line), "{line}");
+        }
+    }
+
     #[test]
     fn every_char_has_a_glyph() {
         assert!(CHARS.iter().all(|c| glyph(*c).iter().any(|r| *r != 0)));
