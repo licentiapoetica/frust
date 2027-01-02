@@ -28,12 +28,15 @@
 </head>
 <body class="scroller-active">
   <div id="main">
+  {#- the same people who get the lists button on the item page -#}
+  {%- set can_list = ((session is defined and session) and not session.is_anon and (userhalls_enabled or (halls_enabled and (session.admin or session.is_moderator)))) -%}
   <script type="application/json" id="scroller-data">{
     "themes": {{ themes_json|safe }},
     "domain": {{ domain|string|tojson }},
     "domain_key": {{ domain_key|tojson }},
     "mode": {% if (session is defined and session) %}{{ (session.mode or 0)|tojson }}{% else %}0{% endif %},
     "guest_can": {{ guest_can|tojson }},
+    "can_list": {{ ("true" if can_list else "false")|safe }},
     "logged_in": {% if (session is defined and session) %}true{% else %}false{% endif %},
     "is_mod": {% if ((session is defined and session) and (session.admin or session.is_moderator)) %}true{% else %}false{% endif %},
     "csrf": {% if (session is defined and session) %}{{ (session.csrf_token or "")|string|tojson }}{% else %}""{% endif %},
@@ -72,6 +75,12 @@
       "favourite": {{ t("scroller.favourite")|string|tojson }},
       "comments_label": {{ t("scroller.comments")|string|tojson }},
       "add_tag": {{ t("scroller.add_tag")|string|tojson }},
+      "list_title": {{ t("hall.modal_title")|string|tojson }},
+      "list_label": {{ t("scroller.list")|string|tojson }},
+      "list_added": {{ t("scroller.list_added")|string|tojson }},
+      "list_removed": {{ t("scroller.list_removed")|string|tojson }},
+      "list_site_first": {{ t("scroller.list_site_first")|string|tojson }},
+      "list_load_error": {{ t("hall.load_error")|string|tojson }},
       "share_label": {{ t("scroller.share")|string|tojson }},
       "open_label": {{ t("scroller.open")|string|tojson }},
       "add_label": {{ t("scroller.add")|string|tojson }},
@@ -464,7 +473,7 @@
   <!-- TAG SHEET — opened by the Tag action button: current tags, #search with suggestions -->
   {% if (session is defined and session) or guest_can.tag %}
   <div id="tag-backdrop" class="scroller-backdrop ig-backdrop"></div>
-  <div id="tag-bar" class="ig-sheet ig-tag-sheet" role="dialog" aria-label="{{ t("scroller.add_tag") }}">
+  <div id="tag-bar" class="ig-sheet ig-bottom-sheet" role="dialog" aria-label="{{ t("scroller.add_tag") }}">
     <div class="panel-handle"><div class="panel-handle-bar"></div></div>
     <div class="ig-sheet-header">
       <span class="ig-sheet-icon-btn ig-sheet-spacer"></span>
@@ -480,6 +489,21 @@
       </div>
       <button id="scroll-tag-send-btn" type="button" disabled>{{ t("scroller.add") }}</button>
     </div>
+  </div>
+  {% endif %}
+
+  <!-- LIST SHEET — opened by the List action button: the item's lists dialog (snippets/halls-dialog.html,
+       loaded from /item-lists/<id>), to put the item into lists and make new ones -->
+  {% if can_list %}
+  <div id="list-backdrop" class="scroller-backdrop ig-backdrop"></div>
+  <div id="list-sheet" class="ig-sheet ig-bottom-sheet" role="dialog" aria-label="{{ t("hall.modal_title") }}">
+    <div class="panel-handle"><div class="panel-handle-bar"></div></div>
+    <div class="ig-sheet-header">
+      <span class="ig-sheet-icon-btn ig-sheet-spacer"></span>
+      <span class="ig-sheet-title">{{ t("hall.modal_title") }}</span>
+      <button id="list-sheet-close-btn" class="ig-sheet-icon-btn" type="button" title="{{ t("scroller.close") }}"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="list-sheet-body" aria-live="polite"></div>
   </div>
   {% endif %}
 
