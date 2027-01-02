@@ -4409,6 +4409,10 @@ html.w0bm-nojs .cm-w0bm .cm-js {
     display: none !important;
 }
 .cm-w0bm .cm-imgcap-frame {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 340 / 100;
     border: 1px solid #1fb2b0;
     margin-bottom: 5px;
 }
