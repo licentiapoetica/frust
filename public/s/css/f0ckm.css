@@ -39545,6 +39545,12 @@ html[theme='paper'] .gapRight .fav-nojs-btn.fa-solid {
   max-width: 340px;
 }
 
+/* The captcha shows once the form is in use (with JavaScript a popup asks on sending).
+   :hover: a click on the picture, for new characters, takes the focus into its frame */
+.comment-form-nojs:not(:focus-within):not(:has(.lm-imgcap:hover)):has(textarea[name="content"]:placeholder-shown):not(:has([name="cap-image-answer"]:not(:placeholder-shown))) .lm-imgcap {
+  display: none;
+}
+
 :is(.comment-form-nojs, :is(#report-modal, #report-comment-modal)) .lm-field-icon {
   display: none;
 }

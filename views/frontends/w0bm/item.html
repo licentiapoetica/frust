@@ -137,7 +137,10 @@
                     <button type="submit" class="w0bm-iconbtn" id="w0bm-subscribe" title="{{ ("Unsubscribe from thread" if isSubscribed else "Subscribe to thread") }}"><i class="fa {{ ("fa-bell" if isSubscribed else "fa-bell-o") }}"></i></button>
                 </form>
                 {% endif %}
-                <a class="fa fa-info-circle w0bm-popover-btn" id="infobox" href="#w0bm-info" data-toggle="popover" data-placement="top" title="Information" data-popover="#w0bm-info-popover"></a>
+                <span class="w0bm-infopop-host">
+                <a class="fa fa-info-circle w0bm-popover-btn" id="infobox" href="#w0bm-info" data-toggle="popover" data-placement="top" aria-label="Information" data-popover="#w0bm-info-popover"></a>
+                {% include "frontends/w0bm/partials/infobox-nojs.html" %}
+                </span>
                 <template id="w0bm-info-popover">{% include "frontends/w0bm/partials/iteminfo.html" %}</template>
                 <div class="favbutton w0bm-favpop-host">
                 {#- who favorited it: shown on hover/focus by CSS (works without JavaScript) -#}
@@ -162,7 +165,6 @@
                 {% endif %}
             </span>
         </div>
-        {% include "frontends/w0bm/partials/infobox-nojs.html" %}
         {% endif %}
     </div>
 </div>

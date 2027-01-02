@@ -1,5 +1,2 @@
-{#- Without JavaScript the (i) button links here (:target) instead of opening the hover popover -#}
-<div id="w0bm-info" class="popover top w0bm-target-popover" role="tooltip">
-    <h3 class="popover-title">Information <a href="#_" class="close" aria-label="Close">&times;</a></h3>
-    <div class="popover-content">{% include "frontends/w0bm/partials/iteminfo.html" %}</div>
-</div>
+{#- The (i) button's popover without JavaScript: shown by CSS on hover / focus, like the heart's (w0bm.js builds its own) -#}
+<div class="popover top w0bm-infopop w0bm-nojs-only" role="tooltip"><div class="arrow"></div><h3 class="popover-title">Information</h3><div class="popover-content">{% include "frontends/w0bm/partials/iteminfo.html" %}</div></div>

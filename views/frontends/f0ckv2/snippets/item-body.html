@@ -168,8 +168,18 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="{{ here }}#tags">
         <input type="text" name="tagname" size="10" placeholder="tag" required maxlength="85">
-        {% if "tag" in (captcha_scopes or []) %}{% with cap_kind = captcha_tag %}{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endwith %}{% endif %}
         <button type="submit">add tag</button>
+        {#- Opens by itself: sending the form puts the cursor in the required answer, and the focus shows
+            the box (f0ckv2.css); with it in there, what was typed as the tag stays -#}
+        {% if "tag" in (captcha_scopes or []) and nojs_captcha_id %}
+        <span class="v2-tagcap">
+          <span class="v2-tagcap-box" tabindex="-1" role="dialog" aria-label="captcha">
+            <span class="f0cks-header">captcha</span>
+            {% with cap_kind = captcha_tag, cap_required = true %}{% include "frontends/f0ckv2/snippets/cap-image.html" %}{% endwith %}
+            <button type="submit">add tag</button>
+          </span>
+        </span>
+        {% endif %}
       </form>
       <span class="js-only"><a href="#" id="a_addtag">add tag</a>{% if can_rate_item %}&nbsp;-&nbsp;<a href="#" id="a_toggle" title="change rating (p)">toggle</a>{% endif %}</span>
       {% if can_propose_rating %}&nbsp;-&nbsp;<a href="#report" class="v2-propose-rating">{{ t("report.propose_rating_title")|lower }}</a>{% endif %}

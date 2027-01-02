@@ -58,5 +58,8 @@ html:not(.no-js) .cm-nojs { display: none !important; }
 .cm-file-remove { position: absolute; top: 0; right: 0; }
 .cm-attach { cursor: pointer; }
 .cm-sort a[aria-current] { font-weight: bold; text-decoration: none; }
+/* without JavaScript: the captcha shows once the form is in use (with it, a popup asks on sending).
+   :hover: a click on the picture, for new characters, takes the focus into its frame */
+.cm-form:not(:focus-within):not(:has(.cm-imgcap:hover)):has(textarea[name="content"]:placeholder-shown):not(:has(.cm-imgcap-answer:not(:placeholder-shown))) > .cm-imgcap { display: none !important; }
 .cm-imgcap-frame { border: 0; width: 220px; height: 80px; display: block; }
 summary.cm-summary { cursor: pointer; }

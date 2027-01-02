@@ -258,27 +258,6 @@ a.w0bm-forgot {
 .w0bm-tip-host > .tooltip > .tooltip-arrow {
     left: 50%;
 }
-.w0bm-target-popover {
-    display: none;
-}
-.w0bm-target-popover:target {
-    display: block;
-    position: fixed;
-    top: 30%;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 1060;
-    max-width: 90vw;
-}
-/* info / download popovers: as wide as their content (bootstrap caps .popover at 276px) */
-.popover.w0bm-target-popover {
-    width: max-content;
-    max-width: min(460px, 90vw);
-    overflow-wrap: anywhere;
-}
-.w0bm-target-popover .popover-title .close {
-    font-size: 18px;
-}
 a.w0bm-popover-btn {
     background: transparent;
     border: 0;
@@ -2212,11 +2191,17 @@ html.w0bm-comments-off #sidebar.aside {
 .popover.top > .arrow::after {
     display: none;
 }
-/* "Favorited by" popover on the heart (item.html), shown by CSS on hover / keyboard focus */
-.w0bm-favpop-host {
+/* "Favorited by" popover on the heart (item.html) and, without JavaScript, the (i) button's
+   (infobox-nojs.html), shown by CSS on hover / keyboard focus */
+.w0bm-infopop-host {
+    display: inline-block;
+}
+.w0bm-favpop-host,
+.w0bm-infopop-host {
     position: relative;
 }
-.w0bm-favpop-host > .w0bm-favpop {
+.w0bm-favpop-host > .w0bm-favpop,
+.w0bm-infopop-host > .w0bm-infopop {
     display: none;
     top: auto;
     bottom: 100%;
@@ -2232,11 +2217,17 @@ html.w0bm-comments-off #sidebar.aside {
     font-size: 14px;
 }
 .w0bm-favpop-host:hover > .w0bm-favpop:not([hidden]),
-.w0bm-favpop-host:focus-within > .w0bm-favpop:not([hidden]) {
+.w0bm-favpop-host:focus-within > .w0bm-favpop:not([hidden]),
+.w0bm-infopop-host:hover > .w0bm-infopop,
+.w0bm-infopop-host:focus-within > .w0bm-infopop {
     display: block;
 }
-/* bridge the gap to the heart, so the mouse can move into the popover to click a name */
-.w0bm-favpop-host > .w0bm-favpop::after {
+.w0bm-infopop-host > .w0bm-infopop {
+    max-width: min(460px, 90vw);
+}
+/* bridge the gap to the button, so the mouse can move into the popover to click something */
+.w0bm-favpop-host > .w0bm-favpop::after,
+.w0bm-infopop-host > .w0bm-infopop::after {
     content: "";
     position: absolute;
     left: 0;
@@ -3804,11 +3795,8 @@ html[class*="user-fs-"] :is(#privacy-consent-modal, #tos-consent-modal) .pc-cont
     opacity: 0.7;
 }
 html[class*="user-fs-"] .w0bm-popover-host > .popover,
-html[class*="user-fs-"] .popover.w0bm-target-popover {
+html[class*="user-fs-"] .w0bm-infopop-host > .w0bm-infopop {
     max-width: min(460px, 90vw / var(--fs-zoom));
-}
-html[class*="user-fs-"] .w0bm-target-popover:target {
-    max-width: calc(90vw / var(--fs-zoom));
 }
 html[class*="user-fs-"] .w0bm-favpop-host > .w0bm-favpop {
     max-width: min(360px, 90vw / var(--fs-zoom));
