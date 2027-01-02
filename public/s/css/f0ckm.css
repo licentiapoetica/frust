@@ -15972,6 +15972,18 @@ html.motd-on body > nav.navbar > * {
     display: none;
   }
 
+  /* Only the avatar is left and fills the button: one column (the hidden ones would leave their gaps),
+     no space around it */
+  #nav-user-toggle {
+    grid-template-columns: auto;
+    padding: 0;
+  }
+
+  /* The button is 5px shorter at the bottom: the menu still opens where it does with a name */
+  #nav-user-menu {
+    top: calc(100% + 5px);
+  }
+
   .nav-avatar-img {
     pointer-events: none;
   }
