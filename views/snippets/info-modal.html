@@ -193,6 +193,16 @@
                         <i class="fa-solid fa-magic"></i> {{ t("metadata_modal.title") }}
                     </button>
                     {% endif %}
+                    {% if (is_mod_or_admin and not item.is_chan) %}
+                    {#- a plain form without JavaScript; admin.js sends it and keeps the pin icon (#a_pin) the same #}
+                    <form method="post" action="/mod/{{ ("unpin" if item.is_pinned else "pin") }}?id={{ item.id }}" class="info-tool-form">
+                        <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+                        <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}">
+                        <button type="submit" class="btn-infobox-action" id="info-pin-btn">
+                            <i class="fa-solid fa-thumbtack"></i> <span>{{ ("Unpin from main" if item.is_pinned else "Pin to main") }}</span>
+                        </button>
+                    </form>
+                    {% endif %}
                     {% set rv = { "form": "info-replace", "btn": "btn-infobox-action", "hint": "info-replace-hint", "icon": '<i class="fa-solid fa-right-left"></i>' } %}{% include "snippets/replace-file.html" %}
                 </div>
             </div>

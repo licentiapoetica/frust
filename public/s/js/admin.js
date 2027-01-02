@@ -789,7 +789,7 @@
       editTagEvent(e);
     } else if (target.closest('.admin-deltag') || target.closest('.removetag')) {
       deleteEvent(e);
-    } else if (target.closest("#a_pin")) {
+    } else if (target.closest("#a_pin, #info-pin-btn")) {
       pinButtonEvent(e);
     } else if (target.closest("#a_favo")) {
       toggleFavEvent(e);
@@ -822,6 +822,12 @@
           currentBtn.setAttribute('data-pinned', newState);
           currentBtn.setAttribute('title', title);
           currentBtn.classList.toggle('active', newState);
+        }
+        // the same in the info box's tools
+        const tool = document.querySelector('#info-pin-btn');
+        if (tool) {
+          tool.querySelector('span').textContent = title;
+          tool.form.setAttribute('action', `/mod/${newState ? 'unpin' : 'pin'}?id=${postid}`);
         }
         window.flashMessage(newState ? (window.f0ckI18n?.item_pinned || 'ITEM PINNED') : (window.f0ckI18n?.item_unpinned || 'ITEM UNPINNED'));
       } else {
