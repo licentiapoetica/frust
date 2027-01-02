@@ -36243,27 +36243,6 @@ body:has(#main > .container.adm.up) #bg {
   font-weight: 700;
 }
 
-:where(.chan-catalogue-page) .chan-board-custom-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 4px;
-}
-
-:where(.chan-catalogue-page) .chan-custom-board-input {
-  width: 75px;
-  padding: 4px 8px;
-  background: color-mix(in srgb, var(--white) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--white) 12%, transparent);
-  color: var(--white);
-  font-size: 0.85rem;
-  outline: none;
-}
-
-:where(.chan-catalogue-page) .chan-custom-board-input:focus {
-  border-color: var(--accent);
-}
-
 :where(.chan-catalogue-page) .chan-custom-board-btn {
   background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent);

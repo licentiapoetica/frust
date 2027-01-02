@@ -5419,7 +5419,7 @@ mod tests {
         let html = env.get_template("chan/catalogue.html").unwrap().render(to_jvalue(&cat)).unwrap_or_else(|e| panic!("{e:#}"));
         let main = &html[html.find("id=\"main\"").unwrap()..];
         assert!(main.contains("data-chan-path=\"/4/wsg/catalogue\""));
-        assert!(main.contains("<form class=\"chan-board-custom-form\" method=\"get\" action=\"/4/catalogue\">") && main.contains("name=\"board\""));
+        assert!(main.contains("class=\"chan-board-pill active\"") && !main.contains("name=\"board\""));
         assert!(main.contains("action=\"/4/wsg/catalogue\" role=\"search\"") && main.contains("name=\"q\" value=\"cat\""));
         assert!(
             main.contains("<option value=\"replies\" selected>")

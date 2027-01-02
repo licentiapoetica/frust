@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 pub fn register(r: &mut Router) {
     // No route for a bare `/4` (or `/4/`, the router strips trailing slashes): that is item 4.
-    // The board field of the catalogue (a GET form, so it also works without JavaScript)
+    // `/4/catalogue` is /wsg/, `?board=` another one (old links)
     r.get_g(r"^\/4\/(?:catalogue|catalog)\/?$", Guard::ChanAuth, go_to_board);
     r.get_g(r"^\/4\/(?<board>[a-z0-9]+)\/(?:catalogue|catalog)\/?$", Guard::ChanAuth, catalogue);
     r.get_g(r"^\/4\/(?<board>[a-z0-9]+)\/(?<thread>\d+)\/?$", Guard::ChanAuth, thread);
@@ -26,20 +26,7 @@ pub fn register(r: &mut Router) {
     r.get_g(r"^\/api\/v2\/chan\/(?<board>[a-z0-9]+)\/(?<thread>\d+)\/media\/?$", Guard::ChanAuth, thread_media);
 }
 
-const COMMON_BOARDS: [(&str, &str, &str); 12] = [
-    ("wsg", "Worksafe GIF", "fa-film"),
-    ("gif", "Adult GIF", "fa-video"),
-    ("b", "Random", "fa-dice"),
-    ("v", "Video Games", "fa-gamepad"),
-    ("vg", "Video Game Generals", "fa-gamepad"),
-    ("a", "Anime & Manga", "fa-tv"),
-    ("g", "Technology", "fa-microchip"),
-    ("pol", "Politically Incorrect", "fa-globe"),
-    ("tv", "Television & Film", "fa-tv"),
-    ("mu", "Music", "fa-music"),
-    ("fit", "Fitness", "fa-dumbbell"),
-    ("ck", "Food & Cooking", "fa-utensils"),
-];
+const COMMON_BOARDS: [(&str, &str, &str); 1] = [("wsg", "Worksafe GIF", "fa-film")];
 
 // ── 4chan JSON helpers ──────────────────────────────────────────────────────
 

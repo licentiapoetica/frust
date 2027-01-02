@@ -3500,34 +3500,6 @@ body.left-hand-mode .topbar-right #chan-gallery-btn {
   white-space: nowrap;
 }
 
-.scroller-chan-custom-board {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 4px;
-}
-
-.scroller-chan-board-slash {
-  color: rgba(255,255,255,.4);
-  font-size: .8rem;
-}
-
-#chan-custom-board {
-  width: 48px;
-  padding: 6px 8px;
-  background: rgba(255,255,255,.06);
-  border: 1px solid rgba(255,255,255,.12);
-  color: #fff;
-  font-size: .82rem;
-  outline: none;
-  text-align: center;
-}
-
-#chan-custom-board-btn.filter-pill {
-  padding: 6px 10px;
-  font-size: .78rem;
-}
-
 .filter-section.scroller-chan-catalog-section {
   padding-top: 8px;
 }

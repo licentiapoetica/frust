@@ -1,7 +1,6 @@
 // 4chan catalogue (views/chan/catalogue.html). Without JavaScript the filter and sort are a GET form
-// the server applies, and the board field goes through /4/catalogue?board=. Here the filter and sort
-// apply in place as you type (the URL follows with replaceState), and a board opens without a page
-// load. Runs again after every in-place navigation to a catalogue: the page's own elements are new,
+// the server applies. Here they apply in place as you type (the URL follows with replaceState).
+// Runs again after every in-place navigation to a catalogue: the page's own elements are new,
 // so the listeners go on them, not on the document.
 (() => {
   'use strict';
@@ -16,14 +15,8 @@
   const searchClear = document.getElementById('chan-search-clear');
   const sortSelect = document.getElementById('chan-sort-select');
   const noResults = document.getElementById('chan-no-results');
-  const boardForm = main.querySelector('.chan-board-custom-form');
   const cards = Array.from(grid.querySelectorAll('.chan-thread-card'));
   const num = (card, key) => parseInt(card.dataset[key] || '0', 10) || 0;
-
-  const navigate = (url) => {
-    if (typeof window.loadPageAjax === 'function') window.loadPageAjax(url, true);
-    else window.location.href = url;
-  };
 
   function apply() {
     const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
@@ -75,19 +68,6 @@
       searchInput.value = '';
       apply();
       searchInput.focus();
-    });
-  }
-
-  if (boardForm) {
-    boardForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const input = boardForm.querySelector('input[name="board"]');
-      const board = (input ? input.value : '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
-      if (!/^[a-z0-9]{1,12}$/.test(board)) {
-        if (typeof window.showFlash === 'function') window.showFlash('Board names are letters and numbers', 'error');
-        return;
-      }
-      navigate('/4/' + board + '/catalogue');
     });
   }
 })();
