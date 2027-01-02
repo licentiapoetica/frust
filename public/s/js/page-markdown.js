@@ -5,6 +5,7 @@
 //   f0ckPageMarkdown(text, { page: 'rules' })     which page it is, for {{lastedited}}
 //   f0ckPageMarkdown(text, { vars: {...} })       other values for the placeholders ({{user}}, ...)
 // The placeholders' values for this visitor come with the script tag (data-vars, server/src/page_vars.rs).
+// Without JavaScript the server renders the pages: server/src/page_markdown.rs, change both.
 // null while marked.min.js isn't loaded.
 window.f0ckPageVars = JSON.parse((document.currentScript && document.currentScript.dataset.vars) || 'null') || window.f0ckPageVars || {};
 // A picture's size and place, written as its title: ![cat](/cat.png "right 100"), "center", "50%".

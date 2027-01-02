@@ -1,8 +1,9 @@
 //! Placeholders in the admin's text pages (/about, /rules, /terms): `{{user}}`, `{{display_name}}`,
 //! `{{commit}}`, `{{domain}}`, `{{lastedited}}` (when the page's text was last changed), with a text for when there is none (not logged in): `{{user:guest}}`.
 //! Names it doesn't know stay as written. Parts of a text for members or guests only: [`visible`]. public/s/js/page-markdown.js fills them in the rendered
-//! text (values: [`values`], in its script tag's data-vars), [`fill`] in the plain text that shows
+//! text (values: [`values`], in its script tag's data-vars), crate::page_markdown in the one that shows
 //! without JavaScript.
+use percent_encoding::percent_decode_str;
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -10,6 +11,11 @@ use std::sync::LazyLock;
 
 static VAR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\{\{[ \t]*(user|display_name|commit|domain|last_?edited)[ \t]*(?::([^{}\n]*))?\}\}").expect("valid pattern"));
+
+/// The same in an address, where Markdown has written { } as %7B %7D.
+static ADDRESS_VAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:\{|%7B){2}(?:\s|%20)*(user|display_name|commit|domain|last_?edited)(?:\s|%20)*(?::([^{}\n]*?))?(?:\}|%7D){2}").expect("valid pattern")
+});
 
 static SECTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\\?\[(/?)(members|guests)\]").expect("valid pattern"));
 
@@ -108,14 +114,40 @@ pub async fn times_from_audit_log(db: &sqlx::PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
+fn value<'a>(values: &'a Value, name: &str, page: &str) -> &'a str {
+    let name = name.to_lowercase();
+    if name.starts_with("last") { &values["edited"][page] } else { &values[name] }.as_str().unwrap_or("")
+}
+
 /// `page`: which one the text is of (about, rules, terms)
 pub fn fill(text: &str, values: &Value, page: &str) -> String {
-    VAR.replace_all(text, |c: &Captures| {
-        let name = c[1].to_lowercase();
-        let value = if name.starts_with("last") { &values["edited"][page] } else { &values[name] }.as_str().unwrap_or("");
-        if value.is_empty() { c.get(2).map_or("", |m| m.as_str().trim()).to_string() } else { value.to_string() }
+    VAR.replace_all(text, |c: &Captures| match value(values, &c[1], page) {
+        "" => c.get(2).map_or("", |m| m.as_str().trim()).to_string(),
+        v => v.to_string(),
     })
     .into_owned()
+}
+
+/// [`fill`] in HTML: the values are escaped (the rest of the text is already).
+pub fn fill_html(html: &str, values: &Value, page: &str) -> String {
+    VAR.replace_all(html, |c: &Captures| match value(values, &c[1], page) {
+        "" => c.get(2).map_or("", |m| m.as_str().trim()).to_string(),
+        v => crate::util::escape_html(v),
+    })
+    .into_owned()
+}
+
+/// [`fill`] in a link's or picture's address.
+pub fn fill_address(address: &str, values: &Value, page: &str) -> String {
+    ADDRESS_VAR
+        .replace_all(address, |c: &Captures| {
+            let other = percent_decode_str(c.get(2).map_or("", |m| m.as_str())).decode_utf8_lossy();
+            crate::util::encode_uri_component(match value(values, &c[1], page) {
+                "" => other.trim(),
+                v => v,
+            })
+        })
+        .into_owned()
 }
 
 #[cfg(test)]

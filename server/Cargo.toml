@@ -92,3 +92,5 @@ webauthn-rs = { version = "0.6", features = ["conditional-ui", "danger-allow-sta
 argon2 = "0.6"
 unicode-normalization = "0.1"
 multer = "3"
+comrak = { version = "1.5.0", default-features = false }
+ammonia = "4.2.9"

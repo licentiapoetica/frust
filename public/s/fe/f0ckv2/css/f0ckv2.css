@@ -1396,10 +1396,6 @@ img.v2-profile-ava {
 }
 
 /* ── text pages ────────────────────────────────────────────────────────────── */
-html.no-js .v2-md {
-  white-space: pre-wrap;
-}
-
 .v2-textpage img {
   max-width: 100%;
 }

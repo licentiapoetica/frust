@@ -1,5 +1,5 @@
 // Renders the admin-edited Markdown of /terms, /rules and /about (page-markdown.js, loaded before
-// this). The page name comes from the script tag's data-page (ids: <page>-raw-data,
+// this) over the server's rendering of it (server/src/page_markdown.rs), which is there without JavaScript. The page name comes from the script tag's data-page (ids: <page>-raw-data,
 // <page>-dynamic-content); data-heading-shift: see page-markdown.js.
 (function() {
   var script = document.currentScript;
