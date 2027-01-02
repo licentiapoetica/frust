@@ -193,6 +193,10 @@ mod tests {
     fn markdown_as_in_the_browser() {
         for (text, want) in [
             ("# Rules\n\n1. Be *nice*\n2. ~~No~~", "<h1>Rules</h1>\n<ol>\n<li>Be <em>nice</em></li>\n<li><del>No</del></li>\n</ol>\n"),
+            (
+                "---\n\n#### Content Rating\n\n- tagged => **[color=#30a46c]SFW[/color]**\n\n---",
+                "<hr>\n<h4>Content Rating</h4>\n<ul>\n<li>tagged =&gt; <strong><span style=\"color: #30a46c\">SFW</span></strong></li>\n</ul>\n<hr>\n",
+            ),
             ("one\ntwo", "<p>one<br>\ntwo</p>\n"),
             ("a\n\n\n\nb", "<p>a</p>\n<br>\n<br>\n<p>b</p>\n"),
             (">be me\n>sad\nok", "<p><span class=\"greentext\">&gt;be me</span><br>\n<span class=\"greentext\">&gt;sad</span><br>\nok</p>\n"),
