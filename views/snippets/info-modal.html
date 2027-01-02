@@ -25,14 +25,13 @@
             <!-- Section 1: Post Details -->
             <div class="infobox-section" id="info-section-post">
                 <div class="infobox-section-header">
-                    <i class="fa-solid fa-sliders"></i>
                     <span>Post Configuration</span>
                 </div>
 
                 <div class="infobox-cards-grid">
 
                     <div class="infobox-card">
-                        <label class="infobox-card-label"><i class="fa-solid fa-eye"></i> Visibility</label>
+                        <span class="infobox-card-label">Visibility</span>
                         <div class="infobox-card-value-row">
                             <span id="info-visibility-label" class="visibility-badge vis-{{ (item.visibility or 0) }}">
                                 {% if item.visibility == 3 %}
@@ -55,7 +54,7 @@
 
                     {% if enable_expiring_uploads != false %}
                     <div class="infobox-card">
-                        <label class="infobox-card-label"><i class="fa-solid fa-hourglass-half"></i> Expiration</label>
+                        <span class="infobox-card-label">Expiration</span>
                         <div class="infobox-expiry-content">
                             <span id="info-expiry-label" class="expiry-status-label" title="{{ ((((item.expires_at|int) * 1000)|locale_string ~ " " ~ ((item.expires_at|int) * 1000)|tz_label) if item.expires_at else "") }}"{% if item.expires_at %} data-local-time="{{ item.expires_at }}" data-local-time-attr="title"{% endif %}>
                                 {% if item.expires_at %}
@@ -99,7 +98,7 @@
 
                     {% if not item.is_chan %}
                     <div class="infobox-card" id="info-card-views">
-                        <label class="infobox-card-label"><i class="fa-solid fa-chart-simple"></i> Views</label>
+                        <span class="infobox-card-label">Views</span>
                         <div class="infobox-card-value font-mono" id="info-item-views" data-item="{{ item.id }}">{{ ((item.views or 0)|int) }}</div>
                     </div>
                     {% endif %}
@@ -109,34 +108,33 @@
             <!-- Section 2: Technical File Specifications -->
             <div class="infobox-section" id="info-section-specs">
                 <div class="infobox-section-header">
-                    <i class="fa-solid fa-file-code"></i>
                     <span id="info-specs-header-title">Technical Specifications</span>
                 </div>
 
                 <div class="infobox-cards-grid">
                     <div class="infobox-card" id="info-card-filesize">
-                        <label class="infobox-card-label"><i class="fa-solid fa-hard-drive"></i> File Size</label>
+                        <span class="infobox-card-label">File Size</span>
                         <div class="infobox-card-value font-mono" id="info-file-size" data-f0ck-file="size" data-item="{{ item.id }}">{{ item.size }}</div>
                     </div>
 
                     <div class="infobox-card{% if (not item.width or not item.height) %} info-modal-hidden{% endif %}" id="info-card-dimensions">
-                        <label class="infobox-card-label"><i class="fa-solid fa-ruler-combined"></i> Dimensions</label>
+                        <span class="infobox-card-label">Dimensions</span>
                         <div class="infobox-card-value font-mono" id="info-file-dimensions" data-f0ck-file="dims" data-item="{{ item.id }}">{% if (item.width and item.height) %}{{ item.width }} × {{ item.height }} px{% endif %}</div>
                     </div>
 
                     <div class="infobox-card" id="info-card-mime">
-                        <label class="infobox-card-label"><i class="fa-solid fa-file-lines"></i> MIME Type</label>
-                        <div class="infobox-card-value"><code class="mime-pill" id="info-file-mime" data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</code></div>
+                        <span class="infobox-card-label">MIME Type</span>
+                        <div class="infobox-card-value"><code id="info-file-mime" data-f0ck-file="mime" data-item="{{ item.id }}">{{ item.mime }}</code></div>
                     </div>
 
                     {#- videos and songs; hidden while empty (f0ckm.css), an album's files each have their own #}
                     <div class="infobox-card" id="info-card-codec">
-                        <label class="infobox-card-label"><i class="fa-solid fa-film"></i> Codec</label>
-                        <div class="infobox-card-value"><code class="mime-pill" id="info-file-codec" data-f0ck-file="codec" data-item="{{ item.id }}">{{ (item.codec or "") }}</code></div>
+                        <span class="infobox-card-label">Codec</span>
+                        <div class="infobox-card-value"><code id="info-file-codec" data-f0ck-file="codec" data-item="{{ item.id }}">{{ (item.codec or "") }}</code></div>
                     </div>
 
                     <div class="infobox-card" id="info-card-directlink">
-                        <label class="infobox-card-label"><i class="fa-solid fa-arrow-up-right-from-square"></i> Direct Link</label>
+                        <span class="infobox-card-label">Direct Link</span>
                         <div class="infobox-card-value">
                             {% if item.external_thread_url %}
                             <a href="{{ item.external_thread_url }}" target="_blank" rel="noopener noreferrer" class="infobox-link-pill" id="info-file-direct-link" title="{{ item.external_thread_url }}">
@@ -152,7 +150,7 @@
 
                     {% if (item.src and item.src.short) %}
                     <div class="infobox-card full-width" id="info-card-source">
-                        <label class="infobox-card-label"><i class="fa-solid fa-link"></i> Source URL</label>
+                        <span class="infobox-card-label">Source URL</span>
                         <div class="infobox-card-value">
                             <a href="{{ item.src.long }}" target="_blank" class="infobox-source-link" id="info-file-source">
                                 <i class="fa-solid fa-globe"></i> {{ item.src.short }}
@@ -167,7 +165,6 @@
             {% if item.show_repost_row %}
             <div class="infobox-section" id="info-section-reposts">
                 <div class="infobox-section-header">
-                    <i class="fa-solid fa-copy"></i>
                     <span>Similar & Duplicate Uploads</span>
                 </div>
                 <div class="infobox-reposts-list">
@@ -185,7 +182,6 @@
             {% if can_manage_item %}
             <div class="infobox-section" id="info-section-tools">
                 <div class="infobox-section-header">
-                    <i class="fa-solid fa-screwdriver-wrench"></i>
                     <span>Tools</span>
                 </div>
                 <div class="infobox-tools-row">
