@@ -535,6 +535,47 @@ mod tests {
         }
     }
 
+    /// f0ckm's item page has a plain form for tags in both layouts, for guests and accounts: it adds the
+    /// tag and leads back to the tags. A wrong one says why.
+    #[tokio::test]
+    async fn f0ckm_tags_without_javascript() {
+        for layout in ["modern", "legacy"] {
+            let Some(t) = with_guests(|c| {
+                c["websrv"]["default_layout"] = layout.into();
+                c["cap"] = json!({ "enabled": true, "tags": "anon", "exempt": "none", "pass_minutes_anon": 0 });
+            })
+            .await
+            else {
+                return;
+            };
+            sqlx::query("UPDATE user_options SET use_new_layout = $1").bind(layout == "modern").execute(&t.st.db).await.unwrap();
+            let form = |p: &str| {
+                let at = p.find("class=\"tag-form-nojs\"").unwrap_or_else(|| panic!("{layout}: no form"));
+                p[at..at + p[at..].find("</form>").unwrap()].to_string()
+            };
+            let guest = t.get("/2", Some("frontend=f0ckm")).await.body;
+            assert!(guest.contains(&format!("layout-{layout}")), "{layout}");
+            assert!(form(&guest).contains("name=\"cap-image-answer\""), "{layout}: a guest's captcha");
+
+            let ck = format!("frontend=f0ckm; session={}", t.login(10).await);
+            let page = t.get("/2", Some(&ck)).await.body;
+            assert!(!form(&page).contains("cap-image-answer"), "{layout}: no captcha for accounts");
+            assert!(form(&page).contains("name=\"back\" value=\"/2#tags\""), "{layout}: {}", form(&page));
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_TAG_FORM") {
+                std::fs::write(format!("{dir}/{layout}-guest.html"), &guest).unwrap();
+                std::fs::write(format!("{dir}/{layout}-user.html"), &page).unwrap();
+            }
+            let send = async |name: &str| t.post("/api/v2/tags/2", &[("csrf_token", "testcsrf"), ("back", "/2#tags"), ("tagname", name)], &ck, false).await;
+            let p = send("nojs tag").await;
+            assert_eq!((p.status, p.location.as_deref()), (303, Some("/2#tags")), "{layout}: {}", p.body);
+            assert!(!p.cookies.iter().any(|c| c.starts_with("f0ck_flash=e")), "{layout}: {:?}", p.cookies);
+            assert!(t.get("/2", Some(&ck)).await.body.contains("title=\"nojs tag\""), "{layout}: the tag is there");
+            let p = send("nojs tag").await;
+            assert!(p.status == 303 && p.cookies.iter().any(|c| c.starts_with("f0ck_flash=e")), "{layout}: twice: {:?}", p.cookies);
+            t.finish().await;
+        }
+    }
+
     /// Every frontend has the controls for guests, and none of those that need an account.
     #[tokio::test]
     async fn pages_have_the_controls() {
@@ -550,7 +591,7 @@ mod tests {
             let ck = format!("frontend={fe}");
             let p = t.get("/2", Some(&ck)).await.body;
             assert!(p.contains("action=\"/api/comments\"") && !p.contains("is-guest"), "{fe}: comment");
-            assert!(p.contains("a_addtag") || p.contains("action=\"/api/v2/tags/2\""), "{fe}: tag");
+            assert!(p.contains("action=\"/api/v2/tags/2\""), "{fe}: tag (a form: it must work without JavaScript)");
             assert!(!p.contains("name=\"poll_question\"") && !p.contains("comment-attach-btn\""), "{fe}: poll, files");
             let p = t.get("/upload", Some(&ck)).await;
             assert_eq!(p.status, 200, "{fe}");

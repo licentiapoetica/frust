@@ -39478,11 +39478,11 @@ html[theme='paper'] .gapRight .fav-nojs-btn.fa-solid {
   display: none;
 }
 
-:is(.comment-form-nojs, :is(#report-modal, #report-comment-modal)) .lm-field-icon {
+:is(.comment-form-nojs, .tag-form-nojs, :is(#report-modal, #report-comment-modal)) .lm-field-icon {
   display: none;
 }
 
-:is(.comment-form-nojs, :is(#report-modal, #report-comment-modal)) .lm-input {
+:is(.comment-form-nojs, .tag-form-nojs, :is(#report-modal, #report-comment-modal)) .lm-input {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
@@ -39490,6 +39490,61 @@ html[theme='paper'] .gapRight .fav-nojs-btn.fa-solid {
   color: var(--white);
   border: 1px solid var(--nav-border-color);
   font: inherit;
+}
+
+/* Add a tag (snippets/tag-nojs.html) */
+.tag-form-nojs {
+  max-width: 100%;
+  margin: 0;
+}
+
+.tag-form-nojs-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tag-form-nojs-input {
+  box-sizing: border-box;
+  width: 130px;
+  min-width: 0;
+  height: calc(1.4em + 4px);
+  padding: 0 5px;
+  background: var(--bg);
+  color: var(--white);
+  border: 1px solid var(--nav-border-color);
+  font: inherit;
+}
+
+.tag-form-nojs .tag-btn {
+  border: 1px solid var(--nav-border-color);
+  border-radius: 0;
+  font-family: inherit;
+}
+
+/* The tags stay on the first line when the captcha opens */
+html.no-js span#tags {
+  align-items: flex-start;
+}
+
+.tag-form-nojs .lm-imgcap {
+  width: 340px;
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+/* The captcha shows once the form is in use, like the comment form's */
+.tag-form-nojs:not(:focus-within):not(:has(.lm-imgcap:hover)):has(.tag-form-nojs-input:placeholder-shown):not(:has([name="cap-image-answer"]:not(:placeholder-shown))) .lm-imgcap {
+  display: none;
+}
+
+/* "show more" needs JavaScript: all tags are there */
+html.no-js span#tags .tags-inner>span:nth-child(n+11) {
+  display: inline-flex;
+}
+
+html.no-js .show-tags-toggle {
+  display: none;
 }
 
 /* Settings: one Save button for the whole preferences form, kept in view while scrolling */
@@ -39606,6 +39661,7 @@ html:not(.no-js) .nojs-close-link,
 html:not(.no-js) .report-nojs-submit,
 html:not(.no-js) .fav-nojs-btn,
 html:not(.no-js) .comment-form-nojs,
+html:not(.no-js) .tag-form-nojs,
 html:not(.no-js) .settings-nojs-save,
 html:not(.no-js) .settings-nojs-apply,
 html:not(.no-js) .settings-nojs-saved,
