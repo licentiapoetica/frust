@@ -194,7 +194,7 @@
                     </button>
                     {% endif %}
                     {% if (is_mod_or_admin and not item.is_chan) %}
-                    {#- a plain form without JavaScript; admin.js sends it and keeps the pin icon (#a_pin) the same #}
+                    {#- a plain form without JavaScript; admin.js sends it (also for the key g) #}
                     <form method="post" action="/mod/{{ ("unpin" if item.is_pinned else "pin") }}?id={{ item.id }}" class="info-tool-form">
                         <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
                         <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}">
