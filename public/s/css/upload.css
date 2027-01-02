@@ -2410,7 +2410,8 @@ div#tos-consent-modal {
 
 /* ── Without JavaScript (snippets/upload-plain.html): a plain form instead of the one above ── */
 html:not(.no-js) .upload-plain,
-html.no-js .upload-container .upload-form {
+html:not(.no-js) .upload-nojs,
+html.no-js .upload-container .upload-form:not(.upload-nojs) {
   display: none;
 }
 
@@ -2482,4 +2483,37 @@ html.no-js .upload-container .upload-form {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* f0ckm's form (snippets/upload-form-nojs.html): the other fields show once a file is picked */
+.upload-nojs:not(:has(.file-input:valid)) :is(.form-section:not(.upload-nojs-file), .upload-tos, .upload-nojs-send),
+.upload-nojs:has(.file-input:valid) :is(.drop-zone-prompt, .upload-nojs-pick) {
+  display: none;
+}
+
+.upload-nojs:not(:has(.file-input:valid)) .btn-upload {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+
+/* the browser's own field then, with the file's name */
+.upload-nojs .drop-zone .file-input:valid {
+  position: static;
+  height: auto;
+  padding: calc(1 * var(--u-rem, 1rem));
+  opacity: 1;
+  color: inherit;
+}
+
+.upload-nojs .upload-tos.upload-await-file:not([hidden]) {
+  display: flex;
+}
+
+.upload-nojs:not(:has(.file-input:valid)) .upload-tos.upload-await-file {
+  display: none;
+}
+
+.upload-nojs textarea.upload-title-input {
+  resize: vertical;
 }

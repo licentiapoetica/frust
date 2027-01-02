@@ -1,0 +1,133 @@
+{#- f0ckm's upload without JavaScript, looking like snippets/upload-form.html: a plain form to /api/v2/upload
+    (uploads/upload.rs: on to the new item, or to /upload with what was wrong). In the navbar's dropdown
+    (snippets/upload-modal-nojs.html) and on /upload; the other frontends have snippets/upload-plain.html.
+    What upload.js does on picking a file, upload.css does here (.upload-nojs). Files only: links are
+    downloaded in the background, which needs the script. -#}
+<form class="upload-form upload-nojs" method="post" action="/api/v2/upload" enctype="multipart/form-data" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if enable_item_title %}
+    <div class="form-section global-title-section">
+        <label>Title <span class="upload-form-optional">{{ t("upload.comment_optional") }}</span></label>
+        <input type="text" name="title" class="upload-title-input" placeholder="Add a title for this item…" aria-label="Title" maxlength="500">
+    </div>
+    {% endif %}
+    <div class="form-section upload-nojs-file">
+            <div class="drop-zone">
+                <input type="file" class="file-input" name="file" accept="{{ allowed_mimes }}" aria-label="{{ t("upload.file_tab") }}"{% if albums_enabled %} multiple{% endif %} required>
+                <div class="drop-zone-prompt">
+                    <p class="drop-zone-title upload-form-drop-title">{{ t("upload.drop_here") }} <span class="drop-zone-max upload-form-drop-max">(max {{ max_file_size }})</span>{% if session.admin %} <span class="upload-form-drop-boost">{{ t("upload.admin_boost") }}</span>{% endif %}</p>
+                    {% if albums_enabled %}<p class="drop-album-hint">{{ t("album.drop_hint") }}</p>{% endif %}
+                    {% if upload_types %}<p class="upload-form-drop-types">{% for g in upload_types %}{% for e in g.exts %}<span>.{{ e }}</span>{% endfor %}{% endfor %}</p>{% endif %}
+                    {% if require_video_sound %}<p class="upload-form-drop-sound"><i class="fa-solid fa-volume-high"></i> {{ t("upload.video_needs_sound") }}</p>{% endif %}
+                </div>
+            </div>
+    </div>
+
+    <div class="form-section global-rating-section">
+        <label>{{ t("upload.rating") }} <span class="required">*</span></label>
+        <div class="rating-options">
+            <label class="rating-option">
+                <input type="radio" name="rating" value="sfw" required{% if not (session or public_nsfw) %} checked{% endif %}>
+                <span class="rating-label sfw">SFW</span>
+            </label>
+            {#- guests: only what guests get to see (guest::may_rate_as) #}
+            {% if session or public_nsfw %}
+            <label class="rating-option">
+                <input type="radio" name="rating" value="nsfw">
+                <span class="rating-label nsfw">NSFW</span>
+            </label>
+            {% endif %}
+            {% if enable_nsfl and session %}
+            <label class="rating-option">
+                <input type="radio" name="rating" value="nsfl">
+                <span class="rating-label nsfl">NSFL</span>
+            </label>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if allow_user_upload_visibility %}
+    {%- set vis = session.default_upload_visibility if (session and session.default_upload_visibility is defined and session.default_upload_visibility is not none) else (default_upload_visibility or 0) %}
+    <div class="form-section global-visibility-section">
+        <label>{{ t("visibility.label") }}</label>
+        <div class="visibility-options rating-options">
+            <label class="rating-option">
+                <input type="radio" name="visibility" value="0"{% if vis == 0 %} checked{% endif %}>
+                <span class="rating-label sfw"><i class="fa-solid fa-globe"></i> {{ t("visibility.public") }}</span>
+            </label>
+            <label class="rating-option">
+                <input type="radio" name="visibility" value="1"{% if vis == 1 %} checked{% endif %}>
+                <span class="rating-label nsfw"><i class="fa-solid fa-link"></i> {{ t("visibility.unlisted") }}</span>
+            </label>
+            {#- private: only its uploader sees it, which an upload without an account doesn't have -#}
+            {% if session %}
+            <label class="rating-option">
+                <input type="radio" name="visibility" value="2"{% if vis == 2 %} checked{% endif %}>
+                <span class="rating-label nsfl"><i class="fa-solid fa-lock"></i> {{ t("visibility.private") }}</span>
+            </label>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if enable_expiring_uploads != false %}
+    <div class="form-section global-expiry-section">
+        <label>Expiration / Self-Destruct</label>
+        <select name="expiry" class="expiry-select upload-form-expiry" aria-label="Expiration">
+            <option value="permanent" selected>Permanent (Never expires)</option>
+            <option value="30minutes">30 Minutes</option>
+            <option value="1hour">1 Hour</option>
+            <option value="24hours">24 Hours</option>
+            <option value="1week">1 Week</option>
+            <option value="1month">1 Month</option>
+            <option value="custom">Custom…</option>
+        </select>
+        {#- shown by CSS while "Custom…" is picked (upload.css) -#}
+        <div class="expiry-custom upload-form-expiry-custom">
+            <input type="number" name="expiry_amount" class="upload-form-expiry upload-form-expiry-amount" min="0" step="any" placeholder="e.g. 5" aria-label="Custom expiration">
+            <select name="expiry_unit" class="upload-form-expiry upload-form-expiry-unit" aria-label="Custom expiration unit">
+                <option value="minutes" selected>Minutes</option>
+                <option value="hours">Hours</option>
+                <option value="days">Days</option>
+                <option value="weeks">Weeks</option>
+            </select>
+        </div>
+    </div>
+
+    {#- burn after read: the first person to open the link gets it, then it's deleted (unlisted) -#}
+    <div class="form-section global-burn-section">
+        <label>Burn after read</label>
+        <div class="rating-options">
+            <label class="rating-option">
+                <input type="radio" name="burn_after_read" value="" checked>
+                <span class="rating-label"><i class="fa-solid fa-infinity"></i> Off</span>
+            </label>
+            <label class="rating-option" title="Only the first person to open the link sees it, then it's deleted. The upload is unlisted.">
+                <input type="radio" name="burn_after_read" value="1">
+                <span class="rating-label"><i class="fa-solid fa-fire"></i> First view only</span>
+            </label>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="form-section global-tag-section">
+        <label>{{ t("upload.tags") }} {% if min_tags > 0 %}<span class="required">*</span> <span class="tag-count">({{ min_tags }} {{ t("upload.tags_minimum") }})</span>{% else %}<span class="upload-form-optional">{{ t("upload.comment_optional") }}</span>{% endif %}</label>
+        <input type="text" name="tags" class="upload-title-input" placeholder="{{ t("upload.tags_commas") }}" aria-label="{{ t("upload.tags") }}"{% if min_tags > 0 %} required{% endif %}>
+    </div>
+
+    {% if enable_comments %}
+    <div class="form-section global-comment-section">
+        <label>{{ t("upload.comment") }} <span class="upload-form-optional">{{ t("upload.comment_optional") }}</span></label>
+        <textarea name="comment" class="upload-title-input" rows="3" placeholder="{{ t("upload.comment_placeholder") }}" aria-label="{{ t("upload.comment") }}"{% if comment_max_length %} maxlength="{{ comment_max_length }}"{% endif %}></textarea>
+    </div>
+    {% endif %}
+
+    {% if "upload" in (captcha_scopes or []) %}<div class="form-section global-captcha-section">{% include "snippets/upload-plain-captcha.html" %}</div>{% endif %}
+
+    <div class="upload-footer">
+        {% include "snippets/upload-tos.html" %}
+        <div class="form-actions">
+            <button type="submit" class="btn-upload"><span class="upload-nojs-pick">{{ t("upload.select_file") }}</span><span class="upload-nojs-send">{{ t("nav.upload") }}</span></button>
+        </div>
+    </div>
+</form>

@@ -95,7 +95,7 @@
   animation: upload-dropdown-in 0.16s ease-out;
 }
 
-#upload-drag-modal .modal-content::-webkit-scrollbar {
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel)::-webkit-scrollbar {
   display: none;
 }
 
@@ -105,19 +105,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #upload-drag-modal .modal-content { animation: none; }
+  :is(#upload-drag-modal .modal-content, .upload-nojs-panel) { animation: none; }
 }
 
-#upload-drag-modal .modal-content,
-#upload-drag-modal .modal-content *,
-#upload-drag-modal .modal-content *::before,
-#upload-drag-modal .modal-content *::after {
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel),
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) *,
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) *::before,
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) *::after {
   border-radius: 0 !important;
 }
 
 /* Spinners are circles, not boxes: keep them round despite the square reset above */
-#upload-drag-modal .modal-content .spinner-icon,
-#upload-drag-modal .modal-content .loading-spinner {
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) .spinner-icon,
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) .loading-spinner {
   border-radius: 50% !important;
 }
 
@@ -125,7 +125,7 @@
    right edge, and the title row is exactly 32px + 2 units tall (+ its 1px bottom border), so the button,
    the title and the upload limit share one centre line; the title starts 1 unit from the left edge,
    level with the form */
-#upload-drag-modal .modal-close {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-close {
   position: absolute;
   top: calc(1 * var(--u-rem, 1rem));
   right: calc(1 * var(--u-rem, 1rem));
@@ -146,25 +146,25 @@
 }
 
 /* Font Awesome X (a text "×" sits off-centre in the site font) */
-#upload-drag-modal .modal-close i {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-close i {
   display: block;
   line-height: 1;
 }
 
-#upload-drag-modal .modal-close:hover {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-close:hover {
   color: var(--accent);
   border-color: var(--accent);
 }
 
 /* Header / scrolling body / footer: the panel itself doesn't scroll (so the close button stays put),
    .modal-body does; the title sticks to its top, the upload button + progress + status to its bottom */
-#upload-drag-modal .modal-content {
+:is(#upload-drag-modal .modal-content, .upload-nojs-panel) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-#upload-drag-modal .modal-body {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-body {
   flex: 1 1 auto;
   min-height: 0;
   /* no gap above the sticky title / below the sticky footer (bootstrap's .modal-body has 15px) */
@@ -174,11 +174,11 @@
   scrollbar-width: none;
 }
 
-#upload-drag-modal .modal-body::-webkit-scrollbar {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-body::-webkit-scrollbar {
   display: none;
 }
 
-#upload-drag-modal .upload-title {
+:is(#upload-drag-modal, .upload-nojs-panel) .upload-title {
   position: sticky;
   top: 0;
   /* Above everything the form layers inside the panel (badges 5-100, tag input 9998, emoji picker 10000);
@@ -199,11 +199,11 @@
   text-align: left;
 }
 
-#upload-drag-modal .modal-close {
+:is(#upload-drag-modal, .upload-nojs-panel) .modal-close {
   z-index: 10002;
 }
 
-#upload-drag-modal .upload-footer {
+:is(#upload-drag-modal, .upload-nojs-panel) .upload-footer {
   position: sticky;
   bottom: 0;
   z-index: 10001;
@@ -216,11 +216,11 @@
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-#upload-drag-modal .upload-footer .upload-status {
+:is(#upload-drag-modal, .upload-nojs-panel) .upload-footer .upload-status {
   padding: 0;
 }
 
-#upload-drag-modal .upload-container {
+:is(#upload-drag-modal, .upload-nojs-panel) .upload-container {
   max-width: 100%;
   width: 100%;
   box-shadow: none;
@@ -231,8 +231,78 @@
   font-size: calc(5 * var(--u-rem, 1rem));
 }
 
-#upload-drag-modal .upload-container.navbar-upload-container {
+:is(#upload-drag-modal, .upload-nojs-panel) .upload-container.navbar-upload-container {
   padding: 0;
   animation: none;
+  opacity: 1;
+}
+
+/* ── Without JavaScript (snippets/upload-modal-nojs.html): the same dropdown, opened by a checkbox ── */
+#nav-upload-open:not(:checked) ~ .upload-nojs-panel {
+  display: none;
+}
+
+#nav-upload-open {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-upload-nojs > .navbar-upload-link {
+  margin: 0;
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: inherit;
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.nav-upload-nojs > .navbar-upload-link:hover,
+#nav-upload-open:checked + .navbar-upload-link {
+  opacity: 1;
+}
+
+#nav-upload-open:focus-visible + .navbar-upload-link {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Below the link (no top or left: it stays where it stands in the navbar) */
+#nav-upload-open:checked ~ .upload-nojs-panel {
+  position: absolute;
+  z-index: 2000; /* in the navbar: above its MOTD row and menus */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: min(calc(47.5 * var(--u-rem, 1rem)), calc(100vw - 16px));
+  max-height: calc(100vh - var(--navbar-h, 50px) - 18px);
+  margin-top: 6px;
+  background: var(--bg, #111);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+  color: var(--text-color, var(--white, #fff));
+  white-space: normal;
+  animation: upload-dropdown-in 0.16s ease-out;
+}
+
+@media (max-width: 1000px) {
+  #nav-upload-open:checked ~ .upload-nojs-panel {
+    left: 8px;
+  }
+}
+
+/* (the links have a row of their own below the brand there) */
+@media (max-width: 639px) {
+  #nav-upload-open:checked ~ .upload-nojs-panel {
+    max-height: calc(100vh - 106px);
+  }
+}
+
+/* not the navbar's own links */
+.nav-links .upload-nojs-panel .upload-tos a:not(#_) {
+  display: inline;
+  padding: 0;
+  font-size: inherit;
   opacity: 1;
 }

@@ -18,7 +18,7 @@
 
         {% if session or guest_can.upload %}
         {% include "snippets/upload-form.html" %}
-        {% include "snippets/upload-plain.html" %}
+        {% include "snippets/upload-form-nojs.html" %}
         {% else %}
         <div class="login-required">
             <h3>{{ t("upload_page.auth_required_title") }}</h3>
