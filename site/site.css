@@ -204,9 +204,10 @@ h3 { font-size: 1.32rem; font-weight: 800; line-height: 1.2; letter-spacing: -.0
 .talk b { color: var(--a); } .talk .dim { color: var(--dim); }
 .shot { padding: 0; align-items: flex-start; }
 .shot img { display: block; width: 100%; height: auto; }
-/* The letters are the same dots as their background: they only show while they move */
-.letters { background: #08090a url(dots.svg); }
-.letters span { font: 800 clamp(64px, 8vw, 92px)/1.2 Manrope, sans-serif; letter-spacing: .04em; color: transparent; background: url(dots.svg), #08090a; background-clip: text; -webkit-background-clip: text; }
+/* captcha.gif is made by the site's own generator (server/src/cap_motion.rs), shown like its widget */
+.letters > div { width: min(340px, 100%); border: 1px solid #ffffff33; background: #ffffff0d; }
+.letters img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.letters span { display: block; padding: 6px 8px; color: var(--dim); font-size: 14px; }
 .next { gap: 0; }
 .next svg { flex: none; width: 92px; height: 92px; margin-inline: -14px; border: 1px solid #ffffff40; }
 .next svg:nth-child(odd) { opacity: .5; } .next svg:nth-child(3) { position: relative; z-index: 1; width: 132px; height: 132px; border-color: var(--a); opacity: 1; }
@@ -304,8 +305,6 @@ blockquote footer { color: var(--a); font: 14px/1.4 ui-monospace, monospace; }
   .danmaku span { margin-left: 0 !important; animation-delay: -3s; }
   .danmaku span:nth-child(even) { animation-delay: -5s; }
   .danmaku p { container-type: inline-size; }
-  .letters span { animation: dots 4s steps(40) infinite; }
-  @keyframes dots { to { background-position: 120px -120px, 0 0; } }
   @keyframes fly { from { transform: translateX(100cqw); } to { transform: translateX(-100%); } }
   /* the mockup starts tilted back and lies flat once scrolled to */
   @supports (animation-timeline: scroll()) {
