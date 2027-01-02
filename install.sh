@@ -22,6 +22,8 @@
 # An own nginx on this server is switched along: its site for the domain gets proxy_pass to :8923 (or
 # back to :1337), the check page's look and X-Real-IP; the changes are shown and asked for first
 # (unattended: NGINX_EDIT=1 applies them, NGINX_EDIT=0 never touches nginx).
+# It is also offered the captcha request limit, in the same way (NGINX_LIMIT=0 in .env: don't ask again);
+# the bundled nginx has it in config/nginx/f0ck.conf.
 #
 # Moving an existing site: ./install.sh --import-db dump.sql (or IMPORT_DB=dump.sql) loads a pg_dump
 # (plain .sql, optionally .gz/.zst/.xz/.bz2, or pg_dump -Fc) before f0ckm starts; f0ckm then upgrades it
@@ -590,9 +592,25 @@ nginx_plan() {
         [ -t 0 ] || warn "nginx left alone (NGINX_EDIT=1 ./install.sh applies the changes above)"
     fi
 }
+# Writes NGX_FILES and reloads nginx; when nginx -t fails, shows why, puts the old files back and returns 1
+nginx_write() {
+    local f out
+    for f in "${NGX_FILES[@]}"; do as_root tee "${f#*:}" < "$NGX_DIR/${f%%:*}.new" >/dev/null; done
+    if out=$(as_root "$NGINX" -t 2>&1); then
+        if command -v systemctl >/dev/null 2>&1 && as_root systemctl is-active --quiet nginx; then
+            as_root systemctl reload nginx
+        else
+            as_root "$NGINX" -s reload
+        fi
+        return 0
+    fi
+    for f in "${NGX_FILES[@]}"; do as_root tee "${f#*:}" < "$NGX_DIR/${f%%:*}.old" >/dev/null; done
+    printf '%s\n' "$out" | sed 's/^/    /' >&2
+    return 1
+}
 # Writes the planned changes once the port they point at answers; puts the old files back when nginx -t fails
 nginx_apply() {
-    local f out
+    local i
     [ ${#NGX_FILES[@]} -gt 0 ] || return 0
     if anubis_on; then
         for i in $(seq 1 30); do
@@ -602,20 +620,68 @@ nginx_apply() {
         done
     fi
     look_copy
-    for f in "${NGX_FILES[@]}"; do as_root tee "${f#*:}" < "$NGX_DIR/${f%%:*}.new" >/dev/null; done
-    if out=$(as_root "$NGINX" -t 2>&1); then
-        if command -v systemctl >/dev/null 2>&1 && as_root systemctl is-active --quiet nginx; then
-            as_root systemctl reload nginx
-        else
-            as_root "$NGINX" -s reload
-        fi
+    if nginx_write; then
         if anubis_on; then say "nginx: $SITE_DOMAIN now goes through Anubis"; else say "nginx: $SITE_DOMAIN goes straight to f0ckm again"; fi
     else
-        for f in "${NGX_FILES[@]}"; do as_root tee "${f#*:}" < "$NGX_DIR/${f%%:*}.old" >/dev/null; done
-        printf '%s\n' "$out" | sed 's/^/    /' >&2
         warn "nginx -t failed with the change, so your nginx config was put back as it was; change it by hand (example below)"
         NGX_STATE=
     fi
+}
+# The captcha request limit of config/nginx/own-proxy.example.conf in an own nginx's site for the domain
+# (scripts/own-nginx-limit.awk). A step of its own after nginx_apply: when it fails, only it is undone.
+nginx_limit() {
+    local dump f i zone= status= ans
+    [ "${PROXY:-}" = own ] && [ -n "$SITE_DOMAIN" ] && [ -n "$NGINX" ] && [ "$NGINX_EDIT_GIVEN" != 0 ] || return 0
+    [ "${NGINX_LIMIT:-$(env_get NGINX_LIMIT)}" != 0 ] || return 0
+    [ "$(id -u)" = 0 ] || command -v sudo >/dev/null 2>&1 || return 0
+    dump=$(as_root "$NGINX" -T 2>/dev/null | sed '/^# configuration file /!s/#.*//') || return 0
+    NGX_DIR=$(mktemp -d); NGX_FILES=()
+    # Defined once for the whole nginx, which may serve more sites
+    if ! grep -qE 'limit_req_zone.*zone=captcha:' <<< "$dump"; then
+        zone=$NGX_DIR/zone
+        sed -n '/^map \$remote_addr/,/^limit_req_zone/p' config/nginx/own-proxy.example.conf > "$zone"
+    fi
+    grep -qE '(^|[[:space:];{])limit_req_status[[:space:]]' <<< "$dump" || status=1
+    i=0
+    while IFS= read -r f; do
+        as_root test -f "$f" || continue
+        i=$((i + 1))
+        as_root cat "$f" > "$NGX_DIR/$i.old" || continue
+        awk -v dom="$SITE_DOMAIN" -v zone="$zone" -v status="$status" -f scripts/own-nginx-limit.awk \
+            "$NGX_DIR/$i.old" > "$NGX_DIR/$i.new" || continue
+        cmp -s "$NGX_DIR/$i.old" "$NGX_DIR/$i.new" || { NGX_FILES+=("$i:$f"); zone=; }
+    done < <(printf '%s\n' "$dump" | sed -n 's/^# configuration file \(.*\):$/\1/p' | sort -u)
+    [ ${#NGX_FILES[@]} -gt 0 ] || { rm -rf "$NGX_DIR"; return 0; }
+
+    # A limit_req for all sites would stop counting for this one, which gets its own. (A file included in a
+    # server {} looks the same here: then it's only this hint.)
+    if awk '!s && /^[ \t]*server[ \t]*(\{|$)/ { s = 1; at = d; o = 0 }
+            !s && /^[ \t]*limit_req[ \t]/ { found = 1 }
+            { d += gsub(/\{/, "") - gsub(/\}/, ""); if (s && d > at) o = 1; if (s && o && d <= at) s = 0 }
+            END { exit !found }' <<< "$dump"; then
+        warn "your nginx has a limit_req outside its server blocks, so the captcha limit isn't added by itself; see config/nginx/own-proxy.example.conf"
+    # Behind Cloudflare nginx has to know the visitors' addresses, or they all count as one
+    elif ! grep -qE '(^|[[:space:];])real_ip_header[[:space:]]' <<< "$dump" && command -v curl >/dev/null 2>&1 \
+            && curl -sI --max-time 10 "https://$SITE_DOMAIN/" 2>/dev/null | grep -qi '^cf-ray:'; then
+        warn "$SITE_DOMAIN is behind Cloudflare, but your nginx doesn't know the visitors' addresses, so the captcha limit isn't added. Copy config/nginx/cloudflare-realip.conf to /etc/nginx/conf.d/ and run this again"
+    else
+        say "Your nginx can stop floods of captcha requests for $SITE_DOMAIN before they reach f0ckm:"
+        for f in "${NGX_FILES[@]}"; do
+            diff -u --label "${f#*:}" --label "${f#*:}" "$NGX_DIR/${f%%:*}.old" "$NGX_DIR/${f%%:*}.new" || true
+        done
+        ans=$NGINX_EDIT_GIVEN
+        if [ -z "$ans" ] && [ -t 0 ]; then
+            read -r -p "Add this limit (checked with nginx -t, then reloaded)? [Y/n] " ans; ans=${ans:-y}
+            [[ $ans =~ ^[Yy1] ]] || { env_set NGINX_LIMIT 0; echo "    Not added; NGINX_LIMIT=0 in .env keeps this from asking again"; }
+        fi
+        if [[ $ans =~ ^[Yy1] ]]; then
+            if nginx_write; then say "nginx: captcha requests for $SITE_DOMAIN are limited now"
+            else warn "nginx -t failed with the captcha limit, so your nginx config was put back as it was; see config/nginx/own-proxy.example.conf"; fi
+        elif [ ! -t 0 ]; then
+            warn "nginx left alone (NGINX_EDIT=1 ./install.sh adds the limit above)"
+        fi
+    fi
+    rm -rf "$NGX_DIR"
 }
 # The copy of the look nginx reads when it can't read this checkout, labelled for nginx under SELinux
 look_copy() {
@@ -641,6 +707,7 @@ look_served() {
     done
     return 1
 }
+NGINX_EDIT_GIVEN=${NGINX_EDIT:-}   # (a yes to the change below is no yes to nginx_limit's)
 nginx_plan
 # A copy of the look is refreshed on every run, also when nginx needs no change
 [ ${#NGX_FILES[@]} -gt 0 ] || [ "$NGX_STATE" != ok ] || look_copy
@@ -958,6 +1025,7 @@ if [ -n "$ANUBIS_REMOVE" ]; then
     docker rm -f f0ckm-anubis >/dev/null 2>&1 || true
 fi
 [ -z "$NGX_DIR" ] || rm -rf "$NGX_DIR"
+nginx_limit
 
 # ── Admin ────────────────────────────────────────────────────────────────────────
 if docker exec f0ckm f0ckm users list 2>/dev/null | awk 'NR > 1 && $4 == "true" { found = 1 } END { exit !found }'; then
