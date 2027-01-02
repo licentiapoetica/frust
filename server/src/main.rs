@@ -60,6 +60,7 @@ mod site_config;
 mod smtp;
 mod social;
 mod state;
+mod temp_mail;
 #[cfg(test)]
 mod testdb;
 mod thumbs;
@@ -241,6 +242,9 @@ fn spawn_background_tasks(st: &state::AppState) {
     // Addresses of the Tor exits, hourly while something needs them (tor_exits::wanted)
     tor_exits::spawn(st);
 
+    // Domains of temporary mail services, daily while they are blocked
+    temp_mail::spawn(st);
+
     // Postgres LISTEN → live event socket (/api/notifications/ws)
     routes::notifications::spawn_listener(st);
 
@@ -378,6 +382,7 @@ pub fn new_state(cfg: config::Config, db: sqlx::PgPool, i18n: Arc<i18n::I18n>, t
         caches: state::Caches::new(),
         features: Default::default(),
         tor_exits: Default::default(),
+        temp_mail: Default::default(),
         tor_service: Default::default(),
         git_hash: git_hash(),
         process_secret: util::random_hex(32),

@@ -638,6 +638,9 @@ async fn email(st: AppState, mut req: Req) -> Res {
     if !clean.contains('@') || clean.len() > 254 {
         return fail("Invalid email address", 400);
     }
+    if crate::temp_mail::is_refused(&st, clean) {
+        return fail(crate::temp_mail::REFUSED, 400);
+    }
     if let Some(r) = reauth_check(&st, &req, &body).await? {
         return Ok(r);
     }

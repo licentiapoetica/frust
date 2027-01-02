@@ -367,6 +367,7 @@ const AUTH_ERRORS: &[(&str, &str)] = &[
     ("app_denied", APPLICATION_DENIED),
     ("email_required", "A valid email is required for registration."),
     ("email_taken", "Email already registered"),
+    ("email_temp", crate::temp_mail::REFUSED),
     ("locked", "Too many attempts."),
     ("failed", "An unexpected error occurred. Please try again later."),
     ("captcha_needed", "Too many failed logins, please complete the captcha."),
@@ -919,6 +920,9 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     // Any email given has to look like one (login matches an email only when the input has an `@`)
     if email.as_deref().is_some_and(|e| !valid_email(e)) {
         render_error!("A valid email is required for registration.");
+    }
+    if email.as_deref().is_some_and(|e| crate::temp_mail::is_refused(&st, e)) {
+        render_error!(crate::temp_mail::REFUSED);
     }
 
     let mut q = sql!(r#"select id, login, email from "user" where "login" = "#, username.to_lowercase(), r#" or "user" = "#, username.clone());

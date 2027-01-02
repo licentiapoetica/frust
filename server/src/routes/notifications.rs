@@ -824,7 +824,8 @@ async fn run_socket(st: AppState, socket: WebSocket, client: Arc<Client>, mut rx
 
 // ── Postgres LISTEN ─────────────────────────────────────────────────────────
 
-const CHANNELS: [&str; 26] = [
+const CHANNELS: [&str; 27] = [
+    crate::temp_mail::KEY,
     crate::tor_exits::KEY,
     "boards",
     "notifications",
@@ -979,6 +980,12 @@ async fn dispatch(st: &AppState, channel: &str, payload: &str) {
         crate::tor_exits::KEY => {
             if let Err(e) = crate::tor_exits::load(st).await {
                 tracing::error!("[TOR] Loading the list of exits failed: {e:#}");
+            }
+        }
+        // a server fetched the domains of temporary mail services again
+        crate::temp_mail::KEY => {
+            if let Err(e) = crate::temp_mail::load(st).await {
+                tracing::error!("[TEMP MAIL] Loading the list failed: {e:#}");
             }
         }
         // a board was made, changed or deleted: this process reads them again
