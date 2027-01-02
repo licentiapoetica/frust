@@ -4616,6 +4616,36 @@ mod tests {
         assert!(html.contains("Declined by admin"));
     }
 
+    /// The navbar's Upload without JavaScript: a dropdown opened by a checkbox, with a plain form.
+    /// `F0CKM_DUMP_UPLOAD_NOJS=<file>` writes it out.
+    #[test]
+    fn upload_dropdown_works_without_js() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let env = build_env(root.join("views"), Arc::new(I18n::new(root.join("locales"))));
+        let mut ctx = serde_json::json!({ "csrf_token": "tok", "domain": "f0ck.test", "guest_can": { "upload": true }, "max_file_size": "40 MB", "allowed_mimes": "image/png,video/mp4",
+            "albums_enabled": true, "enable_item_title": true, "allow_user_upload_visibility": true, "default_upload_visibility": 0, "enable_comments": true, "min_tags": 0,
+            "upload_types": [{ "exts": ["webm", "mp4", "png", "gif", "jpg"] }], "captcha_scopes": ["upload"], "captcha_upload": "letters", "nojs_captcha_id": "0123456789abcdef",
+            "url": { "pathname": "/", "search": "", "qs": {} } });
+        let html = env.get_template("snippets/navbar.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        let (_, part) = html.split_once("<div class=\"nav-upload-nojs\">").unwrap();
+        let (part, _) = part.split_once("</form>").unwrap();
+        if let Ok(out) = std::env::var("F0CKM_DUMP_UPLOAD_NOJS") {
+            std::fs::write(out, format!("<div class=\"nav-upload-nojs\">{part}</form></div></div></div></div>")).unwrap();
+        }
+        assert_eq!(part.matches("for=\"nav-upload-open\"").count(), 2, "{part}");
+        for field in ["csrf_token", "title", "file", "rating", "visibility", "expiry", "burn_after_read", "tags", "comment", "cap-image-answer", "tos"] {
+            assert!(part.contains(&format!("name=\"{field}\"")), "{field}");
+        }
+        assert!(part.contains("method=\"post\" action=\"/api/v2/upload\" enctype=\"multipart/form-data\""));
+        assert!(part.contains("name=\"visibility\" value=\"0\" checked>"));
+        // on /upload, which has the form itself, only a link
+        ctx["url"]["pathname"] = "/upload".into();
+        let html = env.get_template("snippets/navbar.html").unwrap().render(to_jvalue(&ctx)).unwrap();
+        assert!(html.contains("<a class=\"nav-upload-nojs\" href=\"/upload\"") && !html.contains("nav-upload-open"));
+        ctx["guest_can"]["upload"] = false.into();
+        assert!(!env.get_template("snippets/navbar.html").unwrap().render(to_jvalue(&ctx)).unwrap().contains("nav-upload-nojs"));
+    }
+
     #[test]
     fn login_modal_works_without_js() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");

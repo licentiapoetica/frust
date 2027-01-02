@@ -3584,7 +3584,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (!targetForm || !targetForm._f0ckUploader) {
-        targetForm = document.querySelector('.upload-form');
+        targetForm = document.querySelector('.upload-form:not(.upload-nojs)');
     }
 
     if (!targetForm || !targetForm._f0ckUploader) return;
@@ -3606,7 +3606,7 @@ document.addEventListener('keydown', (e) => {
 
 // Global multi-instance auto-init
 window.autoInitUploadForms = () => {
-    document.querySelectorAll('.upload-form').forEach(form => {
+    document.querySelectorAll('.upload-form:not(.upload-nojs)').forEach(form => {
         window.initUploadForm(form);
     });
 };

@@ -15905,12 +15905,12 @@ html.motd-on body > nav.navbar > * {
   }
 
   /* Uploading keeps its word */
-  #nav-upload-link .nav-link-text {
+  :is(#nav-upload-link, .nav-upload-nojs) .nav-link-text {
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .navbar #nav-upload-link > i {
+  .navbar :is(#nav-upload-link, .nav-upload-nojs > label) > i {
     margin-right: 5px;
   }
 }
@@ -18049,22 +18049,22 @@ body.layout-modern .tag-ac-input {
 }
 
 /* Navbar "Upload" while its dropdown is open (f0ck_upload_init.js) */
-nav.navbar #nav-upload-link.is-active,
-nav.navbar #nav-upload-link.is-active i {
+nav.navbar :is(#nav-upload-link.is-active, #nav-upload-open:checked + label),
+nav.navbar :is(#nav-upload-link.is-active, #nav-upload-open:checked + label) i {
   color: var(--accent) !important;
   opacity: 1;
 }
 
-nav.navbar #nav-upload-link.is-active {
+nav.navbar :is(#nav-upload-link.is-active, #nav-upload-open:checked + label) {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-nav.navbar #nav-upload-link i {
+nav.navbar :is(#nav-upload-link, .nav-upload-nojs > label) i {
   display: inline-block;
   transition: transform 0.15s;
 }
 
-nav.navbar #nav-upload-link.is-active i {
+nav.navbar :is(#nav-upload-link.is-active, #nav-upload-open:checked + label) i {
   transform: rotate(180deg);
 }
 

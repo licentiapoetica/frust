@@ -1,0 +1,35 @@
+{#- The navbar's Upload link and its dropdown without JavaScript, looking like snippets/upload-modal.html. A
+    checkbox opens and closes it, so the page stays where it is and what was typed is kept: the link and the
+    close button are its labels. In place of the link, so it drops from there. On /upload
+    the link is only a link, as the form is there already. Styles: upload-modal.css. -#}
+{% if url.pathname == "/upload" %}
+<a class="nav-upload-nojs" href="/upload" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></a>
+{% else %}
+<div class="nav-upload-nojs">
+  <input type="checkbox" id="nav-upload-open" autocomplete="off" aria-label="{{ t("nav.upload") }}">
+  <label for="nav-upload-open" class="navbar-upload-link" title="{{ t("nav.upload") }}"><i class="fa-solid fa-angle-up"></i> <span class="nav-link-text">{{ t("nav.upload") }}</span></label>
+  <div class="upload-nojs-panel">
+    <label for="nav-upload-open" class="modal-close" title="Close"><i class="fa-solid fa-xmark"></i></label>
+    <div class="modal-body">
+      <div class="upload-container navbar-upload-container">
+          <div class="upload-title">
+          <span class="upload-title-text">{{ t("upload.title") }}</span>
+          {% if session %}
+          <div class="upload-limit-info">
+              {% if session.uploads_remaining == none %}
+              <span class="limit-unlimited"><i class="fa-solid fa-infinity"></i> {{ t("upload.unlimited") }}</span>
+              {% elif session.uploads_remaining == 0 %}
+              <span class="limit-exhausted"><i class="fa-solid fa-triangle-exclamation"></i> {{ t("upload.limit_reached") }} (0/{{ upload_limit }})</span>
+              {% else %}
+              <span class="limit-remaining"><i class="fa-solid fa-upload"></i> {{ session.uploads_remaining }}/{{ upload_limit }} {{ t("upload.remaining") }}</span>
+              {% endif %}
+          </div>
+          {% endif %}
+          </div>
+
+          {% include "snippets/upload-form-nojs.html" %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
