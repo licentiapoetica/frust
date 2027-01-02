@@ -924,6 +924,11 @@ async fn file_upload(
         }
     }
 
+    // (before the checksum: a repaired file has another one)
+    if !media::repair_timestamps(&tmp.path, &actual).await {
+        return fail(400, media::BROKEN_TIMESTAMPS_MSG);
+    }
+
     // Phase A: checksum, perceptual hash, dimensions, audio-only MP4 detection
     let needs_audio_probe = actual == "video/mp4" || actual == "video/quicktime";
     let orig_ext = match (&file, &input_url) {
@@ -964,17 +969,14 @@ async fn file_upload(
     if media::sound_required(cfg, &actual) && media::video_has_no_sound(&tmp.path).await {
         return fail(400, media::NO_SOUND_MSG);
     }
-    if media::broken_timestamps(&tmp.path, &actual).await {
-        return fail(400, media::BROKEN_TIMESTAMPS_MSG);
-    }
-    // Album files after the first: one silent or broken video rejects the whole upload, before anything is stored
+    // Album files after the first: one silent or beyond repair rejects the whole upload, before anything is stored
     if ctx.is_album {
         for (i, sub) in raw_files.iter().enumerate().skip(1) {
             let detected = mime::detect(&sub.path).await.unwrap_or_default();
             if media::sound_required(cfg, &detected) && media::video_has_no_sound(&sub.path).await {
                 return fail(400, &format!("Album item #{}: {}", i + 1, media::NO_SOUND_MSG));
             }
-            if media::broken_timestamps(&sub.path, &detected).await {
+            if !media::repair_timestamps(&sub.path, &detected).await {
                 return fail(400, &format!("Album item #{}: {}", i + 1, media::BROKEN_TIMESTAMPS_MSG));
             }
         }

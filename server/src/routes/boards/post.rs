@@ -239,7 +239,13 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
         password_hash,
     };
     let spoiler = form.truthy("spoiler");
+    // (after the captcha: this can take a while; a new thread's file goes through the upload, which does it)
+    let playable = match &file {
+        Some(f) if thread.is_some() => crate::media::repair_timestamps(&f.path, &file_mime).await,
+        _ => true,
+    };
     let r = match &thread {
+        _ if !playable => Ok(json_resp(&json!({ "success": false, "msg": crate::media::BROKEN_TIMESTAMPS_MSG }), 400)),
         Some(t) => reply(st, req, &who, t, post, file.map(|f| (f, file_mime, spoiler))).await,
         None => new_thread(st, req, cfg, session, &who, &board, subject, post, file, spoiler, max).await,
     };
@@ -313,10 +319,6 @@ async fn check_file(
     }
     if mime::too_many_pixels(&f.path, &m).await {
         return Ok(Err(mime::TOO_MANY_PIXELS.into()));
-    }
-    // (a new thread's file goes through the upload, which checks it)
-    if thread.is_some() && crate::media::broken_timestamps(&f.path, &m).await {
-        return Ok(Err(crate::media::BROKEN_TIMESTAMPS_MSG.into()));
     }
     if let (Some(item), false) = (thread, staff) {
         if file_count(st, item).await? >= b.image_limit {
