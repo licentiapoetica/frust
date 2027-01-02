@@ -1639,17 +1639,13 @@ window.cancelAnimFrame = (function () {
   };
   window.copyCurrentUrl = copyCurrentUrl;
 
-  // Left-click on timestamp copies the current URL to clipboard and shows toast (same as pressing "y")
+  // The item's own timestamp links to the item that is already open: a plain click does nothing (it
+  // would load the item again and restart the media); ctrl / middle click still open a new tab
   document.addEventListener('click', (e) => {
-    const tsTarget = e.target.closest('.timestamp-link, time.timeago');
-    if (tsTarget) {
-      if (e.button === 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        copyCurrentUrl();
-      }
-    }
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!e.target.closest('.timestamp-link')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }, true);
 
   // Modal Logic (Login, Forgot, Reset, Register)
