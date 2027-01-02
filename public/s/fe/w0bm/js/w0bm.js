@@ -383,7 +383,7 @@
   function initPopover(btn) {
     const tpl = $(btn.dataset.popover);
     if (!tpl) return;
-    const title = btn.getAttribute('title') || '';
+    const title = btn.getAttribute('title') || btn.getAttribute('aria-label') || '';
     btn.removeAttribute('title');
     const host = document.createElement('span');
     host.className = 'w0bm-popover-host';

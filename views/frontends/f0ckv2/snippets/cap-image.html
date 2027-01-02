@@ -5,6 +5,6 @@
 <div class="v2-imgcap nojs-only">
   <iframe src="/api/cap/image/{% include "snippets/cap-image-id.html" %}/frame{% if cap_kind == "letters" %}?letters=1{% endif %}" class="v2-imgcap-frame" title="captcha" loading="lazy"></iframe>
   <input type="hidden" name="cap-image-id" value="{% include "snippets/cap-image-id.html" %}" />
-  <input type="text" class="v2-input" name="cap-image-answer" placeholder="characters in the picture" aria-label="characters in the picture" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+  <input type="text" class="v2-input" name="cap-image-answer" placeholder="characters in the picture" aria-label="characters in the picture" autocomplete="off"{% if cap_required %} required{% endif %} autocapitalize="characters" spellcheck="false" />
 </div>
 {% endif %}

@@ -304,14 +304,43 @@ form.v2-addtag input {
   border-radius: 3px;
 }
 
-/* the captcha before adding a tag, without JavaScript: on a line of its own under the field */
-form.v2-addtag:has(.v2-imgcap) {
-  flex-wrap: wrap;
+/* the captcha before adding a tag, without JavaScript: a modal, open while the cursor is in it. It is
+   see-through instead of hidden before, as a browser only moves the cursor into a field it can show.
+   :hover: a click on the picture, for new characters, takes the focus into its frame. */
+.v2-tagcap {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .7);
 }
 
-form.v2-addtag .v2-imgcap {
-  flex: 0 0 100%;
-  order: 1;
+.v2-tagcap:not(:focus-within, :has(.v2-tagcap-box:hover)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v2-tagcap-box {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  width: 372px;
+  max-width: calc(100% - 20px);
+  padding-bottom: 8px;
+  border: 1px solid var(--black);
+  border-radius: 3px;
+  background: var(--metadata-bg);
+  outline: 0;
+}
+
+.v2-tagcap-box > .f0cks-header {
+  justify-self: stretch;
+}
+
+.v2-tagcap .v2-imgcap {
+  max-width: calc(100% - 16px);
 }
 
 form.v2-addtag button,
