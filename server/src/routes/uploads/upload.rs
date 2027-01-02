@@ -122,16 +122,18 @@ pub async fn handle_upload(st: AppState, req: Req) -> Res {
         return upload(st, req, false).await;
     }
     let cookie = crate::nojs::flash_cookie_attrs(&st.cfg());
+    // in the address, as a file that is too large is refused before the form's fields are read
+    let back = req.query("back").and_then(crate::nojs::safe_back).unwrap_or_else(|| "/upload".into());
     let resp = match upload(st, req, true).await {
         Ok(r) => r,
         Err(e) => e.into_response_for(true),
     };
-    // on to the new item; anything else back to the form, with the message
+    // on to the new item; anything else back to the page the form is on, with the message
     let (parts, body) = resp.into_parts();
     let bytes = http_body_util::BodyExt::collect(body).await.map(|b| b.to_bytes()).unwrap_or_default();
     let reply: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    let to = reply["redirect"].as_str().and_then(crate::nojs::safe_back).unwrap_or_else(|| "/upload".into());
-    Ok(crate::nojs::finish(&cookie, &to, axum::response::Response::from_parts(parts, Body::from(bytes))).await)
+    let to = reply["redirect"].as_str().and_then(crate::nojs::safe_back).unwrap_or(back);
+    Ok(crate::nojs::finish_upload(&cookie, &to, axum::response::Response::from_parts(parts, Body::from(bytes))).await)
 }
 
 /// `plain`: [`is_plain`]; the token and the captcha's answer are in the form then.

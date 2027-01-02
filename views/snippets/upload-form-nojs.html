@@ -1,9 +1,9 @@
 {#- f0ckm's upload without JavaScript, looking like snippets/upload-form.html: a plain form to /api/v2/upload
-    (uploads/upload.rs: on to the new item, or to /upload with what was wrong). In the navbar's dropdown
+    (uploads/upload.rs: on to the new item, or back to this page with what was wrong). In the navbar's dropdown
     (snippets/upload-modal-nojs.html) and on /upload; the other frontends have snippets/upload-plain.html.
     What upload.js does on picking a file, upload.css does here (.upload-nojs). Files only: links are
     downloaded in the background, which needs the script. -#}
-<form class="upload-form upload-nojs" method="post" action="/api/v2/upload" enctype="multipart/form-data" autocomplete="off">
+<form class="upload-form upload-nojs" method="post" action="/api/v2/upload?back={{ (url.pathname ~ url.search if url else "/upload")|urlencode }}" enctype="multipart/form-data" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if enable_item_title %}
     <div class="form-section global-title-section">
