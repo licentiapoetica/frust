@@ -2685,7 +2685,7 @@ a.comment-username:hover {
 }
 
 /* ── Tag sheet ── */
-#tag-bar.ig-sheet {
+.ig-sheet.ig-bottom-sheet {
   position: fixed;
   left: 0;
   right: 0;
@@ -2699,11 +2699,12 @@ a.comment-username:hover {
   transform: translateY(105%);
 }
 
-#tag-bar.ig-sheet.open {
+.ig-sheet.ig-bottom-sheet.open {
   transform: translateY(0);
 }
 
-#tag-backdrop {
+#tag-backdrop,
+#list-backdrop {
   z-index: 1199;
 }
 
@@ -2903,7 +2904,147 @@ a.comment-username:hover {
   font-size: .9rem;
 }
 
-/* Wide screens: comments as a drawer on the right, the tag sheet centred */
+/* ── List sheet: the lists dialog of the item page (snippets/halls-dialog.html) ── */
+#list-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0;
+}
+
+.hd-section {
+  padding: 0 16px;
+}
+
+.hd-section + .hd-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ig-line);
+}
+
+.hd-label {
+  margin: 0 0 6px;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ig-muted);
+}
+
+.hd-list {
+  list-style: none;
+  margin: 0 -16px;
+  padding: 0;
+}
+
+.hd-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 16px;
+  background: none;
+  border: none;
+  color: var(--ig-fg);
+  font: inherit;
+  font-size: .9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hd-row:hover,
+.hd-row:focus-visible {
+  background: var(--ig-hover);
+  outline: none;
+}
+
+.hd-check {
+  width: 1.2em;
+  font-size: 1.15em;
+  color: var(--ig-muted);
+}
+
+.hd-row.is-in .hd-check {
+  color: var(--accent);
+}
+
+.hd-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hd-lock,
+.hd-count {
+  font-size: .78rem;
+  color: var(--ig-muted);
+}
+
+.hd-empty {
+  margin: 2px 0 10px;
+  font-size: .85rem;
+  color: var(--ig-muted);
+}
+
+.hd-new {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.hd-new-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  background: var(--ig-field);
+  border: 1px solid var(--ig-line);
+  color: var(--ig-fg);
+  font: inherit;
+  font-size: 1rem; /* under 16px iOS zooms in on focus */
+  outline: none;
+}
+
+.hd-new-input:focus {
+  border-color: rgba(255,255,255,.35);
+}
+
+.hd-new-btn {
+  height: 42px;
+  padding: 0 14px;
+  background: var(--accent);
+  border: none;
+  color: #000;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hd-form.is-busy {
+  opacity: .5;
+  pointer-events: none;
+}
+
+.hd-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: .82rem;
+  color: var(--ig-muted);
+  text-decoration: none;
+}
+
+.hd-manage:hover {
+  color: var(--accent);
+}
+
+/* Wide screens: comments as a drawer on the right, the other sheets centred */
 @media (min-width: 900px) {
   #comments-panel.ig-sheet {
     top: 0;
@@ -2931,7 +3072,7 @@ a.comment-username:hover {
   #comments-backdrop.ig-backdrop {
     background: rgba(0,0,0,.15);
   }
-  #tag-bar.ig-sheet {
+  .ig-sheet.ig-bottom-sheet {
     left: 50%;
     right: auto;
     width: 520px;
@@ -2939,7 +3080,7 @@ a.comment-username:hover {
     border-right: 1px solid var(--ig-line);
     transform: translate(-50%, 105%);
   }
-  #tag-bar.ig-sheet.open {
+  .ig-sheet.ig-bottom-sheet.open {
     transform: translate(-50%, 0);
   }
 }

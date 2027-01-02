@@ -1685,7 +1685,7 @@ mod tests {
         let base = serde_json::json!({
             "domain": "example.org", "lang": "en", "themes_json": "[]", "anon_permissions_json": "{}",
             "allowed_comment_images_json": "[]", "scroller_mime_cats": ["video", "image"], "captcha_scopes": [],
-            "comment_max_length": 2000, "_scrollerShowSfw": true,
+            "comment_max_length": 2000, "_scrollerShowSfw": true, "userhalls_enabled": true,
         });
         let render = |ctx: &serde_json::Value| env.get_template("scroller.html").unwrap().render(to_jvalue(ctx)).unwrap();
         let data_of = |out: &str| -> serde_json::Value {
@@ -1720,6 +1720,11 @@ mod tests {
             assert!(part.contains(&format!(r#"id="{id}""#)), "{id}\n{part}");
         }
         assert!(part.contains(r#"<img class="ig-self-avatar" src="/a/bob.webp""#), "{part}");
+        assert!(part.contains(r#"id="list-sheet""#) && data_of(&out)["can_list"] == true, "{part}");
+        for part in ["dim", "uploader", "tags", "badges", "link", "buttons", "progress"] {
+            assert!(out.contains(&format!(r#"data-part="{part}""#)), "{part}");
+            assert!(!out.contains(&format!("scroller.part_{part}")), "{part} has no text");
+        }
         assert!(part.contains(">Post</button>") && part.contains(r#"maxlength="2000""#), "{part}");
         assert!(!part.contains("style=") && !part.contains("<script") && !part.contains("border-radius"), "{part}");
         let data = data_of(&out);

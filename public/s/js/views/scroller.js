@@ -11,6 +11,7 @@
   // with an account, or without one where the site allows it
   window.scrollerCanComment = D.logged_in || !!D.guest_can?.comment;
   window.scrollerCanTag = D.logged_in || !!D.guest_can?.tag;
+  window.scrollerCanList = D.can_list;
   window.scrollerIsMod = D.is_mod;
   window.scrollerCsrf = D.csrf;
   window.f0ckSession = {

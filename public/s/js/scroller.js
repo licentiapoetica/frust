@@ -422,6 +422,7 @@
     closePanel(commentsPanel, commentsBackdrop);
     closePanel(settingsPanel, settingsBackdrop);
     if (typeof closeTagBar === 'function') closeTagBar();
+    closeListSheet();
     if (typeof closeSharePanel === 'function') closeSharePanel();
     if (typeof closeChanPanel === 'function') closeChanPanel();
     const active = document.activeElement;
@@ -433,7 +434,7 @@
     let armed = false;
     panel.addEventListener('touchstart', e => {
       startY = e.touches[0].clientY;
-      const scroller = e.target.closest('#comments-list, .filter-scroll-area, .ig-tag-results, textarea');
+      const scroller = e.target.closest('#comments-list, .filter-scroll-area, .ig-tag-results, #list-sheet-body, textarea');
       armed = !scroller || scroller.scrollTop <= 0;
     }, { passive: true });
     panel.addEventListener('touchend', e => {
@@ -1526,6 +1527,11 @@
         <div class="scroll-btn-icon"><i class="fa-solid fa-tag"></i></div>
         <span class="scroll-btn-count js-tag-count">${item.tags ? item.tags.split(', ').filter(t => t.trim()).length : 0}</span>
       </button>` : ''}
+      ${window.scrollerCanList ? `
+      <button class="scroll-btn js-list-btn" title="${_i.list_title || 'Add to list'}">
+        <div class="scroll-btn-icon"><i class="fa-solid fa-list"></i></div>
+        <span class="scroll-btn-label">${_i.list_label || 'List'}</span>
+      </button>` : ''}
       <button class="scroll-btn js-share-btn" data-id="${item.id}" title="${_i.share_label || 'Share'}">
         <div class="scroll-btn-icon"><i class="fa-solid fa-share-nodes"></i></div>
         <span class="scroll-btn-label">${_i.share_label || 'Share'}</span>
@@ -1675,6 +1681,12 @@
       const id = slide?.dataset.localId || item.id;
       if (!/^\d+$/.test(id)) { showShareToast((window.f0ckI18n && window.f0ckI18n.add_to_site_first) || 'Add to site first to tag'); return; }
       openTagBar(id);
+    });
+    const listBtn = actions.querySelector('.js-list-btn');
+    if (listBtn) listBtn.addEventListener('click', () => {
+      const id = String(listBtn.closest('.scroll-slide')?.dataset.localId || item.id);
+      if (!/^\d+$/.test(id)) { showShareToast(tr('list_site_first', 'Add to site first to put it into a list')); return; }
+      openListSheet(id);
     });
     const shareBtn = actions.querySelector('.js-share-btn');
     if (shareBtn) shareBtn.addEventListener('click', () => {
@@ -2640,6 +2652,80 @@
   if (tagBarClose) tagBarClose.addEventListener('click', closeTagBar);
   if (tagBackdrop) tagBackdrop.addEventListener('click', closeTagBar);
   if (tagBar) addSwipeClose(tagBar, null, closeTagBar);
+
+  // ── List sheet ────────────────────────────────────────────────────────────
+  // The item's lists dialog comes from the server (/item-lists/<id>, the same as on the item page);
+  // its forms (add, remove, new list with the item in it) are sent here and the dialog loaded again.
+  const listSheet     = document.getElementById('list-sheet');
+  const listBackdrop  = document.getElementById('list-backdrop');
+  const listSheetBody = document.getElementById('list-sheet-body');
+  let listSheetItemId = null;
+
+  async function loadListSheet(itemId) {
+    const r = await fetch(`/item-lists/${itemId}`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(tr('list_load_error', 'Could not load your lists'));
+    const html = await r.text();
+    if (listSheetItemId === itemId) listSheetBody.innerHTML = html;
+  }
+  async function openListSheet(itemId) {
+    closeAllPanels();
+    if (!listSheet) return;
+    listSheetItemId = itemId;
+    listSheetBody.innerHTML = '<div class="ig-sheet-state"><div class="loader-spinner"></div></div>';
+    listSheet.classList.add('open');
+    listBackdrop.classList.add('open');
+    try {
+      await loadListSheet(itemId);
+    } catch (err) {
+      if (listSheetItemId !== itemId) return;
+      closeListSheet();
+      showShareToast(err.message, true);
+    }
+  }
+  function closeListSheet() {
+    if (!listSheet) return;
+    listSheet.classList.remove('open');
+    listBackdrop.classList.remove('open');
+    listSheetItemId = null;
+    if (listSheet.contains(document.activeElement)) document.activeElement.blur();
+  }
+  if (listSheet) {
+    document.getElementById('list-sheet-close-btn').addEventListener('click', closeListSheet);
+    listBackdrop.addEventListener('click', closeListSheet);
+    addSwipeClose(listSheet, null, closeListSheet);
+    listSheet.addEventListener('submit', async e => {
+      const form = e.target.closest('form.hd-form');
+      if (!form) return;
+      e.preventDefault();
+      if (form.classList.contains('is-busy')) return;
+      const itemId = listSheetItemId;
+      const action = form.getAttribute('action');
+      const fd = new URLSearchParams(new FormData(form));
+      fd.delete('back');
+      const adding = form.dataset.hallKind === 'site' ? action.endsWith('/add') : fd.get('action') !== 'remove';
+      form.classList.add('is-busy');
+      try {
+        const resp = await fetch(action, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+            'X-CSRF-Token': window.f0ckSession?.csrf_token || window.scrollerCsrf || ''
+          },
+          body: fd
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.success) throw new Error(data.msg || data.message || 'Error');
+        const name = data.hall?.name || form.querySelector('.hd-name')?.textContent || fd.get('new_name') || '';
+        showShareToast((adding ? tr('list_added', 'Added to {list}') : tr('list_removed', 'Removed from {list}')).replace('{list}', () => name));
+        await loadListSheet(itemId);
+      } catch (err) {
+        showShareToast(err.message, true);
+      } finally {
+        form.classList.remove('is-busy');
+      }
+    });
+  }
 
   // ── Share panel ────────────────────────────────────────────────────────────
   const sharePanel    = document.getElementById('share-panel');
@@ -3692,10 +3778,16 @@
     const isTyping = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
 
     // 'c' toggles comments — only when NOT typing (so it never fires inside the comment input)
-    if ((e.key === 'c' || e.key === 'C') && !isTyping && !tagBar?.classList.contains('open')) {
+    if ((e.key === 'c' || e.key === 'C') && !isTyping && !tagBar?.classList.contains('open') && !listSheetItemId) {
       e.preventDefault();
       if (commentsPanel.classList.contains('open')) closeAllPanels();
       else if (currentSlide) openComments(currentSlide.dataset.localId || currentSlide.dataset.id);
+      return;
+    }
+
+    // List sheet open: only Escape does something here
+    if (listSheetItemId) {
+      if (e.key === 'Escape') { closeListSheet(); e.preventDefault(); }
       return;
     }
 
