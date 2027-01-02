@@ -2700,7 +2700,7 @@ html[theme="f0ck95d"] :is(#upload-drag-modal, #drop-overlay, .v2-upload-page) { 
 /* theme / filter / mode / frontend side by side */
 .navbar .nav-item:hover > .dropdown-menu.v2-megamenu,
 html:not(.no-js) .navbar .nav-item.v2-open > .dropdown-menu.v2-megamenu,
-.navbar .nav-item:focus-within > .dropdown-menu.v2-megamenu {
+html .navbar .nav-item:focus-within > .dropdown-menu.v2-megamenu {
   display: grid;
 }
 .dropdown-menu.v2-megamenu {
