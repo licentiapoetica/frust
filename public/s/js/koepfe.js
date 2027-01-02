@@ -5,7 +5,6 @@
   let current = null;
 
   const pick = () => {
-    if (koepfe.length === 1) return koepfe[0];
     let next;
     do { next = koepfe[~~(Math.random() * koepfe.length)]; } while (next === current && koepfe.length > 1);
     return next;
@@ -28,6 +27,9 @@
 
   document.body.prepend(img);
   show(pick());
+
+  // Only one picture: nothing to change to, it stays where it is
+  if (koepfe.length === 1) return;
 
   // Hide the image immediately when a new AJAX load starts to prevent it 
   // from being revealed while the page content is empty/churning.
