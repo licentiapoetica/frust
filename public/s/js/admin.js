@@ -656,17 +656,23 @@
     const curSub = isAlbum ? window.albumGallery.getCurrentSubf0ck() : null;
 
     if (isAlbum && curSub) {
-      const subDesc = curSub.display_index ? `Slide ${curSub.display_index}` : 'Current Slide';
+      const subDesc = curSub.display_index ? `slide ${curSub.display_index}` : 'this slide';
       const choiceHtml = `
-        <div style="margin-bottom: 15px; font-size: 1.05rem;">
-          This post is an album containing multiple slides. What would you like to delete?
-        </div>
-        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-          <button type="button" id="btn-choice-delete-sub" class="btn btn-warning" style="padding: 8px 16px; font-weight: 600; cursor: pointer;">
-            <i class="fa-solid fa-trash-can"></i> Delete ${subDesc} Only
+        <p class="ma-choices-ask">This post is an album. What would you like to delete?</p>
+        <div class="ma-choices">
+          <button type="button" id="btn-choice-delete-sub" class="ma-choice">
+            <i class="fa-solid fa-image" aria-hidden="true"></i>
+            <span class="ma-choice-text">
+              <span class="ma-choice-title">Delete ${subDesc} only</span>
+              <span class="ma-choice-hint">The rest of the album stays.</span>
+            </span>
           </button>
-          <button type="button" id="btn-choice-delete-album" class="btn btn-danger" style="padding: 8px 16px; font-weight: 600; cursor: pointer;">
-            <i class="fa-solid fa-layer-group"></i> Delete Entire Album
+          <button type="button" id="btn-choice-delete-album" class="ma-choice ma-choice-danger">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+            <span class="ma-choice-text">
+              <span class="ma-choice-title">Delete entire album</span>
+              <span class="ma-choice-hint">The post and all its slides.</span>
+            </span>
           </button>
         </div>
       `;
@@ -678,24 +684,11 @@
         cancelText: 'Cancel'
       });
 
-      setTimeout(() => {
-        const modal = document.getElementById('mod-action-modal');
-        if (!modal) return;
-        const subBtn = modal.querySelector('#btn-choice-delete-sub');
-        const albumBtn = modal.querySelector('#btn-choice-delete-album');
-        if (subBtn) {
-          subBtn.onclick = () => {
-            modal.style.display = 'none';
-            deleteSubItemEvent(curSub, postid);
-          };
-        }
-        if (albumBtn) {
-          albumBtn.onclick = () => {
-            modal.style.display = 'none';
-            deleteEntirePost(postid, poster, authorId);
-          };
-        }
-      }, 50);
+      // Each choice opens its own confirmation in the same dialog
+      const modal = document.getElementById('mod-action-modal');
+      if (!modal) return;
+      modal.querySelector('#btn-choice-delete-sub').onclick = () => deleteSubItemEvent(curSub, postid);
+      modal.querySelector('#btn-choice-delete-album').onclick = () => deleteEntirePost(postid, poster, authorId);
       return;
     }
 
