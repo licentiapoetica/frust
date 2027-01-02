@@ -1855,6 +1855,47 @@ canvas.scroll-bg-blur {
   transition: opacity .3s;
 }
 
+/* Parts of a post switched off one by one in the settings ("Shown on posts") */
+.hide-dim .scroll-overlay,
+.hide-uploader .scroll-meta-top,
+.hide-tags .scroll-tags,
+.hide-badges .scroll-badges,
+.hide-link .scroll-id-link,
+.hide-buttons .scroll-actions,
+.hide-progress .scroll-progress-bar {
+  display: none;
+}
+
+/* Without the dim, the text and icons need their own contrast on bright pictures */
+.hide-dim .scroll-meta,
+.hide-dim .scroll-btn,
+.hide-dim .chan-action-btn {
+  text-shadow: 0 0 2px #000, 0 1px 4px rgba(0,0,0,.9);
+}
+
+.hide-dim .scroll-badges {
+  text-shadow: none;
+}
+
+.hide-dim .scroll-timeago,
+.hide-dim .scroll-btn-label {
+  color: #fff;
+}
+
+.hide-dim .scroll-tag-pill {
+  background: rgba(0,0,0,.5);
+}
+
+.hide-dim .scroll-tag-pill:hover {
+  background: var(--accent);
+  text-shadow: none;
+}
+
+/* Without the buttons, the text gets their space */
+.hide-buttons .scroll-meta {
+  right: 0;
+}
+
 /* ── COMMENTS PANEL ───────────────────────────── */
 /* ── COMMENTS + TAG SHEETS (Reels-style) ─────────────────────────────
    Bottom sheets on phones; on wide screens comments become a drawer on the
@@ -1884,7 +1925,6 @@ canvas.scroll-bg-blur {
   color: var(--ig-fg);
   background: var(--ig-sheet-bg);
   border-top: 1px solid var(--ig-line);
-  box-shadow: 0 -12px 40px rgba(0,0,0,.45);
   transition: transform .38s var(--ig-ease);
 }
 
@@ -2875,7 +2915,6 @@ a.comment-username:hover {
     max-height: none;
     border-top: none;
     border-left: 1px solid var(--ig-line);
-    box-shadow: -12px 0 40px rgba(0,0,0,.45);
     padding-top: env(safe-area-inset-top, 0px);
     transform: translateX(105%);
   }
@@ -3334,6 +3373,11 @@ body.left-hand-mode .scroll-meta {
   padding-left: 0;
   padding-right: 16px;
   text-align: right;
+}
+
+body.left-hand-mode.hide-buttons .scroll-meta {
+  left: 0;
+  padding-left: 16px;
 }
 
 body.left-hand-mode .scroll-meta-inner {

@@ -391,6 +391,18 @@
           <div class="settings-toggle-switch" id="st-left-hand"><div class="settings-toggle-knob"></div></div>
         </div>
       </div>
+      <div class="filter-section" id="st-parts">
+        <div class="filter-section-label">{{ t("scroller.parts") }}</div>
+        {% for part in ["dim", "uploader", "tags", "badges", "link", "buttons", "progress"] %}
+        <div class="settings-toggle-row">
+          <div class="settings-toggle-info">
+            <span class="settings-toggle-name" id="st-part-{{ part }}">{{ t("scroller.part_" ~ part) }}</span>
+            <span class="settings-toggle-desc">{{ t("scroller.part_" ~ part ~ "_desc") }}</span>
+          </div>
+          <button class="settings-toggle-switch on" type="button" role="switch" aria-checked="true" aria-labelledby="st-part-{{ part }}" data-part="{{ part }}"><span class="settings-toggle-knob"></span></button>
+        </div>
+        {% endfor %}
+      </div>
       <div class="filter-section">
         <div class="filter-section-label">{{ t("scroller.playback") }}</div>
         <div class="settings-toggle-row">
