@@ -329,6 +329,9 @@ the visitor stops on is loaded. The items ahead come from `/ajax/near/<item>`. F
 - a frontend that swaps pages in place: `window.f0ckSkimHost = { busy(), cancel(), go(url, dir), cube(), frame() }` (what each
   does: f0ck-core.js) and a call of `window.f0ckSkim?.ready()` once a page is shown.
 
+The site's name is `domain`, absolute links to the site begin with `site_origin` (`{{ site_origin }}/123`, never
+`https://{{ domain }}/123`): on the .onion address the admin can give the site another name (`websrv.onion_title`).
+
 The DM badge: `messages.js` updates `#dm-badge` when the frontend has one.
 
 The navbar brand (image and text from the admin panel, templates get `custom_brand_image` and

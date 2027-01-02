@@ -31,6 +31,7 @@
   <script type="application/json" id="scroller-data">{
     "themes": {{ themes_json|safe }},
     "domain": {{ domain|string|tojson }},
+    "domain_key": {{ domain_key|tojson }},
     "mode": {% if (session is defined and session) %}{{ (session.mode or 0)|tojson }}{% else %}0{% endif %},
     "guest_can": {{ guest_can|tojson }},
     "logged_in": {% if (session is defined and session) %}true{% else %}false{% endif %},

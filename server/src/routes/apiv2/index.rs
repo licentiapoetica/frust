@@ -235,7 +235,7 @@ async fn random(st: AppState, req: Req) -> Res {
         (yt_dest.clone(), yt_dest)
     } else {
         let d = item.string("dest");
-        (format!("{images}/{d}"), format!("{}{images}/{d}", cfg.url_full()))
+        (format!("{images}/{d}"), format!("{}{images}/{d}", crate::tor_service::site_url(&cfg, &req)))
     };
     let slug = if s::enable_item_slugs(&cfg) && crate::config::truthy(item.val("slug")) { item.val("slug").clone() } else { Value::Null };
     let mut out: Row = item;
@@ -788,6 +788,9 @@ async fn item(st: AppState, req: Req) -> Res {
     let prev = neighbour("< ", "desc").fetch_scalar::<i32, _>(&st.db).await?;
     let mut rows: Row = actitem;
     hide_raw(&cfg, session, &mut rows);
+    if let (Some(n), Some(src)) = (crate::tor_service::Neutral::of(&cfg, &req), rows.get_mut("src")) {
+        n.urls(src);
+    }
     rows.insert("thumb".into(), json!(crate::thumbs::url(id)));
     rows.insert("next".into(), json!(next));
     rows.insert("prev".into(), json!(prev));

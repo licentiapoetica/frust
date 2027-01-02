@@ -32,7 +32,7 @@
       <div class="fg-result-text">
         <a class="fg-result-site" href="{{ href }}">
           <span class="fg-fav fg-fav-letter">{{ (who[:1])|upper }}</span>
-          <span class="fg-result-who"><span class="fg-result-name">{{ who }}</span><cite>https://{{ domain }}{% if line.tag %} &rsaquo; tag &rsaquo; {{ line.tag }}{% endif %} &rsaquo; {{ ref }}</cite></span>
+          <span class="fg-result-who"><span class="fg-result-name">{{ who }}</span><cite>{{ site_origin }}{% if line.tag %} &rsaquo; tag &rsaquo; {{ line.tag }}{% endif %} &rsaquo; {{ ref }}</cite></span>
         </a>
         <h3 class="fg-result-title"><a href="{{ href }}">{{ (line.title if line.title else (line.tag ~ " - f0ck #" ~ ref if line.tag else "f0ck #" ~ ref)) }}</a></h3>
         <p class="fg-result-snippet">{% if line.mime %}<span class="fg-dim">{{ line.mime }}</span> &mdash; {% endif %}{% if line.tag %}Tagged <b>{{ line.tag }}</b>{% else %}A f0ck{% endif %}{% if line.username and not is_anonymized %}, uploaded by <a href="/user/{{ line.username|lower|encode_uri_component }}">{{ (line.uploader_name or line.username) }}</a>{% endif %}.{% if (line.score is defined and line.score is number) %} <span class="fg-dim">Match: {{ (line.score * 100)|fixed(0) }}%</span>{% endif %}</p>

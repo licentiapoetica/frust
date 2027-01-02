@@ -38,11 +38,11 @@
   <link rel="manifest" href="/manifest.json">
   {% if not (no_preview is defined and no_preview) %}
   {% if fg_item_ref %}
-  <link rel="canonical" href="https://{{ domain }}/{{ fg_item_ref }}">
+  <link rel="canonical" href="{{ site_origin }}/{{ fg_item_ref }}">
   <meta property="og:site_name" content="{{ domain }}">
   <meta property="og:title" content="{{ fg_item_ref }}">
-  <meta property="og:url" content="https://{{ domain }}/{{ fg_item_ref }}">
-  <meta property="og:image" content="https://{{ domain }}{{ item.og_thumbnail }}">
+  <meta property="og:url" content="{{ site_origin }}/{{ fg_item_ref }}">
+  <meta property="og:image" content="{{ site_origin }}{{ item.og_thumbnail }}">
   <meta property="og:type" content="website">
   {% else %}
   <meta property="og:site_name" content="{{ domain }}">

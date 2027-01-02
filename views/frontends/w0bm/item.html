@@ -127,7 +127,7 @@
                 {% if ((hall_choices is defined) or (my_hall_choices is defined)) %}
                 <a class="w0bm-iconbtn" id="w0bm-hallbtn" href="#w0bm-hallmodal" data-toggle="modal" data-target="#w0bm-hallmodal" title="Add to list" aria-label="Add to list"><i class="fa fa-plus"></i></a>
                 {% endif %}
-                <button class="copylink w0bm-js-only" data-clipboard-text="https://{{ domain }}{{ (url.pathname if (url and url.pathname) else ("/" ~ iid)) }}" title="Copy URL!"><i class="fa fa-link"></i></button>
+                <button class="copylink w0bm-js-only" data-clipboard-text="{{ site_origin }}{{ (url.pathname if (url and url.pathname) else ("/" ~ iid)) }}" title="Copy URL!"><i class="fa fa-link"></i></button>
                 <a title="Report" id="webm_report" class="webm-report w0bm-iconbtn" href="#webmreportmodal" data-toggle="modal" data-target="#webmreportmodal"><i class="fa fa-warning fa-md"></i></a>
                 {% if (session and enable_comments) %}
                 <form method="post" action="/api/subscribe/{{ item.id }}" class="w0bm-inline-form" id="w0bm-sub-form" data-msg-on="{{ t("toast.subscribed_thread") }}" data-msg-off="{{ t("toast.unsubscribed_thread") }}">

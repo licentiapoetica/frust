@@ -56,6 +56,8 @@ fn plural(n: i64) -> &'static str {
 
 /// Everything the request settled before processing.
 struct Ctx {
+    /// Where the links in the reply begin (crate::tor_service::site_url)
+    site: String,
     owner: String,
     session: Session,
     manual: bool,
@@ -409,6 +411,7 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     }
 
     let ctx = Ctx {
+        site: crate::tor_service::site_url(cfg, req),
         owner,
         session,
         manual,
@@ -579,7 +582,7 @@ fn success(cfg: &Config, ctx: &Ctx, item_id: i64, dest: &str, mime: &str, file_u
     if ctx.expires_at.is_some() {
         crate::media::delete::expiry_changed();
     }
-    let base = cfg.url_full();
+    let base = &ctx.site;
     // the new item's address: its slug when slugs are enabled, else its id (like every item link)
     let slugs = crate::settings::enable_item_slugs(cfg);
     let route = if slugs { format!("/{}", ctx.slug) } else { format!("/{item_id}") };
@@ -1224,7 +1227,7 @@ async fn file_upload(
     }
 
     let images = cfg.str("websrv.paths.images").filter(|p| !p.is_empty()).unwrap_or("/media");
-    let file_url = if ctx.manual { Value::Null } else { Value::String(format!("{}{images}/{filename}", cfg.url_full())) };
+    let file_url = if ctx.manual { Value::Null } else { Value::String(format!("{}{images}/{filename}", ctx.site)) };
     if ctx.burn {
         crate::burn::reload_item(st, item_id).await;
     }
@@ -1247,6 +1250,7 @@ pub(crate) struct BoardUpload {
 /// Store the file that starts a thread. The reply carries [`Uploaded`] when it worked.
 pub(crate) async fn board_upload(st: &AppState, req: &Req, cfg: &Config, u: BoardUpload) -> Res {
     let ctx = Ctx {
+        site: crate::tor_service::site_url(cfg, req),
         owner: u.session.user.clone(),
         session: u.session,
         manual: u.pending,

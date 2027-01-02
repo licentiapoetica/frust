@@ -269,7 +269,7 @@ async fn status(st: AppState, req: Req) -> Res {
     } else {
         Value::Null
     };
-    let base = st.cfg().url_full().to_string();
+    let base = crate::tor_service::site_url(&st.cfg(), &req);
     let path = item_path(&st, &row);
     let path = path.as_str().map(str::to_string).unwrap_or_else(|| path.to_string());
     jr(
