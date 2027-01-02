@@ -181,7 +181,7 @@ async fn submit(st: &AppState, req: &Req, cfg: &Config, form: &Form, max: f64, s
             }
         }
         Some(s) => {
-            if !cap::allowed(cfg, s, scope) && verify(scope.kind(cfg)) {
+            if !cap::allowed(cfg, s, scope) && verify(scope.kind(cfg, s)) {
                 cap::grant(cfg, s, scope);
             }
             cap::take(cfg, s, scope)

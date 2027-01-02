@@ -268,7 +268,7 @@ pub struct LockRule {
 /// Every limit that outlives its request ([`is_rate_limited`], [`auth_gate`], the reset requests per
 /// account). `session_password` isn't one: it ends the session instead.
 pub fn lock_rules(cfg: &Config) -> Vec<LockRule> {
-    let captcha = |place| crate::cap::kind(cfg, place) != crate::cap::Kind::Off;
+    let captcha = |place| crate::cap::kind(cfg, place, None) != crate::cap::Kind::Off;
     let (login_captcha, register_captcha) = (captcha(crate::cap::Place::Login), captcha(crate::cap::Place::Register));
     let rule = |kind: &'static str, column: &'static str, from: i64, locked: Option<i64>| {
         let (minutes, _, only_failures) = window(kind);

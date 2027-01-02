@@ -292,16 +292,20 @@ fn cap_kinds(first: &[(&str, &str)], last: &[(&str, &str)]) -> Vec<(String, Stri
     first.iter().chain(&CAP_KINDS).chain(last).map(|(v, l)| (v.to_string(), l.to_string())).collect()
 }
 
+fn pick_cap_guest_kind(_: &AppState) -> Vec<(String, String)> {
+    cap_kinds(&[("default", "As the whole site")], &[])
+}
+
 fn pick_cap_site_kind(_: &AppState) -> Vec<(String, String)> {
     cap_kinds(&[], &[])
 }
 
 fn pick_cap_kind(_: &AppState) -> Vec<(String, String)> {
-    cap_kinds(&[("default", "As the whole site")], &[])
+    cap_kinds(&[("default", "The default (set above)")], &[])
 }
 
 fn pick_cap_kind_or_off(_: &AppState) -> Vec<(String, String)> {
-    cap_kinds(&[("default", "As the whole site")], &[("off", "None")])
+    cap_kinds(&[("default", "The default (set above)")], &[("off", "None")])
 }
 
 fn pick_cap_exempt(_: &AppState) -> Vec<(String, String)> {
@@ -1322,6 +1326,16 @@ pub const SETTINGS: &[Setting] = &[
         description: "Puzzles: one click, the browser solves them by itself (without JavaScript: letters in a still picture). Moving letters: drawn with moving dots, to be typed in. A screenshot of them is only noise, so an AI looking at the page can't read them; a program written for this one still can, and blind visitors can't solve them.",
         kind: Kind::Pick { options: pick_cap_site_kind, many: false },
         default: r#""puzzles""#,
+        restart: false,
+    },
+    Setting {
+        key: "cap.kind_guest",
+        section: "captcha",
+        group: "",
+        label: "Which captcha for guests",
+        description: "The default for everyone who isn't logged in, also at registration and login. Anonymous accounts are logged in and get the one above. A place with its own captcha below uses that one for guests too.",
+        kind: Kind::Pick { options: pick_cap_guest_kind, many: false },
+        default: r#""default""#,
         restart: false,
     },
     Setting {

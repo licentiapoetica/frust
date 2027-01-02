@@ -18411,6 +18411,9 @@ window.cancelAnimFrame = (function () {
 
   let edgeZoneTimeout = null;
 
+  // /banned: somebody banned has no sidebar (f0ckm.css), so nothing opens it or makes room for it
+  const sidebarGone = () => !!document.querySelector('#banned-view:not(.banned-page-hidden)');
+
   // Mobile: the open right sidebar lies over the item's prev/random/next row (.steuerung). Swipes there then
   // belong to the sidebar (close it, scroll it), never to prev/next. False when the sidebar sits beside it.
   const sidebarCoversSteuerung = (sr) => {
@@ -18503,7 +18506,7 @@ window.cancelAnimFrame = (function () {
     // Mobile Sidebar Drag Logic
     if (window.innerWidth < 1000) {
       const sidebar = document.querySelector('.global-sidebar-right, .item-sidebar-right, .index-sidebar-right');
-      if (sidebar) {
+      if (sidebar && !sidebarGone()) {
         swipeRT.sidebarEl = sidebar;
         swipeRT.sidebarWidth = sidebar.offsetWidth;
         const isHidden = document.body.classList.contains('sidebar-right-hidden');
@@ -18799,7 +18802,7 @@ window.cancelAnimFrame = (function () {
     if (e.button !== 0) return; // Left button only
 
     const sidebar = document.querySelector('.global-sidebar-right, .item-sidebar-right, .index-sidebar-right');
-    if (!sidebar) return;
+    if (!sidebar || sidebarGone()) return;
 
     const isHidden = document.body.classList.contains('sidebar-right-hidden');
     let candidate = false;
@@ -19269,7 +19272,7 @@ window.cancelAnimFrame = (function () {
   // Smoothly toggle sidebar open/closed
   window.toggleSidebarRight = () => {
     const sidebar = document.querySelector('.global-sidebar-right, .item-sidebar-right, .index-sidebar-right');
-    if (!sidebar) return;
+    if (!sidebar || sidebarGone()) return;
 
     const isHidden = document.body.classList.contains('sidebar-right-hidden');
     const sidebarWidth = sidebar.offsetWidth || 300;

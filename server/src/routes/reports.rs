@@ -103,7 +103,7 @@ async fn submit(st: AppState, mut req: Req) -> Res {
     }
 
     let ip = req.real_ip();
-    let kind = crate::cap::kind(&cfg, crate::cap::Place::Report);
+    let kind = crate::cap::kind(&cfg, crate::cap::Place::Report, req.session());
     if kind != crate::cap::Kind::Off && !crate::cap::exempt(&cfg, req.session()) {
         let token = js_str(body.get("cap-token"));
         // Without JavaScript: the image captcha (cap_image.rs)

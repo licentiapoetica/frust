@@ -207,8 +207,8 @@ pub fn gate_page(st: &AppState, cfg: &Config, req: &Req, preview: bool) -> Strin
         "what_happened": text("what_happened"),
         "what_can_i_do": text("what_can_i_do"),
         "footer": { "text": text("footer_text"), "link": text("footer_link") },
-        "captcha_login": crate::cap::kind(cfg, crate::cap::Place::Login).name(),
-        "captcha_register": crate::cap::kind(cfg, crate::cap::Place::Register).name(),
+        "captcha_login": crate::cap::kind(cfg, crate::cap::Place::Login, None).name(),
+        "captcha_register": crate::cap::kind(cfg, crate::cap::Place::Register, None).name(),
         // The register form also takes an application (routes/register.rs)
         "registration_apply": st.settings.registration_applications(cfg),
         "registration_apply_email": st.settings.applications_require_email(),

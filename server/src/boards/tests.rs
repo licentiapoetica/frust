@@ -1234,7 +1234,7 @@ async fn setup_asks_for_the_frontend_and_a_board() {
     let (r, asked) = run(&t.st, &[], &["9", "chan", "letters", "y", "tags", "/B/", "Anything", "2", ""]).await;
     assert_eq!((r, asked), (Ok(0), 9));
     let cfg = t.st.cfg();
-    assert_eq!((cfg.str("websrv.frontend"), crate::cap::kind(&cfg, crate::cap::Place::Board).name()), (Some("chan"), "letters"));
+    assert_eq!((cfg.str("websrv.frontend"), crate::cap::kind(&cfg, crate::cap::Place::Board, None).name()), (Some("chan"), "letters"));
     let b = find(&t.st, "b").expect("the board");
     assert_eq!((b.name.as_str(), b.post_access.as_str(), b.rating.as_str(), b.max_threads, b.names), ("Anything", "accounts", "sfw", 150, true));
     assert_eq!(t.get("/b", None).await.status, 200);
@@ -1246,7 +1246,7 @@ async fn setup_asks_for_the_frontend_and_a_board() {
     assert_eq!(run(&t.st, &["--frontend", "chan", "--captcha", "puzzles", "--board", "g", "--board-name", "Technology"], &[]).await, (Ok(0), 0));
     let g = find(&t.st, "g").expect("the board");
     assert_eq!(
-        (g.name.as_str(), g.post_access.as_str(), crate::cap::kind(&t.st.cfg(), crate::cap::Place::Board).name()),
+        (g.name.as_str(), g.post_access.as_str(), crate::cap::kind(&t.st.cfg(), crate::cap::Place::Board, None).name()),
         ("Technology", "everyone", "puzzles")
     );
     for bad in [
