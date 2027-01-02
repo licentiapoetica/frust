@@ -128,6 +128,11 @@ fn subnet_of(ip: &str) -> Option<(String, u8)> {
     Some((format!("{}/{prefix}", mask(addr, prefix)), prefix))
 }
 
+/// The network of an address (/24, IPv6 /48); `None` as in [`subnet_of`].
+pub fn network(ip: &str) -> Option<String> {
+    subnet_of(ip).map(|(net, _)| net)
+}
+
 pub fn subnet_hash(cfg: &Config, ip: &str) -> Option<String> {
     subnet_of(ip).map(|(net, prefix)| format!("{}/{prefix}", hash_ip(cfg, &net)))
 }

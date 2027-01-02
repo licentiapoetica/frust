@@ -18,6 +18,11 @@
 //! After several wrong answers in a row there is no new picture for a while (cap_wait.rs): the frame says
 //! how long and comes back by itself (a refresh, no script), the widget counts down.
 //!
+//! Drawing takes the processor a few milliseconds, every time a picture is loaded. So that nobody can
+//! keep the server busy with it, an address may load only so many ([`LOADS_PER_IP_MINUTE`]), known
+//! pictures included, and only a few are drawn at a time, on threads that don't answer requests
+//! ([`drawn`]). Open pictures are bounded as well (cap_open.rs).
+//!
 //! Where moving letters are chosen (`cap::Kind::Letters`), the picture is the moving one
 //! ([`crate::cap_motion`]) and everybody gets it: with JavaScript the widget is `<cap-letters>`
 //! (public/s/cap/human.js), which asks GET /api/cap/human for a picture and trades the characters for
@@ -36,13 +41,19 @@ use crate::state::AppState;
 use dashmap::DashMap;
 use once_cell::sync::Lazy;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use tokio::sync::Semaphore;
 
 const TTL_MS: i64 = 10 * 60 * 1000;
-/// Upper bound on open images, so a flood can't grow memory without limit.
+/// Upper bound on open images (cap_open.rs), so a flood can't grow memory without limit.
 const MAX_PENDING: usize = 20_000;
 /// New images one IP may request per minute.
 const IMAGES_PER_IP_MINUTE: u32 = 20;
+/// Images one IP may load per minute: the new ones, and again in other colours (the theme's).
+const LOADS_PER_IP_MINUTE: u32 = 60;
+/// How long a picture waits for its turn to be drawn before its visitor is sent away.
+const DRAW_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// No look-alikes (0/O, 1/I/L, 2/Z, 5/S, 6/G, 8/B)
 const CHARS: &[u8] = b"ACDEFHJKMNPRTUVWXY345679";
 /// Most characters in a moving picture: two full rows.
@@ -50,17 +61,20 @@ const MAX_LETTERS: i64 = 8;
 const W: usize = 340;
 const H: usize = 100;
 
+#[derive(Clone)]
 struct Pending {
     answer: String,
     seed: u64,
     hard: bool,
     /// Moving letters
     moving: bool,
-    expires: i64,
 }
 
-static PENDING: Lazy<DashMap<String, Pending>> = Lazy::new(DashMap::new);
+static PENDING: Lazy<crate::cap_open::Open<Pending>> = Lazy::new(|| crate::cap_open::Open::new(MAX_PENDING));
 static IP_HITS: Lazy<DashMap<String, (i64, u32)>> = Lazy::new(DashMap::new);
+static IP_LOADS: Lazy<DashMap<String, (i64, u32)>> = Lazy::new(DashMap::new);
+/// A quarter of the processor's cores may draw at the same time.
+static DRAWING: Lazy<Arc<Semaphore>> = Lazy::new(|| Arc::new(Semaphore::new(std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).max(1)))));
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 
 pub fn register(r: &mut Router) {
@@ -123,7 +137,7 @@ async fn frame(st: AppState, req: Req) -> Res {
     let id = req.param("id").unwrap_or("").to_string();
     let wait = crate::cap_wait::left(&st, &req).await;
     if wait == 0 && req.query("new").is_some() {
-        PENDING.remove(&id);
+        PENDING.take(&id);
     }
     // In both URLs, so neither the frame nor the picture comes from the browser's cache
     let v = crate::util::random_hex(4);
@@ -157,15 +171,10 @@ enum Answer {
 /// Compare an answer with its picture, which is used up either way.
 fn take(id: Option<&str>, answer: Option<&str>) -> Answer {
     let Some((id, answer)) = given(id, answer) else { return Answer::Missing };
-    match PENDING.remove(id) {
-        Some((_, p)) if p.expires > crate::util::now_ms() => {
-            if crate::util::ct_eq(&p.answer, &answer) {
-                Answer::Right { hard: p.hard, moving: p.moving }
-            } else {
-                Answer::Wrong
-            }
-        }
-        _ => Answer::Gone,
+    match PENDING.take(id) {
+        Some(p) if crate::util::ct_eq(&p.answer, &answer) => Answer::Right { hard: p.hard, moving: p.moving },
+        Some(_) => Answer::Wrong,
+        None => Answer::Gone,
     }
 }
 
@@ -210,24 +219,43 @@ async fn image(st: AppState, req: Req) -> Res {
     let cfg = st.cfg();
     let id = req.param("id").unwrap_or("").to_string();
     // The widget's (known already), or the frame's
-    let known = PENDING.contains_key(&id);
+    let known = PENDING.get(&id).is_some();
     let letters = req.query("letters").is_some() && letters_used(&st);
     if !known && !letters && !crate::cap::enabled(&cfg) {
         return Ok(raw(404, ""));
     }
+    if over(&IP_LOADS, &req.real_ip(), crate::util::now_ms(), LOADS_PER_IP_MINUTE) {
+        return Ok(raw(429, ""));
+    }
     let Some((answer, seed, moving)) = open(&st, &req, &id, letters).await else { return Ok(raw(429, "")) };
-    let (kind, body) = if moving {
-        let mut rng = Rng(seed);
-        let mask = moving_mask(&answer, &mut rng);
-        ("image/gif", crate::cap_motion::gif(&mask, picture_colors(req.query("c")), move || rng.next()))
-    } else {
-        ("image/png", encode_png(&draw(&answer, seed), W, H))
-    };
+    let colors = picture_colors(req.query("c"));
+    let body = drawn(move || {
+        if moving {
+            let mut rng = Rng(seed);
+            let mask = moving_mask(&answer, &mut rng);
+            crate::cap_motion::gif(&mask, colors, move || rng.next())
+        } else {
+            encode_png(&draw(&answer, seed), W, H)
+        }
+    });
+    let Some(body) = body.await else { return Ok(raw(503, "")) };
+    let kind = if moving { "image/gif" } else { "image/png" };
     let mut r = raw(200, body);
     let h = r.headers_mut();
     h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static(kind));
     h.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(r)
+}
+
+/// Draw a picture when it is its turn. `None`: too many are waiting.
+async fn drawn(draw: impl FnOnce() -> Vec<u8> + Send + 'static) -> Option<Vec<u8>> {
+    let turn = tokio::time::timeout(DRAW_WAIT, DRAWING.clone().acquire_owned()).await.ok()?.ok()?;
+    let draw = move || {
+        // Held until it is drawn, also when the visitor has gone meanwhile
+        let _turn = turn;
+        draw()
+    };
+    tokio::task::spawn_blocking(draw).await.inspect_err(|e| tracing::error!("[CAP] drawing: {e}")).ok()
 }
 
 /// How many characters a moving picture gets: `cap.letters_min`, or one of the numbers from there to
@@ -244,11 +272,11 @@ fn letter_count(cfg: &crate::config::Config, hard: bool, random: u8) -> usize {
 async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(String, u64, bool)> {
     let now = crate::util::now_ms();
     sweep(now);
-    let existing = PENDING.get(id).filter(|p| p.expires > now).map(|p| (p.answer.clone(), p.seed, p.moving));
+    let existing = PENDING.get(id).map(|p| (p.answer, p.seed, p.moving));
     match existing {
         Some(a) => Some(a),
         None => {
-            if crate::cap_wait::left(st, req).await > 0 || rate_limited(&req.real_ip(), now) || PENDING.len() >= MAX_PENDING {
+            if crate::cap_wait::left(st, req).await > 0 || over(&IP_HITS, &req.real_ip(), now, IMAGES_PER_IP_MINUTE) {
                 return None;
             }
             let hard = crate::security::needs_hard_captcha(st, &req.real_ip()).await;
@@ -261,7 +289,7 @@ async fn open(st: &AppState, req: &Req, id: &str, moving: bool) -> Option<(Strin
             let (chars, seed) = bytes.split_at(bytes.len() - 8);
             let answer: String = chars.iter().map(|b| CHARS[*b as usize % CHARS.len()] as char).collect();
             let seed = u64::from_le_bytes(seed.try_into().unwrap_or([7; 8])) | 1;
-            PENDING.insert(id.to_string(), Pending { answer: answer.clone(), seed, hard, moving, expires: now + TTL_MS });
+            PENDING.put(crate::cap_open::Holder::of(req), id.to_string(), Pending { answer: answer.clone(), seed, hard, moving }, TTL_MS);
             Some((answer, seed, moving))
         }
     }
@@ -272,17 +300,20 @@ fn sweep(now: i64) {
     if now - last < 60_000 || LAST_SWEEP.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    PENDING.retain(|_, p| p.expires > now);
-    IP_HITS.retain(|_, (start, _)| now - *start < 60_000);
+    PENDING.sweep();
+    for hits in [&IP_HITS, &IP_LOADS] {
+        hits.retain(|_, (start, _)| now - *start < 60_000);
+    }
 }
 
-fn rate_limited(ip: &str, now: i64) -> bool {
-    let mut e = IP_HITS.entry(crate::security::rate_key(ip)).or_insert((now, 0));
+/// One more from this IP; whether that is more than `max` within a minute.
+fn over(hits: &DashMap<String, (i64, u32)>, ip: &str, now: i64, max: u32) -> bool {
+    let mut e = hits.entry(crate::security::rate_key(ip)).or_insert((now, 0));
     if now - e.0 >= 60_000 {
         *e = (now, 0);
     }
     e.1 += 1;
-    e.1 > IMAGES_PER_IP_MINUTE
+    e.1 > max
 }
 
 // ── Drawing ─────────────────────────────────────────────────────────────────
@@ -525,11 +556,14 @@ mod tests {
 
     #[test]
     fn answer_works_once() {
-        let exp = crate::util::now_ms() + 60_000;
-        PENDING.insert("aa".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
+        let put = |id: &str| {
+            let p = Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false };
+            PENDING.put(crate::cap_open::Holder::test("test", "test"), id.into(), p, 60_000);
+        };
+        put("aa");
         assert!(matches!(take(Some("aa"), Some(" ac3 k7 ")), Answer::Right { hard: false, moving: false }));
         assert!(matches!(take(Some("aa"), Some("AC3K7")), Answer::Gone));
-        PENDING.insert("bb".into(), Pending { answer: "AC3K7".into(), seed: 1, hard: false, moving: false, expires: exp });
+        put("bb");
         assert!(matches!(take(Some("bb"), Some("AC3K8")), Answer::Wrong));
         assert!(matches!(take(Some("bb"), Some("AC3K7")), Answer::Gone), "one try");
         assert!(matches!(take(Some("cc"), Some("")), Answer::Missing));
