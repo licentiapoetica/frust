@@ -109,9 +109,14 @@ pub fn site(link: &str) -> Site {
     }
 }
 
-/// Links in a text, excluding links to this site.
-pub fn extract_links(text: &str, domain: &str) -> Vec<String> {
-    RE_ALL.find_iter(text).map(|m| m.as_str().to_string()).filter(|l| domain.is_empty() || !l.contains(domain)).collect()
+/// Links in a text, excluding links to this site (`own`: [`own_hosts`]).
+pub fn extract_links(text: &str, own: &[String]) -> Vec<String> {
+    RE_ALL.find_iter(text).map(|m| m.as_str().to_string()).filter(|l| !own.iter().any(|h| l.to_lowercase().contains(h))).collect()
+}
+
+/// The names this site has in links, in lower case: its domain and its .onion address.
+pub fn own_hosts(cfg: &Config) -> Vec<String> {
+    [Some(cfg.domain()), crate::tor_service::host(cfg)].into_iter().flatten().filter(|h| !h.is_empty()).map(str::to_lowercase).collect()
 }
 
 /// What a chat upload must carry, from the same site config as the web upload
@@ -463,7 +468,8 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
     let cfg = st.cfg();
     let trigger = st.bot.trigger(&cfg, &e.client);
     let full = cfg.url_full().to_string();
-    let mut links = extract_links(&e.message, cfg.domain());
+    let site = own_hosts(&cfg);
+    let mut links = extract_links(&e.message, &site);
     if let Some(m) = &e.media {
         links.push(m.clone());
     }
@@ -490,7 +496,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
                 e.reply(&format!("You can only {trigger} your own messages in this channel.")).await;
                 return Ok(());
             }
-            links = extract_links(&discord::text(replied), cfg.domain());
+            links = extract_links(&discord::text(replied), &site);
             links.extend(discord::files(replied));
         }
         if links.is_empty() {
@@ -513,7 +519,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
             } else if let Some(u) = &r.url {
                 links.push(u.clone());
             } else if let Some(text) = &r.message {
-                links.extend(extract_links(text, cfg.domain()));
+                links.extend(extract_links(text, &site));
             }
         }
         if let (Kind::Tg, Some(replied), Client::Tg(tg)) = (e.kind, e.raw.get("reply_to_message").cloned(), &e.client) {
@@ -534,7 +540,7 @@ pub async fn run(rt: Arc<Runtime>, e: Message) -> Result<()> {
                     }
                 }
             } else if let Some(text) = replied["text"].as_str().or(replied["caption"].as_str()) {
-                links.extend(extract_links(text, cfg.domain()));
+                links.extend(extract_links(text, &site));
             }
         }
     }
@@ -1562,9 +1568,9 @@ mod tests {
 
     #[test]
     fn finds_links() {
-        let l = extract_links("look https://youtu.be/dQw4w9WgXcQ and https://f0ck.me/123 and http://x.org/a.webm.", "f0ck.me");
+        let l = extract_links("look https://youtu.be/dQw4w9WgXcQ and https://f0ck.me/123 and http://x.org/a.webm.", &["f0ck.me".to_string()]);
         assert_eq!(l, vec!["https://youtu.be/dQw4w9WgXcQ", "http://x.org/a.webm"]);
-        assert!(extract_links("no links", "").is_empty());
+        assert!(extract_links("no links", &[]).is_empty());
     }
 
     #[test]
