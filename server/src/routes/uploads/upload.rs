@@ -41,6 +41,9 @@ pub fn validate_remote_url(raw: &str) -> Option<url::Url> {
     crate::net_guard::validate_remote_url(raw)
 }
 
+/// Form field with the rating of one album item, followed by its place; without it the item has the album's.
+const ITEM_RATING: &str = "subf0ck_rating_";
+
 fn rating_tag_id(cfg: &Config, rating: Option<&str>) -> i64 {
     match rating {
         Some("sfw") => 1,
@@ -357,11 +360,18 @@ async fn process(st: &AppState, req: &Req, cfg: &Config, session: Session, form:
     if is_shitpost && !admin_api && cfg.get("websrv.shitpost_require_rating") == &Value::Bool(true) && effective_rating.is_none() {
         return fail(400, "Rating (sfw/nsfw/nsfl) is required for each item");
     }
-    if effective_rating.as_deref() == Some("nsfl") && !cfg.enable_nsfl() {
-        return fail(400, "NSFL mode is currently disabled");
-    }
-    if let Some(r) = effective_rating.as_deref().filter(|r| session.guest && !crate::guest::may_rate_as(cfg, r)) {
-        return fail(403, &format!("{} uploads need an account", r.to_uppercase()));
+    // The upload's rating and those of single album items (`subf0ck_rating_<place>`)
+    let own_ratings = form.entries.iter().filter(|(k, _)| is_album && k.starts_with(ITEM_RATING)).filter_map(|(k, _)| form.text(k)).filter(|r| !r.is_empty());
+    for r in effective_rating.as_deref().into_iter().chain(own_ratings) {
+        if !["sfw", "nsfw", "nsfl"].contains(&r) {
+            return fail(400, "Unknown rating of an album item");
+        }
+        if r == "nsfl" && !cfg.enable_nsfl() {
+            return fail(400, "NSFL mode is currently disabled");
+        }
+        if session.guest && !crate::guest::may_rate_as(cfg, r) {
+            return fail(403, &format!("{} uploads need an account", r.to_uppercase()));
+        }
     }
 
     let is_rating = |t: &str| ["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str());
@@ -1462,12 +1472,9 @@ async fn album_items(
         rows.push((id, *index));
     }
 
-    // Every item has the album's rating, its own tags and, if asked for, the album's
+    // Every item has its own rating or the album's, its own tags and, if asked for, the album's
     let uid = ctx.session.id;
     let mut shared: Vec<i64> = vec![];
-    if ctx.rating.is_some() {
-        shared.push(rating_tag_id(cfg, ctx.rating.as_deref()));
-    }
     if form.flag("tag_all") {
         for t in &ctx.tags {
             shared.extend(ensure_tag(st, t).await?);
@@ -1475,6 +1482,10 @@ async fn album_items(
     }
     for (id, place) in rows {
         let Some(id) = id else { continue };
+        let rating = form.text(&format!("{ITEM_RATING}{place}")).filter(|r| !r.is_empty()).or(ctx.rating.as_deref());
+        if rating.is_some() {
+            tag_album_item(st, id, rating_tag_id(cfg, rating), uid).await?;
+        }
         for tag in &shared {
             tag_album_item(st, id, *tag, uid).await?;
         }
@@ -1616,14 +1627,19 @@ mod tests {
             ("subf0ck_url_2", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
             ("subf0ck_tags_2", "link"),
             ("subf0ck_tags_3", "third, nsfl"),
+            // only the last file has a rating of its own
+            ("subf0ck_rating_0", ""),
+            ("subf0ck_rating_3", "sfw"),
         ];
+        let p = t.multipart_files("/api/v2/upload", &[&fields[..], &[("subf0ck_rating_1", "nice")]].concat(), &good[..3], &ck).await;
+        assert!(p.status == 400 && p.body.contains("Unknown rating"), "{}", p.body);
         for all in [false, true] {
             let more = [&fields[..], &[("tag_all", if all { "1" } else { "0" })]].concat();
             let p = t.multipart_files("/api/v2/upload", &more, &good[..3], &ck).await;
             assert!(p.body.contains("\"success\":true"), "{}", p.body);
-            let sorted = |own: &str| {
-                let mut v: Vec<&str> = if all { vec!["brand new", "five", "four", "nsfw", "one", "three"] } else { vec!["nsfw"] };
-                v.extend(Some(own).filter(|o| !o.is_empty()));
+            let sorted = |own: &str, rating: &str| {
+                let mut v: Vec<&str> = if all { vec!["brand new", "five", "four", "one", "three"] } else { vec![] };
+                v.extend([own, rating].into_iter().filter(|o| !o.is_empty()));
                 v.sort();
                 v.join(",")
             };
@@ -1636,7 +1652,7 @@ mod tests {
                     v.join(",")
                 })
                 .collect();
-            assert_eq!(got, ["mine", "", "third", "link"].map(sorted));
+            assert_eq!(got, [sorted("mine", "nsfw"), sorted("", "nsfw"), sorted("third", "sfw"), sorted("link", "nsfw")]);
         }
         std::fs::remove_dir_all(dir).unwrap();
         t.finish().await;

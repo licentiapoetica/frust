@@ -1143,6 +1143,8 @@
     "make_cover": "Als omslag gebruiken",
     "order_hint": "De eerste is de omslag. Volgorde wijzigen: sleep ze of gebruik de pijlen.",
     "tags_short": "Eigen tags (optioneel)",
+    "item_rating": "Beoordeling van dit item",
+    "rating_same": "Zelfde beoordeling als het album",
     "tag_all": "Album: geef elk item deze tags"
   },
   "visibility": {
