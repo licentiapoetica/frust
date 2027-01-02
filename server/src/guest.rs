@@ -671,6 +671,36 @@ mod tests {
         t.finish().await;
     }
 
+    /// Guests can have their own size limit: in the forms of every frontend and for what they send.
+    /// Accounts, the anonymous ones too, keep the members'.
+    #[tokio::test]
+    async fn own_size_limit() {
+        for (mb, limit) in [(0, 5 << 20), (1, 1 << 20), (9, 9 << 20)] {
+            let Some(t) = with_guests(|c| c["guest_posting"]["max_file_mb"] = mb.into()).await else { return };
+            let dir = t.scratch_storage();
+            t.st.settings.update(|s| s.max_file_size = 5 << 20);
+            let (bob, anon) = (format!("session={}", t.login(11).await), format!("session={}", t.login(13).await));
+            let text = crate::util::format_size_f(limit as f64);
+            for f in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+                let p = t.get("/upload", Some(&format!("frontend={f}"))).await.body;
+                assert!(p.contains(&text), "{f}: {text}");
+                let p = t.get("/upload", Some(&format!("{bob}; frontend={f}"))).await.body;
+                assert!(p.contains(&crate::util::format_size_f((5 << 20) as f64)), "{f}: a member");
+            }
+            // 2 MB: too much for guests with 1, not for the others (it is no picture, and refused as that)
+            let file = vec![0u8; 2 << 20];
+            let p = upload(&t, &file, &[]).await;
+            assert_eq!(p.status == 413, mb == 1, "{mb}: {} {}", p.status, p.body);
+            assert!(mb != 1 || p.body.contains(&format!("max {text}")), "{}", p.body);
+            for ck in [&bob, &anon] {
+                let p = t.multipart_files("/api/v2/upload", &[("rating", "sfw")], &[("file", "a.gif", &file)], ck).await;
+                assert!(p.status != 413 && !p.body.contains("CSRF"), "{}", p.body);
+            }
+            let _ = std::fs::remove_dir_all(dir);
+            t.finish().await;
+        }
+    }
+
     /// With a number of uploads before an uploader is trusted, a guest's always waits: they share one
     /// account, which would be trusted for all of them.
     #[tokio::test]

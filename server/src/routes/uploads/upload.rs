@@ -177,7 +177,7 @@ async fn upload(st: AppState, mut req: Req, plain: bool) -> Res {
         return no_captcha();
     }
 
-    let max = st.settings.upload_limit(&cfg, perms::can(&st, Some(&session), P::UploadLarge));
+    let max = super::max_size(&st, &cfg, Some(&session));
 
     let ct = req.content_type().to_string();
     let form = if ct.contains("multipart/form-data") {

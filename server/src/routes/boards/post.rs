@@ -33,7 +33,7 @@ async fn post(st: AppState, mut req: Req) -> Res {
     let plain = !crate::auth::is_ajax(&req);
     let cfg = st.cfg();
     let staff = req.session().is_some_and(Session::is_admin_or_mod);
-    let max = st.settings.upload_limit(&cfg, crate::perms::can(&st, req.session(), crate::perms::P::UploadLarge));
+    let max = crate::routes::uploads::max_size(&st, &cfg, req.session());
     // also in the form's address: a file over the limit is refused before the form is read
     let mut back = req.query("back").and_then(crate::nojs::safe_back);
     let resp = match read_form(&mut req, &cfg, max).await {

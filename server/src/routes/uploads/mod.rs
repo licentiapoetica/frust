@@ -59,6 +59,17 @@ pub(crate) async fn below_trust(st: &AppState, owner: &str) -> bool {
     }
 }
 
+/// Largest upload of this visitor in bytes. Guests (no session, or the one `guest::enter` makes)
+/// can have their own limit (`guest_posting.max_file_mb`, 0: the members').
+pub(crate) fn max_size(st: &AppState, cfg: &crate::config::Config, session: Option<&crate::session::Session>) -> f64 {
+    if session.is_none_or(|s| s.guest) {
+        if let Some(mb) = cfg.int("guest_posting.max_file_mb").filter(|mb| *mb > 0) {
+            return mb as f64 * 1024.0 * 1024.0;
+        }
+    }
+    st.settings.upload_limit(cfg, crate::perms::can(st, session, crate::perms::P::UploadLarge))
+}
+
 /// Uploads per account within [`QUOTA_HOURS`] (`main.upload_limit`).
 pub(crate) fn upload_quota(cfg: &crate::config::Config) -> i64 {
     cfg.int("main.upload_limit").unwrap_or(69)

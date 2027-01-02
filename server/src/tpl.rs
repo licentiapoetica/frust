@@ -1301,7 +1301,7 @@ pub fn render(st: &AppState, req: Option<&Req>, view: &str, data: Value) -> Stri
                 session.and_then(|s| s.csrf_token.clone()).or_else(|| ctx.get("csrf_token").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
             ctx.insert("logout_url".into(), json!(crate::auth::logout_url(&csrf)));
             ctx.insert("csrf_token".into(), json!(csrf));
-            let max = st.settings.upload_limit(&cfg, crate::perms::can(st, session, crate::perms::P::UploadLarge));
+            let max = crate::routes::uploads::max_size(st, &cfg, session);
             ctx.insert("max_file_size".into(), json!(crate::util::format_size_f(max)));
             ctx.insert("max_file_size_bytes".into(), json!(max.floor() as i64));
             if ctx.get("web_url_upload").map(Value::is_null).unwrap_or(true) {

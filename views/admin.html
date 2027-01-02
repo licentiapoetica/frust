@@ -233,7 +233,7 @@
         <div class="adm-row">
           <div class="adm-row-text">
             <label for="max_file_size_input">Max upload size (MB)</label>
-            <p>Largest file a user may upload, in MB (1&nbsp;MB = 1024&nbsp;KB). Empty: the config value ({{ upload_size.config_max_mib }}&nbsp;MB). Now: <strong id="upload_limit_now">{{ upload_size.limit }}</strong>.</p>
+            <p>Largest file a user may upload, in MB (1&nbsp;MB = 1024&nbsp;KB). Empty: the config value ({{ upload_size.config_max_mib }}&nbsp;MB). Now: <strong id="upload_limit_now">{{ upload_size.limit }}</strong>. Guests can have their own limit: <a href="/admin/settings#guests">Site settings</a>.</p>
           </div>
           <input type="number" id="max_file_size_input" name="max_file_size_mib" class="adm-number adm-number-wide" value="{{ upload_size.max_mib }}" min="0.01" step="0.01" placeholder="{{ upload_size.config_max_mib }}" data-on="change:saveAdminSettings">
         </div>

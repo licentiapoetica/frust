@@ -29,7 +29,7 @@ async fn upload_page(st: AppState, mut req: Req) -> Res {
         return Ok(crate::routes::halls::error_page(&st, &req, &perms::denied_msg(P::Upload), 403));
     }
 
-    let max = st.settings.upload_limit(&cfg, perms::can(&st, Some(&session), P::UploadLarge));
+    let max = crate::routes::uploads::max_size(&st, &cfg, Some(&session));
     // Uploads left in the 12 h window (admins/mods are exempt)
     let uploads_remaining = if perms::can(&st, Some(&session), P::UploadUnlimited) {
         Value::Null
