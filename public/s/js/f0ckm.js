@@ -16598,6 +16598,25 @@ window.cancelAnimFrame = (function () {
 
   // <wheeler>
   let lastNavWheelTime = 0;
+  // A wheel turn that steps through items keeps doing so until the wheel rests or the pointer moves
+  // away: while one item turns into the next (and when that one is smaller) the player isn't under
+  // the pointer, and the page would scroll instead.
+  const WHEEL_REST = 500; // ms without a wheel event: the turn is over
+  const WHEEL_MOVED = 40; // px the pointer may drift during it
+  let wheelTurn = null; // { x, y, at }
+  let wheelTurnTimer = null;
+  const wheelTurning = () => !!wheelTurn && Date.now() - wheelTurn.at < WHEEL_REST;
+  const endWheelTurn = () => {
+    wheelTurn = null;
+    document.body.classList.remove('wheel-nav-turning');
+  };
+  const holdWheelTurn = (x, y) => {
+    wheelTurn = { x, y, at: Date.now() };
+    // players in an iframe (Flash, YouTube) would take the wheel (f0ckm.css)
+    document.body.classList.add('wheel-nav-turning');
+    clearTimeout(wheelTurnTimer);
+    wheelTurnTimer = setTimeout(endWheelTurn, WHEEL_REST);
+  };
   const wheelEventListener = function (event) {
     // Block interaction if content warning is visible
     const cwModal = document.getElementById('content-warning-modal');
@@ -16610,8 +16629,10 @@ window.cancelAnimFrame = (function () {
     // Yield if scroller/abyss page is active
     if (document.body && document.body.classList.contains('scroller-active')) return;
 
+    const inTurn = !event.ctrlKey && wheelTurning() && Math.hypot(event.clientX - wheelTurn.x, event.clientY - wheelTurn.y) < WHEEL_MOVED;
+
     // Don't hijack if user is inside an input, textarea, or contenteditable element
-    if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA' || event.target.isContentEditable)) {
+    if (!inTurn && event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA' || event.target.isContentEditable)) {
       return;
     }
 
@@ -16624,16 +16645,19 @@ window.cancelAnimFrame = (function () {
     // 1. Shift + scrollwheel shortcut anywhere on post view
     // 2. Hovering over .nav-next / .nav-prev
     // 3. Hovering over media-object when 'wheelNavEnabled' preference is true
-    if (!isShiftWheel && !isNavHover && (!isMediaHover || localStorage.getItem('wheelNavEnabled') !== 'true')) {
+    // 4. The same turn of the wheel as the last step (wheelTurn)
+    if (!inTurn && !isShiftWheel && !isNavHover && (!isMediaHover || localStorage.getItem('wheelNavEnabled') !== 'true')) {
       return;
     }
 
     // Only intercept if item navigation buttons exist on the page
     const hasNav = !!document.querySelector("#next:not([href='#']), .nav-next:not([href='#']), #prev:not([href='#']), .nav-prev:not([href='#'])");
-    if (!hasNav && !albumHasSlide('next') && !albumHasSlide('prev')) return;
+    if (!inTurn && !hasNav && !albumHasSlide('next') && !albumHasSlide('prev')) return;
 
     // Always prevent default page scroll when shortcut or target is matched
     event.preventDefault();
+    if (inTurn) holdWheelTurn(wheelTurn.x, wheelTurn.y);
+    else if (!isShiftWheel) holdWheelTurn(event.clientX, event.clientY);
 
     // Prevent rapid multi-firing while navigating or during throttle cooldown
     const now = Date.now();

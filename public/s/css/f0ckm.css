@@ -8901,6 +8901,12 @@ body.layout-modern .item-layout-container .item-main-content.item-cube-stage {
   background-color: var(--cube-f-background-color) !important;
 }
 
+/* Scroll wheel navigation (f0ckm.js wheelTurn): a player in an iframe that comes up under the pointer
+   would take the wheel and scroll the page */
+body.wheel-nav-turning .media-object :is(iframe, f0ck-flash) {
+  pointer-events: none;
+}
+
 /* Skipping fast (f0ck-core.js f0ckSkim, itemCube.frame): the same window on every side of the
    thumbnails' cube, without its media. .item-layout-container / .item-main-content are only there for
    the looks the pieces get through them; the pieces sit where the live ones were. */
