@@ -98,6 +98,7 @@ pub async fn run_retention(st: &AppState) {
         step!("items.uploader_ip", sql!("update items set uploader_ip = null where uploader_ip is not null and stamp < ", cutoff_secs));
         step!("comments.ip", sql!("update comments set ip = null where ip is not null and created_at < ", @c));
         step!("board_posts.ip", sql!("update board_posts set ip = null where ip is not null and created_at < ", @c));
+        step!("invite_requests.ip_hash", sql!("update invite_requests set ip_hash = null where ip_hash is not null and created_at < ", @c));
         step!("reports.reporter_ip", sql!("update reports set reporter_ip = null where reporter_ip is not null and created_at < ", @c));
     }
 

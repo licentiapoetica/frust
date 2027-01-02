@@ -278,7 +278,7 @@ async fn ban_poster(st: AppState, mut req: Req) -> Res {
         let hash = if hashed { ip.to_string() } else { crate::security::hash_ip(&st.cfg(), ip) };
         sql!(
             "INSERT INTO banned_ips (ip, ip_hash, banned_by, reason, expires_at) VALUES (",
-            ip,
+            crate::security::kept_ip(&st.cfg(), ip),
             ", ",
             hash,
             ", ",
@@ -386,7 +386,7 @@ async fn unban_poster(st: AppState, mut req: Req) -> Res {
         let hash = crate::security::hash_ip(&st.cfg(), ip);
         let n = sql!("DELETE FROM banned_ips WHERE ip = ", ip, " OR ip_hash = ", ip, " OR ip_hash = ", hash).execute(&st.db).await?;
         if n > 0 {
-            crate::audit::log(&st, by, "unban_ip", "ip", None, json!({ "ip": ip })).await;
+            crate::audit::log(&st, by, "unban_ip", "ip", None, json!({ "ip": crate::security::kept_ip(&st.cfg(), ip) })).await;
         }
     }
     if !matches!(str_of(&body, "clear_note").as_str(), "" | "0") {

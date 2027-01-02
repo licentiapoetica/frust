@@ -46,6 +46,30 @@ pub fn ip_hash_secrets(cfg: &Config) -> IpHashSecrets {
     IpHashSecrets { current, legacy, source }
 }
 
+/// The value in config_example.yaml, known to everybody.
+const EXAMPLE_SECRET: &str = "YOUR_SECRET_HERE";
+/// Shortest secret taken (random letters and digits: some 95 bits).
+const MIN_SECRET: usize = 16;
+
+/// Why the IP hash secret protects nothing, if so: whoever knows or guesses it finds the address behind
+/// every hash by trying all of them.
+pub fn weak_secret(cfg: &Config) -> Option<String> {
+    let s = ip_hash_secrets(cfg);
+    let what = if s.current.is_empty() {
+        "is not set".to_string()
+    } else if s.current == EXAMPLE_SECRET {
+        format!("is still the public example value ({})", s.source)
+    } else if s.current.chars().count() < MIN_SECRET {
+        format!("is shorter than {MIN_SECRET} characters ({})", s.source)
+    } else {
+        return None;
+    };
+    Some(format!(
+        "The secret for hashing IP addresses {what}. Set IP_HASH_SECRET in .env to the output of `openssl rand -hex 32`, \
+         and add the old secret, if there was one, to main.ip_hash_legacy_secrets in config.yaml, so that existing IP bans keep working."
+    ))
+}
+
 /// HMAC-SHA256 of an IP with the current secret. Panics without a secret, like the original
 /// (refusing to fall back to a predictable salt).
 pub fn hash_ip_with(ip: &str, secret: &str) -> String {
@@ -206,7 +230,16 @@ pub fn storable_ip(cfg: &Config, ip: &str) -> Option<String> {
     if !cfg.truthy("websrv.log_user_ips") || ip.is_empty() || ip == "unknown" {
         return None;
     }
-    Some(if cfg.truthy("websrv.hash_user_ips") { hash_ip(cfg, ip) } else { ip.to_string() })
+    Some(if crate::settings::hash_user_ips(cfg) { hash_ip(cfg, ip) } else { ip.to_string() })
+}
+
+/// An address as the ban list and the audit log keep it: with hashing on the hash, also of one that was
+/// typed in or stored before hashing was on. A range and what is a hash already stay as they are.
+pub fn kept_ip(cfg: &Config, ip: &str) -> String {
+    match plain_addr(ip) {
+        Some(a) if crate::settings::hash_user_ips(cfg) => hash_ip(cfg, &a.to_string()),
+        _ => ip.to_string(),
+    }
 }
 
 fn window(kind: &str) -> (i64, i64, bool) {
@@ -883,6 +916,74 @@ mod tests {
             assert!(p(bad).is_err(), "{bad}");
         }
     }
+    fn cfg_of(raw: serde_json::Value) -> crate::config::Config {
+        let base = std::path::PathBuf::from("/nonexistent");
+        crate::config::Config { raw, paths: crate::config::resolve_paths(&base), base }
+    }
+
+    #[test]
+    fn addresses_are_hashed_unless_switched_off() {
+        let cfg = |websrv| cfg_of(json!({ "websrv": websrv, "main": { "ip_hash_secret": "a-secret-for-the-tests" } }));
+        let (ip, on) = ("198.51.100.7", cfg(json!({ "log_user_ips": true })));
+        let hash = super::hash_ip(&on, ip);
+        assert_eq!(super::storable_ip(&on, ip).as_ref(), Some(&hash), "the key is missing");
+        assert_eq!(super::kept_ip(&on, ip), hash);
+        assert_eq!(super::kept_ip(&on, "::ffff:198.51.100.7"), hash);
+        for same in [hash.as_str(), "198.51.100.0/24"] {
+            assert_eq!(super::kept_ip(&on, same), same);
+        }
+        let off = cfg(json!({ "log_user_ips": true, "hash_user_ips": false }));
+        assert_eq!(super::storable_ip(&off, ip).as_deref(), Some(ip));
+        assert_eq!(super::kept_ip(&off, ip), ip);
+    }
+
+    #[test]
+    fn weak_secrets_are_found() {
+        // (the environment's secret would win)
+        if std::env::var("IP_HASH_SECRET").is_ok_and(|s| !s.is_empty()) {
+            return;
+        }
+        let weak = |main| super::weak_secret(&cfg_of(json!({ "main": main })));
+        assert!(weak(json!({})).unwrap().contains("not set"));
+        assert!(weak(json!({ "invite_secret": "YOUR_SECRET_HERE" })).unwrap().contains("example"));
+        let short = weak(json!({ "ip_hash_secret": "hunter2" })).unwrap();
+        assert!(short.contains("shorter") && !short.contains("hunter2"));
+        assert!(weak(json!({ "ip_hash_secret": "0123456789abcdef", "invite_secret": "YOUR_SECRET_HERE" })).is_none());
+    }
+
+    /// An address a moderator types in is kept hashed in the ban list and in the audit log, and the hash
+    /// with an old invite request goes with the other stored addresses.
+    #[tokio::test]
+    async fn no_plain_address_is_kept() {
+        let Some(t) = crate::testdb::open(|c| {
+            c["websrv"].as_object_mut().unwrap().remove("hash_user_ips");
+        })
+        .await
+        else {
+            return;
+        };
+        let (ip, root) = ("203.0.113.7", format!("session={}", t.login(12).await));
+        let hash = super::hash_ip(&t.st.cfg(), ip);
+        for what in ["ban", "unban"] {
+            let f = [("csrf_token", "testcsrf"), ("ip", ip), ("duration", "1h"), ("reason", "spam")];
+            let p = t.post(&format!("/api/v2/admin/bans/ip/{what}"), &f, &root, true).await;
+            assert!(p.body.contains("\"success\":true"), "{what}: {} {}", p.status, p.body);
+            assert_eq!(super::is_ip_banned(&t.st, ip).await.is_some(), what == "ban", "{what}");
+            let kept: String =
+                sqlx::query_scalar("SELECT details->>'ip' FROM audit_log WHERE action = $1").bind(format!("{what}_ip")).fetch_one(t.db()).await.unwrap();
+            assert_eq!(kept, hash, "{what}");
+        }
+
+        sqlx::query("INSERT INTO invite_requests (user_id, fingerprint, ip_hash, created_at) VALUES (13, 'old', 'x', now() - interval '31 days'), (13, 'new', 'x', now())")
+            .execute(t.db())
+            .await
+            .unwrap();
+        crate::retention::run_retention(&t.st).await;
+        let left: Vec<String> = sqlx::query_scalar("SELECT fingerprint FROM invite_requests WHERE ip_hash IS NOT NULL").fetch_all(t.db()).await.unwrap();
+        assert_eq!(left, ["new"]);
+        t.finish().await;
+    }
+
     #[test]
     fn rate_key_groups_ipv6_by_64() {
         assert_eq!(super::rate_key("2001:db8:1:2:aaaa::1"), super::rate_key("2001:db8:1:2:bbbb::9"));

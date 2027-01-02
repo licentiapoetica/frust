@@ -831,7 +831,7 @@ pub fn globals(st: &AppState, cfg: &Config) -> Map<String, Value> {
     let onara_cfg_val = if cfg.get("onara").is_null() { cfg.get("websrv.onara").clone() } else { cfg.get("onara").clone() };
     let privacy_ip_mode = if !cfg.truthy("websrv.log_user_ips") {
         "off"
-    } else if cfg.truthy("websrv.hash_user_ips") {
+    } else if crate::settings::hash_user_ips(cfg) {
         "hashed"
     } else {
         "raw"

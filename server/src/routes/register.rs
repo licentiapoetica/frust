@@ -806,7 +806,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     let registration_open = st.settings.registration_open(&cfg);
 
     if honeypot.is_some() {
-        tracing::info!("[SPAM] Honeypot triggered by IP: {ip}, User: {}", username.as_deref().unwrap_or(""));
+        tracing::info!("[SPAM] Honeypot triggered by ip_hash={}, User: {}", crate::security::hash_ip(&cfg, &ip), username.as_deref().unwrap_or(""));
         return Ok(json_msg(false, "Spam detected.", 200));
     }
 

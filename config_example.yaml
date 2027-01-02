@@ -18,7 +18,8 @@ main:
   adminmultiplier: 3.5
   invite_secret: YOUR_SECRET_HERE
   # IP hashing secret. Prefer the IP_HASH_SECRET environment variable (.env) so it isn't stored next to the data.
-  # Falls back to invite_secret when neither is set.
+  # Falls back to invite_secret when neither is set. With the example value or fewer than 16 characters the
+  # server doesn't start (development: true only warns).
   ip_hash_secret: ""
   # Previous IP hash secrets, only used to match bans hashed before a rotation (invite_secret is added automatically)
   ip_hash_legacy_secrets: []
@@ -58,7 +59,8 @@ websrv:
   # anonymous accounts may do under Permissions. Keys of them still in config.yaml are ignored.
   port: "1337"
   # Stored IPs (Site settings → Privacy) are hashed with the IP hash secret (IP_HASH_SECRET or
-  # main.ip_hash_secret). Changing it later breaks matching the IPs stored before.
+  # main.ip_hash_secret). Changing it later breaks matching the IPs stored before, except for bans with the old
+  # one in main.ip_hash_legacy_secrets. Only `false` stores them in plain text.
   hash_user_ips: true
   custom_favicon: /s/img/favicon.gif   # admin panel → Branding: an uploaded favicon replaces it
   custom_brand_image: []               # admin panel → Branding: an uploaded image replaces it
