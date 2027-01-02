@@ -141,6 +141,7 @@ body.scroller-active .global-sidebar-right {
   cursor: pointer;
   transition: background .17s, transform .12s, border-color .17s;
   flex-shrink: 0;
+  border-radius: 50%; /* round on the owner's request, an exception to the square corners rule */
 }
 
 .topbar-icon-btn:hover {
@@ -619,10 +620,11 @@ canvas.scroll-bg-blur {
 #scroller-notif-badge {
   display: none;
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: -3px;
+  right: -3px;
   min-width: 16px;
   height: 16px;
+  border-radius: 8px;
   padding: 0 4px;
   background: #e91e8c;
   color: #fff;
