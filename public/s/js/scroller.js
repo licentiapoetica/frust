@@ -3812,24 +3812,6 @@
       });
     });
 
-    // Custom board input
-    const chanCustomBoard = document.getElementById('chan-custom-board');
-    const chanCustomBoardBtn = document.getElementById('chan-custom-board-btn');
-    function loadCustomBoard() {
-      const code = chanCustomBoard?.value.trim().toLowerCase().replace(/\//g, '');
-      if (!code || !/^[a-z0-9]{1,6}$/.test(code)) { showShareToast('Invalid board code'); return; }
-      document.querySelectorAll('#chan-board-pills .filter-pill').forEach(b => b.classList.remove('active'));
-      chanCustomBoardBtn.classList.add('active');
-      chanCurrentBoard = code;
-      if (chanCatalogCache[code]) {
-        renderCatalog(code, chanCatalogCache[code]);
-      } else {
-        loadCatalog(code);
-      }
-    }
-    if (chanCustomBoardBtn) chanCustomBoardBtn.addEventListener('click', loadCustomBoard);
-    if (chanCustomBoard) chanCustomBoard.addEventListener('keydown', e => { if (e.key === 'Enter') loadCustomBoard(); });
-
     // URL load button
     if (chanUrlLoadBtn && chanUrlInput) {
       chanUrlLoadBtn.addEventListener('click', () => {
