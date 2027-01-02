@@ -32156,8 +32156,12 @@ html:is([theme='light'], [theme='paper']) #info-modal .infobox-modal-content {
   transition: color 0.15s;
 }
 
-#info-modal .infobox-modal-content .info-replace .btn-infobox-action {
+#info-modal .infobox-modal-content :is(.info-replace, .info-tool-form) .btn-infobox-action {
   border: 0;
+}
+
+#info-modal .infobox-modal-content .info-tool-form {
+  display: flex;
 }
 
 #info-modal .infobox-modal-content .btn-infobox-action i {

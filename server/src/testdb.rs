@@ -3677,6 +3677,13 @@ mod tests {
         let page = t.get("/edgeItem001", Some(&format!("{root}; frontend=f0ckm"))).await.body;
         assert!(page.contains("data-f0ck-file=\"codec\" data-item=\"1\">h264<"), "the codec");
         assert!(page.contains("id=\"info-item-views\" data-item=\"1\">41<"), "the views");
+        // pinned from the info box without JavaScript: back to the post, which offers the opposite
+        for (path, next) in [("/mod/pin?id=1", "action=\"/mod/unpin?id=1\""), ("/mod/unpin?id=1", "action=\"/mod/pin?id=1\"")] {
+            let p = t.post(path, &[("csrf_token", "testcsrf"), ("back", "/edgeItem001")], &root, false).await;
+            assert_eq!((p.status, p.location.as_deref()), (303, Some("/edgeItem001")), "{path} {}", p.body);
+            assert!(t.get("/edgeItem001", Some(&format!("{root}; frontend=f0ckm"))).await.body.contains(next), "{path}");
+        }
+        assert!(!t.get("/edgeItem001", Some(&format!("{alice}; frontend=f0ckm"))).await.body.contains("info-pin-btn"), "staff only");
         // the repost has the old file for itself now
         assert!(!paths.b.join("edge1.mp4").exists());
         assert_eq!(std::fs::read(paths.b.join("edge0.mp4")).unwrap(), first);
