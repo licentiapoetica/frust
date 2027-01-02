@@ -1,0 +1,14 @@
+{#- "Add a tag" without JavaScript (#a_addtag needs it and is hidden then; this is hidden when it runs):
+    a plain form, the API endpoint redirects back to `back` (server/src/nojs.rs). The captcha shows once
+    the form is in use, like the comment form's. Not for a 4chan post that isn't on the site: it has no tags. -#}
+{% if not item.is_chan or item.local_id %}
+<form method="post" action="/api/v2/tags/{{ (item.local_id or item.id) }}" class="tag-form-nojs">
+  <input type="hidden" name="csrf_token" value="{{ (csrf_token or "") }}">
+  <input type="hidden" name="back" value="{% if url is defined %}{{ url.pathname }}{{ url.search }}{% else %}/{{ item.id }}{% endif %}#tags">
+  <div class="tag-form-nojs-row">
+    <input type="text" name="tagname" class="tag-form-nojs-input" placeholder="{{ t("toast.add_tag") }}" aria-label="{{ t("toast.add_tag") }}" maxlength="85" autocomplete="off" required>
+    <button type="submit" class="tag-btn" title="{{ t("toast.add_tag") }}" aria-label="{{ t("toast.add_tag") }}"><i class="fa-solid fa-plus"></i></button>
+  </div>
+  {% if "tag" in (captcha_scopes or []) %}{% with cap_kind = captcha_tag %}{% include "snippets/cap-image.html" %}{% endwith %}{% endif %}
+</form>
+{% endif %}
