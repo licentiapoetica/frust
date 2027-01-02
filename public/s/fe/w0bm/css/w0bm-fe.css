@@ -1349,14 +1349,6 @@ span#halls-user > a {
     margin: 5px 0;
 }
 
-/* Markdown pages (no JavaScript: the raw text) */
-.w0bm-md {
-    white-space: pre-wrap;
-}
-.w0bm-md.w0bm-md-done,
-.w0bm-md.is-rendered {
-    white-space: normal;
-}
 .w0bm-privacy .box h6 {
     font-family: Oswald, sans-serif;
     color: #1fb2b0;

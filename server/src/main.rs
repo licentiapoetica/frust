@@ -39,6 +39,7 @@ mod migrations;
 mod name_menu;
 mod net_guard;
 mod nojs;
+mod page_markdown;
 mod page_vars;
 mod perms;
 mod private_items;

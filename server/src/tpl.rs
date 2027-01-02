@@ -337,13 +337,13 @@ pub(crate) fn build_env(views: PathBuf, i18n: Arc<I18n>) -> Environment<'static>
     // plain text (profile descriptions) as HTML: line breaks and braille art kept (crate::comment_render)
     env.add_filter("text_html", |v: JValue| JValue::from_safe_string(crate::comment_render::text_html(&js_to_string(&v))));
     env.add_filter("js", |v: JValue| JValue::from_safe_string(crate::util::json_for_script(&Value::String(js_to_string(&v)))));
-    // The placeholders of the text pages (crate::page_vars): their values for this visitor, and a
-    // text with them filled in
+    // The text pages: the values of their placeholders for this visitor (crate::page_vars), and a text
+    // as HTML (crate::page_markdown; shift: # becomes <h1 + shift>)
     env.add_function("page_vars", |state: &State| to_jvalue(page_vars(state)));
-    // (line breaks as &#10;: collapse_blank_lines would take the paragraphs)
-    env.add_filter("page_vars", |state: &State, v: JValue, page: String| {
-        let text = crate::page_vars::fill(&js_to_string(&v), &page_vars(state), &page);
-        JValue::from_safe_string(crate::util::escape_html(&text).replace('\n', "&#10;"))
+    // (line breaks as &#10;: collapse_blank_lines would take the empty lines of code blocks)
+    env.add_filter("page_html", |state: &State, v: JValue, page: String, shift: Option<u8>| {
+        let html = crate::page_markdown::render(&js_to_string(&v), &page_vars(state), &page, shift.unwrap_or(0));
+        JValue::from_safe_string(html.replace('\n', "&#10;"))
     });
     env.add_filter("b64", |v: JValue| {
         use base64::Engine;
@@ -1474,12 +1474,17 @@ mod tests {
             // the page itself is drawn by the same renderer
             let page = render(&rules);
             assert!(page.contains("/s/js/page-markdown.js") && page.contains("id=\"rules-raw-data\""), "{fe}");
-            // its placeholders: the values for the script, the plain text already filled in
+            // without JavaScript: rendered here, its placeholders filled in; their values for the script
             assert!(page.contains("\"user\": \"bob\"") && page.contains("\"commit\": \"a1b2c3d\""), "{fe}");
-            assert!(
-                fe == "f0ckm" || (page.contains("Hi bob, `a1b2c3d`&#10;Last edited 2027-01-01 22:05 UTC") && page.contains("# Rules&#10;&#10;1. Be")),
-                "{fe}"
-            );
+            let heading = if fe == "w0bm" { "h4" } else { "h1" };
+            for part in [
+                format!("-dynamic-content\"><{heading}>Rules</{heading}>"),
+                "Hi bob, <code>a1b2c3d</code><br>&#10;Last edited 2027-01-01 22:05 UTC".into(),
+                "<td>1</td>".into(),
+            ] {
+                assert!(page.contains(&part), "{fe}: {part}");
+            }
+            assert!(!page.contains("onclick=\"x()\""), "{fe}");
             assert!(field.contains("Hi {{user:guest}}"), "{fe}");
             if let Ok(dir) = std::env::var("F0CKM_DUMP_PAGE_TEXT") {
                 std::fs::write(PathBuf::from(&dir).join(format!("{fe}.html")), &html).unwrap();
@@ -3677,7 +3682,7 @@ mod tests {
             let html = render(&ctx);
             assert!(html.contains("<div id=\"main\"></div>") && !html.contains("class=\"about"), "{page}: {html}");
             ctx[format!("{page}_text")] = "Be nice".into();
-            assert!(render(&ctx).contains(&format!("id=\"{page}-dynamic-content\">Be nice</div>")), "{page}");
+            assert!(render(&ctx).contains(&format!("id=\"{page}-dynamic-content\"><p>Be nice</p>")), "{page}");
         }
     }
 
