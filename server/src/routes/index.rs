@@ -1052,9 +1052,14 @@ async fn how_search_works(st: AppState, req: Req) -> Res {
 
 /// The admin-edited rules and terms (Markdown), for the dialog that has them read before
 /// registering (snippets/tos-consent.html, tos-consent.js).
-async fn tos_texts(st: AppState, _req: Req) -> Res {
+async fn tos_texts(st: AppState, req: Req) -> Res {
     let s = st.settings.get();
-    Ok(crate::http::json_resp(&json!({ "success": true, "rules": s.rules_text, "terms": s.terms_text, "version": st.settings.tos_version() }), 200))
+    let member = crate::page_vars::is_member(&req.session_value());
+    let text = |t: &str| crate::page_vars::visible(t, member);
+    Ok(crate::http::json_resp(
+        &json!({ "success": true, "rules": text(&s.rules_text), "terms": text(&s.terms_text), "version": st.settings.tos_version() }),
+        200,
+    ))
 }
 
 async fn rules(st: AppState, req: Req) -> Res {

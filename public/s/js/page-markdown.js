@@ -55,6 +55,39 @@ window.f0ckPageMarkdown = function (text, opts) {
     return line.replace(/\u0001(\d+)\u0001/g, function (m, n) { return codes[n]; });
   }
 
+  // [members]...[/members], [guests]...[/guests]: the server has taken out what isn't for the visitor
+  // (`visible` in server/src/page_vars.rs: change both); here for the editor's preview.
+  function sections(src, member) {
+    var re = /\\?\[(\/?)(members|guests)\]/gi, out = '', pos = 0, open = { members: 0, guests: 0 }, trim = false, m;
+    if (!re.test(src)) return src;
+    re.lastIndex = 0;
+    src = src.replace(/\r\n/g, '\n');
+    function push(part) {
+      if (open[member ? 'guests' : 'members']) {
+        trim = true;
+        return;
+      }
+      while (trim && part[0] === '\n' && (!out || /\n\n$/.test(out))) part = part.slice(1);
+      trim = trim && !part;
+      out += part;
+    }
+    while ((m = re.exec(src))) {
+      var kind = m[2].toLowerCase(), start = m.index, end = re.lastIndex;
+      if (m[0][0] === '\\' || (m[1] && !open[kind])) continue;
+      var line = src.lastIndexOf('\n', start - 1) + 1, next = src.indexOf('\n', end) + 1 || src.length;
+      if (!start) line = 0;
+      if (line >= pos && !src.slice(line, start).trim() && !src.slice(end, next).trim()) {
+        start = line;
+        end = next;
+      }
+      push(src.slice(pos, start));
+      open[kind] += m[1] ? -1 : 1;
+      pos = end;
+    }
+    push(src.slice(pos));
+    return out;
+  }
+
   // Lines with > are greentext as on 4chan: green, the > stays, each line on its own (no quote box).
   // Not in code blocks. The empty line keeps such a line out of a list, table or heading beside it.
   function ownMarks(src) {
@@ -106,7 +139,7 @@ window.f0ckPageMarkdown = function (text, opts) {
   }
 
   // Cleaned in a document of its own: nothing in it loads or runs before it is clean
-  var body = new DOMParser().parseFromString(marked.parse(ownMarks(text), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
+  var body = new DOMParser().parseFromString(marked.parse(ownMarks(sections(text, !!vars.user)), { gfm: true, breaks: true, renderer: renderer }), 'text/html').body;
   // (before the cleaning, so that sees the addresses as they will be)
   var texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) texts.currentNode.data = fill(texts.currentNode.data);
