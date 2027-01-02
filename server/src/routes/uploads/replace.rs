@@ -125,6 +125,10 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
         media::move_file(&converted.path, &tmp.path).await?;
         actual = "video/mp4".into();
     }
+    // (before the checksum: a repaired file has another one)
+    if !media::repair_timestamps(&tmp.path, &actual).await {
+        return fail(400, media::BROKEN_TIMESTAMPS_MSG);
+    }
     let tp = tmp.path.clone();
     let (checksum, phash, dims) = tokio::join!(queue::sha256_file(&tp), async { if archive { None } else { queue::generate_phash(&tp).await } }, async {
         if archive { None } else { queue::dimensions(&tp, &actual).await }
@@ -150,9 +154,6 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
     let codec = if matches!(kind_now, "video" | "audio") { codec::probe(&tmp.path, &actual).await } else { None };
     if media::sound_required(&cfg, &actual) && media::video_has_no_sound(&tmp.path).await {
         return fail(400, media::NO_SOUND_MSG);
-    }
-    if media::broken_timestamps(&tmp.path, &actual).await {
-        return fail(400, media::BROKEN_TIMESTAMPS_MSG);
     }
     // ("<sum>_bypass_<time>": uploaded while duplicates were allowed)
     if item.string("checksum").split('_').next() == Some(checksum.as_str()) {

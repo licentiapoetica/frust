@@ -10,6 +10,7 @@
     <section class="pv-sec" id="broken-timestamps">
       <h2><i class="fa-solid fa-wrench"></i> “This video has broken timestamps”</h2>
       <p>Every picture in a video has a time at which it is shown. In your file many pictures have the <strong>same</strong> time as another one, so browsers throw them away: the video stutters, or shows a still picture while the sound goes on. Some players hide this, so the file can look fine on your computer.</p>
+      <p>The site repairs such videos by itself when you upload them. You only see this message when that didn't work, and then the video has to be repaired on your computer.</p>
       <p>Run this, with your file's name in place of <code>input.mp4</code>, and upload the new <code>output.mp4</code>:</p>
       <pre class="pv-code">ffmpeg -i input.mp4 -vf "setpts=N/FRAME_RATE/TB" -fps_mode passthrough -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a copy -movflags +faststart output.mp4</pre>
       <p>It keeps every picture and spaces them evenly. If picture and sound drift apart afterwards (phone and screen recordings often have an uneven frame rate), use this one instead:</p>

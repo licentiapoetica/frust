@@ -1242,13 +1242,15 @@ impl Upload {
             progress.say("this video has no sound").await;
             return Ok(false);
         }
-        if crate::media::broken_timestamps(&source, &mime).await {
+        if !crate::media::repair_timestamps(&source, &mime).await {
             let _ = tokio::fs::remove_file(&source).await;
             // (a chat needs the whole address)
             let msg = crate::media::BROKEN_TIMESTAMPS_MSG.replace("/encoding", &format!("{}/encoding", cfg.url_full().trim_end_matches('/')));
             progress.say(&msg).await;
             return Ok(false);
         }
+        // (converting and repairing change it)
+        let size = tokio::fs::metadata(&source).await?.len();
 
         // A compressed tar keeps its full extension (.tar.gz)
         if let Some(ext) = crate::media::mime::stored_ext(cfg, &source, &mime).await.filter(|e| e.starts_with("tar.")) {
