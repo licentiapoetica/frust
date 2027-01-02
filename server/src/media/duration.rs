@@ -67,7 +67,7 @@ async fn fill(st: &AppState) -> usize {
 }
 
 /// Fills durations 20 s after boot and then every 30 s; a full round goes on right away (the items
-/// from before the column, a batch at a time).
+/// from before the column, a batch at a time). The codecs ([`super::codec`]) go along.
 pub fn spawn_filler(st: &AppState) {
     let st = st.clone();
     tokio::spawn(async move {
@@ -76,7 +76,8 @@ pub fn spawn_filler(st: &AppState) {
         loop {
             let n = fill(&st).await;
             total += n;
-            if n as i64 >= BATCH {
+            let more_codecs = super::codec::fill(&st).await;
+            if n as i64 >= BATCH || more_codecs {
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }

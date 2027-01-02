@@ -10,7 +10,7 @@ use crate::config::Config;
 use crate::db::RowExt;
 use crate::http::{Req, Res};
 use crate::media::multipart::{self, FilePart, Form, MpError};
-use crate::media::{self, TempPath, delete as mdel, duration, mime, queue};
+use crate::media::{self, TempPath, codec, delete as mdel, duration, mime, queue};
 use crate::perms::{self, P};
 use crate::session::Session;
 use crate::social::helpers::{audit_log, notify};
@@ -147,6 +147,7 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
         return fail(400, &format!("Please pick {what}: a file can only be replaced by one of the same kind"));
     }
     let secs = if matches!(kind_now, "video" | "audio") { duration::probe(&tmp.path).await } else { None };
+    let codec = if matches!(kind_now, "video" | "audio") { codec::probe(&tmp.path, &actual).await } else { None };
     if media::sound_required(&cfg, &actual) && media::video_has_no_sound(&tmp.path).await {
         return fail(400, media::NO_SOUND_MSG);
     }
@@ -169,7 +170,7 @@ async fn replace(st: &AppState, req: &Req, session: &Session, form: &Form) -> Re
     }
 
     let before = Before { dest: old, mime: old_mime, size: item.i64("size").unwrap_or(0) };
-    store(st, session, id, before, file, New { tmp, actual, checksum, phash, dims, secs, bypass }).await
+    store(st, session, id, before, file, New { tmp, actual, checksum, phash, dims, secs, codec, bypass }).await
 }
 
 /// The file the item has until now.
@@ -187,6 +188,7 @@ struct New {
     phash: Option<String>,
     dims: Option<(i32, i32)>,
     secs: Option<f64>,
+    codec: Option<String>,
     bypass: bool,
 }
 
@@ -220,7 +222,9 @@ async fn store(st: &AppState, session: &Session, id: i32, before: Before, file: 
         new.dims.map(|d| d.1),
         ", duration = (",
         new.secs.map(|s| s.to_string()),
-        ")::real, original_filename = ",
+        ")::real, codec = ",
+        new.codec.clone(),
+        ", original_filename = ",
         name.clone(),
         " WHERE id = ",
         id,
@@ -271,7 +275,7 @@ async fn store(st: &AppState, session: &Session, id: i32, before: Before, file: 
     )
     .await;
     let changed = json!({
-        "item_id": id, "old": old, "file": dest, "mime": new.actual, "size": crate::util::format_size_f(size as f64),
+        "item_id": id, "old": old, "file": dest, "mime": new.actual, "codec": new.codec, "size": crate::util::format_size_f(size as f64),
         "width": new.dims.map(|d| d.0), "height": new.dims.map(|d| d.1), "name": name,
         "thumb": crate::thumbs::url(id), "cover": has_cover.then(|| format!("{}/{}", cfg.str_or("websrv.paths.coverarts", "/ca"), crate::thumbs::file(id))),
     });

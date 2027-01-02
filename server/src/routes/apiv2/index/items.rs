@@ -250,7 +250,7 @@ pub(super) async fn delete_album_item(st: AppState, mut req: Req) -> Res {
             c.i64("size").unwrap_or(0) as i32,
             ", checksum = ",
             c.string("checksum"),
-            ", album_count = ",
+            ", codec = NULL, album_count = ",
             count,
             " WHERE id = ",
             postid

@@ -1377,7 +1377,11 @@ pub async fn fetch_file(st: &AppState, name: &str) -> bool {
     };
     let Some((rc, _, remote_dest)) = remote_of(st, id as i64).await else { return false };
     let url = format!("{}/b/{}", rc.base, crate::util::encode_uri_component(&remote_dest));
-    download(st, &[url], &path, rc.max_bytes, false).await
+    let here = download(st, &[url], &path, rc.max_bytes, false).await;
+    if here {
+        crate::media::codec::file_arrived(st, name).await;
+    }
+    here
 }
 
 /// `t/<id>.webp` / `t/<id>_blur.webp` of a mirrored item. True when the file is there.
