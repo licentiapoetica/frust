@@ -3937,6 +3937,8 @@ mod tests {
             let item = |local: Value| {
                 serde_json::json!({ "id": 6250458, "is_chan": true, "external_board": "wsg", "external_tid": 6250450,
                 "external_id": 6250458, "local_id": local, "local_path": if local.is_null() { Value::Null } else { Value::from("6BHrY1UUphB") },
+                "external_thread_url": "https://boards.4chan.org/wsg/thread/6250450#p6250458", "external_media_url": "https://i.4cdn.org/wsg/17.mp4",
+                "original_filename": "cat & dog.mp4",
                 "timestamp": { "timefull": "x", "timeago": "1 day ago" }, "tags": {}, "mime": "video/mp4", "dest": "/media/x.mp4", "favorites": [] })
             };
             let render = |local: Value| {
@@ -3948,6 +3950,20 @@ mod tests {
             let fresh = render(Value::Null);
             assert!(fresh.contains("href=\"/4/wsg/6250450/6250458\" class=\"timestamp-link\""), "{view}");
             assert!(!fresh.contains("href=\"/6250458\""), "{view}");
+            // the info box: the post, the file itself and its name on 4chan, which a rehost takes along
+            for html in [&fresh, &rehosted] {
+                let links = &html[html.find("id=\"info-card-filename\"").unwrap()..];
+                assert!(links.contains("id=\"info-file-name\">cat &amp; dog.mp4</code>"), "{view}");
+                assert!(links.contains("<a href=\"https://boards.4chan.org/wsg/thread/6250450#p6250458\""), "{view}");
+                assert!(links.contains(">Thread Link<") && links.contains("View Thread") && !links.contains(">Direct Link<"), "{view}");
+                assert!(links.contains("<a href=\"https://i.4cdn.org/wsg/17.mp4\" target=\"_blank\" rel=\"noopener noreferrer\""), "{view}");
+            }
+            assert!(fresh.contains("data-filename=\"cat &amp; dog.mp4\""), "{view}");
+            // not in a post of the site
+            let mut own = item(Value::Null);
+            own["is_chan"] = false.into();
+            let own = env.get_template(view).unwrap().render(to_jvalue(serde_json::json!({ "item": own }))).unwrap();
+            assert!(own.contains("id=\"info-modal\"") && !own.contains("info-card-filename") && !own.contains("cat &amp; dog.mp4"), "{view}");
             if view == "item-partial-legacy.html" {
                 // no thread badge (the location line has it); rehost in the action row, like the alternative author box
                 assert!(!fresh.contains("item-legacy-chan-badge") && !fresh.contains("item-chan-thread-link"));

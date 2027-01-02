@@ -133,12 +133,20 @@
                         <div class="infobox-card-value"><code id="info-file-codec" data-f0ck-file="codec" data-item="{{ item.id }}">{{ (item.codec or "") }}</code></div>
                     </div>
 
+                    {#- 4chan posts only: the name on 4chan. A post of the site has it in the metadata suggestions (key q) #}
+                    {% if (item.is_chan and item.original_filename) %}
+                    <div class="infobox-card full-width" id="info-card-filename">
+                        <span class="infobox-card-label">{{ (t("info_modal.original_filename") or "Original Filename") }}</span>
+                        <div class="infobox-card-value"><code id="info-file-name">{{ item.original_filename }}</code></div>
+                    </div>
+                    {% endif %}
+
                     <div class="infobox-card" id="info-card-directlink">
-                        <span class="infobox-card-label">Direct Link</span>
+                        <span class="infobox-card-label">{% if item.external_thread_url %}{{ (t("info_modal.thread_link") or "Thread Link") }}{% else %}Direct Link{% endif %}</span>
                         <div class="infobox-card-value">
                             {% if item.external_thread_url %}
                             <a href="{{ item.external_thread_url }}" target="_blank" rel="noopener noreferrer" class="infobox-link-pill" id="info-file-direct-link" title="{{ item.external_thread_url }}">
-                                <i class="fa-solid fa-up-right-from-square"></i> {{ (t("info_modal.view_file") or "Open File") }}
+                                <i class="fa-solid fa-up-right-from-square"></i> {{ (t("info_modal.view_thread") or "View Thread") }}
                             </a>
                             {% else %}
                             <a href="{{ ("https://www.youtube.com/watch?v=" ~ (item.dest.replace("yt:", "", 1)) if item.mime == "video/youtube" else item.dest) }}" target="_blank" class="infobox-link-pill" id="info-file-direct-link">
@@ -147,6 +155,18 @@
                             {% endif %}
                         </div>
                     </div>
+
+                    {#- 4chan posts: the link above goes to the post, this one to the file itself #}
+                    {% if item.external_media_url %}
+                    <div class="infobox-card" id="info-card-directfile">
+                        <span class="infobox-card-label">{{ (t("info_modal.direct_link_file") or "Direct Link (File)") }}</span>
+                        <div class="infobox-card-value">
+                            <a href="{{ item.external_media_url }}" target="_blank" rel="noopener noreferrer" class="infobox-link-pill" id="info-file-external-link" title="{{ item.external_media_url }}">
+                                <i class="fa-solid fa-up-right-from-square"></i> {{ (t("info_modal.view_file") or "Open File") }}
+                            </a>
+                        </div>
+                    </div>
+                    {% endif %}
 
                     {% if (item.src and item.src.short) %}
                     <div class="infobox-card full-width" id="info-card-source">
