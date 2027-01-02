@@ -59,6 +59,7 @@
     "tags": "Tags",
     "tags_minimum": "minimum",
     "extracting_title": "Titel extraheren...",
+    "tags_commas": "Gescheiden door komma's: een, twee, drie",
     "tag_placeholder": "Typ een tag en druk op Enter",
     "suggestions_header": "Gesuggereerd uit metadata",
     "comment": "Opmerking",

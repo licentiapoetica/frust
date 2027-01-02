@@ -59,6 +59,7 @@
     "tags": "Etiketten",
     "tags_minimum": "Minimum",
     "extracting_title": "Titel wird extrahiert...",
+    "tags_commas": "Mit Beistrichen getrennt: eins, zwei, drei",
     "tag_placeholder": "Etikett eingeben und Eingabetaste drücken",
     "suggestions_header": "Vorschläge aus den Metadaten",
     "comment": "Kommentar",

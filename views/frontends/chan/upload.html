@@ -1,6 +1,6 @@
 {#- chan upload: f0ckm's upload form (snippets/upload-form.html,
     the same as the quick upload "u") in chan's colours (.ch-upload-page in chan.css);
-    /s/js/upload.js sends it with fetch, so it needs JavaScript, as in f0ckm and the other frontends. -#}
+    /s/js/upload.js sends it with fetch; without JavaScript snippets/upload-plain.html stands in. -#}
 {%- set ch_title = "Upload" -%}
 {%- set ch_page = "results" -%}
 {%- set ch_h1 = "Upload" -%}
@@ -17,7 +17,7 @@
     </p>
     {% if session or guest_can.upload %}
     {% include "snippets/upload-form.html" %}
-    <p class="nojs-only ch-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
+    {% include "snippets/upload-plain.html" %}
     {% else %}
     <div class="ch-none">
       <p><b>{{ t("upload_page.auth_required_title") }}</b></p>

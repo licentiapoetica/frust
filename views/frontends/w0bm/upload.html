@@ -11,6 +11,7 @@
 </div>
 <div class="wrapper">
     <form class="w0bm-uploadform w0bm-ul" id="w0bm-upload" method="post" action="/api/v2/upload" enctype="multipart/form-data" data-max-bytes="{{ max_file_size_bytes }}" data-min-tags="{{ (min_tags or 0) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         {% if enable_item_title %}
         <input id="videotitle" class="form-control" placeholder="Title (optional)" name="title" type="text" maxlength="500" autocomplete="off" aria-label="Title">
         {% endif %}
@@ -107,6 +108,7 @@
             </div>
         </div>
         {% endif %}
+        {% if "upload" in (captcha_scopes or []) %}<div class="w0bm-nojs-only">{% include "snippets/upload-plain-captcha.html" %}</div>{% endif %}
         {% include "snippets/upload-tos.html" %}
         <button id="btn-upload" type="submit" class="btn btn-primary btn-sm w0bm-btn-upload"><span class="laz0r">Fire the laz0r</span>
             <span class="" id="laz0r-fire"></span>

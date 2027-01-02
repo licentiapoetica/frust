@@ -1,6 +1,6 @@
 {#- f0ckyou upload ("Create"): f0ckm's upload form (snippets/upload-form.html, the same as the quick
     upload "u") in f0ckyou's colours (.fy-upload-page in f0ckyou.css); /s/js/upload.js sends it with
-    fetch, so it needs JavaScript, as in f0ckm and the other frontends. -#}
+    fetch; without JavaScript snippets/upload-plain.html stands in. -#}
 {% import "frontends/f0ckyou/snippets/macros.html" as fy %}
 {%- set fy_title = "Upload" -%}
 {%- set fy_page = "results" -%}
@@ -24,7 +24,7 @@
     </header>
     {% if session or guest_can.upload %}
     {% include "snippets/upload-form.html" %}
-    <p class="nojs-only fy-dim">Uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
+    {% include "snippets/upload-plain.html" %}
     {% else %}
     <div class="fy-empty">
       <h2>{{ t("upload_page.auth_required_title") }}</h2>

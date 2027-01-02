@@ -366,12 +366,14 @@ async fn grant_any(st: &AppState, req: &Req, session: &crate::session::Session, 
 
 /// [`take_any`] for a plain form: without JavaScript its picture captcha (cap_image.rs) stands in for the popup.
 pub async fn take_form(st: &AppState, req: &mut Req, session: &crate::session::Session, scope: Scope) -> bool {
-    let cfg = st.cfg();
-    if let Some(id) = req.post_str("cap-image-id").await {
-        let answer = req.post_str("cap-image-answer").await;
-        if matches!(verify_form(scope.kind(&cfg, session), None, Some(&id), answer.as_deref(), false), Captcha::Ok) {
-            grant_any(st, req, session, scope).await;
-        }
+    let (id, answer) = (req.post_str("cap-image-id").await, req.post_str("cap-image-answer").await);
+    take_answer(st, req, session, scope, id.as_deref(), answer.as_deref()).await
+}
+
+/// [`take_form`] with the form's `cap-image-id` and `cap-image-answer` (an upload's form isn't read by [`Req`]).
+pub async fn take_answer(st: &AppState, req: &Req, session: &crate::session::Session, scope: Scope, id: Option<&str>, answer: Option<&str>) -> bool {
+    if id.is_some() && matches!(verify_form(scope.kind(&st.cfg(), session), None, id, answer, false), Captcha::Ok) {
+        grant_any(st, req, session, scope).await;
     }
     take_any(st, req, session, scope).await
 }

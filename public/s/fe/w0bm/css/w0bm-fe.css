@@ -5033,3 +5033,26 @@ html.w0bm-nojs .cm-w0bm .cm-js {
 .w0bm-uploadform .upload-tos[hidden] {
     display: none;
 }
+
+/* The upload's picture captcha without JavaScript (snippets/upload-plain-captcha.html) */
+.w0bm-ul .upload-plain-captcha {
+  max-width: 340px;
+  margin: 10px 0;
+}
+
+.w0bm-ul .upload-plain-captcha iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 340 / 100;
+  border: 1px solid #333;
+}
+
+.w0bm-ul .upload-plain-captcha input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #333;
+  background: #161618;
+  color: inherit;
+}

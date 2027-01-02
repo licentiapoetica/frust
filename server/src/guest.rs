@@ -880,4 +880,39 @@ mod tests {
             t.finish().await;
         }
     }
+
+    /// Without JavaScript: the plain form leads to the new item, or back with what was wrong; members'
+    /// forms need their token.
+    #[tokio::test]
+    async fn plain_upload_forms() {
+        let Some(t) = with_guests(|_| {}).await else { return };
+        for fe in ["f0ckm", "w0bm", "f0ckv2", "f0ckgle", "f0ckyou", "chan"] {
+            let p = t.get("/upload", Some(&format!("frontend={fe}"))).await.body;
+            assert!(p.contains("method=\"post\" action=\"/api/v2/upload\" enctype=\"multipart/form-data\""), "{fe}");
+        }
+        let alice = format!("session={}", t.login(10).await);
+        let file = Some(("file", "a.gif", GIF));
+        let f = [("tos", "1"), ("rating", "sfw"), ("tags", "one, two, three")];
+        let back = |p: &Page, msg: &str| {
+            assert_eq!((p.status, p.location.as_deref()), (303, Some("/upload")), "{}", p.body);
+            assert!(p.cookies.iter().any(|c| c.starts_with("f0ck_flash=e") && c.contains(&crate::util::encode_uri_component(msg))), "{msg}: {:?}", p.cookies);
+        };
+        back(&t.multipart("/api/v2/upload", &f[1..], file, "", false).await, "Confirm that you have read");
+        back(&t.multipart("/api/v2/upload", &f, file, &alice, false).await, "Invalid CSRF token");
+        back(&t.multipart("/api/v2/upload", &[f[0], f[1], ("csrf_token", "old")], file, "", false).await, "You are no longer logged in");
+        if can_upload() {
+            let dir = t.scratch_storage();
+            for (who, token) in [("", ""), (alice.as_str(), "testcsrf")] {
+                let gif = [GIF, token.as_bytes()].concat();
+                let p = t.multipart("/api/v2/upload", &[f[0], f[1], f[2], ("csrf_token", token)], Some(("file", "a.gif", &gif)), who, false).await;
+                let slug: String = one(&t, "SELECT slug FROM items ORDER BY id DESC LIMIT 1").await;
+                assert_eq!((p.status, p.location), (303, Some(format!("/{slug}"))), "{} {:?}", p.body, p.cookies);
+            }
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        crate::site_config::save(&t.st, &[("cap.enabled", json!(true)), ("cap.uploads", json!("all"))]).await.unwrap();
+        assert!(t.get("/upload", None).await.body.contains("name=\"cap-image-answer\""));
+        back(&t.multipart("/api/v2/upload", &f, file, "", false).await, "Please complete the captcha");
+        t.finish().await;
+    }
 }

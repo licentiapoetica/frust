@@ -1,7 +1,7 @@
 {% include "frontends/f0ckv2/snippets/header.html" %}
 {#- f0ckm's upload form (snippets/upload-form.html, the same as the quick upload dropdown "u"), in
     f0ckv2's colours (f0ckv2.css .v2-upload-page). /s/js/upload.js sends it to /api/v2/upload with the
-    CSRF header, so it needs JavaScript, as in f0ckm. -#}
+    CSRF header; without JavaScript snippets/upload-plain.html stands in. -#}
 <link rel="stylesheet" href="/s/css/fa-layered.css?v={{ mtime("/public/s/css/fa-layered.css") }}">
 <link rel="stylesheet" href="/s/css/upload.css?v={{ mtime("/public/s/css/upload.css") }}">
 <div id="main" class="v2-upload-page">
@@ -20,7 +20,7 @@
     </div>
     {% if session or guest_can.upload %}
     {% include "snippets/upload-form.html" %}
-    <p class="nojs-only v2-dim">uploading needs JavaScript{% if matrix_enabled or telegram_enabled or discord_enabled %}; without it, post your links to the bot{% endif %}.</p>
+    {% include "snippets/upload-plain.html" %}
     {% else %}
     <div class="login-required">
       <h3>{{ t("upload_page.auth_required_title") }}</h3>

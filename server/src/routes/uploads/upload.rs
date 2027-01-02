@@ -109,7 +109,33 @@ impl Ctx {
     }
 }
 
-pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
+/// A browser's plain form (no JavaScript, snippets/upload-plain.html): no token header, asks for a page.
+fn is_plain(req: &Req) -> bool {
+    !crate::auth::is_ajax(req)
+        && req.header("x-csrf-token").is_none()
+        && req.header("x-api-key").is_none()
+        && req.header("accept").is_some_and(|a| a.contains("text/html"))
+}
+
+pub async fn handle_upload(st: AppState, req: Req) -> Res {
+    if !is_plain(&req) {
+        return upload(st, req, false).await;
+    }
+    let cookie = crate::nojs::flash_cookie_attrs(&st.cfg());
+    let resp = match upload(st, req, true).await {
+        Ok(r) => r,
+        Err(e) => e.into_response_for(true),
+    };
+    // on to the new item; anything else back to the form, with the message
+    let (parts, body) = resp.into_parts();
+    let bytes = http_body_util::BodyExt::collect(body).await.map(|b| b.to_bytes()).unwrap_or_default();
+    let reply: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let to = reply["redirect"].as_str().and_then(crate::nojs::safe_back).unwrap_or_else(|| "/upload".into());
+    Ok(crate::nojs::finish(&cookie, &to, axum::response::Response::from_parts(parts, Body::from(bytes))).await)
+}
+
+/// `plain`: [`is_plain`]; the token and the captcha's answer are in the form then.
+async fn upload(st: AppState, mut req: Req, plain: bool) -> Res {
     let cfg = st.cfg();
     if req.session.is_none() && cfg.enabled("websrv.enable_user_api_keys") {
         if let Some(key) = req.header("x-api-key").map(str::to_string) {
@@ -136,11 +162,12 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
     if !perms::can(&st, Some(&session), P::Upload) {
         return Ok(perms::denied(P::Upload));
     }
-    if !session.guest && !session.api_key_auth && !csrf_header_ok(&req, &session) {
+    if !plain && !session.guest && !session.api_key_auth && !csrf_header_ok(&req, &session) {
         return fail(403, "Invalid CSRF token");
     }
-    if !crate::cap::take_any(&st, &req, &session, crate::cap::Scope::Upload).await {
-        return send(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "upload" }), 403);
+    let no_captcha = || send(json!({ "success": false, "msg": "Please complete the captcha.", "captcha_required": "upload" }), 403);
+    if !plain && !crate::cap::take_any(&st, &req, &session, crate::cap::Scope::Upload).await {
+        return no_captcha();
     }
 
     let max = st.settings.upload_limit(&cfg, perms::can(&st, Some(&session), P::UploadLarge));
@@ -175,6 +202,20 @@ pub async fn handle_upload(st: AppState, mut req: Req) -> Res {
         return fail(400, "Invalid content type");
     };
 
+    if plain {
+        let (sent, token) = (form.text("csrf_token").unwrap_or("").trim(), session.csrf_token.as_deref().unwrap_or(""));
+        // (a guest has none: one means the page was made for somebody whose login is over, see guest::enter)
+        if session.guest && !sent.is_empty() {
+            return fail(401, "You are no longer logged in.");
+        }
+        if !session.guest && (token.is_empty() || !crate::util::ct_eq(sent, token)) {
+            return fail(403, "Invalid CSRF token");
+        }
+        let (id, answer) = (form.text("cap-image-id"), form.text("cap-image-answer"));
+        if !crate::cap::take_answer(&st, &req, &session, crate::cap::Scope::Upload, id, answer).await {
+            return no_captcha();
+        }
+    }
     // (the upload forms have a checkbox for it: snippets/upload-tos.html)
     if session.guest && !form.flag("tos") {
         return fail(403, "Confirm that you have read the rules and terms first.");
