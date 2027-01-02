@@ -1171,7 +1171,8 @@
     "uploading_album": "Uploading album (%s subf0cks)...",
     "make_cover": "Make this the cover",
     "order_hint": "The first one is the cover. Drag them or use the arrows to change the order.",
-    "tags_short": "Own tags (optional)"
+    "tags_short": "Own tags (optional)",
+    "tag_all": "Album: give every item these tags"
   },
   "visibility": {
     "label": "Visibility",

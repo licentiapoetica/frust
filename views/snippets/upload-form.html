@@ -193,6 +193,9 @@
             <div class="tag-suggestions"></div>
         </div>
         <input type="hidden" name="tags" class="tags-hidden">
+        {% if albums_enabled %}
+        <label class="upload-checkbox-label upload-tag-all"><input type="checkbox" name="tag_all" value="1"><span>{{ t("album.tag_all") }}</span></label>
+        {% endif %}
         <div class="meta-suggestions-container upload-form-hidden">
             <div class="suggestions-header">{{ t("upload.suggestions_header") }}</div>
             <div class="meta-suggestions-list"></div>

@@ -1132,7 +1132,8 @@
     "uploading_album": "Album wird hochladiert (%s Bildnisse)...",
     "make_cover": "Zum Deckblatt machen",
     "order_hint": "Das erste ist das Deckblatt. Reihenfolge ändern: ziehen oder die Pfeile benutzen.",
-    "tags_short": "Eigene Tags (optional)"
+    "tags_short": "Eigene Tags (optional)",
+    "tag_all": "Album: alle Elemente mit diesen Tags versehen"
   },
   "visibility": {
     "label": "Sichtbarkeit",

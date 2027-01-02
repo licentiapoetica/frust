@@ -3095,11 +3095,11 @@ div.ch-card > form {
   color: var(--ch-warn-text);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label {
+:is(.ch-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label {
   color: var(--chu-text);
 }
 
-:is(.ch-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label:hover {
+:is(.ch-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label:hover {
   color: var(--ch-accent);
 }
 

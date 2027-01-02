@@ -1172,7 +1172,8 @@
     "uploading_album": "Album wird hochgeladen (%s Subf0cks)...",
     "make_cover": "Als Titelbild nehmen",
     "order_hint": "Der erste ist das Titelbild. Reihenfolge ändern: ziehen oder die Pfeile benutzen.",
-    "tags_short": "Eigene Tags (optional)"
+    "tags_short": "Eigene Tags (optional)",
+    "tag_all": "Album: alle Elemente mit diesen Tags versehen"
   },
   "visibility": {
     "label": "Sichtbarkeit",

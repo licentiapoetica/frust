@@ -1126,6 +1126,7 @@ async fn file_upload(
     if ctx.is_album {
         album_items(
             st,
+            cfg,
             ctx,
             form,
             item_id,
@@ -1181,19 +1182,6 @@ async fn file_upload(
     if ctx.rating.is_some() {
         let rid = rating_tag_id(cfg, ctx.rating.as_deref());
         assign_tag(st, item_id, rid, ctx.session.id).await?;
-        if ctx.is_album {
-            let _ = sql!(
-                "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) SELECT id, ",
-                rid as i32,
-                ", ",
-                ctx.user_id(),
-                " FROM album_items WHERE item_id = ",
-                item_id as i32,
-                " ON CONFLICT DO NOTHING"
-            )
-            .execute(&st.db)
-            .await;
-        }
     }
     let swf_tags: &[&str] = if mime::is_flash(&actual) { &["Flash", "SWF"] } else { &[] };
     add_common_tags(st, ctx, item_id, swf_tags).await?;
@@ -1434,6 +1422,7 @@ async fn prepare_sub(
 #[allow(clippy::too_many_arguments)]
 async fn album_items(
     st: &AppState,
+    cfg: &Config,
     ctx: &Ctx,
     form: &Form,
     item_id: i64,
@@ -1449,65 +1438,19 @@ async fn album_items(
     url_only: bool,
     input_url: Option<&str>,
 ) -> anyhow::Result<()> {
-    insert_album_item(st, item_id, filename, actual, size, checksum, phash, dims, 0, &crate::util::generate_slug(11)).await?;
-    let uid = ctx.session.id;
+    // (row, place on the upload page: the files and links are numbered together there)
+    let mut rows: Vec<(Option<i64>, usize)> = vec![];
+    let is_link = |i: &usize| !url_only && album_urls.iter().any(|(l, _)| l == i);
+    let file_places: Vec<usize> = (0..).filter(|i| !is_link(i)).take(files.max(1)).collect();
+    let cover = insert_album_item(st, item_id, filename, actual, size, checksum, phash, dims, 0, &crate::util::generate_slug(11)).await?;
+    rows.push((cover, file_places[0]));
 
     for sub in subs {
         let i = sub.index;
         let slug = crate::util::generate_slug(11);
-        let sub_id = insert_album_item(st, item_id, &sub.filename, &sub.mime, sub.size, &sub.checksum, sub.phash, sub.dims, i as i64, &slug).await?;
+        let id = insert_album_item(st, item_id, &sub.filename, &sub.mime, sub.size, &sub.checksum, sub.phash, sub.dims, i as i64, &slug).await?;
         let _ = sub.files.map(TempPath::keep);
-
-        let raw_sub_tags =
-            form.joined(&format!("subf0ck_tags_{i}")).filter(|t| !t.is_empty()).or_else(|| form.joined(&format!("subtags_{i}")).filter(|t| !t.is_empty()));
-        if let (Some(sub_id), Some(raw)) = (sub_id, &raw_sub_tags) {
-            let parsed: Vec<&str> = raw
-                .split([',', ';', '\n'])
-                .map(str::trim)
-                .filter(|t| !t.is_empty() && t.chars().count() <= 85 && !["sfw", "nsfw", "nsfl"].contains(&t.to_lowercase().as_str()))
-                .collect();
-            for t in parsed {
-                let r = async {
-                    if let Some(tag_id) = ensure_tag(st, t).await? {
-                        sql!(
-                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
-                            sub_id as i32,
-                            ", ",
-                            tag_id as i32,
-                            ", ",
-                            uid as i32,
-                            ") ON CONFLICT DO NOTHING"
-                        )
-                        .execute(&st.db)
-                        .await?;
-                        assign_tag(st, item_id, tag_id, uid).await?;
-                    }
-                    anyhow::Ok(())
-                }
-                .await;
-                if let Err(e) = r {
-                    tracing::warn!("[UPLOAD] Error assigning tag \"{t}\" to subf0ck {sub_id}: {e}");
-                }
-            }
-        } else if let Some(sub_id) = sub_id {
-            for t in &ctx.tags {
-                if let Ok(Some(r)) = sql!("SELECT id FROM tags WHERE normalized = (select slugify(", t.clone(), ")) LIMIT 1").fetch_optional(&st.db).await {
-                    if let Some(tag_id) = r.i64("id") {
-                        let _ = sql!(
-                            "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
-                            sub_id as i32,
-                            ", ",
-                            tag_id as i32,
-                            ", ",
-                            uid as i32,
-                            ") ON CONFLICT DO NOTHING"
-                        )
-                        .execute(&st.db)
-                        .await;
-                    }
-                }
-            }
-        }
+        rows.push((id, file_places[i]));
     }
 
     // YouTube links added to the album
@@ -1518,9 +1461,57 @@ async fn album_items(
         let Some(c) = YT_RE.captures(u) else { continue };
         let vid = &c[1];
         let sum = format!("yt_{vid}_{}_{index}", crate::util::now_ms());
-        insert_album_item(st, item_id, &format!("yt:{vid}"), "video/youtube", 0, &sum, None, None, (files + pos) as i64, &crate::util::generate_slug(11))
-            .await?;
+        let place = (files + pos) as i64;
+        let id = insert_album_item(st, item_id, &format!("yt:{vid}"), "video/youtube", 0, &sum, None, None, place, &crate::util::generate_slug(11)).await?;
+        rows.push((id, *index));
     }
+
+    // Every item has the album's rating, its own tags and, if asked for, the album's
+    let uid = ctx.session.id;
+    let mut shared: Vec<i64> = vec![];
+    if ctx.rating.is_some() {
+        shared.push(rating_tag_id(cfg, ctx.rating.as_deref()));
+    }
+    if form.flag("tag_all") {
+        for t in &ctx.tags {
+            shared.extend(ensure_tag(st, t).await?);
+        }
+    }
+    for (id, place) in rows {
+        let Some(id) = id else { continue };
+        for tag in &shared {
+            tag_album_item(st, id, *tag, uid).await?;
+        }
+        let own = [format!("subf0ck_tags_{place}"), format!("subtags_{place}")].iter().find_map(|n| form.joined(n).filter(|t| !t.is_empty()));
+        for t in own.as_deref().unwrap_or("").split([',', ';', '\n']).map(str::trim).filter(|t| !t.is_empty() && t.chars().count() <= 85) {
+            // (a rating isn't a tag to type)
+            let done = async {
+                if let Some(tag) = ensure_tag(st, t).await? {
+                    tag_album_item(st, id, tag, uid).await?;
+                    assign_tag(st, item_id, tag, uid).await?;
+                }
+                anyhow::Ok(())
+            };
+            if let Err(e) = done.await {
+                tracing::warn!("[UPLOAD] Error assigning tag \"{t}\" to subf0ck {id}: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn tag_album_item(st: &AppState, album_item_id: i64, tag_id: i64, user_id: i64) -> anyhow::Result<()> {
+    sql!(
+        "INSERT INTO album_items_tags_assign (album_item_id, tag_id, user_id) VALUES (",
+        album_item_id as i32,
+        ", ",
+        tag_id as i32,
+        ", ",
+        user_id as i32,
+        ") ON CONFLICT DO NOTHING"
+    )
+    .execute(&st.db)
+    .await?;
     Ok(())
 }
 
@@ -1537,6 +1528,7 @@ mod tests {
             c["websrv"]["albums_enabled"] = true.into();
             c["websrv"]["require_video_sound"] = true.into();
             c["websrv"]["max_album_items"] = 1000.into();
+            c["websrv"]["bypass_duplicate_check"] = true.into();
         })
         .await
         else {
@@ -1570,6 +1562,15 @@ mod tests {
         };
         let before = stored();
 
+        // every frontend that takes albums has the checkbox for the tags (F0CKM_DUMP_ALBUM_FORM=<dir> writes the pages out)
+        for fe in ["f0ckm", "f0ckv2", "f0ckgle", "f0ckyou"] {
+            let p = t.get("/upload", Some(&format!("{ck}; frontend={fe}"))).await;
+            if let Ok(dir) = std::env::var("F0CKM_DUMP_ALBUM_FORM") {
+                std::fs::write(format!("{dir}/{fe}.html"), &p.body).unwrap();
+            }
+            assert!(p.body.contains("name=\"tag_all\""), "{fe}");
+        }
+
         // the last file is refused: nothing of the others is left
         let p = t.multipart_files("/api/v2/upload", &fields, &bad, &ck).await;
         assert!(p.status == 400 && p.body.contains(&format!("Album item #{}: {}", n + 1, media::NO_SOUND_MSG)), "{} {}", p.status, p.body);
@@ -1596,6 +1597,50 @@ mod tests {
                 let thumb = format!("{}.webp", dest.split('.').next().unwrap());
                 assert!(p.t.join(&thumb).is_file() || p.pending.join("t").join(&thumb).is_file(), "thumbnail {i}");
             }
+        }
+
+        // the rating is every item's, the cover's too; so are own tags, and with "tag_all" the album's
+        // (one that is new on the site as well)
+        let tags_of = async || {
+            sqlx::query_scalar::<_, String>(
+                "SELECT coalesce(string_agg(t.tag, ',' ORDER BY t.tag), '') FROM album_items ai LEFT JOIN album_items_tags_assign a ON a.album_item_id = ai.id
+                 LEFT JOIN tags t ON t.id = a.tag_id WHERE ai.item_id = (SELECT max(id) FROM items WHERE is_album) GROUP BY ai.order_index ORDER BY ai.order_index",
+            )
+            .fetch_all(&t.st.db)
+            .await
+            .unwrap()
+        };
+        assert_eq!(tags_of().await, vec!["sfw"; n]);
+        let fields = [
+            ("rating", "nsfw"),
+            ("tags", "one,brand new,three,four,five"),
+            ("is_album", "true"),
+            ("subf0ck_tags_0", "mine"),
+            // (2 is a link between the files)
+            ("subf0ck_url_2", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+            ("subf0ck_tags_2", "link"),
+            ("subf0ck_tags_3", "third, nsfl"),
+        ];
+        for all in [false, true] {
+            let more = [&fields[..], &[("tag_all", if all { "1" } else { "0" })]].concat();
+            let p = t.multipart_files("/api/v2/upload", &more, &good[..3], &ck).await;
+            assert!(p.body.contains("\"success\":true"), "{}", p.body);
+            let sorted = |own: &str| {
+                let mut v: Vec<&str> = if all { vec!["brand new", "five", "four", "nsfw", "one", "three"] } else { vec!["nsfw"] };
+                v.extend(Some(own).filter(|o| !o.is_empty()));
+                v.sort();
+                v.join(",")
+            };
+            let got: Vec<String> = tags_of()
+                .await
+                .iter()
+                .map(|t| {
+                    let mut v: Vec<&str> = t.split(',').collect();
+                    v.sort();
+                    v.join(",")
+                })
+                .collect();
+            assert_eq!(got, ["mine", "", "third", "link"].map(sorted));
         }
         std::fs::remove_dir_all(dir).unwrap();
         t.finish().await;

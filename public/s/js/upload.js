@@ -399,6 +399,12 @@ window.initUploadForm = (selector) => {
         });
     }
 
+    // "Give every item of the album these tags", remembered like the redirect
+    const tagAllBox = form.querySelector('input[name="tag_all"]');
+    const restoreTagAll = () => { if (tagAllBox) tagAllBox.checked = localStorage.getItem('upload_album_tag_all') === 'true'; };
+    restoreTagAll();
+    tagAllBox?.addEventListener('change', () => localStorage.setItem('upload_album_tag_all', String(tagAllBox.checked)));
+
     // Capture the SSR-translated initial button text so updateSubmitButton
     // always uses the correct language regardless of window.f0ckI18n state.
     const btnTextEl = submitBtn ? submitBtn.querySelector('.btn-text') : null;
@@ -3106,6 +3112,7 @@ window.initUploadForm = (selector) => {
                 formData.append('expiry', window.f0ckUploadExpiry(form));
                 if (window.f0ckUploadBurn(form)) formData.append('burn_after_read', '1');
                 formData.append('tags', tags.join(','));
+                if (tagAllBox?.checked) formData.append('tag_all', '1');
                 formData.append('is_oc', isOc ? 'true' : 'false');
                 if (titleVal) formData.append('title', titleVal);
                 if (comment) formData.append('comment', comment);
@@ -3491,6 +3498,7 @@ window.initUploadForm = (selector) => {
             formRound++;
             isUploading = false;
             form.reset();
+            restoreTagAll();
             if (redirectCheckbox) {
                 const savedRedirect = localStorage.getItem('upload_redirect_to_item');
                 if (savedRedirect !== null) {

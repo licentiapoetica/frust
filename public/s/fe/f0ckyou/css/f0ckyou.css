@@ -5395,11 +5395,11 @@ html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .item-burn-conta
   color: var(--fy-up-warn-text);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label {
   color: var(--fy-text);
 }
 
-html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) .global-redirect-section .upload-checkbox-label:hover {
+html:not(.scheme-dark) :is(.fy-upload-page, #upload-drag-modal) :is(.global-redirect-section, .global-tag-section) .upload-checkbox-label:hover {
   color: var(--fy-blue);
 }
 
