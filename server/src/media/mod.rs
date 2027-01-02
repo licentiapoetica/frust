@@ -472,82 +472,116 @@ pub async fn broken_timestamps(path: &Path, mime: &str) -> bool {
     }
 }
 
-/// How long encoding a broken video again may take: the upload's request waits for it (and
-/// Cloudflare gives up after 100 s).
-const REPAIR_ENCODE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(80);
+/// From this share of frames on that come out of the decoder no later than the one before, a
+/// repaired video isn't good enough. (A few around a cut are fine, a broken one has 18 %.)
+const MAX_LATE_FRAMES: f64 = 0.02;
+
+/// The ways to repair a video's frame times, in the order they are tried.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Repair {
+    /// Without loss, in moments: the frames' real order is in the H.264/H.265 data, so ffmpeg can
+    /// work out the times again.
+    Times,
+    /// Encoded again, every frame kept and spread evenly over the length.
+    Spread,
+    /// Encoded again at a fixed frame rate, the sound too: for clips joined from different videos,
+    /// and sound that can't be copied.
+    FixedRate,
+}
 
 /// Repairs a video with [`broken_timestamps`] in place; its type stays the same, its size and
 /// checksum don't. `false`: it is broken and could not be repaired, `path` is as it was.
-///
-/// First without loss, in moments: the frames' real order is in the H.264/H.265 data, so ffmpeg
-/// can work out the times again. Only when that doesn't help the video is encoded again, its
-/// frames spread evenly over its length.
 pub async fn repair_timestamps(path: &Path, mime: &str) -> bool {
     if !broken_timestamps(path, mime).await {
         return true;
     }
     let fixed = TempPath::new(format!("{}.fix", path.display()).into());
-    let format = if mime == "video/quicktime" { "mov" } else { "mp4" };
-    for encode in [false, true] {
+    let mut reasons = vec![];
+    for how in [Repair::Times, Repair::Spread, Repair::FixedRate] {
         let done = async {
-            rewrite_times(path, &fixed.path, format, encode).await?;
-            anyhow::ensure!(!broken_timestamps(&fixed.path, mime).await && frames_rise(&fixed.path).await?, "the times are still wrong");
-            anyhow::ensure!(frame_count(path).await? == frame_count(&fixed.path).await?, "frames are missing");
+            rewrite_times(path, &fixed.path, mime, how).await?;
+            check_repaired(path, &fixed.path, mime, how).await?;
             tokio::fs::rename(&fixed.path, path).await?;
             anyhow::Ok(())
         };
-        let how = if encode { "encoding again" } else { "new times" };
         match done.await {
             Ok(()) => {
-                tracing::info!("[MEDIA] Repaired broken timestamps ({how}): {}", path.display());
+                tracing::info!("[MEDIA] Repaired broken timestamps ({how:?}): {}", path.display());
                 return true;
             }
-            Err(e) => tracing::warn!("[MEDIA] Broken timestamps, {how} didn't help: {e:#}"),
+            Err(e) => reasons.push(format!("{how:?}: {e:#}")),
         }
     }
+    // (an error, so that the admins' error page has the reasons)
+    tracing::error!("[MEDIA] Broken timestamps could not be repaired. {}", reasons.join(" | "));
     false
 }
 
-/// Write `src` with new frame times to `dest`. The sound is copied.
-async fn rewrite_times(src: &Path, dest: &Path, format: &str, encode: bool) -> anyhow::Result<()> {
-    use crate::proc::{Opts, spawn_with};
+/// Write `src` with new frame times to `dest`.
+async fn rewrite_times(src: &Path, dest: &Path, mime: &str, how: Repair) -> anyhow::Result<()> {
     let (s, d) = (src.to_string_lossy(), dest.to_string_lossy());
-    let mut args = vec!["-y", "-hide_banner", "-loglevel", "error", "-i", &*s, "-map", "0:V:0", "-map", "0:a?", "-c:a", "copy"];
+    let mut args = vec!["-y", "-hide_banner", "-loglevel", "error", "-i", &*s, "-map", "0:V:0", "-map", "0:a?"];
     let filter;
-    if encode {
-        filter = format!("setpts=N/({})/TB,scale=trunc(iw/2)*2:trunc(ih/2)*2", stream_entry(src, "avg_frame_rate").await?);
-        args.extend(["-vf", &filter, "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]);
+    if how == Repair::Times {
+        args.extend(["-c", "copy", "-bsf:v", "dts2pts"]);
     } else {
-        args.extend(["-c:v", "copy", "-bsf:v", "dts2pts"]);
+        let probed = probe_entry(src, "stream=avg_frame_rate").await.unwrap_or_default();
+        let rate = frame_rate(&probed);
+        let (times, sound, mode) = match how {
+            Repair::FixedRate => (format!("fps={rate}"), "aac", "cfr"),
+            _ => (format!("setpts=N/({rate})/TB"), "copy", "passthrough"),
+        };
+        filter = format!("{times},scale=trunc(iw/2)*2:trunc(ih/2)*2");
+        args.extend(["-vf", &filter, "-fps_mode", mode, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", sound]);
     }
-    args.extend(["-movflags", "+faststart", "-f", format, &*d]);
-    spawn_with("ffmpeg", &args, Opts { quiet: true, timeout: REPAIR_ENCODE_TIMEOUT, ..Default::default() }).await?;
+    args.extend(["-movflags", "+faststart", "-f", if mime == "video/quicktime" { "mov" } else { "mp4" }, &*d]);
+    crate::proc::spawn("ffmpeg", &args).await?;
     Ok(())
 }
 
-/// One value ffprobe has about the video stream.
-async fn stream_entry(path: &Path, entry: &str) -> anyhow::Result<String> {
+/// ffprobe's frame rate (`30000/1001`), or 30 when it makes no sense.
+fn frame_rate(probed: &str) -> &str {
+    let fps = probed.split_once('/').and_then(|(n, d)| Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?));
+    if fps.is_some_and(|f| (1.0..=240.0).contains(&f)) { probed } else { "30" }
+}
+
+/// Whether `fixed` can take the place of `src`.
+async fn check_repaired(src: &Path, fixed: &Path, mime: &str, how: Repair) -> anyhow::Result<()> {
+    anyhow::ensure!(!broken_timestamps(fixed, mime).await, "frames still share their time");
+    let late = late_frames(fixed).await?;
+    anyhow::ensure!(late <= MAX_LATE_FRAMES, "{:.1} % of the frames are out of order", late * 100.0);
+    if how == Repair::Times {
+        let (was, is) = (probe_entry(src, "stream=nb_frames").await?, probe_entry(fixed, "stream=nb_frames").await?);
+        anyhow::ensure!(was == is, "{is} of {was} frames are left");
+    } else {
+        // (not the number of frames: those before a cut are in the file, but never shown)
+        let secs = async |p: &Path| anyhow::Ok(probe_entry(p, "format=duration").await?.parse::<f64>()?);
+        let (was, is) = (secs(src).await?, secs(fixed).await?);
+        anyhow::ensure!(is >= was * 0.9 - 1.0, "{is} of {was} seconds are left");
+    }
+    Ok(())
+}
+
+/// One value ffprobe has about the file or its video stream (`stream=nb_frames`).
+async fn probe_entry(path: &Path, entry: &str) -> anyhow::Result<String> {
     use crate::proc::{Opts, spawn_with};
-    let (p, entry) = (path.to_string_lossy(), format!("stream={entry}"));
-    let args = ["-v", "error", "-select_streams", "V:0", "-show_entries", &entry, "-of", "default=nw=1:nk=1", &*p];
+    let p = path.to_string_lossy();
+    let args = ["-v", "error", "-select_streams", "V:0", "-show_entries", entry, "-of", "default=nw=1:nk=1", &*p];
     let out = spawn_with("ffprobe", &args, Opts { quiet: true, ..Default::default() }).await?.stdout_str();
     out.lines().next().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).ok_or_else(|| anyhow::anyhow!("ffprobe has no {entry}"))
 }
 
-/// Frames in the video, by the file's index.
-async fn frame_count(path: &Path) -> anyhow::Result<u64> {
-    Ok(stream_entry(path, "nb_frames").await?.parse()?)
-}
-
-/// Whether the decoder gives out every frame later than the one before it (the first 30 seconds).
-async fn frames_rise(path: &Path) -> anyhow::Result<bool> {
+/// Share of the frames in the first 30 seconds that the decoder doesn't give out later than the
+/// one before.
+async fn late_frames(path: &Path) -> anyhow::Result<f64> {
     use crate::proc::{Opts, spawn_with};
     let p = path.to_string_lossy();
     let args = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%+30", "-show_entries", "frame=pts", "-of", "default=nw=1:nk=1", &*p];
     let opts = Opts { quiet: true, timeout: std::time::Duration::from_secs(60), ..Default::default() };
     let out = spawn_with("ffprobe", &args, opts).await?.stdout_str();
     let times: Vec<i64> = out.lines().filter_map(|l| l.trim().parse().ok()).collect();
-    Ok(!times.is_empty() && times.windows(2).all(|w| w[0] < w[1]))
+    anyhow::ensure!(!times.is_empty(), "no frame can be decoded");
+    Ok(times.windows(2).filter(|w| w[0] >= w[1]).count() as f64 / times.len() as f64)
 }
 
 /// Whether too many of ffprobe's `pts,flags` lines have the same time. A few are always fine.
@@ -788,45 +822,59 @@ mod tests {
         assert!(!times_are_shared(""));
     }
 
-    /// Broken videos come out with every frame at its own time, the same type and their sound.
+    /// Broken videos come out playable, with the same type and their sound.
     #[tokio::test]
     async fn broken_videos_are_repaired() {
         let dir = std::env::temp_dir().join(format!("f0ckm-repair-{}", crate::util::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
-        let ffmpeg = async |args: &[&str]| crate::proc::spawn("ffmpeg", args).await;
-        let (good, broken) = (dir.join("good.mp4"), dir.join("broken.mp4"));
-        let (g, b) = (good.to_string_lossy(), broken.to_string_lossy());
-        let source = ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=440:d=4"];
-        let made = ffmpeg(&[&source[..], &["-c:v", "libx264", "-preset", "veryfast", "-bf", "3", "-pix_fmt", "yuv420p", "-c:a", "aac", &*g]].concat()).await;
-        if made.is_err() {
+        let file = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let ffmpeg = async |args: &[&str]| crate::proc::spawn("ffmpeg", &[&["-v", "error", "-y"], args].concat()).await;
+        let (good, small, cut, joined, list) = (file("good.mp4"), file("small.mp4"), file("cut.mp4"), file("joined.mp4"), file("list"));
+        let x264 = ["-c:v", "libx264", "-preset", "veryfast", "-bf", "3", "-pix_fmt", "yuv420p", "-c:a", "aac"];
+        let source = ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=440:d=4"];
+        if ffmpeg(&[&source[..], &x264, &[&good]].concat()).await.is_err() {
             // (no ffmpeg with x264 on this machine)
             std::fs::remove_dir_all(dir).unwrap();
             return;
         }
+        // cut without encoding: the frames before the cut are still in the file
+        ffmpeg(&["-ss", "1.7", "-i", &good, "-c", "copy", &cut]).await.unwrap();
+        // two videos of different sizes in one
+        ffmpeg(&[&["-i", &good, "-s", "160x90"], &x264[..], &[&small]].concat()).await.unwrap();
+        std::fs::write(&list, "file good.mp4\nfile small.mp4\n").unwrap();
+        ffmpeg(&["-f", "concat", "-i", &list, "-c", "copy", &joined]).await.unwrap();
         // every fifth frame gets the time of the one before it in the file
         let wrong = "setts=pts='if(eq(mod(N,5),1),PREV_INPTS,PTS)':dts=DTS";
-        ffmpeg(&["-v", "error", "-i", &*g, "-c", "copy", "-bsf:v", wrong, &*b]).await.unwrap();
-        for (mime, format) in [("video/mp4", "mp4"), ("video/quicktime", "mov")] {
-            let file = dir.join(format!("upload-{format}.tmp"));
-            ffmpeg(&["-v", "error", "-i", &*b, "-c", "copy", "-f", format, &file.to_string_lossy()]).await.unwrap();
-            assert!(broken_timestamps(&file, mime).await, "{format}");
-            // both ways work
-            let again = dir.join("again.tmp");
-            rewrite_times(&file, &again, format, true).await.unwrap();
-            assert!(!broken_timestamps(&again, mime).await && frames_rise(&again).await.unwrap(), "{format}");
-            assert_eq!(frame_count(&again).await.unwrap(), 120);
-            assert!(repair_timestamps(&file, mime).await, "{format}");
-            assert!(!broken_timestamps(&file, mime).await && frames_rise(&file).await.unwrap(), "{format}");
-            assert_eq!(frame_count(&file).await.unwrap(), 120);
-            assert_eq!(crate::media::mime::detect(&file).await.unwrap(), mime);
-            assert!(!video_has_no_sound(&file).await);
-            assert!(!dir.join(format!("upload-{format}.tmp.fix")).exists());
+        for (from, mime, format) in [(&good, "video/mp4", "mp4"), (&good, "video/quicktime", "mov"), (&cut, "video/mp4", "mp4"), (&joined, "video/mp4", "mp4")]
+        {
+            let (broken, again) = (dir.join("upload.tmp"), dir.join("again.tmp"));
+            ffmpeg(&["-i", from, "-c", "copy", "-bsf:v", wrong, "-f", format, &broken.to_string_lossy()]).await.unwrap();
+            assert!(broken_timestamps(&broken, mime).await, "{from}");
+            for how in [Repair::Times, Repair::Spread, Repair::FixedRate] {
+                rewrite_times(&broken, &again, mime, how).await.unwrap();
+                let r = check_repaired(&broken, &again, mime, how).await;
+                // (spreading starts over at the join)
+                assert_eq!(r.is_ok(), !(from == &joined && how == Repair::Spread), "{from} {how:?}: {r:?}");
+            }
+            assert!(repair_timestamps(&broken, mime).await, "{from}");
+            assert!(!broken_timestamps(&broken, mime).await, "{from}");
+            assert_eq!(crate::media::mime::detect(&broken).await.unwrap(), mime);
+            assert!(!video_has_no_sound(&broken).await);
+            assert!(!dir.join("upload.tmp.fix").exists());
         }
         // a good one isn't touched
         let before = std::fs::read(&good).unwrap();
-        assert!(repair_timestamps(&good, "video/mp4").await);
+        assert!(repair_timestamps(Path::new(&good), "video/mp4").await);
         assert_eq!(std::fs::read(&good).unwrap(), before);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn nonsense_frame_rates() {
+        assert_eq!(frame_rate("30000/1001"), "30000/1001");
+        for bad in ["0/0", "90000/1", "", "x"] {
+            assert_eq!(frame_rate(bad), "30", "{bad}");
+        }
     }
 
     /// Set F0CKM_TEST_BROKEN_VIDEO / F0CKM_TEST_GOOD_VIDEO to check real files.
@@ -836,6 +884,10 @@ mod tests {
             if let Ok(f) = std::env::var(var) {
                 assert_eq!(broken_timestamps(Path::new(&f), "video/mp4").await, broken, "{f}");
                 assert!(!broken_timestamps(Path::new(&f), "video/webm").await);
+                let copy = TempPath::new(std::env::temp_dir().join(format!("f0ckm-real-{}", crate::util::random_hex(6))));
+                std::fs::copy(&f, &copy.path).unwrap();
+                assert!(repair_timestamps(&copy.path, "video/mp4").await, "{f}");
+                assert!(!broken_timestamps(&copy.path, "video/mp4").await, "{f}");
             }
         }
     }
