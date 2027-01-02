@@ -544,7 +544,42 @@ canvas.scroll-bg-blur {
   gap: 10px;
 }
 
+/* Beside the avatar: the name's tallest letters (l, b) on its top edge, the time right below */
+.scroll-meta-top > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  height: 38px;
+}
+
+.scroll-meta-top .scroll-user-link {
+  display: block;
+}
+
+.scroll-username,
+.scroll-timeago {
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+}
+
+/* l and b reach above the capitals the text is trimmed to */
+.scroll-username {
+  padding-top: .1em;
+}
+
+/* Browsers without text-box: about the same by hand */
+@supports not (text-box: trim-both cap alphabetic) {
+  .scroll-username {
+    margin-top: -.13em;
+  }
+  .scroll-timeago {
+    margin-top: -.3em;
+  }
+}
+
 .scroll-avatar {
+  display: block;
+  box-sizing: border-box;
   width: 38px;
   height: 38px;
   object-fit: cover;
@@ -561,7 +596,6 @@ canvas.scroll-bg-blur {
 .scroll-timeago {
   font-size: .7rem;
   color: rgba(255,255,255,.6);
-  margin-top: 1px;
 }
 
 .scroll-tags {
