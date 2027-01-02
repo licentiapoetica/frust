@@ -261,7 +261,8 @@ thread (`boards::lifetime::sync_ratings`). The data (server/src/routes/boards/pa
   visitor can't post, or null), `ch_lookup` (may ban: the ban dialog and the author's page), `ban_note` (the usual text under a banned post), `ch_banner` (one of the board's `banners`, at random, or null), `board_captcha` (the visitor has to solve one with the form; a board with its own captcha, `board.captcha`, also sets
   `captcha_board` = `letters` and `nojs_captcha_id`), `page_meta`.
 - Captchas, on every page: `captcha_register`, `captcha_login`, `captcha_report`, `captcha_upload`, `captcha_comment`, `captcha_tag`
-  and `captcha_board` are the kind chosen for that place, `puzzles`, `letters` or empty (none there). A form shows its
+  and `captcha_board` are the kind this visitor gets in that place (guests can have
+  their own default, `cap.kind_guest`), `puzzles`, `letters` or empty (none there). A form shows its
   own with `{% with cap_kind = captcha_report, cap_class = "js-only" %}{% include "snippets/cap-widget.html" %}{% include "<the frontend's cap-image.html>" %}{% endwith %}`,
   and the page loads the scripts with `{% with cap_kinds = [captcha_report] %}{% include "snippets/cap-scripts.html" %}{% endwith %}`.
   The widget is `<cap-widget>` or `<cap-letters>`, so scripts and CSS look for both: `:is(cap-widget, cap-letters)`.

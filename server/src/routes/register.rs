@@ -81,7 +81,7 @@ async fn login(st: AppState, mut req: Req) -> Res {
     let ajax = is_ajax(&req);
     // The navbar modal posted as a plain form (no JavaScript): answer with a redirect back to that page
     let return_to = if ajax { None } else { req.post_str("return_to").await.and_then(|p| modal_return_path(&p)) };
-    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Login);
+    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Login, None);
     let captcha_on = captcha_kind != crate::cap::Kind::Off;
 
     // Counted as a failure from here on unless settled below (see security::begin_attempt)
@@ -821,7 +821,7 @@ async fn register_post(st: AppState, mut req: Req) -> Res {
     };
 
     // Register always needs the captcha (when on); after repeated failures from this IP a hard one
-    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Register);
+    let captcha_kind = crate::cap::kind(&cfg, crate::cap::Place::Register, None);
     let captcha_on = captcha_kind != crate::cap::Kind::Off;
     let hard_captcha = match crate::security::auth_gate(&st, &ip, "register", captcha_on, false).await {
         crate::security::AuthGate::Locked => {

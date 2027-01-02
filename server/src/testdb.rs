@@ -1065,6 +1065,23 @@ mod tests {
         let puzzles = t.post("/api/cap/challenge", &[("x", "1")], "", true).await.body;
         assert!(puzzles.contains("\"challenge\""), "registration still has them: {puzzles}");
 
+        // guests have a default of their own, where the place has none
+        let member = format!("session={}", t.login(11).await);
+        save(&[("set:cap.kind_report", "default"), ("set:cap.kind_guest", "letters")]).await;
+        assert!(!report(crate::cap::test_token(false)).await, "guests: a puzzle where letters are asked for");
+        assert!(report(letters()).await);
+        let as_member = async |token: String| {
+            let form = [("csrf_token", "testcsrf"), ("item_id", "2"), ("reason", "x"), ("cap-token", token.as_str())];
+            t.post("/api/v2/report", &form, &member, true).await.body.contains("\"success\":true")
+        };
+        assert!(as_member(crate::cap::test_token(false)).await, "members keep the site's");
+        // (the page also holds the registration form, which is for guests)
+        let report_letters =
+            |page: &str| page.split("<cap-letters").skip(1).any(|w| w.split('>').next().is_some_and(|tag| tag.contains("footer-report-captcha")));
+        assert!(report_letters(&t.get("/2", None).await.body));
+        assert!(!report_letters(&t.get("/2", Some(&member)).await.body));
+        save(&[("set:cap.kind_report", "letters"), ("set:cap.kind_guest", "default")]).await;
+
         // staff is spared, or only admins, or nobody
         sqlx::query(r#"UPDATE "user" SET is_moderator = true WHERE id = 10"#).execute(t.db()).await.unwrap();
         let (admin, moderator, member) = (ck.clone(), format!("session={}", t.login(10).await), format!("session={}", t.login(11).await));
@@ -2654,7 +2671,7 @@ mod tests {
         use crate::security::{AuthGate, auth_gate, record_attempt};
         let Some(t) = open(|_| {}).await else { return };
         let ck = format!("session={}", t.login(12).await);
-        let captcha = crate::cap::kind(&t.st.cfg(), crate::cap::Place::Login) != crate::cap::Kind::Off;
+        let captcha = crate::cap::kind(&t.st.cfg(), crate::cap::Place::Login, None) != crate::cap::Kind::Off;
         let max = if captcha { 30 } else { 5 };
         for _ in 0..max {
             record_attempt(&t.st, "203.0.113.9", Some("alice"), "login", false).await;

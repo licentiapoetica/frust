@@ -92,7 +92,7 @@ async fn page(st: AppState, req: Req) -> Res {
         "boards_open": boards::apart(&cfg),
         "chan_offered": names.iter().any(|n| n == "chan"),
         "chan_default": crate::tpl::frontend_for(&st, &cfg, None) == "chan",
-        "captcha_on": crate::cap::kind(&cfg, crate::cap::Place::Board) != crate::cap::Kind::Off,
+        "captcha_on": crate::cap::kind(&cfg, crate::cap::Place::Board, None) != crate::cap::Kind::Off,
         "approval_on": st.settings.manual_approval() || st.settings.trusted_uploads() > 0,
         "tmp": null,
     });
